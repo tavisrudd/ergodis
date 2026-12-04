@@ -1,0 +1,648 @@
+//! Proof-producing `QF_UFIDL` solver with a zero-allocation integer difference
+//! logic (IDL) negative-cycle kernel.
+
+use crate::contract::{
+    to_nnf, Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, Formula, ModelCertificate,
+    RefinementVc, SplitKind, TermDef, UfidlError, UnsatProof,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Explicit execution limits for [`check_vc`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SolveLimits {
+    /// Maximum number of case-split branches explored before returning `BudgetExceeded`.
+    pub max_branches: u32,
+    /// Maximum number of IDL relaxations per call.
+    pub max_idl_runs: u32,
+}
+
+impl Default for SolveLimits {
+    fn default() -> Self {
+        Self {
+            max_branches: 4096,
+            max_idl_runs: 8192,
+        }
+    }
+}
+
+/// Tiger-style contiguous difference edge: `lhs - rhs <= weight`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiffEdge {
+    pub weight: i64,
+    pub lhs: u32,
+    pub rhs: u32,
+}
+
+const _: () =
+    assert!(std::mem::size_of::<DiffEdge>() == 16 && std::mem::align_of::<DiffEdge>() == 8);
+
+/// Outcome of one zero-allocation IDL check on [`IdlWorkspace`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdlOutcome {
+    /// Feasible integer potentials are stored in `workspace.dist()`.
+    Feasible,
+    /// A negative cycle was found; its edge indices are stored in `workspace.cycle_edges()`.
+    NegativeCycle,
+}
+
+/// Pre-allocated workspace for zero-allocation Bellman-Ford / SPFA negative-cycle detection.
+pub struct IdlWorkspace {
+    n_terms: usize,
+    dist: Vec<i64>,
+    pred_edge: Vec<u32>,
+    in_queue: Vec<u8>,
+    visit_count: Vec<u32>,
+    queue: Vec<u32>,
+    head_offset: Vec<u32>,
+    adj_edges: Vec<u32>,
+    cycle_mark: Vec<u8>,
+    cycle_buf: Vec<u32>,
+}
+
+const NO_EDGE: u32 = u32::MAX;
+
+impl IdlWorkspace {
+    /// Allocate workspace buffers for up to `n_terms` vertices and `max_edges` edges.
+    pub fn new(n_terms: usize, max_edges: usize) -> Self {
+        let queue_cap = (n_terms + 1).max(2);
+        Self {
+            n_terms,
+            dist: vec![0; n_terms],
+            pred_edge: vec![NO_EDGE; n_terms],
+            in_queue: vec![0; n_terms],
+            visit_count: vec![0; n_terms],
+            queue: vec![0; queue_cap],
+            head_offset: vec![0; n_terms + 1],
+            adj_edges: vec![0; max_edges],
+            cycle_mark: vec![0; n_terms],
+            cycle_buf: Vec::with_capacity(n_terms),
+        }
+    }
+
+    /// Ensure edge-adjacency capacity without allocating inside `solve_idl`.
+    pub fn reserve_edges(&mut self, edge_count: usize) {
+        if self.adj_edges.len() < edge_count {
+            self.adj_edges.resize(edge_count, 0);
+        }
+    }
+
+    /// Feasible integer potentials after `IdlOutcome::Feasible`, shifted so `val[0] == 0`.
+    pub fn potentials(&self) -> &[i64] {
+        &self.dist[..self.n_terms]
+    }
+
+    /// Edge indices forming the simple negative cycle after `IdlOutcome::NegativeCycle`.
+    pub fn cycle_edge_indices(&self) -> &[u32] {
+        &self.cycle_buf
+    }
+
+    /// Allocation-free SPFA negative-cycle detection over `edges` (`lhs - rhs <= weight`).
+    ///
+    /// Precondition: `self.adj_edges.len() >= edges.len()` and every edge endpoint `< n_terms`.
+    pub fn solve_idl(&mut self, edges: &[DiffEdge]) -> IdlOutcome {
+        let n = self.n_terms;
+        debug_assert!(self.adj_edges.len() >= edges.len());
+
+        // Build CSR adjacency indexed by `rhs` (edge `rhs -> lhs` relaxes `dist[lhs]`).
+        for off in &mut self.head_offset[..=n] {
+            *off = 0;
+        }
+        for e in edges {
+            self.head_offset[e.rhs as usize + 1] += 1;
+        }
+        for i in 1..=n {
+            self.head_offset[i] += self.head_offset[i - 1];
+        }
+        // Temporarily reuse `visit_count` as write cursor for CSR fill.
+        for i in 0..n {
+            self.visit_count[i] = self.head_offset[i];
+        }
+        for (idx, e) in edges.iter().enumerate() {
+            let slot = self.visit_count[e.rhs as usize] as usize;
+            self.adj_edges[slot] = idx as u32;
+            self.visit_count[e.rhs as usize] += 1;
+        }
+
+        // Initialize all vertices to 0 (super-source) and enqueue all vertices.
+        let q_cap = self.queue.len();
+        for i in 0..n {
+            self.dist[i] = 0;
+            self.pred_edge[i] = NO_EDGE;
+            self.in_queue[i] = 1;
+            self.visit_count[i] = 0;
+            self.queue[i] = i as u32;
+        }
+        let mut q_head = 0usize;
+        let mut q_tail = n % q_cap;
+        let mut q_len = n;
+
+        while q_len > 0 {
+            let v = self.queue[q_head] as usize;
+            q_head += 1;
+            if q_head == q_cap {
+                q_head = 0;
+            }
+            q_len -= 1;
+            self.in_queue[v] = 0;
+
+            let start = self.head_offset[v] as usize;
+            let end = self.head_offset[v + 1] as usize;
+            let dv = self.dist[v];
+
+            for pos in start..end {
+                let e_idx = self.adj_edges[pos];
+                let e = edges[e_idx as usize];
+                let u = e.lhs as usize;
+                let cand = dv.saturating_add(e.weight);
+                if cand < self.dist[u] {
+                    self.dist[u] = cand;
+                    self.pred_edge[u] = e_idx;
+                    if self.in_queue[u] == 0 {
+                        self.visit_count[u] += 1;
+                        if self.visit_count[u] as usize >= n {
+                            self.extract_cycle(u, edges);
+                            return IdlOutcome::NegativeCycle;
+                        }
+                        self.in_queue[u] = 1;
+                        self.queue[q_tail] = u as u32;
+                        q_tail += 1;
+                        if q_tail == q_cap {
+                            q_tail = 0;
+                        }
+                        q_len += 1;
+                    }
+                }
+            }
+        }
+
+        // Shift potentials so `dist[0] == 0`.
+        let base = self.dist[0];
+        for d in &mut self.dist[..n] {
+            *d = d.saturating_sub(base);
+        }
+        IdlOutcome::Feasible
+    }
+
+    fn extract_cycle(&mut self, start_node: usize, edges: &[DiffEdge]) {
+        let n = self.n_terms;
+        let mut cur = start_node;
+        for _ in 0..n {
+            let e_idx = self.pred_edge[cur];
+            debug_assert!(e_idx != NO_EDGE);
+            cur = edges[e_idx as usize].rhs as usize;
+        }
+        for m in &mut self.cycle_mark[..n] {
+            *m = 0;
+        }
+        self.cycle_buf.clear();
+        let mut p = cur;
+        loop {
+            if self.cycle_mark[p] != 0 {
+                // Trim any prefix before the repeated vertex `p`.
+                let mut trim = 0usize;
+                while trim < self.cycle_buf.len()
+                    && edges[self.cycle_buf[trim] as usize].lhs as usize != p
+                {
+                    trim += 1;
+                }
+                if trim > 0 {
+                    self.cycle_buf.copy_within(trim.., 0);
+                    self.cycle_buf.truncate(self.cycle_buf.len() - trim);
+                }
+                break;
+            }
+            self.cycle_mark[p] = 1;
+            let e_idx = self.pred_edge[p];
+            self.cycle_buf.push(e_idx);
+            p = edges[e_idx as usize].rhs as usize;
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct BranchState {
+    has_false: bool,
+    diffs: BTreeMap<(u32, u32), i64>,
+    eqs: BTreeSet<(u32, u32)>,
+    neqs: Vec<(u32, u32)>,
+    disjunctions: Vec<Vec<Formula>>,
+}
+
+impl BranchState {
+    fn add_nnf(&mut self, f: &Formula) {
+        match f {
+            Formula::True => {}
+            Formula::False => self.has_false = true,
+            Formula::Atom { atom } => match *atom {
+                Atom::DiffLe { lhs, rhs, bound } => {
+                    self.diffs
+                        .entry((lhs, rhs))
+                        .and_modify(|b| {
+                            if bound < *b {
+                                *b = bound;
+                            }
+                        })
+                        .or_insert(bound);
+                }
+                Atom::Eq { lhs, rhs } => {
+                    self.eqs.insert((lhs, rhs));
+                    self.eqs.insert((rhs, lhs));
+                    self.diffs
+                        .entry((lhs, rhs))
+                        .and_modify(|b| *b = (*b).min(0))
+                        .or_insert(0);
+                    self.diffs
+                        .entry((rhs, lhs))
+                        .and_modify(|b| *b = (*b).min(0))
+                        .or_insert(0);
+                }
+                Atom::Neq { lhs, rhs } => {
+                    let pair = if lhs <= rhs { (lhs, rhs) } else { (rhs, lhs) };
+                    if !self.neqs.contains(&pair) {
+                        self.neqs.push(pair);
+                    }
+                }
+            },
+            Formula::And { items } => {
+                for item in items {
+                    self.add_nnf(item);
+                }
+            }
+            Formula::Or { items } => {
+                if items.is_empty() {
+                    self.has_false = true;
+                } else {
+                    self.disjunctions.push(items.clone());
+                }
+            }
+            Formula::Not { .. } | Formula::Implies { .. } => {
+                unreachable!("non-NNF formula passed to BranchState::add_nnf");
+            }
+        }
+    }
+}
+
+struct UnionFind {
+    parent: Vec<u32>,
+}
+
+impl UnionFind {
+    fn new(n: usize) -> Self {
+        Self {
+            parent: (0..n as u32).collect(),
+        }
+    }
+
+    fn find(&mut self, mut x: u32) -> u32 {
+        while self.parent[x as usize] != x {
+            let p = self.parent[x as usize];
+            self.parent[x as usize] = self.parent[p as usize];
+            x = p;
+        }
+        x
+    }
+
+    fn union(&mut self, a: u32, b: u32) -> bool {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra == rb {
+            return false;
+        }
+        self.parent[rb as usize] = ra;
+        true
+    }
+
+    fn same(&mut self, a: u32, b: u32) -> bool {
+        self.find(a) == self.find(b)
+    }
+}
+
+fn eval_nnf(f: &Formula, vals: &[i64]) -> bool {
+    match f {
+        Formula::True => true,
+        Formula::False => false,
+        Formula::Atom { atom } => match *atom {
+            Atom::DiffLe { lhs, rhs, bound } => {
+                i128::from(vals[lhs as usize]) - i128::from(vals[rhs as usize]) <= i128::from(bound)
+            }
+            Atom::Eq { lhs, rhs } => vals[lhs as usize] == vals[rhs as usize],
+            Atom::Neq { lhs, rhs } => vals[lhs as usize] != vals[rhs as usize],
+        },
+        Formula::And { items } => items.iter().all(|i| eval_nnf(i, vals)),
+        Formula::Or { items } => items.iter().any(|i| eval_nnf(i, vals)),
+        Formula::Not { .. } | Formula::Implies { .. } => unreachable!(),
+    }
+}
+
+/// Decide a [`RefinementVc`] under explicit search limits.
+pub fn check_vc(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResult, UfidlError> {
+    vc.validate()?;
+    let n = vc.terms.len();
+    let mut app_indices = Vec::new();
+    for (idx, t) in vc.terms.iter().enumerate() {
+        if matches!(t, TermDef::App { .. }) {
+            app_indices.push(idx as u32);
+        }
+    }
+
+    let mut root = BranchState::default();
+    for a in &vc.assumptions {
+        root.add_nnf(&to_nnf(a, false));
+    }
+    root.add_nnf(&to_nnf(&vc.goal, true));
+
+    let mut workspace = IdlWorkspace::new(n, 256);
+    let mut edge_buf = Vec::with_capacity(256);
+    let mut stats = CheckStats::default();
+
+    match search_branch(
+        vc,
+        &app_indices,
+        &root,
+        &mut workspace,
+        &mut edge_buf,
+        limits,
+        &mut stats,
+    ) {
+        BranchOutcome::Unsat(proof) => Ok(CheckResult::Valid { proof, stats }),
+        BranchOutcome::Sat(model) => Ok(CheckResult::Invalid { model, stats }),
+        BranchOutcome::BudgetExceeded => Ok(CheckResult::BudgetExceeded { stats }),
+    }
+}
+
+enum BranchOutcome {
+    Unsat(UnsatProof),
+    Sat(ModelCertificate),
+    BudgetExceeded,
+}
+
+fn search_branch(
+    vc: &RefinementVc,
+    app_indices: &[u32],
+    state: &BranchState,
+    workspace: &mut IdlWorkspace,
+    edge_buf: &mut Vec<DiffEdge>,
+    limits: SolveLimits,
+    stats: &mut CheckStats,
+) -> BranchOutcome {
+    stats.branches_explored += 1;
+    if stats.branches_explored > limits.max_branches {
+        return BranchOutcome::BudgetExceeded;
+    }
+    if state.has_false {
+        return BranchOutcome::Unsat(UnsatProof::DirectFalse);
+    }
+
+    // 1. Congruence closure over active equalities and tight zero-diff pairs.
+    let mut uf = UnionFind::new(vc.terms.len());
+    for &(a, b) in &state.eqs {
+        uf.union(a, b);
+    }
+    for (&(a, b), &bound) in &state.diffs {
+        if bound == 0 && state.diffs.get(&(b, a)) == Some(&0) {
+            uf.union(a, b);
+        }
+    }
+
+    let mut congruences = Vec::new();
+    loop {
+        let mut changed = false;
+        for i in 0..app_indices.len() {
+            let a = app_indices[i];
+            let TermDef::App {
+                func: fa,
+                args: args_a,
+                ..
+            } = &vc.terms[a as usize]
+            else {
+                continue;
+            };
+            for &b in &app_indices[i + 1..] {
+                if uf.same(a, b) {
+                    continue;
+                }
+                let TermDef::App {
+                    func: fb,
+                    args: args_b,
+                    ..
+                } = &vc.terms[b as usize]
+                else {
+                    continue;
+                };
+                if fa == fb
+                    && args_a.len() == args_b.len()
+                    && args_a
+                        .iter()
+                        .zip(args_b.iter())
+                        .all(|(&xa, &xb)| uf.same(xa, xb))
+                {
+                    uf.union(a, b);
+                    congruences.push(CongruenceStep { lhs: a, rhs: b });
+                    stats.congruence_steps += 1;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    // 2. Build difference graph from active diffs + congruence equalities.
+    edge_buf.clear();
+    for (&(lhs, rhs), &weight) in &state.diffs {
+        edge_buf.push(DiffEdge { weight, lhs, rhs });
+    }
+    for step in &congruences {
+        edge_buf.push(DiffEdge {
+            weight: 0,
+            lhs: step.lhs,
+            rhs: step.rhs,
+        });
+        edge_buf.push(DiffEdge {
+            weight: 0,
+            lhs: step.rhs,
+            rhs: step.lhs,
+        });
+    }
+
+    stats.idl_runs += 1;
+    if stats.idl_runs > limits.max_idl_runs {
+        return BranchOutcome::BudgetExceeded;
+    }
+    workspace.reserve_edges(edge_buf.len());
+    if workspace.solve_idl(edge_buf) == IdlOutcome::NegativeCycle {
+        let edges = workspace
+            .cycle_edge_indices()
+            .iter()
+            .map(|&idx| {
+                let e = edge_buf[idx as usize];
+                CycleEdge {
+                    lhs: e.lhs,
+                    rhs: e.rhs,
+                    bound: e.weight,
+                }
+            })
+            .collect();
+        return BranchOutcome::Unsat(UnsatProof::NegativeCycle { congruences, edges });
+    }
+
+    // Feasible integer model for the current conjunction of diffs & congruences.
+    let vals: Vec<i64> = workspace.potentials().to_vec();
+
+    // 3. Check if any active Neq is violated by `vals` (split into `<` vs `>`).
+    for &(lhs, rhs) in &state.neqs {
+        if vals[lhs as usize] == vals[rhs as usize] {
+            return run_split(
+                vc,
+                app_indices,
+                state,
+                SplitKind::Disequality { lhs, rhs },
+                vec![
+                    Formula::Atom {
+                        atom: Atom::DiffLe {
+                            lhs,
+                            rhs,
+                            bound: -1,
+                        },
+                    },
+                    Formula::Atom {
+                        atom: Atom::DiffLe {
+                            lhs: rhs,
+                            rhs: lhs,
+                            bound: -1,
+                        },
+                    },
+                ],
+                workspace,
+                edge_buf,
+                limits,
+                stats,
+            );
+        }
+    }
+
+    // 4. Check if any active disjunction is currently unsatisfied by `vals`.
+    for disj in &state.disjunctions {
+        if !disj.iter().any(|d| eval_nnf(d, &vals)) {
+            return run_split(
+                vc,
+                app_indices,
+                state,
+                SplitKind::Disjunction {
+                    disjuncts: disj.clone(),
+                },
+                disj.clone(),
+                workspace,
+                edge_buf,
+                limits,
+                stats,
+            );
+        }
+    }
+
+    // 5. Nelson-Oppen / Ackermann check: if two App terms have equal arg values
+    // under `vals` but unequal term values, split trichotomy on an arg pair not yet Eq.
+    for i in 0..app_indices.len() {
+        let a = app_indices[i];
+        let TermDef::App {
+            func: fa,
+            args: args_a,
+            ..
+        } = &vc.terms[a as usize]
+        else {
+            continue;
+        };
+        for &b in &app_indices[i + 1..] {
+            if vals[a as usize] == vals[b as usize] {
+                continue;
+            }
+            let TermDef::App {
+                func: fb,
+                args: args_b,
+                ..
+            } = &vc.terms[b as usize]
+            else {
+                continue;
+            };
+            if fa == fb
+                && args_a.len() == args_b.len()
+                && args_a
+                    .iter()
+                    .zip(args_b.iter())
+                    .all(|(&xa, &xb)| vals[xa as usize] == vals[xb as usize])
+            {
+                if let Some((&xa, &xb)) = args_a
+                    .iter()
+                    .zip(args_b.iter())
+                    .find(|(&xa, &xb)| !uf.same(xa, xb))
+                {
+                    return run_split(
+                        vc,
+                        app_indices,
+                        state,
+                        SplitKind::Trichotomy { lhs: xa, rhs: xb },
+                        vec![
+                            Formula::Atom {
+                                atom: Atom::DiffLe {
+                                    lhs: xa,
+                                    rhs: xb,
+                                    bound: -1,
+                                },
+                            },
+                            Formula::Atom {
+                                atom: Atom::DiffLe {
+                                    lhs: xb,
+                                    rhs: xa,
+                                    bound: -1,
+                                },
+                            },
+                            Formula::Atom {
+                                atom: Atom::Eq { lhs: xa, rhs: xb },
+                            },
+                        ],
+                        workspace,
+                        edge_buf,
+                        limits,
+                        stats,
+                    );
+                }
+            }
+        }
+    }
+
+    // All assumptions, disjunctions, disequalities, and congruences hold!
+    BranchOutcome::Sat(ModelCertificate { values: vals })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_split(
+    vc: &RefinementVc,
+    app_indices: &[u32],
+    state: &BranchState,
+    split: SplitKind,
+    branch_extras: Vec<Formula>,
+    workspace: &mut IdlWorkspace,
+    edge_buf: &mut Vec<DiffEdge>,
+    limits: SolveLimits,
+    stats: &mut CheckStats,
+) -> BranchOutcome {
+    let mut proofs = Vec::with_capacity(branch_extras.len());
+    for extra in branch_extras {
+        let mut child = state.clone();
+        child.add_nnf(&to_nnf(&extra, false));
+        match search_branch(vc, app_indices, &child, workspace, edge_buf, limits, stats) {
+            BranchOutcome::Unsat(p) => proofs.push(p),
+            BranchOutcome::Sat(m) => return BranchOutcome::Sat(m),
+            BranchOutcome::BudgetExceeded => return BranchOutcome::BudgetExceeded,
+        }
+    }
+    BranchOutcome::Unsat(UnsatProof::CaseSplit {
+        split,
+        branches: proofs,
+    })
+}
+
+#[cfg(test)]
+mod tests;

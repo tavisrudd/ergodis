@@ -211,6 +211,14 @@ name = "ergodis-test-alloc"
 version = "0.1.0"
 
 [[package]]
+name = "ergodis-ufidl"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ergodis-verify"
 version = "0.1.0"
 dependencies = [
@@ -231,6 +239,7 @@ dependencies = [
  "ergodis-runtime",
  "ergodis-session",
  "ergodis-test-alloc",
+ "ergodis-ufidl",
  "ergodis-verify",
  "serde",
  "serde_json",

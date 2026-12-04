@@ -15,6 +15,7 @@ mod composition_dense;
 mod evolution;
 mod precedence;
 mod relational;
+mod ufidl;
 
 /// Propose bounded parameter mutations using observed scores. No proof admission.
 #[wasm_bindgen(js_name = proposeEvolutionJson)]
