@@ -42,13 +42,15 @@
 <main class="page">
   <nav data-tour></nav>
   <header>
-    <p class="eyebrow">Refinement types in browser WASM · QF_UFIDL</p>
+    <p class="eyebrow">Refinement types in browser WASM · QF_UFLIA</p>
     <h1>Liquid refinement types without Z3</h1>
     <p class="lede">
-      Check refinement-type obligations combining integer difference bounds (<code>0 &lt;= i &lt; len(xs)</code>,
-      <code>j == i + 1</code>), equalities/disequalities (<code>x != 0</code>), uninterpreted measures
-      (<code>len(xs)</code>), and Boolean connectives directly in a browser WebAssembly worker — returning
-      an independently verified negative-cycle + congruence proof when valid, or a verified counterexample when invalid.
+      Check refinement-type obligations combining linear integer arithmetic
+      (<code>len(append(xs, ys)) == len(xs) + len(ys)</code>, <code>2*mid &lt;= lo + hi</code>,
+      <code>0 &lt;= i &lt; len(xs)</code>), equalities/disequalities (<code>x != 0</code>),
+      uninterpreted measures, and Boolean connectives directly in a browser WebAssembly worker —
+      returning an independently verified Farkas / negative-cycle + congruence proof when valid,
+      or a verified integer counterexample when invalid.
     </p>
   </header>
 
@@ -67,9 +69,9 @@
       </div>
       <p id="parse-err" class="err-msg" hidden></p>
       <p class="muted" style="margin-top:.75rem">
-        Supported syntax: <code>x &lt;= y</code>, <code>x &lt; y</code>, <code>x &gt;= c</code>,
-        <code>x - y &lt;= c</code>, <code>x == y + c</code>, <code>x == y</code>, <code>x != y</code>,
-        measures <code>len(xs)</code>, and <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code>.
+        Supported syntax: general linear expressions (<code>2*mid &lt;= lo + hi</code>,
+        <code>len(append(xs, ys)) == len(xs) + len(ys)</code>), bounds (<code>0 &lt;= i &lt; n</code>),
+        <code>==</code>, <code>!=</code>, measures, and <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code>.
       </p>
     </section>
 
@@ -83,13 +85,12 @@
   </div>
 
   <details>
-    <summary>Scope note: QF_UFIDL vs. full Z3 (QF_UFLIA)</summary>
+    <summary>Scope note: QF_UFLIA in Ergodis WASM vs. full Z3</summary>
     <p class="muted">
-      This kernel decides <code>QF_UFIDL</code> (uninterpreted functions + integer difference logic
-      <code>x - y &lt;= c</code> + Boolean combinations) with solver-free certificates in ~600 KiB gzipped WASM.
-      It covers bounds, counters, non-zero checks, typestate, and measure congruence. General linear integer
-      combinations (<code>2*x + 3*y &lt;= z</code> or <code>len(append(xs, ys)) == len(xs) + len(ys)</code>)
-      require exact-rational Dual Simplex (<code>QF_LIA</code>) or Z3.
+      This kernel decides <code>QF_UFLIA</code> (uninterpreted functions + linear integer arithmetic via
+      exact-rational Dual Simplex + integer branch-and-bound + a zero-allocation <code>QF_UFIDL</code>
+      fast path) with solver-free Farkas and negative-cycle certificates in ~680 KiB gzipped WASM.
+      Quantifiers, arrays, bitvectors, strings, and nonlinear arithmetic remain outside scope (use Z3).
     </p>
   </details>
   <details>
@@ -103,9 +104,23 @@
   <script type="module">
     const PRESETS = [
       {
+        id: 'append-len',
+        label: 'Append length (QF_UFLIA)',
+        snippet: '// Liquid type: append(xs: NonEmpty, ys: NonEmpty) -> {v | len(v) >= 2}\n// Discharged by exact-rational Dual Simplex + Farkas proof.',
+        assumptions: 'len(xs) >= 1\nlen(ys) >= 1\nlen(append(xs, ys)) == len(xs) + len(ys)',
+        goal: 'len(append(xs, ys)) >= 2',
+      },
+      {
+        id: 'midpoint',
+        label: 'Binary search midpoint',
+        snippet: '// Liquid invariant: mid = floor((lo + hi) / 2) satisfies lo <= mid <= hi\n// Discharged via Dual Simplex + Farkas multipliers.',
+        assumptions: '0 <= lo\nlo <= hi\n2*mid <= lo + hi\nlo + hi <= 2*mid + 1',
+        goal: 'lo <= mid && mid <= hi',
+      },
+      {
         id: 'bounds-ok',
         label: 'Safe indexing + len congruence',
-        snippet: '// Liquid type: get(xs, i: {v | 0 <= v && v < len(xs)}) when xs == ys\n// Proves safe access into ys via congruence len(xs) == len(ys).',
+        snippet: '// Liquid type: get(xs, i: {v | 0 <= v && v < len(xs)}) when xs == ys\n// Hits the zero-alloc QF_UFIDL fast path + EUF congruence.',
         assumptions: '0 <= i\ni < len(xs)\nxs == ys',
         goal: '0 <= i && i < len(ys)',
       },
@@ -117,18 +132,18 @@
         goal: 'i < len(xs)',
       },
       {
+        id: 'branch-bound',
+        label: 'Integer branch & bound',
+        snippet: '// 2*x + 3*y == 5 on 0 <= x,y <= 1 forces x == 1 && y == 1\n// Discharged by Dual Simplex + integer branch-and-bound.',
+        assumptions: '2*x + 3*y == 5\n0 <= x\nx <= 1\n0 <= y\ny <= 1',
+        goal: 'x == 1 && y == 1',
+      },
+      {
         id: 'safe-div',
         label: 'Safe division (v != 0)',
         snippet: '// Branch refinement: if x >= 1 || x <= -1 then safe_div(y, x)\n// Discharged by case split + two negative cycles.',
         assumptions: 'x >= 1 || x <= -1',
         goal: 'x != 0',
-      },
-      {
-        id: 'loop-step',
-        label: 'Loop step invariant',
-        snippet: '// Inside while (i < n): j = i + 1 preserves 1 <= j && j <= n.',
-        assumptions: '0 <= i\ni < n\nj == i + 1',
-        goal: '1 <= j && j <= n',
       },
       {
         id: 'contrapositive',
@@ -139,9 +154,9 @@
       },
     ];
 
-    // --- Minimal recursive-descent parser from Liquid VC text to RefinementVc JSON ---
+    // --- Recursive-descent parser from Liquid VC text to RefinementVc JSON (QF_UFLIA) ---
     function tokenize(src) {
-      const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-<>])|(-?\d+)|([A-Za-z_][A-Za-z0-9_]*))/gy;
+      const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-*<>])|(\d+)|([A-Za-z_][A-Za-z0-9_]*))/gy;
       const out = [];
       let pos = 0;
       while (pos < src.length) {
@@ -213,73 +228,114 @@
           return parseAtom();
         }
 
-        // Parse a term or constant or `term +/- const` or `term1 - term2`.
-        function parseTermAtom() {
+        function parseBareTerm() {
           const t = peek();
-          if (!t) throw new Error('Unexpected end of expression');
-          if (t.kind === 'num') { p++; return { term: 0, offset: t.val }; }
-          if (t.kind === 'id') {
-            p++;
-            if (eat('(')) {
-              const args = [];
-              const names = [];
-              do {
-                const a = parseTermAtom();
-                if (a.offset !== 0) throw new Error('Function arguments must be bare terms');
-                args.push(a.term);
-                names.push(terms[a.term].name || '0');
-              } while (eat(','));
-              if (!eat(')')) throw new Error(`Missing ) in ${t.val}(...)`);
-              return { term: internApp(t.val, args, `${t.val}(${names.join(', ')})`), offset: 0 };
-            }
-            return { term: internVar(t.val), offset: 0 };
+          if (!t || t.kind !== 'id') throw new Error(`Expected term identifier, got '${t?.val ?? 'EOF'}'`);
+          p++;
+          if (eat('(')) {
+            const args = [];
+            const names = [];
+            do {
+              const a = parseBareTerm();
+              args.push(a);
+              names.push(terms[a].name || '0');
+            } while (eat(','));
+            if (!eat(')')) throw new Error(`Missing ) in ${t.val}(...)`);
+            return internApp(t.val, args, `${t.val}(${names.join(', ')})`);
           }
-          throw new Error(`Expected term or integer, got '${t.val}'`);
+          return internVar(t.val);
         }
 
-        function parseLinearSide() {
-          const first = parseTermAtom();
-          if (eat('+')) {
-            const right = parseTermAtom();
-            if (right.term !== 0) throw new Error('QF_UFIDL supports term + constant, not term + term');
-            return { pos: first.term, neg: 0, offset: first.offset + right.offset };
+        // Parse general linear expression: sum(c_i * term_i) + constant.
+        function parseLinearExpr() {
+          const coeffs = new Map();
+          let constant = 0;
+          let sign = 1;
+          let first = true;
+          while (true) {
+            if (eat('+')) { sign = 1; }
+            else if (eat('-')) { sign = -1; }
+            else if (!first) break;
+            first = false;
+
+            const t = peek();
+            if (!t) throw new Error('Unexpected end of linear expression');
+            if (t.kind === 'num') {
+              p++;
+              if (eat('*')) {
+                const tid = parseBareTerm();
+                coeffs.set(tid, (coeffs.get(tid) || 0) + sign * t.val);
+              } else {
+                constant += sign * t.val;
+              }
+            } else if (t.kind === 'id') {
+              const tid = parseBareTerm();
+              coeffs.set(tid, (coeffs.get(tid) || 0) + sign);
+            } else {
+              throw new Error(`Expected number or term, got '${t.val}'`);
+            }
           }
-          if (eat('-')) {
-            const right = parseTermAtom();
-            if (right.term === 0) return { pos: first.term, neg: 0, offset: first.offset - right.offset };
-            if (first.offset !== 0 || right.offset !== 0) throw new Error('Unsupported offset in term - term');
-            return { pos: first.term, neg: right.term, offset: 0 };
+          return { coeffs, constant };
+        }
+
+        function makeLe(coeffsMap, bound) {
+          const pairs = [...coeffsMap.entries()].filter(([, c]) => c !== 0);
+          // Emit fast-path DiffLe whenever the inequality is a difference constraint.
+          if (pairs.length === 1 && pairs[0][1] === 1) {
+            return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: 0, bound } };
           }
-          return { pos: first.term, neg: 0, offset: first.offset };
+          if (pairs.length === 1 && pairs[0][1] === -1) {
+            return { kind: 'atom', atom: { op: 'diff_le', lhs: 0, rhs: pairs[0][0], bound } };
+          }
+          if (pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) {
+            return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: pairs[1][0], bound } };
+          }
+          if (pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) {
+            return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[1][0], rhs: pairs[0][0], bound } };
+          }
+          return { kind: 'atom', atom: { op: 'linear_le', terms: pairs, bound } };
         }
 
         function parseAtom() {
-          const L = parseLinearSide();
+          const L = parseLinearExpr();
           const opTok = peek();
           if (!opTok || opTok.kind !== 'sym') throw new Error('Expected comparison operator (<=, <, >=, >, ==, !=)');
           const op = opTok.val;
           p++;
-          const R = parseLinearSide();
+          const R = parseLinearExpr();
 
-          // Normalize L op R into (u - v) op c.
-          if (L.neg !== 0 && R.pos !== 0) throw new Error('Only difference constraints x - y <= c are supported in QF_UFIDL');
-          const u = L.pos;
-          const v = L.neg !== 0 ? L.neg : R.pos;
-          const c = R.offset - L.offset;
+          // Normalize L op R into (L.coeffs - R.coeffs) op (R.constant - L.constant).
+          const diffCoeffs = new Map(L.coeffs);
+          for (const [tid, c] of R.coeffs.entries()) {
+            diffCoeffs.set(tid, (diffCoeffs.get(tid) || 0) - c);
+          }
+          const negCoeffs = new Map();
+          for (const [tid, c] of diffCoeffs.entries()) {
+            if (c !== 0) negCoeffs.set(tid, -c);
+          }
+          const rhs = R.constant - L.constant;
 
-          const diff = (lhs, rhs, bound) => ({ kind: 'atom', atom: { op: 'diff_le', lhs, rhs, bound } });
-          if (op === '<=') return diff(u, v, c);
-          if (op === '<') return diff(u, v, c - 1);
-          if (op === '>=') return diff(v, u, -c);
-          if (op === '>') return diff(v, u, -c - 1);
-          if (op === '==') {
-            if (c === 0) return { kind: 'atom', atom: { op: 'eq', lhs: u, rhs: v } };
-            return { kind: 'and', items: [diff(u, v, c), diff(v, u, -c)] };
+          if (op === '<=') return makeLe(diffCoeffs, rhs);
+          if (op === '<') return makeLe(diffCoeffs, rhs - 1);
+          if (op === '>=') return makeLe(negCoeffs, -rhs);
+          if (op === '>') return makeLe(negCoeffs, -rhs - 1);
+
+          // Check pure term == term or term != term for EUF.
+          const pairs = [...diffCoeffs.entries()].filter(([, c]) => c !== 0);
+          if (rhs === 0 && pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) {
+            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[0][0], rhs: pairs[1][0] } };
+            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[0][0], rhs: pairs[1][0] } };
           }
-          if (op === '!=') {
-            if (c === 0) return { kind: 'atom', atom: { op: 'neq', lhs: u, rhs: v } };
-            return { kind: 'or', items: [diff(u, v, c - 1), diff(v, u, -c - 1)] };
+          if (rhs === 0 && pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) {
+            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[1][0], rhs: pairs[0][0] } };
+            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[1][0], rhs: pairs[0][0] } };
           }
+          if (rhs === 0 && pairs.length === 1 && Math.abs(pairs[0][1]) === 1) {
+            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[0][0], rhs: 0 } };
+            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[0][0], rhs: 0 } };
+          }
+          if (op === '==') return { kind: 'and', items: [makeLe(diffCoeffs, rhs), makeLe(negCoeffs, -rhs)] };
+          if (op === '!=') return { kind: 'or', items: [makeLe(diffCoeffs, rhs - 1), makeLe(negCoeffs, -rhs - 1)] };
           throw new Error(`Unsupported operator '${op}'`);
         }
 
@@ -316,13 +372,30 @@
         }
         return lines.join('\n');
       }
+      if (proof.node === 'farkas') {
+        const lines = [];
+        for (const c of proof.congruences) {
+          lines.push(`${indent}Congruence: ${termName(terms, c.lhs)} == ${termName(terms, c.rhs)}`);
+        }
+        lines.push(`${indent}Farkas linear combination (0 <= negative RHS):`);
+        for (const ft of proof.terms) {
+          const mult = ft.den === '1' ? ft.num : `${ft.num}/${ft.den}`;
+          const lhs = ft.terms.length
+            ? ft.terms.map(([t, c]) => `${c}*${termName(terms, t)}`).join(' + ')
+            : '0';
+          lines.push(`${indent}  (${mult}) * [${lhs} <= ${ft.bound}]`);
+        }
+        return lines.join('\n');
+      }
       if (proof.node === 'case_split') {
         const s = proof.split;
         const header = s.kind === 'trichotomy'
           ? `Trichotomy split on (${termName(terms, s.lhs)}, ${termName(terms, s.rhs)}):`
           : s.kind === 'disequality'
             ? `Disequality split on ${termName(terms, s.lhs)} != ${termName(terms, s.rhs)}:`
-            : `Disjunction split (${proof.branches.length} branches):`;
+            : s.kind === 'integer_branch'
+              ? `Integer branch on ${termName(terms, s.term)} <= ${s.floor} vs >= ${s.floor + 1}:`
+              : `Disjunction split (${proof.branches.length} branches):`;
         const sub = proof.branches.map((b, i) => `${indent}  Branch ${i + 1}:\n${formatProof(terms, b, indent + '    ')}`);
         return `${indent}${header}\n${sub.join('\n')}`;
       }
@@ -420,7 +493,7 @@
         document.getElementById('verdict-badges').innerHTML = badges.join('');
         const stats = check.stats;
         document.getElementById('timing-line').textContent =
-          `solve ${solveMs.toFixed(2)} ms · independent verify ${verifyMs.toFixed(2)} ms · ${stats.branches_explored} branch(es) · ${stats.idl_runs} IDL run(s) · ${stats.congruence_steps} congruence(s)` +
+          `solve ${solveMs.toFixed(2)} ms · independent verify ${verifyMs.toFixed(2)} ms · ${stats.branches_explored} branch(es) · ${stats.idl_runs} IDL run(s) · ${stats.simplex_pivots} simplex pivot(s) · ${stats.congruence_steps} congruence(s)` +
           (loadMs > 0 ? ` · WASM init ${loadMs.toFixed(0)} ms` : '');
         document.getElementById('raw-json').textContent = JSON.stringify({ vc, result: check }, null, 2);
       } catch (err) {
