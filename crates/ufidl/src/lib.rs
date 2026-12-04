@@ -9,15 +9,19 @@
 //!
 //! The [`verify`] module depends only on [`contract`] and never imports [`solver`].
 
+pub mod cdcl;
 pub mod contract;
 pub mod rat;
 pub mod simplex;
+pub mod smtlib;
 pub mod solver;
 pub mod verify;
 
+pub use cdcl::check_vc_cdcl;
 pub use contract::{
     Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, FarkasTerm, Formula,
-    ModelCertificate, RefinementVc, SplitKind, TermDef, UfidlError, UnsatProof,
+    ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
+pub use smtlib::SmtSession;
 pub use solver::{check_vc, SolveLimits};
 pub use verify::verify_result;

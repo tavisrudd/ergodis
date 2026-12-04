@@ -420,6 +420,7 @@ dependencies = [
  "ergodis-rules",
  "ergodis-sat",
  "ergodis-test-alloc",
+ "ergodis-ufidl",
  "ergodis-verify",
  "libc",
  "multiversion",

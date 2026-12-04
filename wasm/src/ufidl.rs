@@ -1,7 +1,7 @@
 //! Browser WebAssembly bindings for `QF_UFIDL` refinement-type checking and
 //! independent solver-free certificate verification.
 
-use ergodis_ufidl::{check_vc, verify_result, CheckResult, RefinementVc, SolveLimits};
+use ergodis_ufidl::{check_vc, verify_result, CheckResult, RefinementVc, SmtSession, SolveLimits};
 use wasm_bindgen::prelude::*;
 
 const MAX_VC_JSON_BYTES: usize = 256 << 10;
@@ -37,4 +37,18 @@ pub fn verify_ufidl_json(vc_json: &str, result_json: &str) -> Result<String, JsV
         .map_err(|e| JsValue::from_str(&format!("Invalid UFIDL result JSON: {e}")))?;
     verify_result(&vc, &result).map_err(|e| JsValue::from_str(&e.to_string()))?;
     Ok(r#"{"verified":true}"#.to_string())
+}
+
+/// Execute an incremental SMT-LIB2 (`QF_UFLIA`) script using the CDCL(T) solver
+/// and return newline-separated responses (`sat`, `unsat`, `unknown`, models).
+#[wasm_bindgen(js_name = runSmtLib)]
+pub fn run_smt_lib(script: &str) -> Result<String, JsValue> {
+    if script.len() > MAX_VC_JSON_BYTES {
+        return Err(JsValue::from_str("SMT-LIB2 script exceeds 256 KiB bound"));
+    }
+    let mut session = SmtSession::default();
+    let lines = session
+        .run_script(script)
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+    Ok(lines.join("\n"))
 }

@@ -228,6 +228,18 @@ fn verify_branch(
             verify_negative_cycle(vc, ctx, congruences, edges)
         }
         UnsatProof::Farkas { congruences, terms } => verify_farkas(vc, ctx, congruences, terms),
+        UnsatProof::CdclTheory { lemmas, .. } => {
+            for (idx, lemma) in lemmas.iter().enumerate() {
+                let mut lctx = BranchContext::default();
+                for atom in &lemma.premises {
+                    lctx.add_nnf(&Formula::Atom { atom: atom.clone() });
+                }
+                verify_branch(vc, &lctx, &lemma.proof, depth + 1).map_err(|e| {
+                    UfidlError(format!("CdclTheory lemma {idx} failed verification: {e}"))
+                })?;
+            }
+            Ok(())
+        }
         UnsatProof::CaseSplit { split, branches } => {
             let branch_formulas: Vec<Formula> = match split {
                 SplitKind::Disjunction { disjuncts } => {

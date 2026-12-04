@@ -35,7 +35,7 @@ pub enum TermDef {
 }
 
 /// Atomic predicate in `QF_UFLIA` (with `QF_UFIDL` fast path).
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Atom {
     /// Integer difference constraint: `lhs - rhs <= bound`.
@@ -129,6 +129,14 @@ pub enum SplitKind {
     IntegerBranch { term: u32, floor: i64 },
 }
 
+/// One independently checkable theory-conflict lemma (`premises => False`)
+/// learned during CDCL(T) search.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TheoryLemma {
+    pub premises: Vec<Atom>,
+    pub proof: UnsatProof,
+}
+
 /// Independently checkable proof that `assumptions /\ !goal` is unsatisfiable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "node", rename_all = "snake_case")]
@@ -151,6 +159,12 @@ pub enum UnsatProof {
     CaseSplit {
         split: SplitKind,
         branches: Vec<UnsatProof>,
+    },
+    /// CDCL(T) refutation consisting of independently checkable theory-conflict
+    /// lemmas and RUP-learned Boolean clauses.
+    CdclTheory {
+        lemmas: Vec<TheoryLemma>,
+        rup_clauses: Vec<Vec<u32>>,
     },
 }
 

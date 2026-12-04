@@ -139,6 +139,12 @@ enum Command {
         #[arg(long)]
         support: bool,
     },
+    /// Run an incremental SMT-LIB2 (`QF_UFLIA`) script using the CDCL(T) solver and verifier.
+    Smt {
+        /// SMT-LIB2 input file, or '-' for standard input.
+        #[arg(short, long, default_value = "-")]
+        input: PathBuf,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -1443,6 +1449,29 @@ fn main() -> Result<()> {
             write_json(&verify_hall(input, &certificate)?)
         }
         Command::RulesCert { input, support } => write_json(&rules_cert(&input, support)?),
+        Command::Smt { input } => {
+            let script = read_text(&input)?;
+            let mut session = ergodis_ufidl::SmtSession::default();
+            let lines = session
+                .run_script(&script)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            for line in lines {
+                println!("{line}");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn read_text(path: &Path) -> Result<String> {
+    if path == Path::new("-") {
+        let mut buf = String::new();
+        io::stdin()
+            .read_to_string(&mut buf)
+            .context("Failed to read stdin")?;
+        Ok(buf)
+    } else {
+        std::fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))
     }
 }
 
