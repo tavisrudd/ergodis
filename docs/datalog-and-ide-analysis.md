@@ -70,6 +70,34 @@ WASM):
      combining Datalog reachability with exact multi-budget discrete
      optimization in one browser session.
 
+## Model checking (TLA+ / finite-state protocols)
+
+Ergodis is not a drop-in TLA+, TLC, or Apalache replacement, but it already
+covers finite-state safety checking directly:
+
+- **Reachability and safety invariants:** Encode a finite transition system in
+  positive Boolean Datalog (`ergodis-rules` or `ergodis-datalog-module`) to
+  compute exact reachable states in milliseconds, with a
+  soundness-and-completeness certificate proving no reachable bad state was
+  missed.
+- **Shortest counterexample traces:** Weighted min-plus rules
+  (`RecursiveSession`) find the shortest path from an initial state to an
+  invariant violation, including on cyclic state graphs.
+- **Symmetry reduction and CEGAR checks:** Quotient and orbit compilers
+  collapse interchangeable processes with proof, and `Evolve` + `ergodis-verify`
+  admit sound reductions or refute unsound ones with concrete counterexamples.
+
+Current limits and planned exploration:
+
+- **No TLA+ / PlusCal / Veil frontend:** Transition systems are written in
+  Datalog, bounded Rel, JSON, or Rust.
+- **Finite bounded domains:** Like TLC or Alloy/Forge, Ergodis checks finite
+  instantiations; pair with Lean 4 or SMT induction for unbounded proofs.
+- **Planned exploration:** We plan to explore adding **temporal logic,
+  liveness, and fairness** (`<>`, `[]<>`, `~>`, lasso/Büchi cycle checking) and
+  broader **stratified negation and universal quantifiers** beyond positive
+  Datalog and bounded Rel.
+
 ## Pairing Ergodis with Z3 in a type system
 
 Ergodis does **not** try to replace Z3's full SMT-LIB2 theory stack (linear real
