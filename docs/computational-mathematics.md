@@ -14,6 +14,12 @@ role is fast exact finite-field, combinatorial, and relational computation,
 independent verification (`ergodis-verify`), and direct proof export into
 Lean 4.
 
+Ergodis originally came out of computational mathematics research over the
+summer of 2026
+([math-papers-summary](https://github.com/tavisrudd/math-papers-summary)), and
+in particular the work on compositional recovery
+([compositional-recovery](https://github.com/tavisrudd/compositional-recovery)).
+
 ## The producer / verifier split
 
 A clean computational supplement distinguishes two kinds of program:
