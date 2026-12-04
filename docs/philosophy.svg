@@ -34,77 +34,77 @@
   <rect x="36" y="64" width="1128" height="154" rx="14" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
   <text x="56" y="90" class="band-label-muted">Traditional general-purpose solvers (SAT, SMT, MILP, CP-SAT)</text>
 
-  <rect x="56" y="106" width="230" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="56" y="106" width="224" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
   <text x="72" y="132" class="heading-muted">Structured problem</text>
   <text x="72" y="156" class="body-muted">Symmetries, finite fields,</text>
   <text x="72" y="176" class="body-muted">repeated blocks, recursion</text>
 
-  <path d="M286 152 H334" class="arrow-muted"/>
+  <path d="M280 152 H324" class="arrow-muted"/>
 
-  <rect x="342" y="106" width="246" height="92" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
-  <text x="358" y="132" class="heading-muted">Flatten to generic model</text>
-  <text x="358" y="156" class="body-muted">Domain symmetries, spans, and</text>
-  <text x="358" y="176" class="body-muted">parametric grids are flattened</text>
+  <rect x="332" y="106" width="244" height="92" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
+  <text x="348" y="132" class="heading-muted">Flatten to generic model</text>
+  <text x="348" y="156" class="body-muted">Domain symmetries, spans, and</text>
+  <text x="348" y="176" class="body-muted">parametric grids are flattened</text>
 
-  <path d="M588 152 H636" class="arrow-muted"/>
+  <path d="M576 152 H620" class="arrow-muted"/>
 
-  <rect x="644" y="106" width="236" height="92" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
-  <text x="660" y="132" class="heading-muted">Per-query search</text>
-  <text x="660" y="156" class="body-muted">Re-solve each budget; recover</text>
-  <text x="660" y="176" class="body-muted">structure at runtime</text>
+  <rect x="628" y="106" width="234" height="92" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
+  <text x="644" y="132" class="heading-muted">Per-query search</text>
+  <text x="644" y="156" class="body-muted">Re-solve each budget; recover</text>
+  <text x="644" y="176" class="body-muted">structure at runtime</text>
 
-  <path d="M880 152 H928" class="arrow-muted"/>
+  <path d="M862 152 H906" class="arrow-muted"/>
 
-  <rect x="936" y="106" width="208" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-  <text x="952" y="132" class="heading-muted">Answer</text>
-  <text x="952" y="156" class="body-muted">No completeness proofs for</text>
-  <text x="952" y="176" class="body-muted">Datalog or multi-budget grids</text>
+  <rect x="914" y="106" width="230" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="930" y="132" class="heading-muted">Answer</text>
+  <text x="930" y="156" class="body-muted">No completeness proofs for</text>
+  <text x="930" y="176" class="body-muted">Datalog or budget grids</text>
 
   <!-- Row 2: Ergodis structure-compiling pipeline -->
   <rect x="36" y="236" width="1128" height="214" rx="14" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
   <text x="56" y="263" class="band-label">Ergodis: structure-compiling exact solver with independent verification</text>
 
-  <rect x="56" y="280" width="186" height="106" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <rect x="56" y="280" width="198" height="106" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
   <text x="70" y="306" class="heading">Structured input</text>
-  <text x="70" y="330" class="body">Optimization &amp; scheduling,</text>
+  <text x="70" y="330" class="body">Optimization, budgets,</text>
   <text x="70" y="350" class="body">Datalog / Rel, SAT &amp;</text>
   <text x="70" y="370" class="body">algebraic constraints</text>
 
-  <path d="M242 333 H274" class="arrow"/>
+  <path d="M254 333 H282" class="arrow"/>
 
-  <rect x="282" y="280" width="194" height="106" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
-  <text x="296" y="306" class="heading">Recognize / Evolve</text>
-  <text x="296" y="330" class="body">Extract symmetries,</text>
-  <text x="296" y="350" class="body">quotients, spans,</text>
-  <text x="296" y="370" class="body">or compact states</text>
+  <rect x="290" y="280" width="192" height="106" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="304" y="306" class="heading">Recognize / Evolve</text>
+  <text x="304" y="330" class="body">Extract symmetries,</text>
+  <text x="304" y="350" class="body">quotients, spans,</text>
+  <text x="304" y="370" class="body">or compact states</text>
 
-  <path d="M476 333 H508" class="arrow"/>
+  <path d="M482 333 H510" class="arrow"/>
 
-  <rect x="516" y="280" width="194" height="106" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
-  <text x="530" y="306" class="heading">Independent check</text>
-  <text x="530" y="330" class="body">Prove reduction safe</text>
-  <text x="530" y="350" class="body">for exact query, or</text>
-  <text x="530" y="370" class="body">refute it</text>
+  <rect x="518" y="280" width="192" height="106" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <text x="532" y="306" class="heading">Independent check</text>
+  <text x="532" y="330" class="body">Prove reduction safe</text>
+  <text x="532" y="350" class="body">for exact query, or</text>
+  <text x="532" y="370" class="body">refute it</text>
 
-  <path d="M710 333 H742" class="arrow"/>
+  <path d="M710 333 H738" class="arrow"/>
 
-  <rect x="750" y="280" width="194" height="106" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.8"/>
-  <text x="764" y="306" class="heading">Compiled kernel</text>
-  <text x="764" y="330" class="body">Zero-alloc hot loops,</text>
-  <text x="764" y="350" class="body">prepare-once surfaces,</text>
-  <text x="764" y="370" class="body">native + browser WASM</text>
+  <rect x="746" y="280" width="198" height="106" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.8"/>
+  <text x="760" y="306" class="heading">Compiled kernel</text>
+  <text x="760" y="330" class="body">Zero-alloc hot loops,</text>
+  <text x="760" y="350" class="body">prepare-once surfaces,</text>
+  <text x="760" y="370" class="body">native + browser WASM</text>
 
-  <path d="M944 333 H976" class="arrow"/>
+  <path d="M944 333 H972" class="arrow"/>
 
-  <rect x="984" y="280" width="160" height="106" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
-  <text x="998" y="306" class="heading">Verified result</text>
-  <text x="998" y="330" class="body">Original witness</text>
-  <text x="998" y="350" class="body">+ solver-free</text>
-  <text x="998" y="370" class="body">certificate check</text>
+  <rect x="980" y="280" width="164" height="106" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="994" y="306" class="heading">Verified result</text>
+  <text x="994" y="330" class="body">Original witness</text>
+  <text x="994" y="350" class="body">+ solver-free</text>
+  <text x="994" y="370" class="body">certificate check</text>
 
   <!-- Counterexample feedback loop -->
-  <path d="M613 386 V416 H379 V392" class="arrow-warn"/>
-  <text x="496" y="434" text-anchor="middle" class="warn-text">Bad shortcut rejected with concrete counterexample</text>
+  <path d="M614 386 V416 H386 V392" class="arrow-warn"/>
+  <text x="500" y="434" text-anchor="middle" class="warn-text">Bad shortcut rejected with concrete counterexample</text>
 
   <!-- Footer -->
   <text x="36" y="478" class="small">Standalone or in front of general solvers: compile structured cores in ms; fail closed so Gurobi, CP-SAT, Z3, or Kissat handle the residual.</text>

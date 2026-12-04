@@ -31,7 +31,7 @@
   <rect x="56" y="110" width="334" height="70" rx="9" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
   <text x="70" y="133" class="subhead">Structured problem families</text>
   <text x="70" y="153" class="body">Optimization &amp; scheduling · Datalog &amp; Rel</text>
-  <text x="70" y="171" class="body">Structured SAT &amp; constraints · Algebraic models</text>
+  <text x="70" y="171" class="body">Structured SAT &amp; parity · Algebraic models</text>
 
   <rect x="406" y="110" width="340" height="70" rx="9" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
   <text x="420" y="133" class="subhead">Untrusted proposers (Evolve &amp; external)</text>

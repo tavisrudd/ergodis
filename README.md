@@ -47,18 +47,18 @@ dominate, use a general solver directly.
 
 | Capability | Ergodis | Gurobi / HiGHS (MILP) | OR-Tools CP-SAT | Z3 (SMT) | Kissat / CryptoMiniSat (SAT) | Soufflé (Datalog) | DuckDB (SQL) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Discrete optimization & resource scheduling | ✓ | ✓ | ✓ | ◐ | — | — | — |
-| Recursive relational logic (positive Datalog / min-plus) | ✓ | — | — | ◐ | — | ✓ | ◐ |
-| Structured SAT, parity & constraint solving | ◐ (types / routes WIP) | — | ◐ | ✓ | ✓ | — | — |
-| Compiles symmetries, spans & quotients up front | ✓ | ◐ | ◐ | — | — | — | — |
-| Prepare-once, query-many budget surfaces | ✓ | — | — | — | — | — | — |
-| Solver-free certificates (incl. Datalog completeness) | ✓ | — | — | ◐ | ✓ (UNSAT) | — | — |
-| Checked adaptive shortcut discovery (Evolve) | ✓ | — | — | — | — | — | — |
-| Runs natively & in-browser WebAssembly | ✓ | — | — | ◐ | ◐ | — | ✓ |
-| Continuous variables & arbitrary side constraints | — | ✓ | ✓ (int) | ✓ | — | — | — |
-| General unstructured CDCL SAT | ◐ (in progress) | — | — | ✓ | ✓ | — | — |
+| Discrete optimization & resource scheduling | ✓ | ✓ | ✓ | ◐ | – | – | – |
+| Recursive relational logic (positive Datalog / min-plus) | ✓ | – | – | ◐ | – | ✓ | ◐ |
+| Structured SAT, parity & constraint solving | ◐ (types / routes WIP) | – | ◐ | ✓ | ✓ | – | – |
+| Compiles symmetries, spans & quotients up front | ✓ | ◐ | ◐ | – | – | – | – |
+| Prepare-once, query-many budget surfaces | ✓ | – | – | – | – | – | – |
+| Solver-free certificates (incl. Datalog completeness) | ✓ | – | – | ◐ | ✓ (UNSAT) | – | – |
+| Checked adaptive shortcut discovery (Evolve) | ✓ | – | – | – | – | – | – |
+| Runs natively & in-browser WebAssembly | ✓ | – | – | ◐ | ◐ | – | ✓ |
+| Continuous variables & arbitrary side constraints | – | ✓ | ✓ (int) | ✓ | – | – | – |
+| General unstructured CDCL SAT | ◐ (in progress) | – | – | ✓ | ✓ | – | – |
 
-Legend: `✓` primary strength · `◐` partial / in progress / via encoding · `—` outside scope (use the general solver directly).
+Legend: `✓` primary strength · `◐` partial / in progress / via encoding · `–` outside scope (use the general solver directly).
 
 See [DESIGN.md](DESIGN.md) for the four-layer architecture diagram and trust
 boundary (`ergodis-verify` is a small Rust trusted computing base (TCB)
