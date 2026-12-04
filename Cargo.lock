@@ -417,6 +417,7 @@ dependencies = [
  "ergodis-contract",
  "ergodis-datalog-module",
  "ergodis-residual-hitting",
+ "ergodis-rules",
  "ergodis-sat",
  "ergodis-test-alloc",
  "ergodis-verify",

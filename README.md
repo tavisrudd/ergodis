@@ -113,7 +113,7 @@ be driven from several environments:
 | **CLI (`ergodis`)** | Scripting, CI pipelines, and language-agnostic JSON stdin/stdout integration | [CLI](#cli-json-stdinstdout) |
 | **Python & Jupyter** | Persistent `ergodis-rpc` worker, notebooks, campaign proposer loops, and differential oracles | [python/README.md](python/README.md) |
 | **DuckDB & graph analytics** | SQL/Parquet/SBOM ingestion paired with certified Ergodis Datalog reachability | [Live SBOM demo](https://tavisrudd.github.io/ergodis/demos/real-dependencies) · [Datalog certificates](docs/datalog-certificates.md) |
-| **Lean 4 backend (`WeightedRules`)** | Term elaborators (`ergodis_solution`, `ergodis_improvement`, `ergodis_support_solution`) with kernel-checked certificates | [lean/README.md](lean/README.md) · `crates/rules/examples/lean_boundary_fixtures.rs` |
+| **Lean 4 backend (`Ergodis` / `WeightedRules`)** | Zero-Mathlib `ergodis_solve` & `by ergodis` tactic (`lean/core/`) plus Mathlib proofs (`lean/`) | [lean/README.md](lean/README.md) |
 | **Dense binary certificates** | High-throughput native/WASM binary framing with zero JSON on the hot path | [Dense certificate formats](#dense-binary-certificate-formats) |
 
 ### Rust library
@@ -190,6 +190,7 @@ cargo run --release -- demo-app --input examples/data/gpu-checkpoint-recovery.js
 | Command | Purpose |
 | :--- | :--- |
 | `schedule` | Optimize discrete choices under resource capacities (`--parallel`) |
+| `rules-cert` | Evaluate a finite weighted/Boolean rule program and emit a checked certificate (`--support`) |
 | `demo-app` | Run bundled domain case-study models ([see all 6 models](docs/domain-case-studies.md#run-the-bundled-demo-app-examples)) |
 | `compose` | Compose a labelled cost table through an outer layer (`--parallel`) |
 | `transfer`, `transfer-subspace`, `transfer-tower` | Exact finite-field transfer analysis and multi-layer witness replay |
@@ -214,13 +215,12 @@ for pure-Cargo vs. Nix setup and feature flags.
   weighted min-plus rules (`ergodis-rules` / `ergodis-datalog-module`) for
   certified transitive reachability — proving both which nodes are affected and
   that every omitted node is unreachable.
-- **Lean 4 backend (`lean/`):** The standalone `WeightedRules` Lake package
-  provides `ergodis_solution`, `ergodis_improvement`, and
-  `ergodis_support_solution` term elaborators that call `ergodis-rules-module`
-  over C ABI v1 and check returned certificates by Lean kernel reduction (zero
-  added axioms; see [lean/README.md](lean/README.md)).
-  `crates/rules/examples/lean_boundary_fixtures.rs` generates deterministic
-  boundary fixtures for Lean replay.
+- **Lean 4 backend (`lean/`):** `lean/core/` is a zero-Mathlib Lake package
+  providing `ergodis_solve` and the `by ergodis` tactic: it reflects a Lean
+  `Program` in memory, pipes it directly to `ergodis rules-cert --input -
+  --support`, and kernel-checks the one-pass support certificate with zero
+  added axioms. `lean/` also includes the Mathlib-backed `WeightedRules`
+  convergence and incremental-replay library (see [lean/README.md](lean/README.md)).
 
 ### Dense binary certificate formats
 

@@ -23,7 +23,7 @@ exclude = [".cargo/", "AGENTS.md", "CLAUDE.md", "PERFORMANCE.md", "evidence/", "
 
 [features]
 default = ["cli"]
-cli = ["dep:clap"]
+cli = ["dep:clap", "dep:ergodis-rules"]
 parallel = ["dep:libc", "dep:rayon"]
 large-css = []
 control-plane = []
@@ -33,6 +33,7 @@ ergodis-sat = { path = "crates/sat" }
 ergodis-certificate-codec = { path = "crates/certificate-codec" }
 ergodis-contract = { path = "crates/contract" }
 ergodis-residual-hitting = { path = "crates/residual-hitting" }
+ergodis-rules = { path = "crates/rules", optional = true }
 ergodis-verify = { path = "crates/verify" }
 anyhow = "1"
 blake3 = "1"

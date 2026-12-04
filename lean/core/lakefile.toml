@@ -1,0 +1,6 @@
+name = "Ergodis"
+defaultTargets = ["Ergodis"]
+
+# Zero-Mathlib Lean 4 core package: pure Init/Lean only.
+[[lean_lib]]
+name = "Ergodis"

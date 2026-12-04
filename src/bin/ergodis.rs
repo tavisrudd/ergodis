@@ -130,6 +130,15 @@ enum Command {
         #[arg(long)]
         certificate: PathBuf,
     },
+    /// Evaluate a finite weighted/Boolean rule program and emit a checked JSON certificate.
+    RulesCert {
+        /// JSON program input file (`finite-min-plus-rules.v1`), or '-' for standard input.
+        #[arg(short, long, default_value = "-")]
+        input: PathBuf,
+        /// Emit a one-pass support certificate (values, derivation ranks, and rule witnesses).
+        #[arg(long)]
+        support: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -483,17 +492,45 @@ struct ScheduleOutput {
     peak_pareto_states: u32,
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
-    let mut bytes = Vec::new();
+fn read_input_bytes(path: &Path) -> Result<Vec<u8>> {
     if path == Path::new("-") {
+        let mut bytes = Vec::new();
         io::stdin()
             .read_to_end(&mut bytes)
             .context("failed to read standard input")?;
+        Ok(bytes)
     } else {
-        bytes = std::fs::read(path)
-            .with_context(|| format!("failed to read input file {}", path.display()))?;
+        std::fs::read(path).with_context(|| format!("failed to read input file {}", path.display()))
     }
+}
+
+fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
+    let bytes = read_input_bytes(path)?;
     serde_json::from_slice(&bytes).context("invalid JSON input")
+}
+
+fn rules_cert(path: &Path, support: bool) -> Result<Value> {
+    let raw = read_input_bytes(path)?;
+    let source = ergodis_contract::rule_contract::decode_program(&raw)
+        .map_err(|err| anyhow::anyhow!("invalid finite weighted-rule program: {err:?}"))?;
+    let plan = ergodis_rules::WeightedRulePlan::new(source)
+        .map_err(|err| anyhow::anyhow!("failed to compile weighted-rule plan: {err:?}"))?;
+    let mut workspace = plan.workspace();
+    let certificate = plan
+        .certificate(&mut workspace)
+        .map_err(|err| anyhow::anyhow!("failed to evaluate weighted-rule certificate: {err:?}"))?;
+    plan.verify(&certificate)
+        .map_err(|err| anyhow::anyhow!("certificate verification failed: {err:?}"))?;
+    if support {
+        let support_cert = plan
+            .support_certificate(&workspace)
+            .map_err(|err| anyhow::anyhow!("failed to build support certificate: {err:?}"))?;
+        plan.verify_support(&support_cert)
+            .map_err(|err| anyhow::anyhow!("support certificate verification failed: {err:?}"))?;
+        serde_json::to_value(&support_cert).context("failed to serialize support certificate")
+    } else {
+        serde_json::to_value(&certificate).context("failed to serialize certificate")
+    }
 }
 
 fn write_json<T: Serialize>(value: &T) -> Result<()> {
@@ -1405,6 +1442,7 @@ fn main() -> Result<()> {
             let input = read_json(&input)?;
             write_json(&verify_hall(input, &certificate)?)
         }
+        Command::RulesCert { input, support } => write_json(&rules_cert(&input, support)?),
     }
 }
 

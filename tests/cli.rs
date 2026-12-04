@@ -444,3 +444,47 @@ fn transfer_tower_parallel_cli_matches_sequential_json() {
     };
     assert_eq!(run(false), run(true));
 }
+
+#[test]
+fn rules_cert_cli_emits_verified_support_certificate() {
+    let program = serde_json::json!({
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "domain": 4,
+        "relations": [{"name": "s", "arity": 1, "input": false}],
+        "facts": [
+            {"relation": "s", "tuple": [0], "cost": 0},
+            {"relation": "s", "tuple": [1], "cost": 2},
+            {"relation": "s", "tuple": [2], "cost": 3}
+        ],
+        "rules": [{
+            "head": {"relation": "s", "terms": [{"constant": 3}]},
+            "body": [
+                {"relation": "s", "terms": [{"constant": 1}]},
+                {"relation": "s", "terms": [{"constant": 2}]}
+            ]
+        }],
+        "symmetries": []
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ergodis"))
+        .args(["rules-cert", "--input", "-", "--support"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    serde_json::to_writer(child.stdin.take().unwrap(), &program).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cert: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(cert["schema"], "finite-min-plus-support-certificate.v1");
+    assert_eq!(cert["values"][0], 0);
+    assert_eq!(cert["values"][1], 2);
+    assert_eq!(cert["values"][2], 3);
+    assert_eq!(cert["values"][3], 5);
+}
