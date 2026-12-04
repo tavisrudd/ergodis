@@ -57,6 +57,7 @@ export const repositoryimage_exportBundle: (a: number) => [number, number, numbe
 export const repositoryimage_new: (a: number, b: number) => [number, number, number];
 export const repositoryimage_publish: (a: number, b: number, c: number) => [number, number];
 export const repositoryimage_snapshot: (a: number) => [number, number, number, number];
+export const runSmtLib: (a: number, b: number) => [number, number, number, number];
 export const solveCompositionJson: (a: number, b: number) => [number, number, number, number];
 export const verifyBundleJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const verifyRequiredAccess: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];

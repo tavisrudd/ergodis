@@ -1,5 +1,6 @@
-// Module Web Worker for QF_UFIDL refinement-type checking and independent verification.
-import init, { checkUfidlJson, verifyUfidlJson } from '/ergodis/core/pkg/ergodis_wasm.js';
+// Module Web Worker for QF_UFLIA refinement-type checking, CDCL(T) SMT-LIB2
+// execution, and independent solver-free verification.
+import init, { checkUfidlJson, verifyUfidlJson, runSmtLib } from '/ergodis/core/pkg/ergodis_wasm.js';
 
 let ready = null;
 
@@ -12,10 +13,26 @@ async function ensureReady() {
 }
 
 self.onmessage = async ({ data }) => {
-  const { id, vcJson } = data;
+  const { id, kind, vcJson, script } = data;
   try {
     const firstLoad = !ready;
     const { loadMs } = await ensureReady();
+
+    if (kind === 'smt') {
+      const t0 = performance.now();
+      const output = runSmtLib(script);
+      const solveMs = performance.now() - t0;
+      self.postMessage({
+        id,
+        result: {
+          output,
+          firstLoad,
+          loadMs: firstLoad ? loadMs : 0,
+          solveMs,
+        },
+      });
+      return;
+    }
 
     const t0 = performance.now();
     const resultJson = checkUfidlJson(vcJson);

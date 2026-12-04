@@ -215,6 +215,12 @@ export function readBundleContent(input: Uint8Array | number[], id: string): Uin
 export function readBundleContents(input: Uint8Array | number[], ids_json: string): Uint8Array;
 
 /**
+ * Execute an incremental SMT-LIB2 (`QF_UFLIA`) script using the CDCL(T) solver
+ * and return newline-separated responses (`sat`, `unsat`, `unknown`, models).
+ */
+export function runSmtLib(script: string): string;
+
+/**
  * Compile and query the legacy flat-label composition format.
  * Prime orders 2 through 251 and GF(4) (order 4, modulus x²+x+1) are supported.
  * Use `composeJson` for rectangular geometry and a distinct target table.
@@ -306,6 +312,7 @@ export interface InitOutput {
     readonly repositoryimage_new: (a: number, b: number) => [number, number, number];
     readonly repositoryimage_publish: (a: number, b: number, c: number) => [number, number];
     readonly repositoryimage_snapshot: (a: number) => [number, number, number, number];
+    readonly runSmtLib: (a: number, b: number) => [number, number, number, number];
     readonly solveCompositionJson: (a: number, b: number) => [number, number, number, number];
     readonly verifyBundleJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly verifyRequiredAccess: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];

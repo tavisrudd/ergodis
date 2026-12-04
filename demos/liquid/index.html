@@ -88,6 +88,7 @@
     <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Break it / Fix it (real code)</button>
     <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Liquid type inference (Houdini)</button>
     <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Custom VC &amp; tamper lab</button>
+    <button type="button" role="tab" id="tab-smt" aria-selected="false" aria-controls="panel-smt">4. SMT-LIB2 &amp; CDCL(T)</button>
   </div>
 
   <!-- TAB 1: Break it / Fix it in real functions -->
@@ -181,14 +182,45 @@
     </details>
   </section>
 
+  <!-- TAB 4: Interactive SMT-LIB2 & CDCL(T) Playground -->
+  <section id="panel-smt" class="tab-panel" role="tabpanel" aria-labelledby="tab-smt" hidden>
+    <div class="preset-row" id="smt-presets" role="group" aria-label="SMT-LIB2 presets"></div>
+    <div class="liq-grid">
+      <section class="liq-card" aria-labelledby="smt-edit-heading">
+        <h2 id="smt-edit-heading">SMT-LIB2 script (<code>QF_UFLIA</code>)</h2>
+        <p class="muted" id="smt-desc" style="margin:.25rem 0 .6rem"></p>
+        <label for="smt-in">Incremental script (<code>push</code>/<code>pop</code>, <code>check-sat</code>, <code>get-model</code>)</label>
+        <textarea id="smt-in" rows="16" spellcheck="false" style="min-height:17rem;font-family:var(--c-mono)"></textarea>
+        <div class="controls" style="margin-top:.75rem">
+          <button id="smt-run-btn" class="primary" type="button">Run SMT-LIB2 in WASM</button>
+        </div>
+        <p class="err-msg" id="smt-err" hidden></p>
+        <p class="muted" style="margin-top:.75rem">
+          Runs <code>runSmtLib</code> directly in the WebAssembly worker using Ergodis's CDCL(T) solver
+          (1-UIP Boolean learning + exact-rational Dual Simplex + EUF congruence closure + verified models).
+        </p>
+      </section>
+
+      <section class="liq-card" aria-labelledby="smt-res-heading">
+        <h2 id="smt-res-heading">Incremental session output</h2>
+        <div class="verdict-row" id="smt-badges"><span class="badge">Ready</span></div>
+        <div id="smt-steps"></div>
+        <label style="margin-top:.85rem">Raw SMT-LIB2 responses</label>
+        <div class="proof-box" id="smt-raw">Click "Run SMT-LIB2 in WASM" to execute.</div>
+        <p class="muted" id="smt-timing"></p>
+      </section>
+    </div>
+  </section>
+
   <details>
-    <summary>Scope note: QF_UFLIA in Ergodis WASM vs. full Z3</summary>
+    <summary>Scope note: QF_UFLIA + CDCL(T) in Ergodis WASM vs. full Z3</summary>
     <p class="muted">
       This kernel decides <code>QF_UFLIA</code> (uninterpreted functions + linear integer arithmetic via
-      exact-rational Dual Simplex + integer branch-and-bound + a zero-allocation <code>QF_UFIDL</code>
-      fast path) with solver-free Farkas and negative-cycle certificates in ~703 KiB total gzipped WASM
-      (~85 KiB incremental delta for <code>ergodis-ufidl</code>). Quantifiers, arrays, bitvectors, strings,
-      and nonlinear arithmetic remain outside scope (use Z3).
+      CDCL(T) 1-UIP Boolean learning, exact-rational Dual Simplex, integer branch-and-bound, and a
+      zero-allocation <code>QF_UFIDL</code> fast path) with incremental SMT-LIB2 (<code>push</code>/<code>pop</code>)
+      and solver-free Farkas/cycle certificates in ~703 KiB total gzipped WASM (~85 KiB incremental delta for
+      <code>ergodis-ufidl</code>). Quantifiers, arrays, bitvectors, strings, and nonlinear arithmetic remain
+      outside scope (use Z3).
     </p>
   </details>
 
@@ -399,6 +431,14 @@
       });
     }
 
+    function runSmtInWorker(script) {
+      const id = ++nextId;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, kind: 'smt', script });
+      });
+    }
+
     // Also allow verifying a tampered certificate directly via the same WASM verifier.
     let directWasm = null;
     async function verifyTamperedInWasm(vc, tamperedCheck) {
@@ -420,6 +460,7 @@
       ['tab-code', 'panel-code'],
       ['tab-infer', 'panel-infer'],
       ['tab-lab', 'panel-lab'],
+      ['tab-smt', 'panel-smt'],
     ];
     for (const [tid, pid] of tabs) {
       document.getElementById(tid).addEventListener('click', () => {
@@ -781,7 +822,7 @@
       snippetEl.textContent = preset.snippet;
       assumptionsEl.value = preset.assumptions;
       goalEl.value = preset.goal;
-      runLabCheck();
+      return runLabCheck();
     }
 
     async function runLabCheck() {
@@ -850,10 +891,240 @@
 
     document.getElementById('check-btn').addEventListener('click', runLabCheck);
 
-    // Initialize all three tabs cleanly.
-    await renderCodeDemo();
-    await runHoudini();
-    loadPreset(PRESETS[0]);
+    // =========================================================================
+    // TAB 4: Interactive SMT-LIB2 & CDCL(T) Playground
+    // =========================================================================
+    const SMT_PRESETS = [
+      {
+        id: 'incremental',
+        label: 'Incremental push/pop VCs',
+        desc: 'Assert shared binary-search invariants once, then check a valid index obligation (unsat) and an over-strong obligation (sat + model) with push/pop.',
+        script: `; Incremental QF_UFLIA refinement session
+(set-logic QF_UFLIA)
+(declare-const lo Int)
+(declare-const hi Int)
+(declare-const mid Int)
+(declare-const len_arr Int)
+
+; Shared preconditions: 0 <= lo <= hi < len_arr, mid = floor((lo + hi)/2)
+(assert (<= 0 lo))
+(assert (<= lo hi))
+(assert (< hi len_arr))
+(assert (<= (* 2 mid) (+ lo hi)))
+(assert (<= (+ lo hi) (+ (* 2 mid) 1)))
+
+; Check 1: Is arr[mid] ever out of bounds? (unsat => safe!)
+(push 1)
+(assert (or (< mid 0) (>= mid len_arr)))
+(check-sat)
+(pop 1)
+
+; Check 2: Is arr[mid + 1] always in bounds? (sat => counterexample!)
+(push 1)
+(assert (>= (+ mid 1) len_arr))
+(check-sat)
+(get-model)
+(pop 1)`,
+      },
+      {
+        id: 'cdcl_diamond',
+        label: 'CDCL(T) Boolean + LIA diamond',
+        desc: 'Combines Boolean disjunctions with linear integer bounds so the CDCL(T) loop learns 1-UIP theory lemmas instead of brute-force case splitting.',
+        script: `; CDCL(T) Boolean + linear integer arithmetic diamond
+(set-logic QF_UFLIA)
+(declare-const a Int)
+(declare-const x Int)
+(declare-const y Int)
+(declare-const z Int)
+
+(assert (or (= x 0) (= x 1)))
+(assert (or (= y 0) (= y 1)))
+(assert (or (= z 0) (= z 1)))
+(assert (or (<= (+ a x) 3) (>= a 10)))
+(assert (or (<= (+ a y) 3) (>= a 10)))
+(assert (or (<= (+ a z) 3) (>= a 10)))
+
+; Check 1: Force a into the forbidden gap [4, 9] => unsat
+(push 1)
+(assert (>= a 4))
+(assert (<= a 9))
+(check-sat)
+(pop 1)
+
+; Check 2: Relax to a >= 3 => sat with a = 3, x = y = z = 0
+(push 1)
+(assert (>= a 3))
+(assert (<= a 9))
+(check-sat)
+(get-model)
+(pop 1)`,
+      },
+      {
+        id: 'lease_bmc',
+        label: 'Mini BMC: lease fencing',
+        desc: '2-step bounded model check of a distributed lease protocol: proves stale writes are rejected with fencing tokens (unsat), then shows a concrete stale-write bug when the guard is removed (sat).',
+        script: `; Bounded model check (2 steps): distributed lease fencing
+(set-logic QF_UFLIA)
+(declare-const expA Int)
+(declare-const tA Int)
+(declare-const tB Int)
+(declare-const now Int)
+(declare-const local_clockA Int)
+(declare-const last_token Int)
+
+; Client A held lease (token tA, expires at expA).
+; After expiry (now >= expA), Client B acquires newer token tB > tA and writes.
+(assert (< tA tB))
+(assert (<= expA now))
+(assert (= last_token tB))
+; Client A's stale local clock still thinks lease is valid.
+(assert (< local_clockA expA))
+
+; Check 1 (WITH fencing guard): server requires token >= last_token.
+; Can stale Client A's write succeed? unsat => mutual exclusion holds!
+(push 1)
+(assert (>= tA last_token))
+(check-sat)
+(pop 1)
+
+; Check 2 (BUG: without fencing guard, relying only on local clock):
+; Can stale Client A overwrite Client B? sat => concrete bug trace!
+(push 1)
+(assert (< local_clockA expA))
+(check-sat)
+(get-model)
+(pop 1)`,
+      },
+      {
+        id: 'schedule_uf',
+        label: 'Scheduling + uninterpreted cost',
+        desc: 'Non-overlapping job scheduling with Boolean ordering choices, integer deadlines, and uninterpreted function congruence.',
+        script: `; Non-overlapping 2-job schedule + uninterpreted cost(job)
+(set-logic QF_UFLIA)
+(declare-const s1 Int)
+(declare-const s2 Int)
+(declare-const j1 Int)
+(declare-const j2 Int)
+(declare-fun cost (Int) Int)
+
+; Job 1 takes 3 slots, Job 2 takes 2 slots; neither may overlap.
+(assert (<= 0 s1))
+(assert (<= 0 s2))
+(assert (or (<= (+ s1 3) s2) (<= (+ s2 2) s1)))
+(assert (= j1 j2))
+(assert (>= (+ (cost j1) (cost j2)) 2))
+
+; Check 1: Deadline <= 5 slots => feasible schedule (sat + model)
+(push 1)
+(assert (<= (+ s1 3) 5))
+(assert (<= (+ s2 2) 5))
+(check-sat)
+(get-model)
+(pop 1)
+
+; Check 2: Deadline <= 4 slots => impossible (unsat)
+(push 1)
+(assert (<= (+ s1 3) 4))
+(assert (<= (+ s2 2) 4))
+(check-sat)
+(pop 1)`,
+      },
+    ];
+
+    const smtPresetsEl = document.getElementById('smt-presets');
+    const smtDescEl = document.getElementById('smt-desc');
+    const smtInEl = document.getElementById('smt-in');
+    const smtErrEl = document.getElementById('smt-err');
+    const smtBadgesEl = document.getElementById('smt-badges');
+    const smtStepsEl = document.getElementById('smt-steps');
+    const smtRawEl = document.getElementById('smt-raw');
+    const smtTimingEl = document.getElementById('smt-timing');
+
+    smtPresetsEl.innerHTML = SMT_PRESETS.map(p =>
+      `<button type="button" class="secondary" data-id="${p.id}" aria-pressed="false">${p.label}</button>`,
+    ).join('');
+    for (const btn of smtPresetsEl.querySelectorAll('button')) {
+      btn.addEventListener('click', () => loadSmtPreset(SMT_PRESETS.find(p => p.id === btn.dataset.id)));
+    }
+
+    function parseSmtTranscript(output) {
+      const steps = [];
+      const lines = output.split('\n');
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i].trim();
+        if (line === 'sat' || line === 'unsat' || line === 'unknown') {
+          steps.push({ verdict: line, model: null });
+          i++;
+        } else if (line.startsWith('(model')) {
+          const bindings = [];
+          i++;
+          while (i < lines.length && lines[i].trim() !== ')') {
+            const m = lines[i].match(/\(define-fun\s+(\S+)\s+\(\)\s+Int\s+(.+)\)/);
+            if (m) {
+              const rawVal = m[2].trim();
+              const neg = rawVal.match(/^\(-\s+(\d+)\)$/);
+              bindings.push({ name: m[1], value: neg ? `-${neg[1]}` : rawVal });
+            }
+            i++;
+          }
+          if (steps.length > 0) steps[steps.length - 1].model = bindings;
+          i++;
+        } else {
+          i++;
+        }
+      }
+      return steps;
+    }
+
+    async function runSmtScript() {
+      smtErrEl.hidden = true;
+      smtBadgesEl.innerHTML = '<span class="badge">Running CDCL(T) in WASM…</span>';
+      try {
+        const res = await runSmtInWorker(smtInEl.value);
+        const steps = parseSmtTranscript(res.output);
+        const badges = steps.map((s, idx) => {
+          const cls = s.verdict === 'unsat' ? 'ok' : (s.verdict === 'sat' ? 'bad' : '');
+          return `<span class="badge ${cls}">Check ${idx + 1}: ${s.verdict}</span>`;
+        });
+        smtBadgesEl.innerHTML = badges.length ? badges.join('') : '<span class="badge">No check-sat commands</span>';
+        smtStepsEl.innerHTML = steps.map((s, idx) => {
+          if (!s.model || s.model.length === 0) return '';
+          const rows = s.model.map(b => `<tr><td><code>${b.name}</code></td><td class="num">${b.value}</td></tr>`).join('');
+          return `<div style="margin:.6rem 0"><strong style="font-size:var(--c-fs-small)">Check ${idx + 1} verified model</strong>` +
+            `<table class="model-table"><thead><tr><th>Constant</th><th style="text-align:right">Value</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        }).join('');
+        smtRawEl.textContent = res.output || '(no output)';
+        smtTimingEl.textContent =
+          `CDCL(T) session ${res.solveMs.toFixed(2)} ms · ${steps.length} check-sat call(s)` +
+          (res.loadMs > 0 ? ` · WASM init ${res.loadMs.toFixed(0)} ms` : '');
+      } catch (err) {
+        smtBadgesEl.innerHTML = '<span class="badge bad">Script error</span>';
+        smtErrEl.textContent = String(err);
+        smtErrEl.hidden = false;
+        smtStepsEl.innerHTML = '';
+        smtRawEl.textContent = String(err);
+      }
+    }
+
+    function loadSmtPreset(preset) {
+      for (const b of smtPresetsEl.querySelectorAll('button')) {
+        b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
+      }
+      smtDescEl.textContent = preset.desc;
+      smtInEl.value = preset.script;
+      return runSmtScript();
+    }
+
+    document.getElementById('smt-run-btn').addEventListener('click', runSmtScript);
+
+    // Initialize all four tabs cleanly in parallel.
+    await Promise.all([
+      renderCodeDemo(),
+      runHoudini(),
+      loadPreset(PRESETS[0]),
+      loadSmtPreset(SMT_PRESETS[0]),
+    ]);
   </script>
 </main>
 </body>
