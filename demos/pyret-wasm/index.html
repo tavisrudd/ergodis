@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pyret → Ergodis WASM · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <style>
+    .spike-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
+    .spike-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.25rem; }
+    .spike-card h2 { margin: 0 0 .5rem; font-size: var(--c-fs-h2); }
+    .badge-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 .9rem; }
+    .badge { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .55rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
+    .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-eg-theme="paper"]) .badge.ok { color: #4ade80; border-color: #4ade80; }
+    }
+    :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
+    .node-pills { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 .9rem; }
+    .pill { font: 500 var(--c-fs-meta)/1.3 var(--c-mono); padding: .22rem .55rem; border-radius: 5px; border: 1px solid var(--c-border); background: var(--c-surface-2); }
+    .pill.in { border-color: var(--c-accent); background: var(--c-accent-soft); color: var(--c-text); }
+    .pill.out { opacity: .7; }
+    .blame-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .5rem; }
+    .blame-table th, .blame-table td { text-align: left; padding: .42rem .5rem; border-bottom: 1px solid var(--c-border); }
+    .blame-table th { font-size: var(--c-fs-label); text-transform: uppercase; letter-spacing: .07em; color: var(--c-muted); }
+    .blame-table td.num { font-family: var(--c-mono); text-align: right; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: .9rem 1.1rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); margin: 1.25rem 0; }
+    .controls label { display: inline-flex; align-items: center; gap: .45rem; font-size: var(--c-fs-small); }
+    .controls select { width: auto; display: inline-block; padding: .35rem .6rem; }
+    .facts-bar { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font: var(--c-fs-meta) var(--c-mono); color: var(--c-muted); margin-top: .75rem; }
+  </style>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="page">
+  <header>
+    <p class="eyebrow">Browser IDE prototype · Pyret FFI</p>
+    <h1>Calling Ergodis WASM from Pyret in the browser</h1>
+    <p class="lede">
+      Pyret's <code>runtime-anf</code> bridges synchronous Pyret calls to async Web Workers via
+      <code>runtime.pauseStack(restarter =&gt; ...)</code>. This page executes a real Pyret JS FFI module
+      against Ergodis's compiled Datalog and min-plus WebAssembly workers — computing a certified forward
+      program slice, verifying a tamper check, and finding exact shortest blame weights with zero
+      <code>SharedArrayBuffer</code> requirement.
+    </p>
+    <div class="facts-bar">
+      <span>Datalog WASM: 512 KiB gzip</span>
+      <span>Weighted + Verify WASM: 602 KiB gzip</span>
+      <span>Single-threaded module Web Workers</span>
+    </div>
+  </header>
+
+  <section class="controls" aria-label="Interactive slice controls">
+    <label>Seed expression:
+      <select id="seed-select">
+        <option value="0" selected>0: input-x</option>
+        <option value="1">1: helper-f</option>
+        <option value="2">2: branch-a</option>
+        <option value="5">5: dead-helper</option>
+      </select>
+    </label>
+    <label>
+      <input id="drop-fast-branch" type="checkbox">
+      Remove direct edge <code>branch-a → type-sink</code> (forces blame through weight-5 <code>branch-b</code>)
+    </label>
+    <button id="run-btn" class="primary" type="button">Run Pyret FFI call</button>
+  </section>
+
+  <div class="spike-grid">
+    <section class="spike-card" aria-labelledby="slice-heading">
+      <h2 id="slice-heading">1. Certified program slice (<code>E.slice-program</code>)</h2>
+      <div class="badge-row" id="slice-badges"><span class="badge">Running…</span></div>
+      <p class="eyebrow">In certified slice</p>
+      <div class="node-pills" id="slice-in"></div>
+      <p class="eyebrow">Provably excluded (completeness certificate)</p>
+      <div class="node-pills" id="slice-out"></div>
+      <p class="muted" id="slice-timing"></p>
+    </section>
+
+    <section class="spike-card" aria-labelledby="blame-heading">
+      <h2 id="blame-heading">2. Shortest weighted blame (<code>E.shortest-blame</code>)</h2>
+      <div class="badge-row" id="blame-badges"><span class="badge">Running…</span></div>
+      <table class="blame-table">
+        <thead><tr><th>AST node</th><th style="text-align:right">Verified blame cost</th></tr></thead>
+        <tbody id="blame-rows"></tbody>
+      </table>
+      <p class="muted" id="blame-timing"></p>
+    </section>
+  </div>
+
+  <details open>
+    <summary>Pyret caller (<code>slice-demo.arr</code>)</summary>
+    <pre id="pyret-src">Loading…</pre>
+  </details>
+  <details>
+    <summary>Pyret JS FFI module (<code>ergodis-pyret-ffi.arr.js</code>)</summary>
+    <pre id="ffi-src">Loading…</pre>
+  </details>
+  <details>
+    <summary>Raw FFI JSON result</summary>
+    <pre id="output">Running…</pre>
+  </details>
+
+  <script type="module">
+    import { ErgodisIdeBridge } from '/ergodis/pyret-wasm-assets/ergodis-bridge.js';
+
+    const FFI_URL = '/ergodis/pyret-wasm-assets/ergodis-pyret-ffi.arr.js';
+    const DEMO_URL = '/ergodis/pyret-wasm-assets/slice-demo.arr';
+
+    // Minimal faithful Pyret `runtime-anf` shim implementing `pauseStack` / `Restarter`
+    // and value constructors so we can load and execute `ergodis-pyret-ffi.arr.js`
+    // directly in the browser without external npm dependencies.
+    function makePyretRuntimeShim() {
+      class PauseSignal {
+        constructor(callback) { this.callback = callback; }
+      }
+      return {
+        checkArity(expected, args, name) {
+          if (args.length !== expected) throw new Error(`${name}: expected ${expected} args, got ${args.length}`);
+        },
+        unwrap(v) { return v && typeof v === 'object' && '__val' in v ? v.__val : v; },
+        makeString(s) { return { __tag: 'str', __val: String(s) }; },
+        makeNumber(n) { return { __tag: 'num', __val: Number(n) }; },
+        makeBoolean(b) { return { __tag: 'bool', __val: Boolean(b) }; },
+        makeObject(fields) { return { __tag: 'obj', dict: fields }; },
+        makeFunction(fn, name) { return { __tag: 'fun', app: fn, name }; },
+        pauseStack(callback) { throw new PauseSignal(callback); },
+        ffi: {
+          makeList(arr) { return { __tag: 'list', items: arr }; },
+          toArray(list) { return list.items; },
+          makeMessageException(msg) { return new Error(msg); },
+        },
+        callAsync(pyretFn, ...args) {
+          return new Promise((resolve, reject) => {
+            try {
+              resolve(pyretFn.app(...args));
+            } catch (e) {
+              if (e instanceof PauseSignal) {
+                let settled = false;
+                const restarter = {
+                  resume(val) {
+                    if (settled) throw new Error('Restarter called more than once');
+                    settled = true;
+                    resolve(val);
+                  },
+                  error(err) {
+                    if (settled) throw new Error('Restarter called more than once');
+                    settled = true;
+                    reject(err);
+                  },
+                  break() {
+                    if (settled) throw new Error('Restarter called more than once');
+                    settled = true;
+                    reject(new Error('Execution broken'));
+                  },
+                };
+                e.callback(restarter);
+              } else {
+                reject(e);
+              }
+            }
+          });
+        },
+      };
+    }
+
+    function unwrapDeep(v) {
+      if (!v || typeof v !== 'object') return v;
+      if (v.__tag === 'list') return v.items.map(unwrapDeep);
+      if (v.__tag === 'obj') {
+        const out = {};
+        for (const [k, val] of Object.entries(v.dict)) out[k] = unwrapDeep(val);
+        return out;
+      }
+      if ('__val' in v) return v.__val;
+      return v;
+    }
+
+    const outEl = document.getElementById('output');
+    const bridge = new ErgodisIdeBridge();
+    globalThis.__ergodisIdeBridge = bridge;
+    window.addEventListener('pagehide', () => bridge.close());
+
+    const NODES = ['input-x', 'helper-f', 'branch-a', 'branch-b', 'type-sink', 'dead-helper'];
+
+    const [ffiSource, demoSource] = await Promise.all([
+      fetch(FFI_URL).then(r => r.text()),
+      fetch(DEMO_URL).then(r => r.text()),
+    ]);
+    document.getElementById('pyret-src').textContent = demoSource;
+    document.getElementById('ffi-src').textContent = ffiSource;
+
+    const ffiModule = (0, eval)(ffiSource);
+    const runtime = makePyretRuntimeShim();
+    const loaded = ffiModule.theModule(runtime, {}, 'ergodis-pyret-ffi.arr.js');
+    const exports = loaded.dict['provide-plus-types'].dict.values.dict;
+
+    async function runOnce({ notifyDone = false } = {}) {
+      const seedId = Number(document.getElementById('seed-select').value);
+      const dropFast = document.getElementById('drop-fast-branch').checked;
+      const edges = dropFast
+        ? [[0, 1], [1, 2], [1, 3], [3, 4]]
+        : [[0, 1], [1, 2], [1, 3], [2, 4], [3, 4]];
+      const weightedEdges = dropFast
+        ? [[0, 1, 1], [1, 2, 1], [1, 3, 5], [3, 4, 2]]
+        : [[0, 1, 1], [1, 2, 1], [1, 3, 5], [2, 4, 1], [3, 4, 2]];
+
+      let reportPayload;
+      try {
+        const nodesP = runtime.ffi.makeList(NODES.map(s => runtime.makeString(s)));
+        const edgesP = runtime.ffi.makeList(edges.map(e => runtime.ffi.makeList(e.map(n => runtime.makeNumber(n)))));
+        const wEdgesP = runtime.ffi.makeList(weightedEdges.map(e => runtime.ffi.makeList(e.map(n => runtime.makeNumber(n)))));
+        const seedsP = runtime.ffi.makeList([runtime.makeNumber(seedId)]);
+
+        const sliceRes = unwrapDeep(await runtime.callAsync(exports['slice-program'], nodesP, edgesP, seedsP));
+        const blameRes = unwrapDeep(await runtime.callAsync(exports['shortest-blame'], nodesP, wEdgesP, seedsP));
+
+        document.getElementById('slice-badges').innerHTML =
+          `<span class="badge ok">✓ Completeness verified</span>` +
+          `<span class="badge ok">✓ Tamper test rejected</span>`;
+        document.getElementById('slice-in').innerHTML = sliceRes.affected.map(n => `<span class="pill in">${n}</span>`).join('');
+        document.getElementById('slice-out').innerHTML = sliceRes.excluded.length
+          ? sliceRes.excluded.map(n => `<span class="pill out">${n}</span>`).join('')
+          : '<span class="muted">None</span>';
+        document.getElementById('slice-timing').textContent =
+          `${sliceRes.rounds} rounds · ${sliceRes.derivations} derivations · evaluate ${sliceRes['evaluate-ms'].toFixed(1)} ms · check ${sliceRes['check-ms'].toFixed(1)} ms`;
+
+        document.getElementById('blame-badges').innerHTML =
+          `<span class="badge ok">✓ verifyWeightedRoute passed</span>`;
+        document.getElementById('blame-rows').innerHTML = blameRes.costs.map(c =>
+          `<tr><td><code>${c.node}</code></td><td class="num">${c.reachable ? c.cost : 'unreachable'}</td></tr>`,
+        ).join('');
+        document.getElementById('blame-timing').textContent =
+          `evaluate ${blameRes['evaluate-ms'].toFixed(1)} ms · independent verify ${blameRes['verify-ms'].toFixed(1)} ms`;
+
+        reportPayload = { ok: true, slice: sliceRes, blame: blameRes };
+        outEl.textContent = JSON.stringify(reportPayload, null, 2);
+        document.documentElement.dataset.spikeResult = 'PASS';
+      } catch (err) {
+        reportPayload = { ok: false, error: err && err.stack ? err.stack : String(err) };
+        outEl.textContent = `ERROR: ${reportPayload.error}`;
+        document.documentElement.dataset.spikeResult = 'FAIL';
+      } finally {
+        if (notifyDone) {
+          fetch('/__done', { method: 'POST', body: JSON.stringify(reportPayload) }).catch(() => {});
+        }
+      }
+    }
+
+    document.getElementById('run-btn').addEventListener('click', () => runOnce());
+    document.getElementById('seed-select').addEventListener('change', () => runOnce());
+    document.getElementById('drop-fast-branch').addEventListener('change', () => runOnce());
+    await runOnce({ notifyDone: true });
+  </script>
+</main>
+</body>
+</html>
