@@ -1175,12 +1175,6 @@ pub fn admit_prepared(source: &PreparedSource<'_>) -> Result<Admitted, Error> {
     Ok(admit_prepared_facts(source)?.to_admitted())
 }
 
-/// Add fact records to an existing checked prepared admission.
-/// The opaque input can only be obtained through successful admission.
-pub fn admitted_from_prepared(admitted: &PreparedFacts<'_>) -> Admitted {
-    admitted.to_admitted()
-}
-
 /// A prepared admission without a record per fact.
 ///
 /// Each relation's facts are its tuples sorted ascending and distinct, stride
@@ -1209,7 +1203,99 @@ pub struct PreparedFacts<'a> {
     source_id: [u8; 32],
 }
 
+/// An admitted prepared source's metadata and identity, without its tuples.
+///
+/// Encoding and admission accept row slices only if their lengths match the
+/// original relation lengths and they hash to the stored prepared identity.
+#[derive(Debug)]
+pub struct PreparedBinding {
+    domain: u32,
+    relations: Vec<AdmittedRelation>,
+    rules: Vec<AdmittedRule>,
+    lengths: Vec<usize>,
+    source_id: [u8; 32],
+}
+
+impl PreparedBinding {
+    pub fn source_id(&self) -> [u8; 32] {
+        self.source_id
+    }
+
+    fn check_shape(&self, facts: &[&[u32]], object: BindingObject) -> Result<(), Error> {
+        if facts.len() != self.lengths.len()
+            || facts
+                .iter()
+                .zip(&self.lengths)
+                .any(|(rows, &len)| rows.len() != len)
+        {
+            return Err(Error::DatalogBinding(BindingRefusal {
+                object,
+                reason: BindingReason::RoundTripMismatch,
+            }));
+        }
+        Ok(())
+    }
+
+    /// Encode canonical rows only when they retain this checked source's identity.
+    pub fn encode(&self, facts: &[&[u32]]) -> Result<Vec<u8>, Error> {
+        self.check_shape(facts, BindingObject::PreparedEncoding)?;
+        encode_bound(
+            self.domain,
+            &self.relations,
+            &self.rules,
+            facts,
+            self.source_id,
+        )
+    }
+
+    /// Add fact records to canonical rows bound to the original checked source.
+    pub fn admitted(&self, facts: &[&[u32]]) -> Result<Admitted, Error> {
+        self.check_shape(facts, BindingObject::AdmittedSource)?;
+        if prepared_rows_identity(
+            self.domain,
+            &self.relations,
+            &self.rules,
+            facts.iter().copied(),
+        ) != self.source_id
+        {
+            return Err(Error::DatalogBinding(BindingRefusal {
+                object: BindingObject::AdmittedSource,
+                reason: BindingReason::IdentityMismatch,
+            }));
+        }
+        Ok(admitted_rows(
+            self.domain,
+            &self.relations,
+            &self.rules,
+            facts.iter().copied(),
+            self.source_id,
+        ))
+    }
+}
+
 impl<'a> PreparedFacts<'a> {
+    /// Retain checked metadata and identity without retaining any fact columns.
+    /// An all-zero identity, as used by [`admit_prepared_facts_without_identity`],
+    /// is replaced by the prepared identity computed from the admitted rows.
+    pub fn binding(&self) -> PreparedBinding {
+        PreparedBinding {
+            domain: self.domain,
+            relations: self.relations.clone(),
+            rules: self.rules.clone(),
+            lengths: self.facts.iter().map(|rows| rows.len()).collect(),
+            source_id: if self.source_id == [0; 32] {
+                self.identity()
+            } else {
+                self.source_id
+            },
+        }
+    }
+
+    /// Consume the checked source, moving its owned columns without copying them.
+    pub fn into_facts(self) -> Vec<Cow<'a, [u32]>> {
+        self.facts
+    }
+
     #[inline]
     pub fn domain(&self) -> u32 {
         self.domain
@@ -1235,27 +1321,6 @@ impl<'a> PreparedFacts<'a> {
         self.source_id
     }
 
-    /// Retain the checked admission independently of its borrowed input.
-    pub fn into_owned(self) -> PreparedFacts<'static> {
-        PreparedFacts {
-            domain: self.domain,
-            relations: self.relations,
-            rules: self.rules,
-            facts: self
-                .facts
-                .into_iter()
-                .map(|rows| Cow::Owned(rows.into_owned()))
-                .collect(),
-            source_id: self.source_id,
-        }
-    }
-
-    /// Complete a deferred identity from this admission's checked contents.
-    pub fn with_identity(mut self) -> Self {
-        self.source_id = self.identity();
-        self
-    }
-
     /// Facts in relation `relation`.
     pub fn count(&self, relation: usize) -> u32 {
         (self.facts[relation].len() / usize::from(self.relations[relation].arity)) as u32
@@ -1275,31 +1340,54 @@ impl<'a> PreparedFacts<'a> {
     /// The admitted form with one record per fact and the tuples in one
     /// relation-major pool, which is what [`admit_prepared`] returns.
     pub(crate) fn to_admitted(&self) -> Admitted {
-        let total: usize = self.facts.iter().map(|rows| rows.len()).sum();
-        let mut facts = Vec::with_capacity(self.fact_count() as usize);
-        let mut tuples = Vec::with_capacity(total);
-        for (index, (rows, relation)) in self.facts.iter().zip(&self.relations).enumerate() {
-            let arity = usize::from(relation.arity);
-            for row in 0..rows.len() / arity {
-                facts.push(AdmittedFact {
-                    offset: (tuples.len() + row * arity) as u32,
-                    relation: index as u32,
-                    index: facts.len() as u32,
-                });
-            }
-            tuples.extend_from_slice(rows);
-        }
-        Admitted {
-            domain: self.domain,
-            relations: self.relations.clone(),
-            rules: self.rules.clone(),
-            fact_count: facts.len() as u32,
-            facts,
-            tuples,
-            source_id: self.source_id,
-        }
+        admitted_rows(
+            self.domain,
+            &self.relations,
+            &self.rules,
+            self.facts.iter().map(|rows| &rows[..]),
+            self.source_id,
+        )
     }
+}
 
+fn admitted_rows<'a>(
+    domain: u32,
+    relations: &[AdmittedRelation],
+    rules: &[AdmittedRule],
+    rows: impl Iterator<Item = &'a [u32]> + Clone,
+    source_id: [u8; 32],
+) -> Admitted {
+    let total: usize = rows.clone().map(|rows| rows.len()).sum();
+    let fact_count: usize = rows
+        .clone()
+        .zip(relations)
+        .map(|(rows, relation)| rows.len() / usize::from(relation.arity))
+        .sum();
+    let mut facts = Vec::with_capacity(fact_count);
+    let mut tuples = Vec::with_capacity(total);
+    for (index, (rows, relation)) in rows.zip(relations).enumerate() {
+        let arity = usize::from(relation.arity);
+        for row in 0..rows.len() / arity {
+            facts.push(AdmittedFact {
+                offset: (tuples.len() + row * arity) as u32,
+                relation: index as u32,
+                index: facts.len() as u32,
+            });
+        }
+        tuples.extend_from_slice(rows);
+    }
+    Admitted {
+        domain,
+        relations: relations.to_vec(),
+        rules: rules.to_vec(),
+        fact_count: facts.len() as u32,
+        facts,
+        tuples,
+        source_id,
+    }
+}
+
+impl PreparedFacts<'_> {
     /// The facts of an admission in the prepared layout, one owned buffer per
     /// relation. `admitted` must come from [`admit_prepared`] or
     /// [`decode_prepared`]; any other layout is refused with
@@ -1727,14 +1815,17 @@ pub fn prepared_facts_identity(
     rules: &[AdmittedRule],
     facts: &[Cow<'_, [u32]>],
 ) -> [u8; 32] {
+    prepared_rows_identity(domain, relations, rules, facts.iter().map(|rows| &rows[..]))
+}
+
+fn prepared_rows_identity<'a>(
+    domain: u32,
+    relations: &[AdmittedRelation],
+    rules: &[AdmittedRule],
+    facts: impl Iterator<Item = &'a [u32]>,
+) -> [u8; 32] {
     let mut stream = Streaming::new(PREPARED_SCHEMA);
-    write_encoding(
-        domain,
-        relations,
-        rules,
-        facts.iter().map(|rows| &rows[..]),
-        &mut stream,
-    );
+    write_encoding(domain, relations, rules, facts, &mut stream);
     stream.finish()
 }
 

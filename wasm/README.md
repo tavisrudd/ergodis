@@ -1,115 +1,64 @@
-# Ergodis browser prototype
+# Ergodis in the browser (WebAssembly)
 
-> **Live demo:** You can try the published interactive web demo directly at
+> **Live demo:** Try the published interactive web demo directly at
 > **[https://tavisrudd.github.io/ergodis/](https://tavisrudd.github.io/ergodis/)**
 > without building locally.
 
-This package runs bounded Ergodis composition and campaign workflows locally
-in the browser. Dedicated Workers own synchronous WASM execution; the page
-renders controls and results. Native filesystem, Unix control, affinity and
-parallel-search APIs remain outside this package. The browser
-`CampaignSession` is a fixed workflow, not a general module loader. Provider
-execution uses a separate module Worker contract; see
-[module checkpoints](../docs/module-execution-checkpoints.md).
+This package compiles Ergodis's Rust solver kernels and independent certificate
+checkers to `wasm32-unknown-unknown` so scheduling surfaces, recursive Datalog
+queries, shortcut checking, and bounded discovery campaigns run locally inside
+browser Web Workers — with zero server round-trips. Dedicated Workers own
+synchronous WebAssembly (WASM) execution while the page renders controls and
+results. Native filesystem, Unix control, CPU affinity, and native
+parallel-search APIs remain outside this package. The browser `CampaignSession`
+is a fixed workflow, not a general module loader; provider execution uses a
+separate module Worker contract ([module checkpoints](../docs/module-execution-checkpoints.md)).
 
 ## Quickstart (build and serve locally)
 
 Run these flake entry points from the Ergodis checkout root:
 
-```text
+```sh
 nix run path:./nix#wasm-build
 nix run path:./nix#serve
 ```
 
 The [local workspace server](../docs/local-workspace.md) binds to
 `127.0.0.1:8765`; open `http://127.0.0.1:8765/` and choose a page, or open
-`http://127.0.0.1:8765/core/` for these pages directly. Use
-`nix run path:./nix#serve -- --port 8080` to choose another port. The flake pins the
-build tools; Cargo and wasm-pack may fetch dependencies on the first build.
-For manual development commands, enter `nix develop path:./nix#wasm`.
+`http://127.0.0.1:8765/core/` for these pages directly. Pass `-- --port 8080`
+to choose another port. The flake pins the build tools; Cargo and `wasm-pack`
+may fetch dependencies on the first build. For manual development commands,
+enter `nix develop path:./nix#wasm`.
 
-First-time visitors start at `index.html`, an overview of what Ergodis does
-with live examples that link to the pages described below.
+## Included browser pages
 
-Open `campaign.html` for campaign controls: create a bounded campaign, propose a
-coordinate restriction, check it, execute it, and export or import a checkpoint
-by hand. Its default specification is the four-rack stripe repair problem from
-`shortcut.html`, with a restriction the checker admits. The page shows the
-current evidence, coverage, cost and returned choices, or the counterexample a
-refuted restriction would lose. The browser client owns correlation and
-revisions; the portable Rust session crate owns campaign transitions, checking and
-solve policy through a Worker. The same page keeps the composition request
-playground, which sends raw JSON to a separate bounded Worker. See
-[browser control](../docs/browser-control.md) for the pages, lifetime and
-checkpoint limits.
+| Page | What it demonstrates locally in WebAssembly |
+| :--- | :--- |
+| `index.html` | Solver overview, four live interactive panels, and measured solver comparisons (wins and losses) |
+| `budgets.html` | Prepare-once `AllocationKernel` capacity surface answering every two-resource budget with a replayed plan |
+| `blast.html` | Recursive Datalog vulnerability blast radius with soundness-and-completeness certificates (plus tamper rejection) and multi-budget rollout planning (`PrecedenceSurfaceKernel`) |
+| `access.html` | Nested-group access-control Datalog audit, completeness certificate replay, minimal policy-fix proposals, and recursive minimum-cost attacker routes (`RecursiveSession`) |
+| `repair.html` | Exact linear/finite-field block repair via [dense composition results](../docs/composition-dense-results.md), comparing plan explosion against linear search |
+| `shortcut.html` | Checking three proposed repair shortcuts through `CampaignSession`, showing counterexamples for unsafe shortcuts and smaller exact solves for admitted ones |
+| `campaign.html` | Manual bounded campaign controls (create, propose, check, execute, export/import checkpoints) plus raw JSON playground ([browser control](../docs/browser-control.md)) |
+| `bundle.html` | Offline run-bundle inspection (up to 16 MiB), integrity checks, and explicit min-plus summary checking without executing a solver ([run bundles](../docs/run-bundles.md)) |
 
-Open `index.html` for live examples of what Ergodis does, beside a short
-table of measured wins and losses. `repair.html` finds the cheapest set of
-fragment reads that rebuilds a lost block, using the [dense composition result](../docs/composition-dense-results.md), and charts how
-the possible read plans grow against the search steps taken. `budgets.html`
-builds one `AllocationKernel` capacity surface and answers every network and
-disk-time budget on a grid, each with a plan the Worker replays.
-`shortcut.html` checks three repair shortcuts for a four-rack stripe through
-`CampaignSession` against every read plan; it shows each refutation's
-counterexample, the cost of trusting a refuted shortcut, and the admitted
-shortcut's smaller exact solve. `blast.html` marks one package of a synthetic
-package registry vulnerable and evaluates two recursive Datalog rules with the
-public Datalog provider module, loaded through `module-host.js` in a Worker. It
-shows every affected package, the dependency chain the derivation certificate
-records for any of them, and the independent checker's verdict on the whole
-certificate, including the replayed verification record and the rejection of a
-copy that omits one affected package. From the certified set it then derives
-the rebuild and redeploy tasks of up to three teams' packages and plans the
-rollout for every build-runner and deploy-slot budget on a grid with
-`PrecedenceSurfaceKernel` in `rollout-worker.js`: each budget gets a list
-schedule and a proved lower bound, and up to 63 tasks one search closes every
-gap the bounds leave, so every plan is the shortest. Past 63 tasks, or when
-the search exceeds its presized state capacity, each budget keeps its list
-schedule and lower bound, and the page shows the gap instead of calling the
-plan shortest. The page replays each plan and recomputes each bound.
-`access.html` audits a synthetic organisation's nested groups, roles and
-grants with the same Datalog module, through the shared `datalog-client.js`
-and `datalog-worker.js`. It shows who can reach each system, the certified
-route of every policy violator, the checker's verdict with the replayed record
-and the rejection of a copy that hides one violator. It then searches for the
-smallest fix: `proposeEvolutionJson` proposes edit sets from their scores, and
-each is evaluated with a rule that keeps the required access and its
-certificate checked, every single edit included. A last section evaluates a
-recursive minimum, the cheapest attacker route to each system, with
-`RecursiveSession` and checks one retraction through a cycle.
-Each page replays the returned plans, or checks the returned sets with a
-separate graph search, before showing them.
-Both Datalog pages generate their synthetic input inside the Datalog Worker
-(`DatalogClient.generate`), so large inputs never block the page, and build
-the prepared source (`datalog-prepared-request.v1`) there from the generated
-facts: each relation's facts are one ascending integer column, and
-`datalog-worker.js` writes the canonical binary encoding, so the module and
-its checker skip JSON admission. The worker hands certificates back as typed
-columns and forges the omission copies the pages show rejected. The check
-verdict shows the source form the verification record names.
-`DatalogClient.evaluate(request, { form: 'wire' })` still sends a JSON
-program. Each page then runs the same query on a ladder of sizes in a
-separate Worker and charts the browser's load, evaluation and check times
-(`ladder.js`, `scaling-chart.js`). When `datalog-scaling.json` is present,
-`engines.js` charts whole-process times measured outside the browser for
-Ergodis and other engines; without it that section stays hidden. See
+## Implementation and testing reference
+
+Both Datalog pages (`blast.html` and `access.html`) generate synthetic inputs
+inside `datalog-worker.js` (`DatalogClient.generate`) using the canonical binary
+`datalog-prepared-request.v1` encoding so large inputs never block the UI thread
+and the provider skips JSON admission; `DatalogClient.evaluate(request, { form: 'wire' })`
+remains available for JSON programs. Each page also runs a scaling ladder in a
+separate Worker (`ladder.js`, `scaling-chart.js`) and charts whole-process
+external solver timings when `datalog-scaling.json` is present. See
 [Datalog certificates](../docs/datalog-certificates.md).
 
 `nix run path:./nix#wasm-build` also builds `crates/datalog-module` for
 `wasm32-unknown-unknown` and packages it under `www/datalog-module/` as
 `manifest.json`, `LEGAL-NOTICE.txt` and the content-named `SHA256.wasm`, the
-layout `module-host.js` checks before it compiles the module. Like `www/pkg/`,
-that directory is generated and not tracked; the blast-radius and access pages
-both load it.
-
-Open `bundle.html` to inspect an offline run bundle without a campaign. The
-file limit is 16 MiB; the existing portable parser owns integrity, included-parent
-checks and missing-dependency diagnostics. Inspection never runs the solver or
-checks mathematics. See [run bundles](../docs/run-bundles.md).
-The page also offers explicit checking of supported min-plus snapshots and
-fresh-UUIDv7 child bundle downloads with a chosen specification/mode. Checking
-covers supplied summaries only; forks carry no inherited evidence authority and
-do not execute or resume a solver.
+layout `module-host.js` checks before compiling the module. Like `www/pkg/`,
+that directory is generated and not tracked.
 
 `executeReductionJson` is a second bounded export for the core schema-1
 reduction-language document. It calls the core-owned cold parser, finite

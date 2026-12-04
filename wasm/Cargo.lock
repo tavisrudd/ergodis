@@ -124,6 +124,7 @@ dependencies = [
  "ergodis-certificate-codec",
  "ergodis-contract",
  "ergodis-residual-hitting",
+ "ergodis-sat",
  "ergodis-verify",
  "multiversion",
  "num-bigint",
@@ -183,6 +184,15 @@ dependencies = [
  "sha2",
  "thiserror",
  "uuid",
+]
+
+[[package]]
+name = "ergodis-sat"
+version = "0.1.0"
+dependencies = [
+ "multiversion",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

@@ -823,6 +823,96 @@ fn sorted_facts_give_both_routes_the_same_certificates_apart_from_the_identity()
     }
 }
 
+/// Preparing a static index must not retain additional full copies of its
+/// caller-owned tuples. This counts calling-thread heap bytes, not peak RSS.
+#[test]
+fn prepared_blast_limits_serial_preparation_peak() {
+    let program = sorted_blast_program(32_768);
+    let input = owned(&program);
+    let tuple_bytes = input.facts.iter().map(Vec::len).sum::<usize>() * std::mem::size_of::<u32>();
+    // Allow two tuple-sized allocations for ordered rows and index row IDs,
+    // eight bytes per domain value for index starts, and 128 KiB for metadata
+    // and small relations. The caller's fact buffers precede this scope.
+    let budget = 2 * tuple_bytes + program.domain as usize * 8 + 128 * 1024;
+    let (plan, peak) =
+        crate::allocation_counter::peak_bytes(|| prepared_plan(&input, program.domain).unwrap());
+    assert_eq!(plan.source(), &SourceForm::Prepared);
+    assert!(
+        peak <= budget,
+        "preparation peak {peak} exceeds {budget} bytes"
+    );
+}
+
+/// A built plan retains the checked source even after the caller changes and
+/// releases the buffers that were passed to the prepared constructor.
+#[test]
+fn a_prepared_plan_outlives_its_input_for_both_proof_modes() {
+    let program = sorted_blast_program(96);
+    let original = owned(&program);
+    let baseline = prepared_plan(&original, program.domain).unwrap();
+    let expected_source = baseline.prepared_encoding().unwrap();
+    let mut baseline_space = baseline.workspace().unwrap();
+    let expected_work = baseline.evaluate_into(&mut baseline_space).unwrap();
+    let expected_certificate = baseline.certificate(&baseline_space).unwrap();
+    let expected_ranked = baseline.ranked_certificate(&baseline_space).unwrap();
+    let expected_certificate_bytes = serde_json::to_vec(&expected_certificate).unwrap();
+    let expected_ranked_bytes = serde_json::to_vec(&expected_ranked).unwrap();
+    let expected_blocks = baseline.ranked_round_blocks(&baseline_space).unwrap();
+
+    for proof_preparation in [false, true] {
+        let plan = {
+            let mut input = original.clone();
+            let relations = input.relations();
+            let bodies = input.bodies();
+            let rules = input.rules(&bodies);
+            let facts = input.facts();
+            let source = PreparedSource {
+                domain: program.domain,
+                relations: &relations,
+                rules: &rules,
+                facts: &facts,
+            };
+            let builder = Demand::prepared_builder(&source);
+            let builder = if proof_preparation {
+                builder.prepare_proofs()
+            } else {
+                builder
+            };
+            let plan = builder.build().unwrap();
+            for rows in &mut input.facts {
+                rows.fill(u32::MAX);
+            }
+            plan
+        };
+        let source = plan.prepared_encoding().unwrap();
+        assert_eq!(source, expected_source);
+        assert_eq!(plan.source_id(), baseline.source_id());
+        let mut workspace = plan.workspace().unwrap();
+        assert_eq!(plan.evaluate_into(&mut workspace).unwrap(), expected_work);
+        let certificate = plan.certificate(&workspace).unwrap();
+        let ranked_certificate = plan.ranked_certificate(&workspace).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&certificate).unwrap(),
+            expected_certificate_bytes
+        );
+        assert_eq!(
+            serde_json::to_vec(&ranked_certificate).unwrap(),
+            expected_ranked_bytes
+        );
+        let checked = derivation::check(Source::Prepared(&source), &certificate).unwrap();
+        assert_eq!(plan.verify(&certificate).unwrap(), checked);
+        assert_eq!(plan.verify_ranked(&ranked_certificate).unwrap(), checked);
+        assert_eq!(
+            plan.ranked_round_blocks(&workspace).unwrap(),
+            expected_blocks
+        );
+        assert_eq!(
+            ranked::check(Source::Prepared(&source), &ranked_certificate).unwrap(),
+            checked
+        );
+    }
+}
+
 #[test]
 fn a_fact_on_a_derived_relation_is_admitted_on_both_paths() {
     // The wire path admits a fact on any declared relation, derived ones

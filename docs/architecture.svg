@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">Ergodis layered architecture and independent trust boundary</title>
+  <desc id="desc">Ergodis separates four layers: untrusted problem inputs and Evolve discovery proposers, structure-compiling zero-allocation exact kernels, portable native and browser WebAssembly hosts, and an independent verifier trusted computing base (ergodis-verify depending only on ergodis-contract) that admits reductions and verifies certificates without importing the solver.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8.5,3 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-amber" markerWidth="9" markerHeight="9" refX="7.5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8.5,3 z" fill="#b45309"/>
+    </marker>
+    <style>
+      .title { font: 700 24px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .layer-title { font: 700 17px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .subhead { font: 700 14.5px system-ui, -apple-system, sans-serif; fill: #1e293b; }
+      .body { font: 13.5px system-ui, -apple-system, sans-serif; fill: #334155; }
+      .mono { font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #1e293b; }
+      .small { font: 13px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .amber { font: 700 13px system-ui, -apple-system, sans-serif; fill: #b45309; }
+      .arrow { stroke: #334155; stroke-width: 2.2; fill: none; marker-end: url(#arrow); }
+      .arrow-amber { stroke: #b45309; stroke-width: 2.2; fill: none; marker-end: url(#arrow-amber); }
+    </style>
+  </defs>
+
+  <rect width="1200" height="540" rx="18" fill="#f8fafc"/>
+  <text x="36" y="42" class="title">Ergodis architecture: four decoupled layers and a solver-free trust boundary</text>
+
+  <!-- Left column: 3 stacked layers -->
+  <!-- Layer 1: Problem & Discovery -->
+  <rect x="36" y="68" width="730" height="128" rx="14" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="56" y="96" class="layer-title">1. Problem models &amp; discovery (proposal authority only)</text>
+  <rect x="56" y="110" width="334" height="70" rx="9" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="70" y="133" class="subhead">Structured problem families</text>
+  <text x="70" y="153" class="body">Optimization &amp; scheduling · Datalog &amp; Rel</text>
+  <text x="70" y="171" class="body">Structured SAT &amp; constraints · Algebraic models</text>
+
+  <rect x="406" y="110" width="340" height="70" rx="9" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="420" y="133" class="subhead">Untrusted proposers (Evolve &amp; external)</text>
+  <text x="420" y="153" class="body">Propose symmetries, quotients, or shortcuts</text>
+  <text x="420" y="171" class="body">Cannot restrict exact search without admission</text>
+
+  <!-- Layer 2: Compiled Exact Kernels -->
+  <rect x="36" y="220" width="730" height="148" rx="14" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="56" y="248" class="layer-title">2. Structure-compiling exact kernels</text>
+  <rect x="56" y="262" width="334" height="88" rx="9" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
+  <text x="70" y="285" class="subhead">Cold compilation</text>
+  <text x="70" y="305" class="body">Validate input, quotient equivalent states,</text>
+  <text x="70" y="323" class="body">compile prepare-once surfaces, presize</text>
+  <text x="70" y="341" class="body">caller-owned workspaces</text>
+
+  <rect x="406" y="262" width="340" height="88" rx="9" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
+  <text x="420" y="285" class="subhead">Hot execution</text>
+  <text x="420" y="305" class="body">Zero heap allocation, iterative search,</text>
+  <text x="420" y="323" class="body">explicit work budgets, Rayon parallelism</text>
+  <text x="420" y="341" class="mono">ergodis · ergodis-rules · ergodis-sat · rel-*</text>
+
+  <!-- Layer 3: Portable Runtime & Hosts -->
+  <rect x="36" y="392" width="730" height="106" rx="14" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="56" y="420" class="layer-title">3. Portable runtime &amp; hosts (native x86-64 + browser WebAssembly)</text>
+  <rect x="56" y="434" width="690" height="48" rx="9" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="70" y="456" class="body">Rust library · CLI (<tspan class="mono">ergodis</tspan>) · Python RPC (<tspan class="mono">ergodis-rpc</tspan>) · Local server (<tspan class="mono">ergodis-serve</tspan>)</text>
+  <text x="70" y="474" class="body">Browser WebAssembly workers (<tspan class="mono">wasm32</tspan>) · Portable run bundles &amp; versioned provider ABI</text>
+
+  <!-- Vertical arrows between left layers -->
+  <path d="M223 196 V216" class="arrow"/>
+  <path d="M401 368 V388" class="arrow"/>
+
+  <!-- Right column: Independent Verifier TCB -->
+  <rect x="826" y="68" width="338" height="430" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="2.2" stroke-dasharray="8 5"/>
+  <text x="846" y="98" class="layer-title">4. Independent verifier TCB</text>
+  <text x="846" y="120" class="amber">Zero dependency on solver or host</text>
+
+  <rect x="846" y="138" width="298" height="114" rx="10" fill="#ffffff" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="862" y="164" class="subhead">Pre-solve admission check</text>
+  <text x="862" y="186" class="body">Verifies proposed reduction against</text>
+  <text x="862" y="206" class="body">canonical source identity. Returns</text>
+  <text x="862" y="226" class="body">in-memory admission or counterexample.</text>
+
+  <rect x="846" y="272" width="298" height="114" rx="10" fill="#ffffff" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="862" y="298" class="subhead">Post-solve certificate check</text>
+  <text x="862" y="320" class="body">Replays original-space witnesses,</text>
+  <text x="862" y="340" class="body">optimality bounds, and Datalog</text>
+  <text x="862" y="360" class="body">soundness-and-completeness records.</text>
+
+  <rect x="846" y="406" width="298" height="74" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="862" y="432" class="mono">ergodis-verify</text>
+  <text x="862" y="452" class="body">depends only on <tspan class="mono">ergodis-contract</tspan></text>
+  <text x="862" y="470" class="small">runs identically native or in browser WASM</text>
+
+  <!-- Cross-boundary arrows -->
+  <path d="M766 132 H820" class="arrow-amber"/>
+  <text x="795" y="122" text-anchor="middle" class="small">propose</text>
+
+  <path d="M826 236 H772" class="arrow-amber"/>
+  <text x="797" y="226" text-anchor="middle" class="small">admit</text>
+
+  <path d="M766 322 H820" class="arrow-amber"/>
+  <text x="795" y="312" text-anchor="middle" class="small">certify</text>
+
+  <!-- Footer -->
+  <text x="36" y="524" class="small">Serialized receipts carry no authority on their own; acceptance always requires running the matching checker in ergodis-verify.</text>
+</svg>

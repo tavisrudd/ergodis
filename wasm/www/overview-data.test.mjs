@@ -23,18 +23,22 @@ test('count measured inputs against completed eligible controls, retaining losse
   assert.equal(summarizeComparisons(groups).wins, 0);
 });
 
-test('threaded summary ratios follow the shipped cohort and selected thread counts', async () => {
+test('threaded summary separates the refreshed and retained thread counts', async () => {
   const data = JSON.parse(await readFile(new URL('./matched-solver-comparisons.json', import.meta.url)));
   const threaded = data.groups.find(group => group.id === 'datalog-threads');
-  const closure = comparison(threaded.rows.find(row => row.label === 'closure sparse, 4096'));
-  const triangle = comparison(threaded.rows.find(row => row.label === 'triangle dense, 1024'));
-  assert.equal(closure.best.id, 'souffle-n');
-  assert.equal(closure.ours.threads, 4);
-  assert.equal(closure.best.threads, 12);
-  assert.ok(closure.ratio > 6 && closure.ratio < 6.2);
-  assert.equal(triangle.ours.threads, 2);
-  assert.equal(triangle.best.threads, 8);
-  assert.ok(triangle.ratio > 3.1 && triangle.ratio < 3.2);
+  assert.deepEqual(threaded.measurement_dates, { ergodis: '2026-12-03', souffle: '2026-10', z3: '2026-10' });
+  assert.equal(threaded.historical, true);
+  for (const shown of threaded.rows) {
+    const ours = shown.arms.find(arm => arm.id === 'ergodis');
+    const souffle = shown.arms.find(arm => arm.id === 'souffle-n');
+    for (const [selected, counts] of [[ours, shown.thread_counts.ergodis], [souffle, shown.thread_counts.souffle]]) {
+      const fastest = counts.filter(arm => arm.status === 'ok').sort((a, b) => a.ms - b.ms)[0];
+      assert.equal(selected.threads, fastest.threads);
+      assert.equal(selected.ms, fastest.ms);
+    }
+    const compared = comparison(shown);
+    assert.equal(compared.ratio, compared.best.ms / ours.ms);
+  }
 });
 
 test('unavailable, tied and reversed timings never imply an Ergodis win', () => {

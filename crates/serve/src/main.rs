@@ -30,14 +30,14 @@ struct Cli {
     #[arg(long)]
     request_log: Option<PathBuf>,
     /// Navigation section to leave out of the sidebar (campaigns, demos,
-    /// examples or library); its pages are still served. Repeatable.
+    /// docs, examples or library); its pages are still served. Repeatable.
     #[arg(long = "hide-section", value_parser = parse_section)]
     hidden_sections: Vec<Section>,
 }
 
 fn parse_section(name: &str) -> Result<Section, String> {
     serde_json::from_value(serde_json::Value::String(name.to_owned())).map_err(|_| {
-        format!("unknown section {name:?}; expected campaigns, demos, examples or library")
+        format!("unknown section {name:?}; expected campaigns, demos, docs, examples or library")
     })
 }
 

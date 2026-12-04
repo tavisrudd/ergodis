@@ -1,15 +1,28 @@
 # Documentation guide
 
-Start with the [Ergodis README](../README.md) for an overview and quickstart,
-or try the [live interactive web demo](https://tavisrudd.github.io/ergodis/).
+Start with the [Ergodis README](../README.md) for an overview, tool comparison
+checklist, and 60-second quickstart, or try the
+[live interactive web demo](https://tavisrudd.github.io/ergodis/).
 New users and testers building locally should read the
-[getting started and testing guide](getting-started.md). The
+[getting started and testing guide](getting-started.md). AI agents and
+automated tool-use pipelines should start with the
+[AI agent cheatsheet](agent-guide.md). For the layered
+architecture, design philosophy, and solver-free trust boundary, see
+[DESIGN.md](../DESIGN.md) ([philosophy diagram](philosophy.svg),
+[architecture diagram](architecture.svg)). The
 [browser guide](../wasm/README.md) covers local WebAssembly builds, and the
 [Python guide](../python/README.md) shows how to call the Rust solver from
 Python.
 
 ## Choose a representation and solver
 
+- [Tailoring Ergodis to specialized domains](domain-case-studies.md): how
+  Ergodis adapts to distributed storage, GPU checkpoint recovery, supply-chain
+  audits, multi-budget scheduling, and quantum error correction, plus the
+  bundled `ergodis demo-app` models.
+- [Datalog & optimization for IDEs and formal methods](datalog-and-ide-analysis.md):
+  browser-native Datalog, shortest min-plus blame paths, completeness
+  certificates, pairing with Z3, and student/research project ideas.
 - [Optimization guide](../OPTIMIZATION.md): examples and the mathematical model.
 - [Allocation specializations](allocation-specializations.md): choosing an exact
   algorithm for resource-load families.

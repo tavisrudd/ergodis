@@ -8,7 +8,7 @@ use std::time::Instant;
 fn main() -> anyhow::Result<()> {
     let mut arguments = std::env::args();
     let path = arguments.nth(1).ok_or_else(|| {
-        anyhow::anyhow!("usage: vlsat_clique_certificate INSTANCE.cnf [--comparison|--check FILE|--decode FILE]")
+        anyhow::anyhow!("usage: vlsat_clique_certificate INSTANCE.cnf [--include-input-loading|--comparison|--check FILE|--decode FILE]")
     })?;
     let option = arguments.next();
     if matches!(option.as_deref(), Some("--check" | "--decode")) {
@@ -43,8 +43,10 @@ fn main() -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    let include_input_loading = option.as_deref() == Some("--include-input-loading");
     let comparison = match option.as_deref() {
         None => false,
+        Some("--include-input-loading") if arguments.next().is_none() => false,
         Some("--comparison") if arguments.next().is_none() => true,
         _ => anyhow::bail!("unknown or duplicate option"),
     };
@@ -63,8 +65,9 @@ fn main() -> anyhow::Result<()> {
         candidate.write(std::io::stdout().lock(), elapsed)?;
         return Ok(());
     }
+    let before_input = include_input_loading.then(Instant::now);
     let bytes = std::fs::read(path)?;
-    let start = Instant::now();
+    let start = before_input.unwrap_or_else(Instant::now);
     let input = Cnf::parse(&bytes, ergodis_sat::cnf::SOURCE_CAP)?;
     let proof = coloring::certify(&input, Limits::default())?
         .ok_or_else(|| anyhow::anyhow!("no coloring-clique obstruction found"))?;

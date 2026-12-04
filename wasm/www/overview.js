@@ -78,22 +78,29 @@ async function prove() {
 function fitVerdict(data) {
   const summary = summarizeComparisons(data.groups);
   const losses = summary.losses.map(loss => `${loss.solver} wins on ${loss.input}`);
-  $('fit-verdict').textContent = `Ergodis has the lower reported time in ${summary.wins} of the ${summary.total} ${summary.total === 1 ? 'comparison' : 'comparisons'} with current timings${losses.length ? `; ${losses.join('; ')}` : ''}.${summary.ties ? ` ${summary.ties} ${summary.ties === 1 ? 'comparison is' : 'comparisons are'} tied.` : ''} Each comparison is one input in a current plot against its fastest eligible completed control. Cold, warm, one-thread and fastest-thread cohorts are counted separately; historical reference plots are excluded.${summary.incomplete ? ` ${summary.incomplete} ${summary.incomplete === 1 ? 'input lacks' : 'inputs lack'} complete timings for both sides and ${summary.incomplete === 1 ? 'has' : 'have'} no speed ratio.` : ''} On the summary rows marked ✓, Ergodis also returns a certificate that an independent checker accepts; each row states whether building and checking are included in its time.`;
+  $('fit-verdict').textContent = `Ergodis has the lower reported time in ${summary.wins} of the ${summary.total} ${summary.total === 1 ? 'comparison' : 'comparisons'} with current timings${losses.length ? `; ${losses.join('; ')}` : ''}.${summary.ties ? ` ${summary.ties} ${summary.ties === 1 ? 'comparison is' : 'comparisons are'} tied.` : ''} Each comparison is one input in a current plot against its fastest eligible completed control. Cold, warm, one-thread and fastest-thread cohorts are counted separately. Historical reference plots and mixed-date Datalog plots are excluded.${summary.incomplete ? ` ${summary.incomplete} ${summary.incomplete === 1 ? 'input lacks' : 'inputs lack'} complete timings for both sides and ${summary.incomplete === 1 ? 'has' : 'have'} no speed ratio.` : ''} On the summary rows marked ✓, Ergodis also returns a certificate that an independent checker accepts; each row states whether building and checking are included in its time.`;
   $('fit-verdict').hidden = false;
   datalogComparisons(data);
 }
 function datalogComparisons(data) {
   const threaded = data?.groups.find(group => group.id === 'datalog-threads');
+  const dates = threaded?.measurement_dates;
   for (const row of document.querySelectorAll('#fit-table [data-datalog-input]')) {
     const input = threaded?.rows.find(input => input.label === row.dataset.datalogInput);
     const result = comparisonOutcome(input);
     row.classList.remove('win', 'loss');
     delete row.dataset.faster;
-    row.querySelector('[data-winner]').textContent = threaded?.historical ? `Historical: ${result.winner}` : result.winner;
+    const winnerPrefix = dates ? 'Mixed dates: ' : threaded?.historical ? 'Historical: ' : '';
+    row.querySelector('[data-winner]').textContent = winnerPrefix + result.winner;
     row.cells[2].classList.toggle('faster', Boolean(result.className));
     row.cells[1].textContent = result.best ? solverName(result.best) : 'Soufflé 2.5';
     row.querySelector('[data-ratio]').textContent = result.text ?? `${result.ratio > 1 ? `${formatRatio(result.ratio)} faster; ` : ''}${solverName(result.ours)} ${formatMs(result.ours.ms)} versus ${solverName(result.best)} ${formatMs(result.best.ms)}`;
-    row.querySelector('[data-clock]').textContent = result.best ? 'Historical cohort from October 2026, before later evaluator changes. Geometric means of native process times at each engine’s fastest measured thread count, including fact reads, evaluation and output. Ergodis also returns a checked certificate; proof construction and checking are separate. See the threaded Datalog plot above.' : 'Ergodis also returns a certificate; proof construction and checking are separate from the evaluator timing.';
+    const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+    const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const timingDates = dates && result.best
+      ? `Ergodis was measured on ${dateFormat.format(new Date(dates.ergodis))}. ${solverName(result.best)} retains its ${monthFormat.format(new Date(result.best.id === 'z3' ? dates.z3 : dates.souffle))} measurements. Ratios divide reported means from different dates.`
+      : 'Historical cohort from October 2026, before later evaluator changes.';
+    row.querySelector('[data-clock]').textContent = result.best ? `${timingDates} Geometric means of native process times at each engine’s fastest measured thread count, including fact reads, evaluation and output. Ergodis also returns a checked certificate; proof construction and checking are separate. See the threaded Datalog plot above.` : 'Ergodis also returns a certificate; proof construction and checking are separate from the evaluator timing.';
     if (result.className) {
       row.classList.add(result.className);
       row.dataset.faster = result.className === 'win' ? 'Ergodis' : solverName(result.best);

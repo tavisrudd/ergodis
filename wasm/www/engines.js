@@ -34,6 +34,10 @@ const PANELS = [
   { id: 'one', title: 'One thread each', engines: ['ergodis', 'souffle_1', 'duckdb_1', 'z3'] },
   { id: 'threads', title: 'Each engine at its fastest measured thread count', engines: ['ergodis_n', 'souffle_n', 'duckdb_n', 'typedb', 'z3'] },
 ];
+const Z3_PANELS = [
+  { id: 'z3-one', title: 'Z3 comparison, one thread each', engines: ['ergodis_z3', 'z3'], z3Cohort: true },
+  { id: 'z3-threads', title: 'Z3 comparison, Ergodis parallel', engines: ['ergodis_z3_n', 'z3'], z3Cohort: true },
+];
 const REFERENCE = 'lower_bound';
 const RELATIVE_TICKS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 const RELATIVE_CAP = RELATIVE_TICKS.at(-1);
@@ -53,7 +57,7 @@ const level = (a, b) => typeof a.ms_hi === 'number' && typeof b.ms_lo === 'numbe
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 /** The engines a row's threaded variant ran with, for labels. */
-const threads = (rows, key) => rows.map(row => row.engines[key]?.threads).find(Boolean);
+const threads = (rows, key) => [...new Set(rows.map(row => row.engines[key]?.threads).filter(Boolean))];
 
 /**
  * The fastest engine of `keys` at each row: `{ best, names, lead }`, where
@@ -127,7 +131,7 @@ function proofLine(rows) {
   return `Only Ergodis also returns a certificate for the whole answer: the rule and premises behind every derived fact, and a closed-world record that no rule derives anything more. An independent checker confirms it at every size. At the largest size, ${count(last.facts)} input facts, ${build}checking it takes ${formatMs(check.ms)}. The times below cover the answer alone, for every engine.`;
 }
 
-function summarise(rows, series, operation = false, singleThreadFastest = false) {
+function summarise(rows, series, operation = false, singleThreadFastest = false, splitZ3 = false) {
   const last = rows.at(-1);
   const parts = [];
   const label = key => series.find(s => s.key === key)?.label ?? ENGINES.find(e => e.key === key).label;
@@ -150,7 +154,8 @@ function summarise(rows, series, operation = false, singleThreadFastest = false)
   if (memory.length > 1) parts.push(`Peak memory at that size: ${memory.map(([s, m]) => `${s.label} ${count(Math.round(m))} MiB`).join('; ')}.`);
   const cpu = series.filter(s => s.threaded).map(s => [s, last.engines[s.key]]).filter(([, e]) => typeof e?.cpu_ms === 'number' && typeof e?.ms === 'number');
   if (cpu.length) parts.push(`CPU time at that size, which counts every thread: ${cpu.map(([s, e]) => `${s.label} ${formatMs(e.cpu_ms)} (${(e.cpu_ms / e.ms).toFixed(1)} per wall second)`).join('; ')}.`);
-  parts.push(operation && singleThreadFastest ? 'One thread had the lowest measured median for every engine among its measured thread counts. Ratios use medians; observed ranges are not confidence intervals.' : operation ? 'The second panel selects the lowest measured operation median from each engine’s measured thread counts, including one thread. Ratios use medians; observed ranges are not confidence intervals. Z3 4.16 Datalog has no threaded mode and appears only in the one-thread panel.' : 'The threaded runs use each engine, Ergodis included, at its fastest measured thread count. Level means their individual 95 per cent intervals overlap; ratios use reported means, not paired cross-cohort intervals. Z3 is serial in both panels.');
+  parts.push(operation && singleThreadFastest ? 'One thread had the lowest measured median for every engine among its measured thread counts. Ratios use medians; observed ranges are not confidence intervals.' : operation ? 'The second panel selects the lowest measured operation median from each engine’s measured thread counts, including one thread. Ratios use medians; observed ranges are not confidence intervals. Z3 4.16 Datalog has no threaded mode and appears only in the one-thread panel.' : 'The threaded scaling panel uses each engine’s fastest measured count. Individual 95 per cent intervals describe each arm. Ratios divide reported means across cohorts.');
+  if (splitZ3) parts.push('The two Z3 panels use Ergodis’s separate fixed-count cohort. Z3 runs on one thread in both.');
   if (series.some(s => s.key === 'typedb')) parts.push('TypeDB operation timing needs a refresh: its historical client clock includes Python startup, so it has no timing point or speed ratio.');
   return parts.join(' ');
 }
@@ -230,10 +235,6 @@ export async function renderEngines(root, query, { cohort = 'current' } = {}) {
     const paired = pairedRows.get(row.facts);
     if (data.host_id && data.host_id === pairedData?.host_id && sameHashes(row.input_sha256, paired?.input_sha256) && row.output_sha256 === paired?.output_sha256) {
       Object.assign(row.engines, paired.engines);
-      // Select one displayed native measurement while retaining both cohorts in the source.
-      for (const [display, source] of [['ergodis', 'ergodis_z3'], ['ergodis_n', 'ergodis_z3_n']]) {
-        if (timed(paired.engines[source])) row.engines[display] = paired.engines[source];
-      }
       merged++;
     }
     // Historical TypeDB client process clocks include Python startup.
@@ -247,28 +248,33 @@ export async function renderEngines(root, query, { cohort = 'current' } = {}) {
       row.engines[fastest]?.threads === 1 && timed(row.engines[serial]) &&
       row.engines[serial].ms === row.engines[fastest].ms &&
       row.engines[serial].status === row.engines[fastest].status));
-  const series = ENGINES.filter(e => !(singleThreadFastest && e.threaded) && !['ergodis_z3', 'ergodis_z3_n', 'ergodis_default_bound'].includes(e.key) && rows.some(row => row.engines[e.key])).map(e => {
+  const splitZ3 = merged > 0;
+  const series = ENGINES.filter(e => !(singleThreadFastest && e.threaded) && e.key !== 'ergodis_default_bound' && rows.some(row => row.engines[e.key])).map(e => {
     if (operation && e.threaded) return { ...e, label: e.label.replace('(all threads)', '(best measured thread count)') };
-    const n = e.threaded ? threads(rows, e.key) : null;
-    return n ? { ...e, label: e.label.replace('(all threads)', n === 1 ? '(one thread)' : `(${n} threads)`) } : e;
+    if (!e.threaded) return e;
+    const counts = threads(rows, e.key);
+    const n = counts.length === 1 ? counts[0] : null;
+    return { ...e, label: e.label.replace('(all threads)', n === 1 ? '(one thread)' : n ? `(${n} threads)` : '(best measured thread count)') };
   });
   const $ = id => root.querySelector(`#${id}`);
   root.hidden = false;
   // Every size has a certificate measurement when the checker ran on all of
   // them; the qualifier and the marks appear only then.
   const certified = operation ? rows.every(row => row.proof_verified === true) : rows.every(row => timed(row.engines.ergodis_check));
-  const panels = PANELS.map(panel => {
-    const keys = panel.engines.filter(k => series.some(s => s.key === k) && !(operation && query === 'access' && panel.id === 'threads' && k === 'z3'));
+  const panels = [...PANELS, ...(splitZ3 ? Z3_PANELS : [])].map(panel => {
+    const keys = panel.engines.filter(k => series.some(s => s.key === k) && !(k === 'z3' && (
+      splitZ3 ? !panel.z3Cohort : operation && query === 'access' && panel.id === 'threads'
+    )));
     const win = winners(rows, keys);
     const proofKey = panel.id === 'one' ? 'ergodis_proof' : 'ergodis_proof_n';
-    const drawn = [...keys, ...(operation && query === 'access' ? [proofKey] : []), REFERENCE].map(k => series.find(s => s.key === k)).filter(Boolean)
+    const drawn = [...keys, ...(operation && query === 'access' ? [proofKey] : []), ...(panel.z3Cohort ? [] : [REFERENCE])].map(k => series.find(s => s.key === k)).filter(Boolean)
       .map(s => s.key === REFERENCE ? { ...s, reference: true, muted: true, short: 'C search', label: `${s.label}, reference` }
-        : certified && (operation ? s.key.startsWith('ergodis_proof') : s.name === 'Ergodis') ? { ...s, short: `${s.short} ✓`, label: `${s.label} ✓` } : s);
+        : certified && !panel.z3Cohort && (operation ? s.key.startsWith('ergodis_proof') : s.name === 'Ergodis') ? { ...s, short: `${s.short} ✓`, label: `${s.label} ✓` } : s);
     return { ...panel, keys, win, drawn };
   }).filter(p => p.keys.length > 1);
   const chart = $('engines-chart');
   chart.innerHTML = `${operation ? `<p class="engine-proof">${escape(data.proof_note || 'Ergodis pays complete proof recording and original relation output; other engines return the complete can_access answers without proofs. Independent checking is separate.')}</p>` : ''}${certified && !operation ? `<p class="engine-proof"><span class="proof-mark" aria-hidden="true">✓</span><span>${escape(proofLine(rows))}</span></p>` : ''}<div class="engine-mode" role="group" aria-label="Chart scale"><button type="button" data-mode="relative" aria-pressed="true">Relative to the fastest</button><button type="button" data-mode="time" aria-pressed="false">Time</button></div>
-    <div class="engine-panels">${panels.map(p => `<section class="engine-panel" data-panel="${p.id}"><h3>${p.title}</h3><p class="engine-verdict">${escape(operation ? verdict(rows, p.win).replaceAll('is fastest', 'has the lowest measured median') : verdict(rows, p.win))}${certified && !operation ? ' <span class="engine-also">Only Ergodis also returns a checked certificate.</span>' : ''}</p>${winnerStrip(rows, p.win, p.drawn, certified && !operation)}<div class="engine-plot"></div><p class="engine-statuses">${escape(statusNote(rows, p.drawn))}${operation && query === 'access' && p.id === 'threads' ? ' Z3 4.16 Datalog has no threaded mode.' : ''}</p><p class="engine-reference">${escape(referenceNote(rows, p.win))}</p></section>`).join('')}</div>`;
+    <div class="engine-panels">${panels.map(p => `<section class="engine-panel" data-panel="${p.id}"><h3>${p.title}</h3><p class="engine-verdict">${escape(operation ? verdict(rows, p.win).replaceAll('is fastest', 'has the lowest measured median') : verdict(rows, p.win))}${certified && !operation && !p.z3Cohort ? ' <span class="engine-also">Only Ergodis also returns a checked certificate.</span>' : ''}</p>${winnerStrip(rows, p.win, p.drawn, certified && !operation && !p.z3Cohort)}<div class="engine-plot"></div><p class="engine-statuses">${escape(statusNote(rows, p.drawn))}${operation && query === 'access' && p.id === 'threads' ? ' Z3 4.16 Datalog has no threaded mode.' : ''}</p><p class="engine-reference">${escape(p.z3Cohort ? '' : referenceNote(rows, p.win))}</p></section>`).join('')}</div>`;
   chart.querySelectorAll('[data-cohort]').forEach(button => button.addEventListener('click', () => renderEngines(root, query, { cohort: button.dataset.cohort })));
   const clockLabel = operation ? 'operation time after runtime and input loading' : 'whole-process time';
   const draw = mode => {
@@ -305,7 +311,7 @@ export async function renderEngines(root, query, { cohort = 'current' } = {}) {
           const interval = typeof measurement.range_lo === 'number' ? ` · observed range ${formatMs(measurement.range_lo)}–${formatMs(measurement.range_hi)}` : typeof measurement.ms_lo === 'number' ? ` · ${formatMs(measurement.ms_lo)}–${formatMs(measurement.ms_hi)}` : '';
           const comparison = !point.comparable ? 'completed; comparators incomplete; no speed ratio'
             : measurement.ms === point.fastest ? (operation ? 'fastest measured median' : 'fastest reported mean') : `${ratio(measurement.ms / point.fastest)} the fastest`;
-          return `${timing}${interval} · ${comparison}${operation && measurement.threads ? ` · ${measurement.threads} ${measurement.threads === 1 ? 'thread' : 'threads'}${measurement.placement ? ` · ${measurement.placement}` : ''}` : ''}`;
+          return `${timing}${interval} · ${comparison}${measurement.threads ? ` · ${measurement.threads} ${measurement.threads === 1 ? 'thread' : 'threads'}${measurement.placement ? ` · ${measurement.placement}` : ''}` : ''}`;
         },
         tooltip: point => `${operation ? '<div>Operation median after runtime and input loading; Answer output for every engine; Ergodis + proofs additionally pays complete proof/export and both original relations. Checking separate.</div>' : ''}<br>${count(point.row.derived)} derived${point.row.nodes ? ` · ${count(point.row.nodes)} nodes` : ''}${p.drawn.filter(arm => point.row.engines[arm.key] && !timed(point.row.engines[arm.key])).map(arm => `<div class="chart-tooltip-row"><span>${escape(arm.name)}</span><b>${escape(statusText(point.row.engines[arm.key].status))}</b></div>`).join('')}`,
       });
@@ -316,8 +322,21 @@ export async function renderEngines(root, query, { cohort = 'current' } = {}) {
     draw(button.dataset.mode);
   }));
   draw('relative');
-  $('engines-summary').textContent = `Historical cohort. ${summarise(rows, series, operation, singleThreadFastest)}`;
-  $('engines-source').innerHTML = operation ? `Historical cohort from October 2026, before later evaluator changes. ${escape(block.label || '')}. ${escape(data.clock || '')} Medians with observed minimum–maximum ranges, not confidence intervals. The original scaling inputs retain their recorded operation clocks. Each best-count point selects the lowest confirmed median for that engine and size. Ergodis screens 1–12 threads plus faster-core SMT placements; Soufflé and DuckDB measure one and four threads. Native and peer sweeps are separate, with identical original inputs and outputs. Data: <code>${escape(data.evidence || 'access-operation-comparison.json')}</code>.` : `${block.label ? `${escape(block.label)}. ` : ''}Historical answer-output comparison from October 2026, before later evaluator changes: evaluation and requested relation output are timed; proof construction and checking are separate. These process-time points are not the newer full-proof operation measurements. Measured on ${escape(data.host ?? 'one machine')}; geometric means of repeated runs from process start to exit; the table gives each one's 95 per cent interval, peak memory and CPU time. Data: <code>${escape(data.evidence ?? 'datalog-scaling.json')}</code>${merged && pairedData?.evidence ? ` and <code>${escape(pairedData.evidence)}</code> (separate rotated cohorts and native revisions; verified identical input and output hashes on the same host; one displayed Ergodis baseline uses the Z3 cohort where available; ratios use displayed reported means, without paired cross-cohort confidence claims)` : ''} in the Ergodis repository. TypeDB timing refresh is pending; its historical client process clock includes Python startup.`;
+  const refreshed = !operation && data.native_date;
+  const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+  const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const summarySeries = splitZ3 ? series.filter(s => !['z3', 'ergodis_z3', 'ergodis_z3_n'].includes(s.key)) : series;
+  const controlMonth = refreshed ? monthFormat.format(new Date(data.control_date)) : null;
+  const prefix = refreshed ? `Ergodis refresh with ${controlMonth} controls.` : 'Historical cohort.';
+  $('engines-summary').textContent = `${prefix} ${summarise(rows, summarySeries, operation, singleThreadFastest, splitZ3)}`;
+  const scalingDates = refreshed
+    ? `Ergodis was measured on ${dateFormat.format(new Date(data.native_date))}. Scaling controls retain their ${controlMonth} measurements.`
+    : 'Historical answer-output comparison from October 2026, before later evaluator changes.';
+  const z3Source = splitZ3 && pairedData.measurement_dates
+    ? ` The Z3 panels use a separate Ergodis run from ${dateFormat.format(new Date(pairedData.measurement_dates.ergodis))} at fixed thread counts and retain ${monthFormat.format(new Date(pairedData.measurement_dates.z3))} Z3. Data: <code>${escape(pairedData.evidence)}</code> and <code>${escape(pairedData.comparator_evidence)}</code>.`
+    : splitZ3 ? ` The Z3 panels use a separate cohort with identical input and output hashes. Data: <code>${escape(pairedData.evidence)}</code>.` : '';
+  const scalingSource = `${block.label ? `${escape(block.label)}. ` : ''}${scalingDates} The process clock includes evaluation and the requested relation output. Proof construction and checking are measured separately. The table gives geometric means, individual 95 per cent intervals, peak memory and CPU time. Cross-date ratios divide reported means. Data: <code>${escape(data.evidence ?? 'datalog-scaling.json')}</code>${refreshed ? ` and <code>${escape(data.native_evidence)}</code>` : ''}.${z3Source} TypeDB timing refresh is pending because its historical client clock includes Python startup.`;
+  $('engines-source').innerHTML = operation ? `Historical cohort from October 2026, before later evaluator changes. ${escape(block.label || '')}. ${escape(data.clock || '')} Medians with observed minimum–maximum ranges, not confidence intervals. The original scaling inputs retain their recorded operation clocks. Each best-count point selects the lowest confirmed median for that engine and size. Ergodis, Soufflé and DuckDB ran at 1–12 threads. The Ergodis sweep also recorded faster-core SMT placements. Native and peer sweeps are separate, with identical original inputs and outputs. Data: <code>${escape(data.evidence || 'access-operation-comparison.json')}</code>.` : scalingSource;
   // The table marks each panel's fastest engine per size, and names it.
   const fastestKeys = rows.map((_, i) => new Set(panels.flatMap(p => p.win[i] ? p.keys.filter(k => k === p.win[i].best || (timed(rows[i].engines[k]) && level(rows[i].engines[p.win[i].best], rows[i].engines[k]))) : [])));
   const cell = (engine, fastest) => engine === undefined ? '<td class="num">–</td>' : timed(engine)

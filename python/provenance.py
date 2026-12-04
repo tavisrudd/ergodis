@@ -20,9 +20,12 @@ needs and the absolute location is only a leak.
 
 from __future__ import annotations
 
+import csv
+from datetime import date
 import os
 import platform
 import re
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -127,3 +130,46 @@ def public_path(path: str | os.PathLike[str]) -> str:
         return str(resolved.relative_to(ROOT))
     except ValueError:
         return resolved.name
+
+
+def run_date() -> str:
+    """Return the run's local calendar date."""
+    return date.today().isoformat()
+
+
+def checkout_revision(root: Path) -> tuple[str, bool]:
+    """Record the runner checkout separately from executable build metadata."""
+    git = ["git", "-C", str(root)]
+    revision = subprocess.check_output([*git, "rev-parse", "--short=8", "HEAD"], text=True).strip()
+    dirty = bool(subprocess.check_output([*git, "status", "--porcelain"]))
+    return revision, dirty
+
+
+def retained_build(path: Path, fingerprint: str) -> dict | None:
+    """Find the build record for a retained executable by name and digest."""
+    try:
+        with path.with_name("MANIFEST.tsv").open() as stream:
+            rows = list(csv.DictReader(stream, delimiter="\t"))
+    except FileNotFoundError:
+        return None
+    for row in reversed(rows):
+        if row["sha256"] == fingerprint and Path(row["path"]).name == path.name:
+            return {"source_revision": row["git_rev"], "source_dirty": row["dirty"] == "dirty",
+                    "sha256": fingerprint, "compiler": row["rustc"], "profile": row["profile"],
+                    "features": row["features"]}
+    return None
+
+
+def require_same_cohort(new, old, *, rows, protocol_fields, row_fields):
+    """Require the same host, measurement protocol and input/answer cohort."""
+    if new["host"]["host_id"] != old["host"]["host_id"]:
+        raise ValueError("cohorts were measured on different hosts")
+    for field in protocol_fields:
+        if new["protocol"][field] != old["protocol"][field]:
+            raise ValueError(f"cohort protocol {field} differs")
+    if new[rows].keys() != old[rows].keys():
+        raise ValueError("cohort instances differ")
+    for name, result in new[rows].items():
+        for field in row_fields:
+            if result[field] != old[rows][name][field]:
+                raise ValueError(f"{name}: cohort {field} differs")

@@ -1,0 +1,151 @@
+# Datalog, weighted rules, and optimization for interactive IDEs and formal methods
+
+Interactive programming environments, static debuggers, program slicers, and
+formal-methods teaching tools share a demanding set of constraints: they need
+**tractable, terminating reasoning** (unlike general Prolog search), **compact
+in-browser WebAssembly execution** (zero-install student and IDE workflows),
+**human-readable explanations and counterexamples**, and often a bridge between
+**relational graph queries (Datalog)** and **constraint optimization or SMT**.
+
+Ergodis provides a single Rust + WebAssembly engine combining positive Boolean
+Datalog, recursive weighted min-plus rules, exact discrete optimization, and
+independent solver-free certificate verification — designed to run identically
+on native servers and inside browser Web Workers.
+
+## Why this combination matters for IDEs and teaching
+
+| Capability | Prolog (embedded) | Soufflé (Datalog) | Z3 (SMT) | Ergodis (WASM + Native) |
+| :--- | :---: | :---: | :---: | :---: |
+| Guaranteed termination on cyclic graphs | — | ✓ | ◐ | ✓ |
+| Browser WebAssembly (compact, zero-install) | ◐ | — (native C++) | ◐ (large WASM) | ✓ (Web Worker) |
+| Recursive reachability & data-flow (Datalog) | ✓ | ✓ | ◐ | ✓ |
+| Recursive shortest-path / min-cost blame (min-plus) | ◐ | — | ◐ | ✓ |
+| Exact discrete optimization & multi-budget grids | — | — | ◐ | ✓ |
+| Completeness certificate (proves *non*-reachability) | — | — | — | ✓ (`ergodis-verify`) |
+| Concrete counterexamples for bad shortcuts/rewrites | — | — | ✓ (models) | ✓ |
+| Rich SMT theories (bitvectors, reals, arrays, UF) | — | — | ✓ | — (pair with Z3) |
+| Stratified negation / general non-monotonic rules | ✓ | ✓ | ✓ | ◐ (bounded Rel; positive core Datalog) |
+
+Legend: `✓` strong native support · `◐` partial / heavy encoding · `—` outside scope.
+
+## Worked example: program slicing and shortest blame paths
+
+Consider an IDE combining **set-based flow / soft-typing analysis** with
+**interactive backward/forward program slicing**. Two positive Datalog rules
+compute exact transitive dependence over a program's value-flow graph:
+
+```prolog
+flows_to(X, Y) :- edge(X, Y).
+flows_to(X, Z) :- edge(X, Y), flows_to(Y, Z).
+```
+
+With Ergodis's Datalog engine (`ergodis-rules` / `ergodis-datalog-module` in
+WASM):
+
+1. **Guaranteed termination on cycles:** Recursive loops and mutual recursion in
+   student programs terminate cleanly via semi-naive fixed-point evaluation — no
+   tabling pitfalls or infinite backtracking.
+2. **Certified "cannot affect" guarantees:** When the IDE tells a programmer
+   *"this edit cannot reach function `f`"*, Ergodis emits a **whole-model
+   soundness-and-completeness derivation certificate** checked by the tiny,
+   solver-free `ergodis-verify` crate right in the browser. Dropping even a
+   single affected node causes the checker to reject the certificate.
+3. **Shortest blame / explanation traces via weighted min-plus rules:**
+   Switching to `RecursiveSession` (weighted min-plus rules) computes the
+   **minimum-cost derivation path** from a source expression to a type error or
+   sink — giving an IDE the shortest, cleanest explanation chain to highlight
+   rather than an arbitrary witness.
+4. **Live interactive updates:** See the live browser demos running these exact
+   WASM engines on real graphs:
+   - [Who is affected](https://tavisrudd.github.io/ergodis/demos/affected) —
+     250,000-node transitive reachability + completeness proof + tamper
+     rejection in browser WASM.
+   - [Who can get in](https://tavisrudd.github.io/ergodis/demos/access) —
+     recursive Datalog policy audit, completeness proof, minimal fix proposals,
+     and recursive minimum-cost path (`RecursiveSession`).
+   - [Check a shortcut](https://tavisrudd.github.io/ergodis/demos/shortcut) —
+     how an independent checker proves a proposed reduction safe or refutes it
+     with a concrete counterexample.
+   - [Every budget at once](https://tavisrudd.github.io/ergodis/demos/budgets) —
+     combining Datalog reachability with exact multi-budget discrete
+     optimization in one browser session.
+
+## Pairing Ergodis with Z3 in a type system
+
+Ergodis does **not** try to replace Z3's full SMT-LIB2 theory stack (linear real
+arithmetic, bitvectors, uninterpreted functions, quantifiers). Instead, the two
+complement each other cleanly in an IDE or gradual/refinement type checker:
+
+- **Ergodis (in-browser WASM, sub-ms to ms):** Handles the high-frequency
+  structural layer — control-flow/data-flow reachability, program slicing,
+  set-based value flow, shortest blame paths, and finite discrete optimization —
+  with independently checkable certificates and zero server round-trips.
+- **Z3 (SMT backend):** Handles deep theory obligations (refinement predicates,
+  arithmetic invariants, array/bitvector constraints) only on the residual slice
+  that Ergodis's flow analysis identifies as relevant.
+
+## Calling the browser WASM engine from JavaScript / TypeScript
+
+The `wasm/` package compiles both the core engine and the Datalog provider
+module (`ergodis-datalog-module`) to `wasm32-unknown-unknown` behind dedicated
+Web Workers:
+
+```sh
+# Build the browser WASM package and Datalog provider locally
+nix run path:./nix#wasm-build
+nix run path:./nix#serve
+```
+
+Inside a browser app, `DatalogClient` evaluates programs off the main thread
+using either JSON (`form: 'wire'`) or canonical ascending-integer binary columns
+(`datalog-prepared-request.v1`) and invokes the independent checker in the same
+Worker:
+
+- `DatalogClient.evaluate(request)` — returns derived relations plus the
+  soundness-and-completeness certificate and checker verdict.
+- `RecursiveSession` — evaluates weighted min-plus recursive rules (shortest
+  explanation/blame paths) and supports incremental retraction checks.
+- `ergodis-verify` — compiles to WASM with zero dependency on the solver or host
+  runtime, making it a concrete, auditable trusted computing base (TCB) for
+  courses and IDE trust boundaries.
+
+See [Browser / WebAssembly guide](../wasm/README.md),
+[Datalog certificates](datalog-certificates.md), and
+[Weighted-rule contract](rule-contract.md) for the exact schemas and contracts.
+
+## Ideas for student and formal-methods projects
+
+1. **Browser-native program slicer with certified "unaffected" regions:**
+   Lower a small functional language's AST / IR (e.g., Pyret or a core lambda
+   calculus) into Datalog facts, compute forward/backward slices in Ergodis
+   WASM, and let students inspect both the derivation tree for included lines
+   and the completeness certificate proving excluded lines cannot be affected.
+2. **Shortest-path static debugger (min-plus blame traces):**
+   Encode set-based type/flow constraints as weighted recursive rules in
+   `RecursiveSession` so the IDE highlights the *shortest* flow path from a
+   value constructor to a type mismatch, rather than an arbitrary Prolog trace.
+3. **Hybrid Ergodis + Z3 refinement-type checker:**
+   Use Ergodis Datalog in the browser to slice only the definitions and flow
+   paths relevant to a refinement obligation, then discharge only the trimmed
+   arithmetic predicate with Z3.
+4. **Teaching proof-checking and TCB design with `ergodis-verify`:**
+   Because `ergodis-verify` depends only on `ergodis-contract` (never on the
+   solver), students can intentionally introduce bugs into a solver or tamper
+   with certificates and watch the independent checker catch missing tuples or
+   invalid reductions with concrete counterexamples.
+5. **Agent-proposed invariants with counterexample feedback:**
+   Pair an LLM or heuristic proposer with Ergodis's admission checker (see
+   [AI agent cheatsheet](agent-guide.md)) so students see how untrusted
+   generators can be safely bounded by an exact verifier.
+
+## Honest current boundaries
+
+- **Positive Datalog in the core WASM module:** `ergodis-datalog-module`
+  currently supports positive Boolean Datalog and `ergodis-rules` supports
+  nonnegative weighted min-plus rules. General stratified negation is not yet
+  exposed in the core WASM Datalog module (bounded scoped negation is under
+  active development in `ergodis-rel-frontend` / `ergodis-rel-driver`).
+- **No built-in SMT-LIB2 parser:** Pair with Z3 when you need arbitrary SMT
+  theories.
+- **License and toolchain:** Public core is `AGPL-3.0` (commercial licensing
+  available) and pins Rust `1.95.0` via `rust-toolchain.toml` and `nix/`.

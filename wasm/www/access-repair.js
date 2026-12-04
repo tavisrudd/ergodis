@@ -27,9 +27,10 @@ export async function showMinimalRepair(org, element) {
     for (const relation of INPUTS) {
       const column = org.relations[relation], end = first + column.length / 2;
       if (id >= first && id < end) {
-        const at = 2 * (id - first), item = document.createElement('li'), code = document.createElement('code');
+        const at = 2 * (id - first), item = document.createElement('li'), minus = document.createElement('span'), code = document.createElement('code');
+        minus.className = 'minus'; minus.setAttribute('aria-hidden', 'true'); minus.textContent = '−';
         code.textContent = `Delete fact ${id.toLocaleString('en-US')}: ${relation}(${org.names[column[at]]}, ${org.names[column[at + 1]]})`;
-        item.append(code); edits.append(item); break;
+        item.append(minus, code); edits.append(item); break;
       }
       first = end;
     }

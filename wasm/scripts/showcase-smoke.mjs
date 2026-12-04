@@ -9,7 +9,8 @@ import { accessRepairChecks, refusedAccessRepair } from './access-repair-smoke.m
 const ENGINE_PANELS = `
     const panels = [...document.querySelectorAll('#engines .engine-panel')];
     const operation = document.querySelector('#engines').dataset.cohort === 'current';
-    assert(text('engines-summary').startsWith('Historical cohort.') && text('engines-source').includes('before later evaluator changes'), 'historical engine cohort');
+    if (operation) assert(text('engines-summary').startsWith('Historical cohort.'), 'historical access cohort');
+    else assert(text('engines-summary').startsWith('Ergodis refresh with October 2026 controls.') && text('engines-source').includes('December 3, 2026') && text('engines-source').includes('October 2026'), 'dated scaling cohorts');
     if (operation) {
       assert(panels.length === 2, 'operation engine panels');
       for (const panel of panels) {
@@ -21,8 +22,8 @@ const ENGINE_PANELS = `
       assert(panels[0].querySelector('svg').getAttribute('aria-label').includes('Z3') && !panels[1].querySelector('svg').getAttribute('aria-label').includes('Z3'), 'Z3 has one measured thread mode');
       assert(document.querySelector('#engines .engine-proof').textContent.includes('independent checking is separate'), 'operation proof boundary');
     } else {
-    assert(panels.length === 2, 'engine panels ' + panels.length);
-    for (const panel of panels) {
+    assert(panels.length === 4, 'engine panels ' + panels.length);
+    for (const panel of panels.slice(0, 2)) {
       const verdict = panel.querySelector('.engine-verdict').textContent, cells = [...panel.querySelectorAll('.winners li')];
       assert(/ is fastest | are level /.test(verdict), 'engine verdict ' + verdict);
       assert(cells.length === engineRows - 1, 'engine winners ' + cells.length);
@@ -31,12 +32,13 @@ const ENGINE_PANELS = `
       for (const cell of cells.filter(cell => cell.dataset.completed)) assert(cell.textContent.includes('completes') && /[\\d,.]+ (ms|s)/.test(cell.textContent) && !cell.textContent.includes('ahead'), 'completed result hidden or ranked ' + cell.textContent);
       assert(panel.querySelector('svg line.baseline'), 'fastest rule');
       assert(verdict.endsWith('Only Ergodis also returns a checked certificate.'), 'certificate qualifier ' + verdict);
-      assert(/Z3/.test(panel.querySelector('svg').getAttribute('aria-label')), 'Z3 included with all competitors');
+      assert(!/Z3/.test(panel.querySelector('svg').getAttribute('aria-label')), 'Z3 is a separate cohort');
       assert(panel.querySelector('svg path.line.muted') && panel.querySelector('svg text.direct.muted')?.textContent === 'C search', 'grey C reference');
       const legend = panel.querySelector('.legend').textContent;
-      assert(legend.includes('Soufflé') && legend.includes('DuckDB') && legend.includes('Z3') && !legend.includes('Z3 cohort'), 'combined competitor legend ' + legend);
+      assert(legend.includes('Soufflé') && legend.includes('DuckDB') && !legend.includes('Z3'), 'combined competitor legend ' + legend);
       assert(panel.querySelector('.legend').firstElementChild.textContent.startsWith('Ergodis'), 'Ergodis first');
     }
+    for (const panel of panels.slice(2)) assert(/Z3/.test(panel.querySelector('svg').getAttribute('aria-label')), 'separate Z3 panels');
     assert(document.querySelectorAll('#engines-table td.fastest').length >= 2 * (engineRows - 1), 'fastest cells');
     const proof = document.querySelector('#engines .engine-proof')?.textContent ?? '';
     assert(/Only Ergodis also returns a certificate/.test(proof) && /checking it takes [\\d,.]+ (ms|s)/.test(proof) && /times below cover the answer alone/.test(proof), 'certificate line ' + proof);
@@ -49,12 +51,22 @@ const PAGES = [
     assert(document.getElementById('matched-solvers-heading').textContent === 'Matched solver comparisons', 'competitor-neutral heading');
     for (const group of comparisonData.groups) {
       const panel = document.querySelector('[data-comparison="' + group.id + '"]');
-      if (group.historical) assert(panel.querySelector('h3').textContent.startsWith('Historical:') && panel.querySelector('.status').textContent.includes('before selective static-index sizing'), 'historical cohort label ' + group.id);
+      if (group.measurement_dates) {
+        const status = panel.querySelector('.status').textContent;
+        assert(!panel.querySelector('h3').textContent.startsWith('Historical:') && status.includes(group.measurement_dates.ergodis) && status.includes('October 2026'), 'mixed-date cohort label ' + group.id);
+      } else if (group.historical) {
+        assert(panel.querySelector('h3').textContent.startsWith('Historical:') && panel.querySelector('.status').textContent.includes('before selective static-index sizing'), 'historical cohort label ' + group.id);
+      }
       const completed = group.rows.flatMap(row => row.arms.filter(arm => arm.status === 'ok' && arm.ms > 0));
       assert(panel.querySelectorAll('svg circle[data-solver]').length === completed.length, 'completed points ' + group.id);
       assert(panel.querySelectorAll('.comparison-ratio').length === group.rows.length, 'one integrated annotation per input ' + group.id);
       for (const arm of completed) assert([...panel.querySelectorAll('svg circle[data-solver]')].some(point => point.dataset.solver === arm.id && Number(point.dataset.ms) === arm.ms && point.dataset.tooltip.includes(arm.label)), 'measured point and tooltip ' + arm.id);
       for (const row of group.rows) for (const arm of row.arms.filter(arm => arm.status !== 'ok')) assert(panel.textContent.includes(arm.note || (arm.status === 'oom' ? 'out of memory' : arm.status)), 'incomplete outcome ' + arm.id);
+    }
+    const threadedDates = comparisonData.groups.find(group => group.id === 'datalog-threads').measurement_dates;
+    for (const row of document.querySelectorAll('#fit-table [data-datalog-input]')) {
+      assert(row.querySelector('[data-winner]').textContent.startsWith('Mixed dates: '), 'mixed-date result label');
+      assert(row.querySelector('[data-clock]').textContent.includes(new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(threadedDates.ergodis))) && row.querySelector('[data-clock]').textContent.includes('different dates'), 'mixed-date result clock');
     }
     assert(document.querySelector('[data-comparison="integer-gap-scheduling"] .comparison-ratio').textContent.includes('1.3× median'), 'matched speed multiple highlight');
     assert(document.querySelector('[data-comparison="integer-gap-scheduling"] circle[data-solver="cp-sat-linear-1-cold-native"]').dataset.tooltip.includes('6 ms'), 'exact timing tooltip');

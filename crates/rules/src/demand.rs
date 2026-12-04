@@ -103,7 +103,7 @@ use crate::pages::{Pages, ZeroValid};
 use ergodis_contract::datalog::{
     self, Admitted, AdmittedRelation, AdmittedRule, AtomRef, BindingObject, BindingReason,
     BindingRefusal, BudgetBound, BudgetKnob, BudgetObject, BudgetRefusal, BudgetUnit,
-    PreparedFacts, PreparedSource, Slot, SourceForm, SourceObject, SourceRefusal,
+    PreparedBinding, PreparedFacts, PreparedSource, Slot, SourceForm, SourceObject, SourceRefusal,
     SourceRequirement, MAX_ARITY, MAX_BODY, MAX_VARIABLES,
 };
 use ergodis_contract::derivation::{premise_stride, DerivationCertificate, DERIVATION_SCHEMA};
@@ -918,8 +918,9 @@ struct SourceRecord {
     /// checkers and the ranked encoder read: a wire plan's own admission, and
     /// for a prepared plan one converted from its checked source on first request.
     admitted: OnceLock<Admitted>,
-    /// Original checked prepared source, retained independently of plan row order.
-    prepared: Option<PreparedFacts<'static>>,
+    /// The binding owns a snapshot of the checked metadata for later validation.
+    /// The fields above serve both wire and prepared plans.
+    prepared: Option<PreparedBinding>,
     /// Index-order to fact-order row IDs, retained only for proof preparation.
     proof_positions: Option<Vec<Vec<u32>>>,
 }
@@ -1562,11 +1563,10 @@ impl Demand {
             rules,
             fact_count,
             source_id,
-            identified,
-            facts,
+            wire_facts,
             fact_of,
             admitted,
-            prepared,
+            prepared_admission,
         ) = match admission {
             Admission::Wire(admitted) => {
                 let mut counts = vec![0u32; admitted.relations().len()];
@@ -1598,7 +1598,6 @@ impl Demand {
                     admitted.rules().to_vec(),
                     admitted.fact_count(),
                     admitted.source_id(),
-                    true,
                     rows.into_iter().map(Cow::Owned).collect::<Vec<_>>(),
                     fact_of,
                     OnceLock::from(admitted),
@@ -1610,11 +1609,9 @@ impl Demand {
                 identified,
             } => {
                 let fact_count = admitted.fact_count();
-                let admitted = admitted.into_owned();
                 let domain = admitted.domain();
                 let relations = admitted.relations().to_vec();
                 let rules = admitted.rules().to_vec();
-                let facts = admitted.facts().to_vec();
                 let source_id = admitted.source_id();
                 let fact_of = vec![Vec::new(); relations.len()];
                 (
@@ -1623,14 +1620,16 @@ impl Demand {
                     rules,
                     fact_count,
                     source_id,
-                    identified,
-                    facts,
+                    Vec::new(),
                     fact_of,
                     OnceLock::new(),
-                    Some(admitted),
+                    Some((admitted, identified)),
                 )
             }
         };
+        let facts = prepared_admission
+            .as_ref()
+            .map_or(wire_facts.as_slice(), |(admitted, _)| admitted.facts());
         if let Some((rule, bits)) = join_order {
             if bits > 7
                 || rules
@@ -1653,7 +1652,7 @@ impl Demand {
         let mut first_fact = 0u32;
         let mut relations: Box<[RelationPlan]> = declared
             .iter()
-            .zip(&facts)
+            .zip(facts)
             .zip(fact_of)
             .zip(grows.iter().zip(&premise_width))
             .map(|(((relation, rows), fact_of), (&grows, &premise_width))| {
@@ -1937,7 +1936,7 @@ impl Demand {
             domain,
             policy,
             relations: &relations,
-            facts: &facts,
+            facts,
             pays: Vec::new(),
         };
         let mut wcoj_link = vec![false; links.len()];
@@ -2008,47 +2007,55 @@ impl Demand {
         }
         let mut indexes: Vec<Index> = Vec::with_capacity(shapes.len());
         let mut proof_positions = proof_preparation.then(|| vec![Vec::new(); relations.len()]);
-        let mut build_indexes = |workers: usize| {
-            for (&(relation, mask), &probes) in shapes.iter().zip(&probes) {
-                let r = relation as usize;
-                // A relation stored in index order is written once, by the
-                // counting sort that builds its index, into zeroed address
-                // space.
-                let mut ordered = if orderable[r] {
-                    vec![0u32; facts[r].len()]
-                } else {
-                    Vec::new()
-                };
-                let index = Self::index(
-                    domain,
-                    policy,
-                    relation,
-                    mask,
-                    probes,
-                    &relations[r],
-                    &facts[r],
-                    orderable[r].then_some(&mut ordered[..]),
-                    workers,
-                    proof_positions.as_mut().map(|positions| &mut positions[r]),
-                );
-                if index.kind == KIND_RUN {
-                    relations[r].ordered = true;
-                    relations[r].rows = ordered.into_boxed_slice();
+        let prepared = {
+            let mut build_indexes = |workers: usize| {
+                for (&(relation, mask), &probes) in shapes.iter().zip(&probes) {
+                    let r = relation as usize;
+                    // A relation stored in index order is written once, by the
+                    // counting sort that builds its index, into zeroed address
+                    // space.
+                    let mut ordered = if orderable[r] {
+                        vec![0u32; facts[r].len()]
+                    } else {
+                        Vec::new()
+                    };
+                    let index = Self::index(
+                        domain,
+                        policy,
+                        relation,
+                        mask,
+                        probes,
+                        &relations[r],
+                        &facts[r],
+                        orderable[r].then_some(&mut ordered[..]),
+                        workers,
+                        proof_positions.as_mut().map(|positions| &mut positions[r]),
+                    );
+                    if index.kind == KIND_RUN {
+                        relations[r].ordered = true;
+                        relations[r].rows = ordered.into_boxed_slice();
+                    }
+                    indexes.push(index);
                 }
-                indexes.push(index);
+            };
+            if let Some((admitted, false)) = &prepared_admission {
+                Some(Self::identify_beside(threads, &mut build_indexes, || {
+                    admitted.binding()
+                }))
+            } else {
+                build_indexes(threads);
+                prepared_admission
+                    .as_ref()
+                    .map(|(admitted, _)| admitted.binding())
             }
-        };
-        let prepared = if identified {
-            build_indexes(threads);
-            prepared
-        } else {
-            Some(Self::identify_beside(threads, &mut build_indexes, || {
-                prepared.expect("prepared admission").with_identity()
-            }))
         };
         let source_id = prepared
             .as_ref()
-            .map_or(source_id, PreparedFacts::source_id);
+            .map_or(source_id, PreparedBinding::source_id);
+        let facts = match prepared_admission {
+            Some((admitted, _)) => admitted.into_facts(),
+            None => wire_facts,
+        };
         // Every other relation keeps its facts as they are: borrowed ones are
         // copied once, owned ones move.
         for (plan, rows) in relations.iter_mut().zip(facts) {
@@ -3086,19 +3093,33 @@ impl Demand {
     pub fn prepared_encoding(&self) -> Result<Vec<u8>, Error> {
         match self.record.form {
             SourceForm::Wire(_) => Err(Error::Schema),
-            SourceForm::Prepared => datalog::encode_prepared_facts(
-                self.record.prepared.as_ref().expect("prepared admission"),
-            ),
+            SourceForm::Prepared => self
+                .record
+                .prepared
+                .as_ref()
+                .expect("prepared admission")
+                .encode(&self.prepared_rows()),
         }
     }
 
     /// Add fact records to the original checked source on first request.
+    /// Prepared rows are immutable and restored in canonical order, so a
+    /// binding mismatch would violate an internal plan invariant.
     fn admitted(&self) -> &Admitted {
         self.record.admitted.get_or_init(|| {
-            datalog::admitted_from_prepared(
-                self.record.prepared.as_ref().expect("prepared admission"),
-            )
+            self.record
+                .prepared
+                .as_ref()
+                .expect("prepared admission")
+                .admitted(&self.prepared_rows())
+                .expect("plan retains its checked source")
         })
+    }
+
+    fn prepared_rows(&self) -> Vec<&[u32]> {
+        (0..self.relations.len() as u32)
+            .map(|relation| self.fact_rows(relation))
+            .collect()
     }
 
     pub fn source_id(&self) -> [u8; 32] {

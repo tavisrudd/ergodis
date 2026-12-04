@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="title desc">
+  <title id="title">Flatten-and-search vs. structure compilation in Ergodis</title>
+  <desc id="desc">Traditional SAT, SMT, MILP, and CP-SAT solvers flatten structured problems into generic variables and clauses, erasing symmetries and algebraic structure before searching. Ergodis compiles structure up front, checks every reduction with an independent verifier before search, runs zero-allocation compiled kernels, and returns an original-space witness with an independently checkable certificate.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8.5,3 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-muted" markerWidth="9" markerHeight="9" refX="7.5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8.5,3 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-warn" markerWidth="9" markerHeight="9" refX="7.5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L8.5,3 z" fill="#b45309"/>
+    </marker>
+    <style>
+      .title { font: 700 25px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .band-label { font: 700 15px system-ui, -apple-system, sans-serif; fill: #334155; }
+      .band-label-muted { font: 700 15px system-ui, -apple-system, sans-serif; fill: #64748b; }
+      .heading { font: 700 16px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .heading-muted { font: 700 16px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .body { font: 13.5px system-ui, -apple-system, sans-serif; fill: #334155; }
+      .body-muted { font: 13.5px system-ui, -apple-system, sans-serif; fill: #64748b; }
+      .small { font: 13px system-ui, -apple-system, sans-serif; fill: #475569; }
+      .warn-text { font: 600 13px system-ui, -apple-system, sans-serif; fill: #b45309; }
+      .arrow { stroke: #334155; stroke-width: 2.2; fill: none; marker-end: url(#arrow); }
+      .arrow-muted { stroke: #94a3b8; stroke-width: 2.2; fill: none; marker-end: url(#arrow-muted); }
+      .arrow-warn { stroke: #b45309; stroke-width: 2; stroke-dasharray: 5 4; fill: none; marker-end: url(#arrow-warn); }
+    </style>
+  </defs>
+
+  <rect width="1200" height="500" rx="18" fill="#f8fafc"/>
+  <text x="36" y="42" class="title">Why Ergodis: compile structure first, then prove every answer</text>
+
+  <!-- Row 1: Traditional flatten-and-search -->
+  <rect x="36" y="64" width="1128" height="154" rx="14" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="56" y="90" class="band-label-muted">Traditional general-purpose solvers (SAT, SMT, MILP, CP-SAT)</text>
+
+  <rect x="56" y="106" width="230" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="72" y="132" class="heading-muted">Structured problem</text>
+  <text x="72" y="156" class="body-muted">Symmetries, finite fields,</text>
+  <text x="72" y="176" class="body-muted">repeated blocks, recursion</text>
+
+  <path d="M286 152 H334" class="arrow-muted"/>
+
+  <rect x="342" y="106" width="246" height="92" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
+  <text x="358" y="132" class="heading-muted">Flatten to generic model</text>
+  <text x="358" y="156" class="body-muted">Domain symmetries, spans, and</text>
+  <text x="358" y="176" class="body-muted">parametric grids are flattened</text>
+
+  <path d="M588 152 H636" class="arrow-muted"/>
+
+  <rect x="644" y="106" width="236" height="92" rx="10" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5"/>
+  <text x="660" y="132" class="heading-muted">Per-query search</text>
+  <text x="660" y="156" class="body-muted">Re-solve each budget; recover</text>
+  <text x="660" y="176" class="body-muted">structure at runtime</text>
+
+  <path d="M880 152 H928" class="arrow-muted"/>
+
+  <rect x="936" y="106" width="208" height="92" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="952" y="132" class="heading-muted">Answer</text>
+  <text x="952" y="156" class="body-muted">No completeness proofs for</text>
+  <text x="952" y="176" class="body-muted">Datalog or multi-budget grids</text>
+
+  <!-- Row 2: Ergodis structure-compiling pipeline -->
+  <rect x="36" y="236" width="1128" height="214" rx="14" fill="#ffffff" stroke="#93c5fd" stroke-width="2"/>
+  <text x="56" y="263" class="band-label">Ergodis: structure-compiling exact solver with independent verification</text>
+
+  <rect x="56" y="280" width="186" height="106" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="70" y="306" class="heading">Structured input</text>
+  <text x="70" y="330" class="body">Optimization &amp; scheduling,</text>
+  <text x="70" y="350" class="body">Datalog / Rel, SAT &amp;</text>
+  <text x="70" y="370" class="body">algebraic constraints</text>
+
+  <path d="M242 333 H274" class="arrow"/>
+
+  <rect x="282" y="280" width="194" height="106" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="296" y="306" class="heading">Recognize / Evolve</text>
+  <text x="296" y="330" class="body">Extract symmetries,</text>
+  <text x="296" y="350" class="body">quotients, spans,</text>
+  <text x="296" y="370" class="body">or compact states</text>
+
+  <path d="M476 333 H508" class="arrow"/>
+
+  <rect x="516" y="280" width="194" height="106" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <text x="530" y="306" class="heading">Independent check</text>
+  <text x="530" y="330" class="body">Prove reduction safe</text>
+  <text x="530" y="350" class="body">for exact query, or</text>
+  <text x="530" y="370" class="body">refute it</text>
+
+  <path d="M710 333 H742" class="arrow"/>
+
+  <rect x="750" y="280" width="194" height="106" rx="10" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.8"/>
+  <text x="764" y="306" class="heading">Compiled kernel</text>
+  <text x="764" y="330" class="body">Zero-alloc hot loops,</text>
+  <text x="764" y="350" class="body">prepare-once surfaces,</text>
+  <text x="764" y="370" class="body">native + browser WASM</text>
+
+  <path d="M944 333 H976" class="arrow"/>
+
+  <rect x="984" y="280" width="160" height="106" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="998" y="306" class="heading">Verified result</text>
+  <text x="998" y="330" class="body">Original witness</text>
+  <text x="998" y="350" class="body">+ solver-free</text>
+  <text x="998" y="370" class="body">certificate check</text>
+
+  <!-- Counterexample feedback loop -->
+  <path d="M613 386 V416 H379 V392" class="arrow-warn"/>
+  <text x="496" y="434" text-anchor="middle" class="warn-text">Bad shortcut rejected with concrete counterexample</text>
+
+  <!-- Footer -->
+  <text x="36" y="478" class="small">Standalone or in front of general solvers: compile structured cores in ms; fail closed so Gurobi, CP-SAT, Z3, or Kissat handle the residual.</text>
+</svg>

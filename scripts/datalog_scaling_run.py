@@ -97,7 +97,7 @@ from datalog_souffle_run import (  # noqa: E402
     ROOT, canonical, describe, git, line_count, loadavg, ratio_interval,
     rustc_of, sha256_file, souffle_compile_config,
 )
-from provenance import machine_record, public_path  # noqa: E402
+from provenance import machine_record, public_path, require_same_cohort, retained_build, run_date  # noqa: E402
 
 SCHEMA = "ergodis-datalog-scaling-v2"
 DEFAULT_LADDER = (
@@ -389,9 +389,18 @@ def summarize_wall(samples: list[dict]) -> dict:
 
 
 def main() -> int:
+    """Run selected engines or combine their saved results for the page."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--ergodis", required=True, type=Path)
-    parser.add_argument("--ergodis-parallel", required=True, type=Path,
+    parser.add_argument("--write-combined-page", action="store_true")
+    parser.add_argument("--historical", type=Path)
+    parser.add_argument("--fresh", type=Path)
+    parser.add_argument("--base-page", type=Path)
+    parser.add_argument("--engines", nargs="+",
+                        choices=("ergodis", "souffle", "duckdb", "lower_bound", "typedb"),
+                        default=["ergodis", "souffle", "duckdb", "lower_bound", "typedb"],
+                        help="engines to measure; Ergodis is required for answer checks")
+    parser.add_argument("--ergodis", type=Path)
+    parser.add_argument("--ergodis-parallel", type=Path,
                         help="the driver built with the `parallel` feature")
     parser.add_argument("--typedb-home", type=Path,
                         help="unpacked TypeDB release; without it there is no TypeDB arm")
@@ -406,19 +415,21 @@ def main() -> int:
     parser.add_argument("--typedb-parallel-batches", type=int, default=4)
     parser.add_argument("--typedb-probe",
                         default="blast-core:64000,access:50000,blast-closure:16000")
-    parser.add_argument("--souffle", required=True, type=Path)
+    parser.add_argument("--souffle", type=Path)
     parser.add_argument("--souffle-version", default="")
-    parser.add_argument("--duckdb", required=True, type=Path)
+    parser.add_argument("--duckdb", type=Path)
     parser.add_argument("--duckdb-version", default="")
-    parser.add_argument("--cc", required=True, type=Path)
+    parser.add_argument("--cc", type=Path)
     parser.add_argument("--node", default="node")
     parser.add_argument("--gnu-time", default="time")
     parser.add_argument("--nixpkgs-rev", default="")
-    parser.add_argument("--programs", required=True, type=Path)
-    parser.add_argument("--facts-script", required=True, type=Path)
-    parser.add_argument("--work", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--raw-jsonl", required=True, type=Path)
+    parser.add_argument("--programs", type=Path)
+    parser.add_argument("--facts-script", type=Path)
+    parser.add_argument("--work", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--raw-jsonl", type=Path)
+    parser.add_argument("--reference", type=Path, help="reference summary for input and answer checks")
+    parser.add_argument("--reference-month", help="measurement month of the retained reference (YYYY-MM)")
     parser.add_argument("--page-output", type=Path)
     parser.add_argument("--ladder", default=DEFAULT_LADDER)
     parser.add_argument("--rounds", type=int, default=7)
@@ -436,8 +447,25 @@ def main() -> int:
     parser.add_argument("--probe-reps", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=300.0)
     args = parser.parse_args()
+    required = (("historical", "fresh", "base_page", "page_output") if args.write_combined_page
+                else ("ergodis", "ergodis_parallel", "programs", "facts_script", "work", "output", "raw_jsonl"))
+    missing = [f"--{name.replace('_', '-')}" for name in required if getattr(args, name) is None]
+    if missing:
+        parser.error("missing required arguments: " + ", ".join(missing))
+    if args.write_combined_page:
+        return write_combined_page(args)
+    if bool(args.reference) != bool(args.reference_month):
+        parser.error("--reference and --reference-month must be used together")
+    if "ergodis" not in args.engines:
+        parser.error("--engines must include ergodis for answer checks")
+    for engine, binary in (("souffle", args.souffle), ("duckdb", args.duckdb),
+                           ("lower_bound", args.cc)):
+        if engine in args.engines and binary is None:
+            parser.error(f"{engine} requires its executable argument")
     base.GNU_TIME = args.gnu_time
-    typedb = TypeDB(args) if args.typedb_home else None
+    measurement_date = run_date()
+    reference = json.loads(args.reference.read_text()) if args.reference else None
+    typedb = TypeDB(args) if args.typedb_home and "typedb" in args.engines else None
     order = [int(c) for c in args.cpu_order.split(",")]
     single = str(args.cpu)
 
@@ -459,28 +487,30 @@ def main() -> int:
     # arm and with -j at the largest count for every threaded arm, and the
     # lower bound once.
     compiled: dict[str, dict] = {}
-    for stem in sorted({q[0] for q in QUERY.values()}):
-        compiled[stem] = {}
-        for variant, jobs in (("serial", []), ("parallel", ["-j", str(sweep[-1])])):
-            binary = bin_dir / f"souffle-{stem}-{variant}"
-            observation = timed([str(args.souffle), *jobs, "-o", str(binary),
-                                 str(args.programs / f"{stem}.dl")],
-                                args.work / f"compile-{stem}-{variant}.out", args.timeout, single)
-            if observation["exit"] != 0:
-                raise SystemExit(f"souffle -o failed for {stem}: {observation['stderr']}")
-            record({"kind": "souffle-compile", "program": stem, "variant": variant, **observation})
-            regions = binary.with_name(binary.name + ".cpp").read_text().count("PARALLEL_START")
-            if (regions > 0) != (variant == "parallel"):
-                raise SystemExit(f"{stem} {variant}: {regions} parallel regions generated")
-            compiled[stem][variant] = {"binary": binary, "wall_ms": observation["wall_ns"] / 1e6,
-                                       "binary_sha256": sha256_file(binary)[0],
-                                       "compile_flags": [*jobs, "-o"], "parallel_regions": regions}
+    if "souffle" in args.engines:
+        for stem in sorted({q[0] for q in QUERY.values()}):
+            compiled[stem] = {}
+            for variant, jobs in (("serial", []), ("parallel", ["-j", str(sweep[-1])])):
+                binary = bin_dir / f"souffle-{stem}-{variant}"
+                observation = timed([str(args.souffle), *jobs, "-o", str(binary),
+                                     str(args.programs / f"{stem}.dl")],
+                                    args.work / f"compile-{stem}-{variant}.out", args.timeout, single)
+                if observation["exit"] != 0:
+                    raise SystemExit(f"souffle -o failed for {stem}: {observation['stderr']}")
+                record({"kind": "souffle-compile", "program": stem, "variant": variant, **observation})
+                regions = binary.with_name(binary.name + ".cpp").read_text().count("PARALLEL_START")
+                if (regions > 0) != (variant == "parallel"):
+                    raise SystemExit(f"{stem} {variant}: {regions} parallel regions generated")
+                compiled[stem][variant] = {"binary": binary, "wall_ms": observation["wall_ns"] / 1e6,
+                                           "binary_sha256": sha256_file(binary)[0],
+                                           "compile_flags": [*jobs, "-o"], "parallel_regions": regions}
     lower_bound = bin_dir / "lower_bound"
     cc_flags = ["-O3", "-march=native"]
-    subprocess.run([str(args.cc), *cc_flags, "-o", str(lower_bound),
-                    str(args.programs / "lower_bound.c")], check=True)
-    cc_version = subprocess.run([str(args.cc), "--version"], capture_output=True,
-                                text=True).stdout.splitlines()[0]
+    if "lower_bound" in args.engines:
+        subprocess.run([str(args.cc), *cc_flags, "-o", str(lower_bound),
+                        str(args.programs / "lower_bound.c")], check=True)
+        cc_version = subprocess.run([str(args.cc), "--version"], capture_output=True,
+                                    text=True).stdout.splitlines()[0]
 
     instances: dict[tuple[str, int], dict] = {}
 
@@ -502,10 +532,10 @@ def main() -> int:
         return meta
 
     def commands(query: str, size: int, meta: dict, case: Path,
-                 threads: dict[str, int]) -> dict[str, tuple[list[str], str, Path]]:
+                 threads: dict[str, int]) -> dict[str, tuple[list[str], str, Path, str]]:
         stem, scenario, output, lb_mode = QUERY[query]
         facts = meta["dir"]
-        arms: dict[str, tuple[list[str], str, Path]] = {}
+        arms: dict[str, tuple[list[str], str, Path, str]] = {}
         out = {name: case / f"out-{name}" for name in
                ("ergodis", "souffle_1", "duckdb_1", "lower_bound", "typedb",
                 *(f"{engine}_t{n}" for engine in MULTI_ENGINES for n in sweep))}
@@ -513,12 +543,12 @@ def main() -> int:
             directory.mkdir(parents=True, exist_ok=True)
         arms["ergodis"] = ([str(args.ergodis), "run", scenario, str(meta["domain"]),
                             str(facts), str(out["ergodis"])] + bound(meta),
-                           single, out["ergodis"])
+                           single, out["ergodis"], "ergodis")
         for n in sweep:
             name = f"ergodis_t{n}"
             arms[name] = ([str(args.ergodis_parallel), "run", "--threads", str(n),
                            scenario, str(meta["domain"]), str(facts),
-                           str(out[name])] + bound(meta), cpu_set(n, order), out[name])
+                           str(out[name])] + bound(meta), cpu_set(n, order), out[name], "ergodis")
         if query == "access":
             # The same evaluation without the page's row bound, at the
             # evaluator's default reservation.
@@ -526,33 +556,34 @@ def main() -> int:
             out["ergodis_default_bound"].mkdir(parents=True, exist_ok=True)
             arms["ergodis_default_bound"] = (
                 [str(args.ergodis), "run", scenario, str(meta["domain"]), str(facts),
-                 str(out["ergodis_default_bound"])], single, out["ergodis_default_bound"])
-        serial = str(compiled[stem]["serial"]["binary"])
+                 str(out["ergodis_default_bound"])], single, out["ergodis_default_bound"], "ergodis")
+        serial = str(compiled[stem]["serial"]["binary"]) if "souffle" in args.engines else ""
         arms["souffle_1"] = ([serial, "-j", "1", "-F", str(facts), "-D",
-                              str(out["souffle_1"])], single, out["souffle_1"])
-        parallel = str(compiled[stem]["parallel"]["binary"])
+                              str(out["souffle_1"])], single, out["souffle_1"], "souffle")
+        parallel = str(compiled[stem]["parallel"]["binary"]) if "souffle" in args.engines else ""
         for n in sweep:
             name = f"souffle_t{n}"
             arms[name] = ([parallel, "-j", str(n), "-F", str(facts), "-D", str(out[name])],
-                          cpu_set(n, order), out[name])
+                          cpu_set(n, order), out[name], "souffle")
         template = args.programs / f"{stem}.sql"
         for name, count, cpus in (("duckdb_1", 1, single),
                                   *((f"duckdb_t{n}", n, cpu_set(n, order)) for n in sweep)):
-            script = sql_file(template, count, facts, out[name], case / f"{name}.sql")
-            arms[name] = ([str(args.duckdb), "-batch", "-f", str(script)], cpus, out[name])
+            script = (sql_file(template, count, facts, out[name], case / f"{name}.sql")
+                      if "duckdb" in args.engines else case / f"{name}.sql")
+            arms[name] = ([str(args.duckdb), "-batch", "-f", str(script)], cpus, out[name], "duckdb")
         if lb_mode:
             arms["lower_bound"] = ([str(lower_bound), lb_mode, str(facts),
-                                    str(out["lower_bound"])], single, out["lower_bound"])
-        if typedb and "typedb" in threads:
+                                    str(out["lower_bound"])], single, out["lower_bound"], "lower_bound")
+        if args.typedb_home and "typedb" in threads:
             # Not a plain command: `TypeDB.sample` starts the server and runs
             # the timed client.
-            arms["typedb"] = ([], cpu_set(threads["typedb"], order), out["typedb"])
+            arms["typedb"] = ([], cpu_set(threads["typedb"], order), out["typedb"], "typedb")
         return arms
 
     def run_arm(name: str, query: str, meta: dict, case: Path,
-                arm: tuple[list[str], str, Path]) -> dict:
-        command, cpus, out_dir = arm
-        if name == "typedb":
+                arm: tuple[list[str], str, Path, str]) -> dict:
+        command, cpus, out_dir, engine = arm
+        if engine == "typedb":
             assert typedb is not None
             return typedb.sample(query, meta, args.programs, QUERY[query][0], case,
                                  out_dir, cpus)
@@ -615,10 +646,13 @@ def main() -> int:
     for query, size in parse_ladder(args.ladder):
         stem, scenario, output, _ = QUERY[query]
         meta = instance(query, size)
+        prior = reference["results"][f"{query}:{size}"] if reference else None
+        if prior and meta["fact_files_sha256"] != prior["fact_files_sha256"]:
+            raise ValueError(f"{query}:{size}: input digest differs from the reference")
         fact_total = sum(meta["facts"].values())
         rounds = args.large_rounds if fact_total > args.large_facts else args.rounds
         case = args.work / f"{query}-{size}"
-        threads = {**({"typedb": len(order)} if typedb else {}),
+        threads = {**({"typedb": len(order)} if args.typedb_home else {}),
                    **best_threads.get(stem, {})}
         status: dict[str, str] = {}
         if typedb and query in typedb_stopped:
@@ -638,7 +672,9 @@ def main() -> int:
             live = [n for n in names if n not in status and round_index < arm_rounds[n]]
             shift = round_index % len(live)
             for name in live[shift:] + live[:shift]:
-                _, cpus, out_dir = arms[name]
+                _, cpus, out_dir, engine = arms[name]
+                if engine not in args.engines:
+                    continue
                 load = loadavg()
                 result = run_arm(name, query, meta, case, arms[name])
                 entry = {"kind": "sample", "query": query, "size": size, "arm": name,
@@ -673,6 +709,8 @@ def main() -> int:
             if round_index == 0:
                 if "ergodis" not in digest:
                     raise SystemExit(f"{query}:{size}: Ergodis did not complete")
+                if prior and digest["ergodis"] != (prior["output_canonical_sha256"], prior["output_tuples"]):
+                    raise ValueError(f"{query}:{size}: output digest or tuple count differs from the reference")
             for name, value in digest.items():
                 if value != digest["ergodis"]:
                     raise SystemExit(f"{query}:{size}: {name} output {value} "
@@ -711,6 +749,8 @@ def main() -> int:
         engines = {}
         for name in names:
             if not samples[name]:
+                if name not in status:
+                    continue
                 engines[name] = {"status": status[name]}
                 continue
             shared = [r for r in by_round[name] if r in by_round["ergodis"]]
@@ -824,6 +864,7 @@ def main() -> int:
     ] + sorted(public_path(p) for p in args.programs.iterdir() if p.is_file())
     summary = {
         "schema": SCHEMA,
+        "measurement_date": measurement_date,
         "what_this_certifies": (
             "Fresh-process wall time, peak resident set size and exact output "
             "agreement on one host for the browser examples' blast-radius, "
@@ -853,7 +894,8 @@ def main() -> int:
             "page_cache": ("every fact file (and TypeDB's comma-separated copy) is mapped "
                            "and each page touched before each sample"),
             "fresh_process_per_sample": True,
-            "rotated_order": "arm order rotated by the round number",
+            "rotated_order": ("arm order rotated by the round number; TypeDB enters the "
+                              "rotation only when configured, selected and eligible"),
             "timed_region": (
                 "spawn to reap: process startup, reading tab-separated fact files, "
                 "evaluation, writing the complete output relation as tab-separated "
@@ -940,7 +982,7 @@ def main() -> int:
                 "client": "scripts/datalog_typedb_client.py",
                 "query_interface": "HTTP /v1/query, fetch documents, no answer-count limit",
             }} if typedb else {}),
-            "souffle": {
+            **({"souffle": {
                 "version": args.souffle_version,
                 "nixpkgs_rev": args.nixpkgs_rev,
                 "store_path": str(args.souffle.parent.parent),
@@ -948,20 +990,20 @@ def main() -> int:
                 "compiled": {stem: {variant: {k: v for k, v in c.items() if k != "binary"}
                                     for variant, c in variants.items()}
                              for stem, variants in compiled.items()},
-            },
-            "duckdb": {
+            }} if "souffle" in args.engines else {}),
+            **({"duckdb": {
                 "version": args.duckdb_version,
                 "nixpkgs_rev": args.nixpkgs_rev,
                 "store_path": str(args.duckdb.parent.parent),
                 "database": "in-memory, command-line shell with -batch -f",
-            },
-            "lower_bound": {
+            }} if "duckdb" in args.engines else {}),
+            **({"lower_bound": {
                 "source": public_path(args.programs / "lower_bound.c"),
                 "compiler": cc_version,
                 "flags": " ".join(cc_flags),
                 "binary_sha256": sha256_file(lower_bound)[0],
                 "note": "hand-written graph search for one query; not a Datalog engine",
-            },
+            }} if "lower_bound" in args.engines else {}),
             "node": subprocess.run([args.node, "--version"], capture_output=True,
                                    text=True).stdout.strip(),
         },
@@ -973,6 +1015,26 @@ def main() -> int:
         "replay": "scripts/datalog-scaling.sh",
         "results": results,
     }
+    implementations = summary["implementations"]
+    summary["runner_revision"] = implementations["ergodis"]["revision"]
+    summary["runner_dirty"] = implementations["ergodis"]["dirty"]
+    for identifier, path in (("ergodis", args.ergodis), ("ergodis_n", args.ergodis_parallel)):
+        implementation = implementations[identifier]
+        build = retained_build(path, implementation["binary_sha256"])
+        if build:
+            implementation["binary_revision"] = build["source_revision"]
+            implementation["retained_build"] = build
+    if args.reference:
+        summary["historical_reference"] = {
+            "path": public_path(args.reference), "sha256": sha256_file(args.reference)[0],
+            "measurement_month": args.reference_month,
+        }
+    if set(args.engines) != {"ergodis", "souffle", "duckdb", "lower_bound", "typedb"}:
+        summary["protocol"]["engines"] = args.engines
+        summary["what_this_certifies"] = (
+            "Fresh-process measurements of the selected engines only, with the "
+            "original per-arm clocks, inputs and answer checks. Omitted engines "
+            "were not run and have no measurements in this summary.")
     with open(args.output, "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, sort_keys=True)
         handle.write("\n")
@@ -1030,6 +1092,54 @@ def write_page(summary: dict, evidence: Path, path: Path) -> None:
         "queries": queries,
     }
     path.write_text(json.dumps(page, separators=(",", ":")) + "\n")
+
+
+def write_combined_page(args: argparse.Namespace) -> int:
+    """Refresh the native page arms while retaining the original controls."""
+    historical = json.loads(args.historical.read_text())
+    fresh = json.loads(args.fresh.read_text())
+    page = json.loads(args.base_page.read_text())
+    require_same_cohort(
+        fresh, historical, rows="results",
+        protocol_fields=("rounds", "large_rounds", "large_facts_threshold", "certificate_rounds",
+                         "single_thread_cpu", "cpu_order", "timeout_s", "timed_region"),
+        row_fields=("fact_files_sha256", "output_canonical_sha256", "fact_total", "output_tuples"),
+    )
+    for key, current in fresh["results"].items():
+        prior = historical["results"][key]
+        if {name for name in current["engines"] if name.startswith("ergodis")} != {
+                name for name in prior["engines"] if name.startswith("ergodis")}:
+            raise ValueError(f"{key}: native arms differ")
+        if not current["certificate"].get("checker_agrees"):
+            raise ValueError(f"{key}: certificate not checked")
+    with tempfile.TemporaryDirectory() as directory:
+        fresh_path = Path(directory) / "page.json"
+        write_page(fresh, args.fresh, fresh_path)
+        new_page = json.loads(fresh_path.read_text())
+    if set(page["queries"]) != set(new_page["queries"]):
+        raise ValueError("page queries differ")
+    identities = {(PAGE_KEY[result["query"]][0], result["fact_total"]): result
+                  for result in historical["results"].values()}
+    for name, block in page["queries"].items():
+        rows = {row["facts"]: row for row in new_page["queries"][name]["rows"]}
+        if len(rows) != len(block["rows"]) or {row["facts"] for row in block["rows"]} != set(rows):
+            raise ValueError(f"{name}: page sizes differ")
+        for row in block["rows"]:
+            new = rows[row["facts"]]
+            original = identities[name, row["facts"]]
+            if (row.get("input_sha256") != original["fact_files_sha256"] or
+                    row.get("output_sha256") != original["output_canonical_sha256"]):
+                raise ValueError(f"{name}: base page identity differs")
+            if row["derived"] != new["derived"]:
+                raise ValueError(f"{name}: page answer differs")
+            row["engines"] = {k: v for k, v in row["engines"].items() if not k.startswith("ergodis")}
+            row["engines"].update({k: v for k, v in new["engines"].items() if k.startswith("ergodis")})
+    page["evidence"] = public_path(args.historical)
+    page["native_evidence"] = public_path(args.fresh)
+    page["native_date"] = fresh["measurement_date"]
+    page["control_date"] = fresh["historical_reference"]["measurement_month"]
+    args.page_output.write_text(json.dumps(page, separators=(",", ":")) + "\n")
+    return 0
 
 
 if __name__ == "__main__":

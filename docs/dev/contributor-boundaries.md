@@ -9,20 +9,28 @@ workflow; hosts own transport and persistence.
 
 Add a mathematical representation, compiler, kernel, or witness reconstruction
 to the root `ergodis` crate when it has a domain-neutral contract and can be
-tested with public inputs. Add a wire type, schema constant, budget, admitted
-form or certificate record to `ergodis-contract`; it must depend on no other
-component. Add an independent checker to `ergodis-verify`; it must not depend
-on the solver or on a host. Add weighted-rule evaluation or its certificates to
-`ergodis-rules`.
+tested with public inputs. Reusable residual-hitting-set kernels live in
+`ergodis-residual-hitting`, public CNF/SAT types live in `ergodis-sat`, and
+guarded Linux x86-64 vector code generation lives in `ergodis-native-kernel`.
+Add a wire type, schema constant, budget, admitted form or certificate record to
+`ergodis-contract` (which depends on no other component), and compact binary
+framing helpers to `ergodis-certificate-codec`. Add an independent checker to
+`ergodis-verify`; it must not depend on the solver or on a host. Add weighted
+or Boolean Datalog evaluation and its certificates to `ergodis-rules`, and
+bounded Rel frontend/driver logic to `ergodis-rel-frontend` and
+`ergodis-rel-driver`.
 
 Campaign transitions and service operations belong in `ergodis-session`. Run
 records, bundles, and portable repository semantics belong in `ergodis-runtime`.
-Native filesystem behavior belongs in `ergodis-repository-native`; browser bindings and storage belong under `wasm`.
-Versioned module manifests and module execution interfaces belong in
-`ergodis-modules`. Scalar plans, feature DAGs and bounded multiset evaluation belong in
-`ergodis-plan`. Its `native` feature supplies optional native campaign steering.
-Finite-rules and Datalog provider adapters live in `ergodis-rules-module` and
-`ergodis-datalog-module`; evaluator logic remains in `ergodis-rules`.
+Native filesystem behavior belongs in `ergodis-repository-native`; the local
+workspace HTTP server belongs in `ergodis-serve`; browser bindings and storage
+belong under `wasm`. Versioned module manifests and module execution interfaces
+belong in `ergodis-modules`, with shared structured failure envelopes in
+`ergodis-diagnostic`. Scalar plans, feature DAGs and bounded multiset evaluation
+belong in `ergodis-plan` (its `native` feature supplies optional native campaign
+steering). Finite-rules, Datalog, and Rel ABI provider adapters live in
+`ergodis-rules-module`, `ergodis-datalog-module`, and `ergodis-rel-module`;
+evaluator logic remains in `ergodis-rules` and `ergodis-rel-driver`.
 
 A reusable kernel should enter the public crate with its smallest complete
 contract, public documentation, and public tests. Keep application policy,

@@ -135,7 +135,10 @@ pub(super) struct DimacsScanner {
     pub(super) non_token_comments: bool,
     token: [u8; 32],
 }
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<DimacsScanner>() == 4184 && align_of::<DimacsScanner>() == 8);
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<DimacsScanner>() == 4172 && align_of::<DimacsScanner>() == 4);
 
 impl Default for DimacsScanner {
     fn default() -> Self {

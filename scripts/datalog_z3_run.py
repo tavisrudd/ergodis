@@ -8,14 +8,13 @@ Compiler work and canonical digest checks are outside the process timer.
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import subprocess
 from pathlib import Path
 
 import datalog_scaling_run as scaling
 import datalog_souffle_run as base
-from provenance import public_path, machine_record
+from provenance import checkout_revision, public_path, machine_record, retained_build, run_date
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,16 +34,14 @@ def cpu_controls(cpu: int = 3) -> dict:
 
 
 def retained(path: Path) -> dict:
-    fingerprint = sha(path)
-    with path.with_name("MANIFEST.tsv").open() as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
-    matches = [row for row in rows if row["sha256"] == fingerprint and Path(row["path"]).name == path.name]
-    if not matches:
+    build = retained_build(path, sha(path))
+    if build is None:
         raise ValueError(f"{path.name}: missing retained build provenance")
-    row = matches[-1]
-    return {"source_revision": row["git_rev"], "source_dirty": row["dirty"] == "dirty", "sha256": fingerprint,
-            "compiler": row["rustc"], "profile": row["profile"], "features": row["features"],
-            "recipe": "nix develop path:./nix -c cargo build --release -p ergodis-rules --example datalog_process" + (" --features parallel" if row["features"] == "parallel" else "")}
+    build["recipe"] = (
+        "nix develop path:./nix -c cargo build --release -p ergodis-rules --example datalog_process"
+        + (" --features parallel" if build["features"] == "parallel" else "")
+    )
+    return build
 
 
 def summarize(samples: list[dict]) -> dict:
@@ -59,9 +56,13 @@ def summarize(samples: list[dict]) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("scaling", "legacy"), required=True)
-    parser.add_argument("--ergodis", type=Path, required=True)
+    all_engines = ("ergodis", "z3")
+    parser.add_argument("--engines", nargs="+", choices=all_engines, default=all_engines,
+                        help="engines to run (default: both); ergodis includes both thread modes in scaling")
+    parser.add_argument("--ergodis", type=Path)
     parser.add_argument("--ergodis-parallel", type=Path)
-    parser.add_argument("--z3", type=Path, required=True)
+    parser.add_argument("--z3", type=Path)
+    parser.add_argument("--reference-month", help="measurement month of the retained Z3 suite (YYYY-MM)")
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--raw-jsonl", type=Path, required=True)
@@ -71,8 +72,13 @@ def main() -> None:
     parser.add_argument("--cpu", type=int, default=3)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    if args.suite == "scaling" and not args.ergodis_parallel:
+    selected = set(args.engines)
+    if "ergodis" in selected and not args.ergodis:
+        parser.error("the ergodis engine requires --ergodis")
+    if "ergodis" in selected and args.suite == "scaling" and not args.ergodis_parallel:
         parser.error("scaling requires --ergodis-parallel")
+    if "z3" in selected and not args.z3:
+        parser.error("the z3 engine requires --z3")
     original = ROOT / "evidence" / ("datalog-scaling.json" if args.suite == "scaling" else "datalog-souffle.json")
     prior = json.loads(original.read_text())
     original_rows = prior["results" if args.suite == "scaling" else "scenarios"]
@@ -83,32 +89,52 @@ def main() -> None:
     args.work.mkdir(parents=True, exist_ok=True)
     args.raw_jsonl.parent.mkdir(parents=True, exist_ok=True)
     saved = json.loads(args.output.read_text()) if args.resume and args.output.exists() else None
+    if saved and set(saved.get("selected_engines", all_engines)) != selected:
+        parser.error("--resume requires the same engine selection as the saved summary")
     results: dict[str, dict] = saved["results"] if saved else {}
     existing = [json.loads(line) for line in args.raw_jsonl.read_text().splitlines()] if args.resume and args.raw_jsonl.exists() else []
+    selected_arms = set(selected)
+    if "ergodis" in selected and args.suite == "scaling":
+        selected_arms.add("ergodis_n")
+    if any(sample["arm"] not in selected_arms for sample in existing):
+        parser.error("--resume found raw samples from unselected engines")
     stopped: dict[str, str] = {}
-    source_revision = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--short=8", "HEAD"], text=True).strip()
-    dirty = bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"]))
+    source_revision, dirty = checkout_revision(ROOT)
     metadata = {
-        "schema": "ergodis-datalog-z3-v1", "suite": args.suite,
+        "schema": "ergodis-datalog-z3-v1", "suite": args.suite, "measurement_date": run_date(),
         "source_revision": source_revision, "source_dirty": dirty,
         "original_comparison": {"path": public_path(original), "sha256": sha(original)},
-        "ergodis": retained(args.ergodis), "host": machine_record(), "cpu_controls_before": cpu_controls(args.cpu),
-        "z3": {"version": "4.16.0", "engine": "datalog", "threads": 1,
-               "sort": "32-bit finite bit-vectors; range-restricted rules only copy input IDs",
-               "source": "benches/datalog-scaling/z3.cpp", "source_sha256": sha(ROOT / "benches/datalog-scaling/z3.cpp"), "binary_sha256": sha(args.z3)},
+        "host": machine_record(), "cpu_controls_before": cpu_controls(args.cpu),
         "protocol": {"timed_region": "fresh process spawn to reap, fact reads, evaluation and complete TSV write; compiler and canonical digest checks excluded",
                      "order": "arms rotated each round", "timeout_s": args.timeout,
                      "cpu": args.cpu, "parallel_cpus": "first N physical CPUs from the original thread probe", "oom_guard": "choom -n 1000",
                      "page_cache": "touch every input file before every sample", "stopping": "after a timeout, omit larger instances of the same query"},
     }
-    if args.ergodis_parallel:
-        metadata["ergodis_parallel"] = retained(args.ergodis_parallel)
-    build_metadata = args.z3.with_suffix(".build.json")
-    if build_metadata.exists():
-        build = json.loads(build_metadata.read_text())
-        if build["binary_sha256"] != sha(args.z3) or build["source_sha256"] != metadata["z3"]["source_sha256"]:
-            raise ValueError("Z3 client does not match its build or current source")
-        metadata["z3"]["build"] = build
+    if selected != set(all_engines):
+        metadata["selected_engines"] = sorted(selected)
+    if args.reference_month:
+        historical = ROOT / "evidence" / f"datalog-z3-{args.suite}.json"
+        metadata["historical_comparator"] = {
+            "path": public_path(historical), "sha256": sha(historical),
+            "measurement_month": args.reference_month,
+        }
+    if "ergodis" in selected:
+        metadata["ergodis"] = retained(args.ergodis)
+        if args.ergodis_parallel:
+            metadata["ergodis_parallel"] = retained(args.ergodis_parallel)
+    if "z3" in selected:
+        metadata["z3"] = {
+            "version": "4.16.0", "engine": "datalog", "threads": 1,
+            "sort": "32-bit finite bit-vectors; range-restricted rules only copy input IDs",
+            "source": "benches/datalog-scaling/z3.cpp", "source_sha256": sha(ROOT / "benches/datalog-scaling/z3.cpp"),
+            "binary_sha256": sha(args.z3),
+        }
+        build_metadata = args.z3.with_suffix(".build.json")
+        if build_metadata.exists():
+            build = json.loads(build_metadata.read_text())
+            if build["binary_sha256"] != metadata["z3"]["binary_sha256"] or build["source_sha256"] != metadata["z3"]["source_sha256"]:
+                raise ValueError("Z3 client does not match its build or current source")
+            metadata["z3"]["build"] = build
     if saved:
         metadata = {key: value for key, value in saved.items() if key != "results"}
         metadata.setdefault("runner_segments", [metadata["source_revision"]]).append(source_revision)
@@ -135,6 +161,8 @@ def main() -> None:
                 rounds = args.rounds or (5 if sum(meta["facts"].values()) > 20_000_000 else 7)
             else:
                 if not facts.exists():
+                    if not args.ergodis:
+                        parser.error("generating legacy facts requires --ergodis")
                     subprocess.run([str(args.ergodis), "emit", query, size_text, str(facts)], check=True, capture_output=True)
                 stem, output = base.PROGRAM_OF[query]
                 scenario, domain, options = query, size, []
@@ -150,7 +178,7 @@ def main() -> None:
                 arms["ergodis_n"] = ([str(args.ergodis_parallel), "run", "--threads", str(threads), scenario, str(domain), str(facts)], ",".join(str(i) for i in range(threads)))
             z3_query = scenario if args.suite == "scaling" else stem
             arms["z3"] = ([str(args.z3), z3_query, str(facts)], str(args.cpu))
-            samples = {arm: [] for arm in arms}
+            samples = {arm: [] for arm in arms if arm in selected_arms}
             status = {}
             for sample in existing:
                 if sample["instance"] == name:
@@ -164,8 +192,12 @@ def main() -> None:
             expected = reference["output_canonical_sha256"]
             for round_index in range(rounds):
                 active = [arm for arm in arms if arm not in status]
+                if not active:
+                    break
                 shift = round_index % len(active)
                 for arm in active[shift:] + active[:shift]:
+                    if arm not in samples:
+                        continue
                     if any(sample["round"] == round_index for sample in samples[arm]):
                         continue
                     command, cpus = arms[arm]
@@ -200,12 +232,12 @@ def main() -> None:
                     if not failure:
                         raw.write(json.dumps(sample, sort_keys=True) + "\n")
             summary = {}
-            for arm in arms:
+            for arm in samples:
                 if arm in status:
                     summary[arm] = {"status": status[arm], "completed_samples": len(samples[arm])}
                 else:
                     summary[arm] = summarize(samples[arm])
-                    if arm != "ergodis":
+                    if arm != "ergodis" and "ergodis" in samples:
                         control = {s["round"]: s for s in samples["ergodis"]}
                         pairs = [s["wall_ns"] / control[s["round"]]["wall_ns"] for s in samples[arm] if s["round"] in control]
                         if pairs:

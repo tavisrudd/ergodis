@@ -1,9 +1,11 @@
-# ergodis for optimization researchers
+# Ergodis for optimization researchers
 
-Ergodis combines exact algebraic optimization with adaptive discovery of useful
-structure. A solve can become cheaper when it retains the information needed
-by the requested answer without carrying every detail of the original problem.
-The difficulty is deciding which details can be discarded.
+Ergodis is a structure-compiling exact solver and reasoning engine with adaptive
+discovery of useful structure (**Evolve**) and independent verification. A solve
+becomes dramatically cheaper when it compiles and retains only the interface
+information needed by the requested answer — rather than flattening the problem
+into generic variables and clauses. The core mathematical challenge is deciding
+which details can be discarded without losing exactness.
 
 This guide begins with a two-state example, then explains discovery and
 checking before developing the recovery mathematics. No coding-theory
@@ -309,7 +311,7 @@ claims that ergodis is a complete product for each industry.
 
 The `transfer`, `transfer-subspace`, `transfer-tower`, `compose`, and `schedule`
 commands expose the core recovery workflows. Most application rows below are
-tagged models accepted by `ergodis application`; the final finite-field
+tagged models accepted by `ergodis demo-app`; the final finite-field
 construction row describes library machinery exercised by tests and benchmark
 drivers rather than a separate general-purpose CLI.
 

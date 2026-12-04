@@ -35,6 +35,12 @@ the inputs and against the output digests the one-thread cohort recorded, with
 Z3's one-thread results taken from its matched cohort. That mode writes its own
 evidence file and leaves the one-thread cohort's files alone.
 
+Use `--engines ergodis --reference JSON` to omit Soufflé compilation and
+samples while checking the original cohort's input and answer digests. Only
+measured engines appear in the summary; historical comparator values are not
+presented as measurements of this run. In serial mode, supplying `--reference`
+also checks input and answer digests when both engines are selected.
+
 usage: datalog_souffle_run.py --ergodis BIN --souffle BIN --programs DIR
          --work DIR --output JSON --raw-jsonl JSONL [--rounds N]
          [--check-rounds N] [--cpu N] [--timeout S]
@@ -62,7 +68,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
-from provenance import machine_record, public_path  # noqa: E402
+from provenance import machine_record, public_path, retained_build, run_date  # noqa: E402
 
 # v2 keys each scenario result by `name:domain`, so one scenario can be
 # measured at several sizes.
@@ -242,6 +248,33 @@ def git(*args: str) -> str:
 THREADS_SCHEMA = "ergodis-datalog-threads-v1"
 
 
+def write_summary(summary: dict, args: argparse.Namespace) -> None:
+    """Write only measured engines, binding filtered results to their reference."""
+    if not args.measure_souffle:
+        summary["what_this_certifies"] = (
+            "Fresh-process Ergodis measurements only, with input and answer digests "
+            "checked against the reference cohort; no comparator was run.")
+        summary["protocol"]["engines"] = ["ergodis"]
+        summary["protocol"]["exactness"] = (
+            "canonical output digest and distinct tuple count match the reference "
+            "cohort; subsequent samples retain the original answer checks")
+        summary["reference_cohort"] = {
+            "path": public_path(args.reference), "sha256": sha256_file(args.reference)[0],
+            **({"measurement_month": args.reference_month} if args.reference_month else {})}
+    summary["measurement_date"] = args.measurement_date
+    summary["runner_revision"] = summary["implementations"]["ergodis"]["revision"]
+    summary["runner_dirty"] = summary["implementations"]["ergodis"]["dirty"]
+    for name, path in (("ergodis", args.ergodis), ("ergodis_parallel", args.ergodis_parallel)):
+        if path is not None and name in summary["implementations"]:
+            record = retained_build(path, summary["implementations"][name]["binary_sha256"])
+            if record is not None:
+                summary["implementations"][name]["retained_build"] = record
+                summary["implementations"][name]["binary_revision"] = record["source_revision"]
+    with open(args.output, "w", encoding="utf-8") as handle:
+        json.dump(summary, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
 def threaded(args: argparse.Namespace) -> int:
     """Run the scenarios with Ergodis and Soufflé at several thread counts.
 
@@ -274,18 +307,19 @@ def threaded(args: argparse.Namespace) -> int:
     if counts[0] != 1 or counts != sorted(set(counts)) or counts[-1] > len(order):
         raise SystemExit("--thread-counts must start at 1, increase, and fit --cpu-order")
     reference = json.loads(args.reference.read_text())
-    z3_cohort = json.loads(args.z3_reference.read_text())
+    z3_cohort = (json.loads(args.z3_reference.read_text())
+                 if args.measure_souffle else None)
     if reference["host"]["host_id"] != machine_record()["host_id"]:
         raise SystemExit("the reference cohort was measured on another host")
-    if z3_cohort["host"]["host_id"] != reference["host"]["host_id"]:
-        raise SystemExit("the Z3 cohort was measured on another host")
-    z3_protocol = z3_cohort["protocol"]
-    if (z3_protocol["cpu"] != args.cpu or z3_protocol["timeout_s"] != args.timeout
-            or "touch every input file" not in z3_protocol["page_cache"]
-            or "spawn to reap" not in z3_protocol["timed_region"]
-            or z3_cohort["z3"]["threads"] != 1):
-        raise SystemExit("the Z3 cohort's per-sample protocol differs from this run's")
-
+    if z3_cohort:
+        if z3_cohort["host"]["host_id"] != reference["host"]["host_id"]:
+            raise SystemExit("the Z3 cohort was measured on another host")
+        z3_protocol = z3_cohort["protocol"]
+        if (z3_protocol["cpu"] != args.cpu or z3_protocol["timeout_s"] != args.timeout
+                or "touch every input file" not in z3_protocol["page_cache"]
+                or "spawn to reap" not in z3_protocol["timed_region"]
+                or z3_cohort["z3"]["threads"] != 1):
+            raise SystemExit("the Z3 cohort's per-sample protocol differs from this run's")
     args.work.mkdir(parents=True, exist_ok=True)
     raw = open(args.raw_jsonl, "w", encoding="utf-8", buffering=1)
 
@@ -306,8 +340,8 @@ def threaded(args: argparse.Namespace) -> int:
         key = f"{name}:{domain}"
         program, output = PROGRAM_OF[name]
         prior = reference["scenarios"][key]
-        z3_row = z3_cohort["results"][key]
-        if program not in compiled:
+        z3_row = z3_cohort["results"][key] if z3_cohort else None
+        if args.measure_souffle and program not in compiled:
             compiled[program] = {}
             for variant, jobs in (("serial", []), ("parallel", ["-j", str(counts[-1])])):
                 binary = bin_dir / f"{program}-{variant}"
@@ -339,10 +373,10 @@ def threaded(args: argparse.Namespace) -> int:
         fact_files = {p.name: sha256_file(p)[0] for p in sorted(facts.glob("*.facts"))}
         if fact_files != prior["fact_files_sha256"]:
             raise SystemExit(f"{key}: emitted facts differ from the one-thread cohort")
-        if fact_files != z3_row["input_sha256"]:
+        if z3_row and fact_files != z3_row["input_sha256"]:
             raise SystemExit(f"{key}: the Z3 cohort read different facts")
         expected = (prior["output_canonical_sha256"], prior["output_tuples"])
-        if (z3_row["output_canonical_sha256"], z3_row["output_tuples"]) != expected:
+        if z3_row and (z3_row["output_canonical_sha256"], z3_row["output_tuples"]) != expected:
             raise SystemExit(f"{key}: the Z3 cohort's answer digest differs")
 
         arms: dict[str, dict] = {}
@@ -356,10 +390,12 @@ def threaded(args: argparse.Namespace) -> int:
                     command = ([str(args.ergodis), "run"] if count == 1 else
                                [str(args.ergodis_parallel), "run", "--threads", str(count)])
                     command += [name, str(domain), str(facts), str(out)]
-                else:
+                elif engine in args.engines:
                     variant = "serial" if count == 1 else "parallel"
                     command = [str(compiled[program][variant]["binary"]), "-j", str(count),
                                "-F", str(facts), "-D", str(out)]
+                else:
+                    command = []
                 arms[arm] = {"engine": engine, "threads": count, "command": command,
                              "cpus": cpus, "out": out}
 
@@ -372,6 +408,8 @@ def threaded(args: argparse.Namespace) -> int:
             shift = round_index % len(live)
             for arm in live[shift:] + live[:shift]:
                 spec = arms[arm]
+                if spec["engine"] not in args.engines:
+                    continue
                 scaling.warm(facts)
                 load = loadavg()
                 result = scaling.timed(spec["command"], case / f"{arm}.stdout",
@@ -414,7 +452,7 @@ def threaded(args: argparse.Namespace) -> int:
                                    / by_round[denominator][r]["wall_ns"] for r in shared])
 
         engines: dict[str, dict] = {}
-        for engine in ("ergodis", "souffle"):
+        for engine in (e for e in ("ergodis", "souffle") if e in args.engines):
             per_count: dict[str, dict] = {}
             for count in counts:
                 arm = f"{engine}-{count}"
@@ -459,14 +497,15 @@ def threaded(args: argparse.Namespace) -> int:
                 },
             }
         fastest = {e: f"{e}-{engines[e]['fastest']['threads']}" for e in engines}
-        z3 = dict(z3_row["engines"]["z3"])
-        z3.pop("ratio_over_ergodis", None)
-        engines["z3"] = {
-            "threads": {"1": z3},
-            "fastest": ({"threads": 1, "wall_ms": z3["wall_ms"]["geometric_mean"],
-                         "ci95": z3["wall_ms"]["ci95"]} if "wall_ms" in z3 else None),
-            "source": "matched Z3 cohort (see z3_cohort); one thread, not rerun",
-        }
+        if z3_row:
+            z3 = dict(z3_row["engines"]["z3"])
+            z3.pop("ratio_over_ergodis", None)
+            engines["z3"] = {
+                "threads": {"1": z3},
+                "fastest": ({"threads": 1, "wall_ms": z3["wall_ms"]["geometric_mean"],
+                             "ci95": z3["wall_ms"]["ci95"]} if "wall_ms" in z3 else None),
+                "source": "matched Z3 cohort (see z3_cohort); one thread, not rerun",
+            }
         all_samples = [s for arm in names for s in samples[arm]]
         results[key] = {
             "scenario": name,
@@ -479,11 +518,12 @@ def threaded(args: argparse.Namespace) -> int:
             "exact_agreement": sorted(first_raw),
             "rounds": args.rounds,
             "engines": engines,
-            "ratios": {
-                "souffle_fastest_over_ergodis_fastest": paired(fastest["souffle"],
-                                                               fastest["ergodis"]),
+            **({"ratios": {
+                "souffle_fastest_over_ergodis_fastest": (
+                    paired(fastest["souffle"], fastest["ergodis"])
+                    if "souffle" in fastest else None),
                 "souffle_1_over_ergodis_1": paired("souffle-1", "ergodis-1"),
-            },
+            }} if args.measure_souffle else {}),
             "loadavg_range": [min(float(s["loadavg"].split()[0]) for s in all_samples),
                               max(float(s["loadavg"].split()[0]) for s in all_samples)],
         }
@@ -534,12 +574,12 @@ def threaded(args: argparse.Namespace) -> int:
             "cpu_time": "user plus system time from wait4 for the engine and its children",
             "ergodis_threads": ("one thread: default build; N threads: build with the "
                                 "parallel feature, run --threads N"),
-            "souffle_threads": (
+            **({"souffle_threads": (
                 "one thread: souffle -o, run with -j 1; N threads: souffle -j MAX -o, run "
                 "with -j N. Soufflé generates OpenMP parallel regions only when the "
                 "compiler itself is given -j above one; an executable compiled without "
                 "it runs on one thread at any runtime -j"),
-            "souffle_mode": "each executable compiled once before timing; compilation excluded",
+            "souffle_mode": "each executable compiled once before timing; compilation excluded"} if args.measure_souffle else {}),
             "exactness": (
                 "every arm's sorted distinct output lines hash to the one-thread "
                 "cohort's recorded digest with no duplicate lines; any later sample "
@@ -547,12 +587,12 @@ def threaded(args: argparse.Namespace) -> int:
             ),
             "inputs": "facts emitted again and required to hash to the one-thread cohort's fact files",
             "wall_summary": "geometric mean with 95% t interval on log wall times; median, min, max",
-            "ratio": "geometric mean of per-round wall ratios, 95% t interval on log ratios",
+            **({"ratio": "geometric mean of per-round wall ratios, 95% t interval on log ratios"} if args.measure_souffle else {}),
             "fastest": "lowest geometric mean wall time among an engine's complete thread counts",
-            "z3": ("one thread, carried from the matched Z3 cohort, whose per-sample rules "
+            **({"z3": ("one thread, carried from the matched Z3 cohort, whose per-sample rules "
                    "(CPU, affinity, choom, GNU time, page-cache touch, timeout, spawn-to-reap "
                    "clock) are the ones above; it is a separate cohort, so no paired ratio "
-                   "against it is inferred"),
+                   "against it is inferred")} if args.measure_souffle else {}),
         },
         "host": {
             **machine_record(),
@@ -565,13 +605,13 @@ def threaded(args: argparse.Namespace) -> int:
         },
         "reference_cohort": {"path": public_path(args.reference),
                              "sha256": sha256_file(args.reference)[0]},
-        "z3_cohort": {
+        **({"z3_cohort": {
             "path": public_path(args.z3_reference),
             "sha256": sha256_file(args.z3_reference)[0],
             "z3": z3_cohort["z3"],
             "protocol": z3_protocol,
             "memory_failure_confirmation": z3_cohort.get("memory_failure_confirmation"),
-        },
+        }} if z3_cohort else {}),
         "implementations": {
             "ergodis": {
                 "driver": "crates/rules/examples/datalog_process.rs",
@@ -590,7 +630,7 @@ def threaded(args: argparse.Namespace) -> int:
                 "rustc": rustc_of(args.ergodis_parallel),
                 "binary_sha256": sha256_file(args.ergodis_parallel)[0],
             },
-            "souffle": {
+            **({"souffle": {
                 "version": args.souffle_version,
                 "nixpkgs_rev": args.nixpkgs_rev,
                 "store_path": str(args.souffle.parent.parent),
@@ -603,7 +643,7 @@ def threaded(args: argparse.Namespace) -> int:
                               for variant, entry in variants.items()}
                     for program, variants in compiled.items()
                 },
-            },
+            }} if args.measure_souffle else {}),
         },
         "artifacts": {
             **{path: sha256_file(ROOT / path)[0] for path in tracked if (ROOT / path).exists()},
@@ -612,16 +652,17 @@ def threaded(args: argparse.Namespace) -> int:
         },
         "scenarios": results,
     }
-    with open(args.output, "w", encoding="utf-8") as handle:
-        json.dump(summary, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    write_summary(summary, args)
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ergodis", required=True, type=Path)
-    parser.add_argument("--souffle", required=True, type=Path)
+    parser.add_argument("--engines", nargs="+", choices=("ergodis", "souffle"),
+                        default=["ergodis", "souffle"],
+                        help="engines to measure; Ergodis is required for answer checks")
+    parser.add_argument("--souffle", type=Path)
     parser.add_argument("--souffle-version", default="")
     parser.add_argument("--gnu-time", default="time")
     parser.add_argument("--nixpkgs-rev", default="")
@@ -642,15 +683,25 @@ def main() -> int:
                         help="logical CPUs, one per physical core, fastest first")
     parser.add_argument("--reference", type=Path,
                         help="the one-thread cohort whose inputs and digests are required")
+    parser.add_argument("--reference-month", help="measurement month of the reference cohort (YYYY-MM)")
     parser.add_argument("--z3-reference", type=Path,
                         help="the matched Z3 cohort on the same inputs")
     args = parser.parse_args()
+    args.measure_souffle = "souffle" in args.engines
+    args.measurement_date = run_date()
+    if "ergodis" not in args.engines:
+        parser.error("--engines must include ergodis for answer checks")
+    if args.measure_souffle and args.souffle is None:
+        parser.error("--souffle is required when measuring souffle")
+    if not args.measure_souffle and args.reference is None:
+        parser.error("--engines ergodis requires --reference for input and answer checks")
     global GNU_TIME
     GNU_TIME = args.gnu_time
     if args.thread_counts:
         missing = [flag for flag, value in (("--ergodis-parallel", args.ergodis_parallel),
                                             ("--reference", args.reference),
-                                            ("--z3-reference", args.z3_reference))
+                                            ("--z3-reference", args.z3_reference
+                                             if args.measure_souffle else True))
                    if value is None]
         if missing:
             parser.error("--thread-counts needs " + ", ".join(missing))
@@ -667,6 +718,7 @@ def main() -> int:
     def record(entry: dict) -> None:
         raw.write(json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n")
 
+    reference = json.loads(args.reference.read_text()) if args.reference else None
     host_before = loadavg()
     compiled: dict[str, dict] = {}
     bin_dir = args.work / "souffle-bin"
@@ -675,7 +727,7 @@ def main() -> int:
 
     for name, domain in scenarios:
         program, output = PROGRAM_OF[name]
-        if program not in compiled:
+        if args.measure_souffle and program not in compiled:
             source = args.programs / f"{program}.dl"
             binary = bin_dir / program
             observation = timed(
@@ -704,6 +756,9 @@ def main() -> int:
         fact_files = {
             path.name: sha256_file(path)[0] for path in sorted(facts.glob("*.facts"))
         }
+        prior = reference["scenarios"][f"{name}:{domain}"] if reference else None
+        if prior and fact_files != prior["fact_files_sha256"]:
+            raise SystemExit(f"{name}:{domain}: emitted facts differ from the reference cohort")
         out_dir = {"ergodis": case / "out-ergodis", "souffle": case / "out-souffle"}
         for directory in out_dir.values():
             directory.mkdir(parents=True, exist_ok=True)
@@ -713,11 +768,11 @@ def main() -> int:
                  str(out_dir["ergodis"])],
                 args.cpu,
             ),
-            "souffle": pinned(
+            **({"souffle": pinned(
                 [str(compiled[program]["binary"]), "-j", "1", "-F", str(facts),
                  "-D", str(out_dir["souffle"])],
                 args.cpu,
-            ),
+            )} if args.measure_souffle else {}),
         }
 
         samples: dict[str, list[dict]] = {"ergodis": [], "souffle": []}
@@ -726,6 +781,8 @@ def main() -> int:
         for round_index in range(args.rounds):
             order = ["ergodis", "souffle"] if round_index % 2 == 0 else ["souffle", "ergodis"]
             for side in order:
+                if side not in args.engines:
+                    continue
                 load = loadavg()
                 result = timed(commands[side], case / f"{side}.stdout", args.timeout)
                 if result["exit"] != 0:
@@ -736,6 +793,9 @@ def main() -> int:
                 if side not in first_raw:
                     first_raw[side] = raw_sha
                     canonical_digest[side] = canonical(csv)
+                    if prior and canonical_digest[side] != (
+                            prior["output_canonical_sha256"], prior["output_tuples"]):
+                        raise SystemExit(f"{name} {side}: output differs from the reference cohort")
                     if canonical_digest[side][1] != lines:
                         raise SystemExit(f"{name} {side}: duplicate output tuples")
                 elif raw_sha != first_raw[side]:
@@ -753,7 +813,8 @@ def main() -> int:
                     )
                 record(entry)
                 samples[side].append(entry)
-            if round_index == 0 and canonical_digest["ergodis"] != canonical_digest["souffle"]:
+            if (round_index == 0 and args.measure_souffle
+                    and canonical_digest["ergodis"] != canonical_digest["souffle"]):
                 raise SystemExit(
                     f"{name}: outputs differ: {canonical_digest['ergodis']} "
                     f"!= {canonical_digest['souffle']}"
@@ -789,7 +850,7 @@ def main() -> int:
         ratios = [
             by_round["ergodis"][r]["wall_ns"] / by_round["souffle"][r]["wall_ns"]
             for r in range(args.rounds)
-        ]
+        ] if args.measure_souffle else []
         ergodis_driver = [s["driver"] for s in samples["ergodis"]]
         key = f"{name}:{domain}"
         results[key] = {
@@ -805,16 +866,18 @@ def main() -> int:
             "rounds": args.rounds,
             "evaluation_rounds": ergodis_driver[0]["rounds"],
             "ergodis_wall_ms": describe([s["wall_ns"] / 1e6 for s in samples["ergodis"]]),
-            "souffle_wall_ms": describe([s["wall_ns"] / 1e6 for s in samples["souffle"]]),
+            **({"souffle_wall_ms": describe([s["wall_ns"] / 1e6 for s in samples["souffle"]])}
+               if args.measure_souffle else {}),
             "ergodis_peak_rss_kib": describe([s["peak_rss_kib"] for s in samples["ergodis"]]),
-            "souffle_peak_rss_kib": describe([s["peak_rss_kib"] for s in samples["souffle"]]),
+            **({"souffle_peak_rss_kib": describe([s["peak_rss_kib"] for s in samples["souffle"]])}
+               if args.measure_souffle else {}),
             "ergodis_in_process_vmhwm_kib": describe(
                 [d["peak_rss_kib"] for d in ergodis_driver]),
-            "wall_ratio_ergodis_over_souffle": ratio_interval(ratios),
-            "rss_ratio_ergodis_over_souffle": statistics.median(
+            **({"wall_ratio_ergodis_over_souffle": ratio_interval(ratios)} if ratios else {}),
+            **({"rss_ratio_ergodis_over_souffle": statistics.median(
                 by_round["ergodis"][r]["peak_rss_kib"] / by_round["souffle"][r]["peak_rss_kib"]
                 for r in range(args.rounds)
-            ),
+            )} if args.measure_souffle else {}),
             "ergodis_stage_ms": {
                 stage: statistics.median(d[f"{stage}_ns"] for d in ergodis_driver) / 1e6
                 for stage in ("read", "prepare", "eval", "write", "total")
@@ -834,7 +897,7 @@ def main() -> int:
                 "checker_agrees": all(c["driver"]["checker_agrees"] for c in checks),
             } if checks else None,
             "major_faults_max": {
-                side: max(s["major_faults"] for s in samples[side]) for side in samples
+                side: max(s["major_faults"] for s in samples[side]) for side in samples if samples[side]
             },
             "loadavg_range": [
                 min(float(s["loadavg"].split()[0]) for s in samples["ergodis"] + samples["souffle"]),
@@ -845,8 +908,9 @@ def main() -> int:
         print(
             f"{name}:{domain} tuples={summary['output_tuples']} "
             f"ergodis={summary['ergodis_wall_ms']['median']:.1f}ms "
-            f"souffle={summary['souffle_wall_ms']['median']:.1f}ms "
-            f"ratio={summary['wall_ratio_ergodis_over_souffle']['geometric_mean']:.3f}",
+            + (f"souffle={summary['souffle_wall_ms']['median']:.1f}ms "
+               f"ratio={summary['wall_ratio_ergodis_over_souffle']['geometric_mean']:.3f}"
+               if args.measure_souffle else ""),
             file=sys.stderr,
         )
 
@@ -885,14 +949,16 @@ def main() -> int:
             ),
             "wall_clock": "monotonic, parent process, around spawn and wait4",
             "peak_rss": "GNU time %M wrapped directly around the engine, inside the affinity wrapper",
-            "souffle_threads": "-j 1",
-            "souffle_mode": "compiled once with souffle -o; compilation excluded from ratios",
+            **({"souffle_threads": "-j 1",
+                "souffle_mode": "compiled once with souffle -o; compilation excluded from ratios"}
+               if args.measure_souffle else {}),
             "exactness": (
                 "sorted distinct output lines hashed on each engine's first sample "
                 "and required equal, with no duplicate lines; every later sample's "
                 "raw output must hash to that engine's first output"
             ),
-            "ratio": "geometric mean of per-round Ergodis/Soufflé wall ratios, 95% t interval on log ratios",
+            **({"ratio": "geometric mean of per-round Ergodis/Soufflé wall ratios, 95% t interval on log ratios"}
+               if args.measure_souffle else {}),
         },
         "host": {
             **machine_record(),
@@ -917,7 +983,7 @@ def main() -> int:
                                   ":(exclude)evidence/datalog-souffle*")),
                 "binary_sha256": sha256_file(args.ergodis)[0],
             },
-            "souffle": {
+            **({"souffle": {
                 "version": args.souffle_version,
                 "nixpkgs_rev": args.nixpkgs_rev,
                 "store_path": str(args.souffle.parent.parent),
@@ -932,7 +998,7 @@ def main() -> int:
                     }
                     for program, entry in compiled.items()
                 },
-            },
+            }} if args.measure_souffle else {}),
         },
         "artifacts": {
             **{path: sha256_file(ROOT / path)[0] for path in tracked if (ROOT / path).exists()},
@@ -944,9 +1010,7 @@ def main() -> int:
         },
         "scenarios": results,
     }
-    with open(args.output, "w", encoding="utf-8") as handle:
-        json.dump(summary, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    write_summary(summary, args)
     return 0
 
 

@@ -1687,14 +1687,17 @@ wraps. This comparison runs it against [Soufflé](https://souffle-lang.github.io
 2.5, a widely used compiled Datalog engine, on generated inputs. Both engines
 run the same rules on the same fact files and must return the same tuples.
 
-**Historical comparison cohorts.** Every Datalog timing and memory table below,
-including the scaling, proof and Z3 cohorts, retains its original measurements
-and versions. None measures the current evaluator after the storage and worker
-changes described here; their ratios are historical, not current rankings.
-No comparison was refreshed. In December 2026 the evaluator also gained
-size-aware join planning with worst-case-optimal joins, a corrected hash mix,
-parallel bucket sorting, worker hand-off without hot-path locks and a cheaper
-certificate decode in the checker; no table below measures them.
+**Measurements from different dates.** The Soufflé table and its certificate
+rows use Ergodis measurements from December 3, 2026, on the original inputs.
+Soufflé 2.5 values remain from October 2026; Soufflé was not rerun.
+Ratios compare the new Ergodis medians with those retained Soufflé medians,
+so they are comparisons across dates, not new paired-engine measurements.
+The legacy one-thread Z3 comparison uses December Ergodis and retained October Z3 values.
+The scaling tables below identify their December Ergodis refresh separately.
+The December Ergodis measurements include the size-aware join planning,
+worst-case-optimal joins, hash mix, bucket sorting, worker hand-off and checker
+changes. The TypeDB stage diagnostics and the separate access-operation
+cohort remain historical October measurements.
 
 The evaluator now compresses a static index only when its fact density is low
 and its estimated probe count is below the key-space size. This preparation-time
@@ -1720,9 +1723,9 @@ Remaining costs stay visible: smaller membership buckets were rejected because
 extra collision-chain probes raised instructions by 0.69585% on large Access
 and 0.27397% on blast closure. Triangle workers still spend CPU waiting between
 phases. Row stores, witness support and membership storage retain memory gaps,
-especially on same-generation and three-column triangle queries; the historical
-Soufflé and scaling tables below document their original extent. Selective
-static sizing does not establish that those gaps have closed.
+especially on same-generation and three-column triangle queries. The refreshed
+Soufflé and scaling tables below show the December memory gaps against the
+retained October controls. Selective static sizing has not closed those gaps.
 
 ### What the scenarios mean
 
@@ -1760,26 +1763,35 @@ derives every package that depends on it directly or indirectly:
 
 ### Results
 
-Each wall time and peak resident set size (RSS) is the median of nine rounds.
-The ratio is Ergodis time divided by Soufflé time, so a value below 1 favors
-Ergodis. It is the geometric mean of the per-round ratios, with a 95% t
-interval in brackets.
+Ergodis wall time and peak resident set size (RSS) are medians of nine
+December 3, 2026 rounds. The Soufflé columns retain the October 2026
+medians of nine rounds. Both use the original single-thread process boundary
+and identical inputs and answers. The ratio is December Ergodis time divided
+by October Soufflé time; below 1 favors Ergodis. These medians come from
+separate dates, so no paired-round interval is claimed. Soufflé was not rerun.
 
-| scenario             |  nodes | input facts | output tuples | Ergodis wall / RSS   | Soufflé wall / RSS   | Ergodis/Soufflé      | faster        |
-| :------------------- | -----: | ----------: | ------------: | :------------------- | :------------------- | :------------------- | :------------ |
-| closure, sparse      |  4,096 |      12,288 |    15,679,566 | 663.9 ms / 484.5 MiB | 7,061 ms / 281.7 MiB | 0.094 [0.093, 0.095] | Ergodis 10.7x |
-| closure, dense       |  1,024 |     262,144 |     1,048,576 | 863.2 ms / 44.7 MiB  | 7,020 ms / 31.1 MiB  | 0.123 [0.122, 0.123] | Ergodis 8.2x  |
-| same gen, sparse     |  4,096 |       4,095 |     1,930,883 | 86.6 ms / 79.6 MiB   | 469.8 ms / 32.7 MiB  | 0.185 [0.182, 0.188] | Ergodis 5.4x  |
-| same gen, dense      |  1,024 |       2,045 |     1,033,985 | 69.3 ms / 43.2 MiB   | 488.4 ms / 27.7 MiB  | 0.143 [0.140, 0.146] | Ergodis 7.0x  |
-| triangles, dense     |  1,024 |     262,144 |       262,144 | 33.5 ms / 26.8 MiB   | 113.0 ms / 9.1 MiB   | 0.299 [0.292, 0.306] | Ergodis 3.3x  |
-| triangles, dense     |  2,048 |   1,048,576 |     1,048,576 | 136.9 ms / 96.1 MiB  | 502.6 ms / 24.0 MiB  | 0.274 [0.270, 0.278] | Ergodis 3.6x  |
-| triangles, 16 out    |  4,096 |      65,536 |         4,114 | 60.5 ms / 71.6 MiB   | 90.9 ms / 4.8 MiB    | 0.665 [0.646, 0.685] | Ergodis 1.5x  |
-| triangles, 16 out    | 16,384 |     262,144 |         4,126 | 250.1 ms / 33.8 MiB  | 441.0 ms / 6.6 MiB   | 0.567 [0.562, 0.572] | Ergodis 1.8x  |
-| triangles, 16 out    | 65,536 |   1,048,576 |         4,023 | 1,641 ms / 88.8 MiB  | 2,182 ms / 14.1 MiB  | 0.753 [0.744, 0.762] | Ergodis 1.3x  |
-| triangles, 32 out    |  4,096 |     131,072 |        29,136 | 86.9 ms / 75.2 MiB   | 321.5 ms / 5.7 MiB   | 0.271 [0.266, 0.277] | Ergodis 3.7x  |
-| triangles, power law | 16,384 |     262,494 |       119,629 | 250.7 ms / 56.8 MiB  | 542.6 ms / 7.8 MiB   | 0.462 [0.457, 0.466] | Ergodis 2.2x  |
-| triangle listing     |  4,096 |     131,072 |        32,853 | 109.4 ms / 129.3 MiB | 352.7 ms / 5.9 MiB   | 0.311 [0.309, 0.314] | Ergodis 3.2x  |
-| affected set         |  4,000 |      11,995 |         1,054 | 2.4 ms / 3.3 MiB     | 5.3 ms / 4.4 MiB     | 0.455 [0.421, 0.492] | Ergodis 2.2x  |
+| scenario             |  nodes | input facts | output tuples | Ergodis Dec 3 wall / RSS | Soufflé Oct 2026 wall / RSS | Dec Ergodis / Oct Soufflé |
+| :------------------- | -----: | ----------: | ------------: | :----------------------- | :-------------------------- | ------------------------: |
+| closure, sparse      |  4,096 |      12,288 |    15,679,566 | 622.6 ms / 251.9 MiB     | 7,061.0 ms / 281.7 MiB      |                     0.088 |
+| closure, dense       |  1,024 |     262,144 |     1,048,576 | 1,025.9 ms / 31.4 MiB    | 7,020.0 ms / 31.1 MiB       |                     0.146 |
+| same gen, sparse     |  4,096 |       4,095 |     1,930,883 | 77.3 ms / 49.1 MiB       | 469.8 ms / 32.7 MiB         |                     0.165 |
+| same gen, dense      |  1,024 |       2,045 |     1,033,985 | 69.7 ms / 30.2 MiB       | 488.4 ms / 27.7 MiB         |                     0.143 |
+| triangles, dense     |  1,024 |     262,144 |       262,144 | 26.8 ms / 15.8 MiB       | 113.0 ms / 9.1 MiB          |                     0.238 |
+| triangles, dense     |  2,048 |   1,048,576 |     1,048,576 | 112.6 ms / 55.0 MiB      | 502.6 ms / 24.0 MiB         |                     0.224 |
+| triangles, 16 out    |  4,096 |      65,536 |         4,114 | 9.5 ms / 6.4 MiB         | 90.9 ms / 4.8 MiB           |                     0.105 |
+| triangles, 16 out    | 16,384 |     262,144 |         4,126 | 34.7 ms / 21.9 MiB       | 441.0 ms / 6.6 MiB          |                     0.079 |
+| triangles, 16 out    | 65,536 |   1,048,576 |         4,023 | 165.4 ms / 41.4 MiB      | 2,182.0 ms / 14.1 MiB       |                     0.076 |
+| triangles, 32 out    |  4,096 |     131,072 |        29,136 | 24.1 ms / 8.7 MiB        | 321.5 ms / 5.7 MiB          |                     0.075 |
+| triangles, power law | 16,384 |     262,494 |       119,629 | 46.1 ms / 42.3 MiB       | 542.6 ms / 7.8 MiB          |                     0.085 |
+| triangle listing     |  4,096 |     131,072 |        32,853 | 43.9 ms / 62.5 MiB       | 352.7 ms / 5.9 MiB          |                     0.125 |
+| affected set         |  4,000 |      11,995 |         1,054 | 1.9 ms / 3.2 MiB         | 5.3 ms / 4.4 MiB            |                     0.364 |
+
+Ergodis's December median is lower than the retained October Soufflé median
+on all 13 inputs, by 2.7 to 13.3 times. This does not measure current Soufflé
+performance or establish a general engine ranking. The complete December
+samples are in `evidence/datalog-souffle-2026-12-03-ergodis.json` and its
+`.raw.jsonl`; the October comparator support remains unchanged in
+`evidence/datalog-souffle.json` and its `.raw.jsonl`.
 
 **Triangles stop at the first witness.** Because the head drops `z`, Ergodis
 leaves the join at the first `z` that closes a triangle for an edge, as the
@@ -1787,81 +1799,112 @@ loop Soufflé generates does. Earlier versions enumerated every `z` and
 discarded the repeated head tuples, which made the dense 1,024-node query 7.8
 times slower than Soufflé (896 ms against 121 ms). The stop is chosen per
 rule when the plan is compiled and changes no derived tuple, derivation order
-or certificate byte; on the dense graph it cuts the evaluation from about
-830 ms to 15 ms.
+or certificate byte. In the original October comparison it cut evaluation
+on the dense graph from about 830 ms to 15 ms.
 
 **Facts are admitted as a prepared source.** The driver reads each fact file
 into one integer array and hands the arrays to `Demand` as a prepared source,
 whose identity is a hash of a compact binary encoding. Earlier versions built
 a wire `Program`, with one owned record per fact, and admitted it through the
 JSON identity; that cost more than the evaluation on the triangle queries. On
-the dense 1,024-node graph, reading and admitting the facts and reserving the
-workspace now take 12 ms instead of 57 ms, and peak memory falls from 66 MiB
-to 27 MiB. Callers that hold JSON programs still use the wire form, at the
-earlier cost.
+the dense 1,024-node graph, the original October comparison recorded reading,
+admission and reservation falling from 57 ms to 12 ms and peak memory from
+66 MiB to 27 MiB. Callers that hold JSON programs still use the wire form;
+that path is not measured in the December refresh.
 
-The historical losses are as much a part of the result as the wins:
+Dense closure also retains a cost on the Ergodis side: its December median
+is 1,025.9 ms against its original October 863.2 ms, an increase of 18.8%.
+The independent check rises from 1,009.3 to 1,159.7 ms. These separate-date
+observations include kernel and host differences; their cause is not attributed.
+Dense same-generation evaluation also rises slightly, from 69.3 to 69.7 ms.
+No displayed evaluation RSS rises against its October Ergodis value. These
+observations are changes between recorded cohorts, without an attribution
+to one implementation change or a claim that small differences exceed noise.
 
-- **Memory.** Ergodis uses more peak memory than Soufflé in every scenario
-  but the affected set: 1.4 to 2.4 times as much on closure and same
-  generation, and 3 to 22 times as much on the triangle queries. Its row
-  stores, witness columns and join indexes are touched in proportion to the
-  derived rows and the input. The witness columns are what later supports the
-  certificate.
-- **Triangles on large sparse graphs.** At 65,536 nodes and a million edges
-  Ergodis is 1.3 times faster, the narrowest triangle margin. It spends 1.57 s
-  of its 1.64 s in evaluation, almost all of it probing the join indexes over
-  the million-edge relation; that cost is unchanged by the early stop, because
-  nearly every edge has no witness at all.
-- **Preparation on sparse triangle queries.** With 16 or 32 out-edges per node
-  at 4,096 nodes, preparing the plan takes about 20 ms, a third of the
-  Ergodis time; that is mostly reserving and building the join indexes, not
-  admission.
-- **Small queries.** The affected-set query finishes in under 10 milliseconds
-  on both sides, and process startup accounts for most of that. Ergodis
-  evaluates the query itself in about 0.1 ms, and admitting the source and
-  reserving the workspace take about 0.3 ms. Timings of processes this short
-  move between runs on a shared host, so read this row with care.
+The gains, memory costs and limitations remain visible:
+
+- **Memory.** December Ergodis uses more peak memory than October Soufflé
+  on 11 of 13 inputs: about 1.01 to 1.50 times as much on dense closure and
+  same generation, and 1.35 to 10.55 times as much on the triangle queries.
+  Sparse closure now records 251.9 MiB against retained Soufflé's 281.7 MiB;
+  the affected set also uses less. These are measurements across dates.
+- **Large sparse triangles.** At 65,536 nodes, December Ergodis takes
+  165.4 ms, including a median 126.7 ms evaluation stage, against October
+  Soufflé's 2,182 ms. The ratio is about 13.2 times on these fixed inputs.
+- **Preparation.** At 4,096 nodes, the December plan-preparation medians are
+  1.1 ms for degree 16 and 2.1 ms for degree 32. They remain included in the
+  process clock rather than being treated as free setup.
+- **Small queries.** The December affected-set process takes 1.9 ms while
+  its evaluation stage takes 0.02 ms and preparation 0.13 ms. Process startup
+  dominates this row; comparisons across dates on a shared host are especially
+  sensitive to it.
 
 ### Matched native Z3 comparison
 
-A separate nine-round, rotated fresh-process comparison runs the same 13
-positive Datalog inputs through Z3 4.16.0's native fixedpoint engine and
-Ergodis on one thread each. Every completed output matches the original
-canonical tuple digest. The timer includes startup, input reads, rule/model
-construction, evaluation and complete TSV output. Compilation and digest
-checks remain outside the timer. The current shared host uses the powersave
-governor with boost enabled; these clocks are separate from the Soufflé
-comparison above. Times below are geometric means with 95% intervals.
+Ergodis was measured on December 3, 2026 on the same 13 positive Datalog
+inputs as the October 2026 native Z3 4.16.0 cohort. Both used one thread
+and nine rotated fresh-process rounds. Z3 retains its October results.
+Every December answer matches the original canonical digest and tuple
+count. The process clock includes startup, input reads, rule construction,
+evaluation and complete TSV output. Compilation and digest checks are
+outside the clock.
 
-Ergodis is 4.0–2047 times faster on the 12 completed Z3 cohorts.
+Times are geometric means with individual 95% intervals. On the twelve
+inputs Z3 completed, its October means were 4.39 to
+2,037 times the December Ergodis means. These cross-date
+ratios divide the reported means and carry no paired-round interval.
 
-| Input | Ergodis | Z3 |
-| :-- | --: | --: |
-| affected-dag:4000 | 2.76 ms [2.44, 3.13] | 12.88 ms [11.01, 15.06] |
-| closure-dense:1024 | 938.44 ms [862.13, 1021.51] | 35852.26 ms [33826.90, 37998.88] |
-| closure-sparse:4096 | 596.80 ms [587.35, 606.40] | 39223.74 ms [39067.85, 39380.25] |
-| samegen-dense:1024 | 64.79 ms [64.08, 65.50] | 2279.15 ms [2271.58, 2286.74] |
-| samegen-sparse:4096 | 74.48 ms [72.56, 76.44] | 3835.96 ms [3817.25, 3854.76] |
-| tri3-deg32:4096 | 104.40 ms [103.25, 105.55] | 2776.80 ms [2755.85, 2797.91] |
-| triangle-deg32:4096 | 85.03 ms [83.16, 86.94] | 2726.83 ms [2719.56, 2734.13] |
-| triangle-dense:1024 | 28.21 ms [27.57, 28.86] | 57740.80 ms [55953.48, 59585.22] |
-| triangle-dense:2048 | 123.02 ms [113.35, 133.51] | out of memory |
-| triangle-powerlaw:16384 | 576.48 ms [461.86, 719.54] | 34849.98 ms [32995.98, 36808.15] |
-| triangle-sparse:16384 | 654.17 ms [574.52, 744.87] | 3844.48 ms [3700.67, 3993.88] |
-| triangle-sparse:4096 | 85.25 ms [84.05, 86.47] | 761.31 ms [755.65, 767.01] |
-| triangle-sparse:65536 | 4263.64 ms [3256.36, 5582.50] | 16861.49 ms [14985.55, 18972.25] |
+| Input                   |     Ergodis, December 3, 2026 |                 Z3, October 2026 |
+| :---------------------- | ----------------------------: | -------------------------------: |
+| affected-dag:4000       |          2.94 ms [2.29, 3.75] |          12.88 ms [11.01, 15.06] |
+| closure-dense:1024      | 1062.61 ms [1047.47, 1077.97] | 35852.26 ms [33826.90, 37998.88] |
+| closure-sparse:4096     |    648.18 ms [637.21, 659.33] | 39223.74 ms [39067.85, 39380.25] |
+| samegen-dense:1024      |       72.26 ms [71.37, 73.16] |    2279.15 ms [2271.58, 2286.74] |
+| samegen-sparse:4096     |       78.00 ms [77.48, 78.52] |    3835.96 ms [3817.25, 3854.76] |
+| tri3-deg32:4096         |       44.90 ms [42.93, 46.97] |    2776.80 ms [2755.85, 2797.91] |
+| triangle-deg32:4096     |       26.97 ms [24.99, 29.10] |    2726.83 ms [2719.56, 2734.13] |
+| triangle-dense:1024     |       28.34 ms [27.27, 29.46] | 57740.80 ms [55953.48, 59585.22] |
+| triangle-dense:2048     |    120.34 ms [108.56, 133.40] |                    out of memory |
+| triangle-powerlaw:16384 |       46.70 ms [46.12, 47.28] | 34849.98 ms [32995.98, 36808.15] |
+| triangle-sparse:16384   |       34.84 ms [34.64, 35.05] |    3844.48 ms [3700.67, 3993.88] |
+| triangle-sparse:4096    |          9.37 ms [9.20, 9.54] |       761.31 ms [755.65, 767.01] |
+| triangle-sparse:65536   |    164.53 ms [161.73, 167.37] | 16861.49 ms [14985.55, 18972.25] |
 
-The dense 2,048-node triangle input exhausts host memory in Z3, with a
-kernel-confirmed kill at approximately 14 GiB resident memory. It has no
-completed Z3 sample, so there is no exact-time ratio for that row. Ergodis
-completes all 13 inputs. The earlier memory losses to Soufflé remain; this
-new Z3 comparison does not erase them. Full samples, matched inputs,
-build provenance, intervals, ratios and memory are in
-`evidence/datalog-z3-legacy.json` and its `.raw.jsonl`. The overview's paired
-charts and tables display the completed comparisons and the memory failure.
-Reproduce with `scripts/build-z3-datalog.sh`, then
-`scripts/datalog_z3_run.py --suite legacy` using retained native/Z3 binaries.
+The kernel killed October Z3 at about 14 GiB resident memory on the
+2,048-node dense triangle input. The run produced no completed Z3 timing
+for that input. December Ergodis completed all 13 inputs.
+
+December results and raw samples are in
+`evidence/datalog-z3-legacy-2026-12-03-ergodis.json` and its
+`.raw.jsonl`. The original Z3 results and raw samples remain in
+`evidence/datalog-z3-legacy.json` and its `.raw.jsonl`.
+Ergodis's own October-to-December means increase on six inputs: affected
+set 2.76 to 2.94 ms; dense closure 938.44 to 1,062.61 ms; sparse closure
+596.80 to 648.18 ms; dense same generation 64.79 to 72.26 ms; sparse same
+generation 74.48 to 78.00 ms; and dense 1,024-node triangles 28.21 to
+28.34 ms. The other seven recorded means fall. Retained Z3 is slower on
+every completed input, but that comparison does not erase these Ergodis
+increases. The separate dates and individual intervals do not establish a
+cause or statistical significance for each change.
+
+The original October comparator recipe remains:
+
+```text
+scripts/build-z3-datalog.sh <z3-build-directory>
+python3 scripts/datalog_z3_run.py --suite legacy \
+  --ergodis <original-serial-driver> --z3 <z3-build-directory>/z3_datalog \
+  --work <fresh-work-directory> --raw-jsonl <original-raw.jsonl> \
+  --output <original-summary.json> --cpu 3 --timeout 300
+```
+
+Replay the December cohort with a retained release Ergodis driver:
+
+```text
+python3 scripts/datalog_z3_run.py --suite legacy --engines ergodis --reference-month 2026-10 \
+  --ergodis <retained-serial-driver> --work <fresh-work-directory> \
+  --raw-jsonl <December-raw.jsonl> --output <December-summary.json> \
+  --cpu 3 --timeout 300
+```
 
 ### Certificates
 
@@ -1871,36 +1914,49 @@ the prepared source in its canonical binary form, and the independent checker
 in `ergodis-verify` decodes and admits that encoding again itself, checks
 every derivation, and then checks that no rule can derive a missing tuple from
 the final relations. Separate fresh processes measured these steps after the
-timed rounds, with three rounds per scenario:
+timed rounds, with three rounds per scenario. The following certificate
+measurements are all from December 3, 2026; no comparator was run.
 
-| scenario                     | derivations | source encoding | certificate build | independent check | checking process peak RSS |
-| :--------------------------- | ----------: | --------------: | ----------------: | ----------------: | ------------------------: |
-| closure, sparse              |  15,679,566 |          0.3 ms |          170.6 ms |          877.0 ms |                  1382 MiB |
-| closure, dense               |   1,048,576 |          7.9 ms |           13.6 ms |        1,009.3 ms |                   133 MiB |
-| same gen, sparse             |   1,930,883 |          0.1 ms |           26.6 ms |          171.8 ms |                   236 MiB |
-| same gen, dense              |   1,033,985 |         0.07 ms |           14.6 ms |           84.3 ms |                   121 MiB |
-| triangles, dense, 1,024      |     262,144 |          7.6 ms |            3.9 ms |           16.8 ms |                    57 MiB |
-| triangles, dense, 2,048      |   1,048,576 |         32.4 ms |           17.7 ms |           76.2 ms |                   219 MiB |
-| triangles, 16 out, 4,096     |       4,114 |          1.9 ms |            0.1 ms |           60.1 ms |                   157 MiB |
-| triangles, 16 out, 16,384    |       4,126 |          7.7 ms |            0.1 ms |          256.1 ms |                    47 MiB |
-| triangles, 16 out, 65,536    |       4,023 |         32.7 ms |            0.1 ms |        1,919.4 ms |                   141 MiB |
-| triangles, 32 out            |      29,136 |          3.8 ms |            0.6 ms |          100.1 ms |                   203 MiB |
-| triangles, power law         |     119,629 |          7.9 ms |            2.0 ms |          235.3 ms |                    75 MiB |
-| triangle listing             |      32,853 |          4.0 ms |            0.7 ms |          151.1 ms |                   203 MiB |
-| affected set                 |       1,054 |          0.3 ms |           0.01 ms |            6.5 ms |                    34 MiB |
+| scenario                  | derivations | source encoding | certificate build | independent check | checking process peak RSS |
+| :------------------------ | ----------: | --------------: | ----------------: | ----------------: | ------------------------: |
+| closure, sparse           |  15,679,566 |         0.08 ms |         114.59 ms |         951.10 ms |                 1,146 MiB |
+| closure, dense            |   1,048,576 |         1.39 ms |           7.02 ms |       1,159.70 ms |                   113 MiB |
+| same gen, sparse          |   1,930,883 |         0.04 ms |          16.91 ms |         178.20 ms |                   199 MiB |
+| same gen, dense           |   1,033,985 |         0.02 ms |           9.07 ms |          85.00 ms |                   102 MiB |
+| triangles, dense, 1,024   |     262,144 |         1.39 ms |           2.31 ms |          17.70 ms |                    45 MiB |
+| triangles, dense, 2,048   |   1,048,576 |         4.59 ms |           9.89 ms |          79.50 ms |                   171 MiB |
+| triangles, 16 out, 4,096  |       4,114 |         0.34 ms |           0.04 ms |          67.70 ms |                    91 MiB |
+| triangles, 16 out, 16,384 |       4,126 |         1.45 ms |           0.04 ms |         293.50 ms |                    37 MiB |
+| triangles, 16 out, 65,536 |       4,023 |         6.00 ms |           0.05 ms |       2,257.70 ms |                   102 MiB |
+| triangles, 32 out         |      29,136 |         0.67 ms |           0.27 ms |         112.90 ms |                   137 MiB |
+| triangles, power law      |     119,629 |         1.53 ms |           1.07 ms |         246.70 ms |                    62 MiB |
+| triangle listing          |      32,853 |         0.70 ms |           0.32 ms |         157.50 ms |                   136 MiB |
+| affected set              |       1,054 |         0.06 ms |           0.11 ms |           6.40 ms |                    34 MiB |
 
 The check repeats the closed-world join, so on most inputs checking costs as
 much as evaluating or more. Like the evaluator, the checker stops joining a
 rule body once the head variables are bound and the head tuple is present,
-because every further match yields that same tuple; on the dense 1,024-node
-triangles the check took about 2 s before that cut and now takes 17 ms. Re-admitting the
-prepared encoding instead of the wire program also lowers the checking
-process's peak memory, by half or more on the larger triangle inputs. On the
+because every further match yields that same tuple. On the dense 1,024-node
+triangles the December independent check takes 17.7 ms. The October comparison
+had recorded about 2 s before the early-stop change. Prepared-source
+re-admission remains part of the independent check. On the
 affected-set query, the check costs far more than the evaluation because the
 checker builds its own stores and indexes. Soufflé has no comparable artifact.
 Its provenance mode can explain an individual tuple after the fact, but it
 does not emit an artifact that a separate program checks for soundness and
 completeness. That mode was not measured here.
+
+The December independent-check median is higher than October on every
+displayed input except the affected set: sparse closure 877.0 to 951.1 ms;
+dense closure 1,009.3 to 1,159.7; sparse and dense same generation 171.8 to
+178.2 and 84.3 to 85.0; dense triangles at 1,024 and 2,048 nodes 16.8 to
+17.7 and 76.2 to 79.5; degree-16 triangles at 4,096, 16,384 and 65,536 nodes
+60.1 to 67.7, 256.1 to 293.5 and 1,919.4 to 2,257.7; degree-32 triangles
+100.1 to 112.9; power-law triangles 235.3 to 246.7; and triangle listing
+151.1 to 157.5 ms. The affected-set certificate build rises from 0.01 to
+0.11 ms. No displayed source-encoding or checking-RSS value increases.
+These are separate-date observations, including small changes within
+individual timing intervals, rather than an isolated checker regression test.
 
 ### A recursive minimum: a capability, not a timing
 
@@ -1952,7 +2008,9 @@ observations and build provenance are in
 
 Each sample starts a fresh process for one engine. The process is pinned to
 one logical CPU with `taskset` and runs under `choom -n 1000`. Within each
-round, the engine that starts first alternates. The timed region covers
+original October round, the engine that starts first alternated. The December
+run retains that schedule but skips Soufflé, running only the Ergodis slots.
+The timed region covers
 process startup, reading the tab-separated fact files, evaluation, writing the
 complete output relation as tab-separated text, and exit. A monotonic clock in
 the parent process measures it. GNU time, wrapped directly around each engine,
@@ -1962,18 +2020,23 @@ calls the public `Demand` API with a prepared source
 (`Demand::prepared_builder`), built from the fact files read into one integer
 array per relation; reading, admission and the source identity hash are all
 inside the timed region. Soufflé is the
-nixpkgs build at the revision the repository flake locks. It has a 32-bit word,
-is compiled once per rule file with `souffle -o` (g++ 15.2.0, `-O3`), and runs
-with `-j 1`. Compilation takes 8 to 12 seconds per rule file and about
-465 MiB. It is not part of any timed sample.
+recorded nixpkgs build pinned in the October evidence; it was not rebuilt
+or rerun for the December refresh. It has a 32-bit word and was compiled
+once per rule file with `souffle -o` (g++ 15.2.0, `-O3`), then run with
+`-j 1`. Compilation took 8 to 12 seconds per rule file and about 465 MiB,
+outside the sample clocks.
 
 The first output of each engine is reduced to its sorted set of distinct
 lines. The two digests must be equal, and neither output may contain a
 duplicate line. Every later output must be byte-identical to that engine's
-first output. Every scenario passed before any ratio was computed.
+first output. December fact files and canonical outputs additionally had to
+match the October evidence exactly. Every scenario passed before any ratio
+was computed.
 
-The host was shared with other work, with a one-minute load average between
-1.0 and 1.3 during the samples. Evaluator limits apply to
+The original October host load was 1.0 to 1.3. The December run recorded
+load averages of 1.59 before and 2.33 after the cohort on the same host.
+The kernel version changed from 7.2.4 to 7.2.14. These measurements include
+environment changes across dates. Evaluator limits apply to
 these inputs. `Demand` admits rule bodies of at most four atoms, relations of
 arity at most four, at most 2^24 rows per derived relation by default, and a
 workspace reservation of at most 16 GiB. The sparse closure, at 15.7 million
@@ -1982,12 +2045,25 @@ much lower: 4,096 rows per relation and a 64 MiB reservation. The affected-set
 query fits within them; the other scenarios do not.
 
 Raw samples, input and output digests, binary hashes, versions and host
-details are in `evidence/datalog-souffle.json` and the adjacent
-`evidence/datalog-souffle.raw.jsonl`. Replay both the comparison and the
-recursive-minimum probe with:
+details for October remain in `evidence/datalog-souffle.json` and the adjacent
+`evidence/datalog-souffle.raw.jsonl`. December support is in
+`evidence/datalog-souffle-2026-12-03-ergodis.json` and its `.raw.jsonl`.
+The original October comparator protocol, including the recursive-minimum
+probe, remains reproducible with its pinned builds:
 
 ```text
 ROUNDS=9 scripts/datalog-souffle.sh
+```
+
+Build the release `datalog_process` example under the pinned Nix shell and
+retain it, then replay Ergodis alone with GNU time 1.10:
+
+```text
+python3 scripts/datalog_souffle_run.py --engines ergodis --reference-month 2026-10 \
+  --ergodis <retained-serial-driver> --reference evidence/datalog-souffle.json \
+  --programs benches/datalog-souffle --work <fresh-work-directory> \
+  --output <December-summary.json> --raw-jsonl <December-raw.jsonl> \
+  --rounds 9 --check-rounds 3 --cpu 3 --timeout 600 --gnu-time <gnu-time-1.10>
 ```
 
 ### What this comparison does not establish
@@ -2002,82 +2078,101 @@ the recursive minimum.
 
 ### Datalog at scale
 
-**Historical scaling cohorts.** These October 2026 measurements predate the
-adopted static index sizing, first-phase worker parking and the December
-join-planning, hashing, sorting, worker and checker changes. Values and original clock
-boundaries are unchanged.
+**December 3 Ergodis refresh; October 2026 comparators.** The tables below
+combine fresh Ergodis measurements with the original Soufflé, DuckDB, TypeDB
+and C search observations. The controls were not rerun; cross-date quotients
+are indicative comparisons, not paired measurements. The host was shared, so
+load and system conditions can affect these values.
 
-This comparison runs the browser examples' own queries from page size up to
-tens of millions of facts. It adds DuckDB, TypeDB and multi-threaded runs
-beside compiled Soufflé, and a hand-written C graph search as a lower bound.
-Every arm reads the same fact files and must return the same tuples.
-
-Ergodis runs in two arms: one thread on one core, and N threads built with
-the `parallel` feature, which read the facts, prepare the plan, evaluate and
-write the output on N cores. Soufflé, DuckDB and TypeDB also run on several
-cores. CPU time is reported beside wall time for every multi-threaded arm,
-because a threaded arm can finish sooner while spending more CPU.
+The browser examples' queries scale from page size to tens of millions of
+facts. All 24 refreshed inputs produced the original canonical answers; all
+72 independent certificate checks passed. Ergodis runs on one thread and on
+the historical comparison thread count. Only the N-thread executable enables
+the parallel feature; the one-thread executable uses the default build.
 
 #### Matched Z3 comparison
 
-A separate fresh-process cohort adds Z3 4.16.0’s native fixedpoint Datalog
-engine to all 24 existing scaling inputs. Its range-restricted rules copy
-unsigned input IDs through 32-bit finite sorts; no arithmetic creates new
-values. The client inserts facts directly through the native API and writes
-the complete TSV relation. Input reads, rule construction, evaluation and
-answer writing are inside the process timer; compilation and sorted distinct
-output hashing are outside it. Every completed sample matches the existing
-comparison’s canonical digest and has no duplicate tuple.
+A separate fresh-process cohort compares Ergodis measured on December 3,
+2026 with Z3 4.16.0 values retained from October 2026 on all 24 original
+scaling inputs. Z3 was not rerun. Its range-restricted rules copy unsigned
+input IDs through 32-bit finite sorts; no arithmetic creates new values.
+The original native client inserts facts through the API and writes the
+complete TSV relation. The retained process clocks include input reads,
+rule construction, evaluation and answer writing, with compilation and
+canonical output hashing outside. Every completed December Ergodis sample
+matches the original canonical digest and has no duplicate tuple.
 
-Ergodis completes all 24 inputs. Z3 completes every repeated sample on 20;
-on those inputs Ergodis is 4.4–41 times faster on one thread and 3.5–86 times
-faster on the previously probed four- or eight-thread mode. These ranges use
-same-cohort geometric means; per-input times, 95 per cent intervals, paired
-ratios, CPU time and peak resident memory are maintained in
-`evidence/datalog-z3-scaling.json` and its `.raw.jsonl`. The host is shared,
-uses the powersave governor and has boost enabled; the raw records retain
-load and page-fault counts. Absolute times and memory failures are bounded
-observations on this host, not a general solver ranking.
+December Ergodis completes all 24 inputs on one thread and at the original
+four- or eight-thread count. October Z3 completed every repeated sample on
+20 inputs. On those completed controls, October Z3's geometric means are
+3.6 to 29.5 times the December serial Ergodis means and 4.1 to 64.6 times
+the December parallel means. These quotients compare different dates; no
+paired-engine confidence interval or current Z3 ranking is claimed.
+The table shows medians. December sample counts, intervals for each Ergodis
+arm, CPU time and peak memory are in
+`evidence/datalog-z3-scaling-2026-12-03-ergodis.json` and its `.raw.jsonl`.
+Original Z3 times and completion statuses remain unchanged in
+`evidence/datalog-z3-scaling.json` and its `.raw.jsonl`.
 
-| input | Ergodis, one thread | Ergodis, parallel | Z3, one thread | completion |
-| :-- | --: | --: | --: | :-- |
-| access:1000 | 2.62 ms | 3.54 ms | 13.36 ms | all rounds completed |
-| access:1500000 | 1293.81 ms | 297.02 ms | 15005.47 ms | all rounds completed |
-| blast-core:1000000 | 98.94 ms | 53.30 ms | 4088.94 ms | all rounds completed |
-| blast-closure:500000 | 2572.93 ms | 567.41 ms | 46927.43 ms | all rounds completed |
-| blast-closure:1000000 | 6502.65 ms | 1644.74 ms | oom | incomplete |
-| blast-core:4000000 | 487.98 ms | 173.19 ms | oom | incomplete |
-| blast-core:10000000 | 1376.75 ms | 426.36 ms | not run: oom at 4000000 | incomplete |
-| blast-mid:10000000 | 1232.79 ms | 388.34 ms | oom | incomplete |
+| input                 | Ergodis one thread, Dec 3, 2026 | Ergodis parallel, Dec 3, 2026 | Z3 one thread, Oct 2026 | original Z3 completion |
+| :-------------------- | ------------------------------: | ----------------------------: | ----------------------: | :--------------------- |
+| access:1000           |                         2.01 ms |                       3.22 ms |                13.36 ms | all rounds completed   |
+| access:1500000        |                      1618.15 ms |                     382.60 ms |             15005.47 ms | all rounds completed   |
+| blast-core:1000000    |                       138.40 ms |                      95.05 ms |              4088.94 ms | all rounds completed   |
+| blast-closure:500000  |                      3160.33 ms |                     799.40 ms |             46927.43 ms | all rounds completed   |
+| blast-closure:1000000 |                      8395.97 ms |                    2902.38 ms |                     oom | incomplete             |
+| blast-core:4000000    |                       624.39 ms |                     312.30 ms |                     oom | incomplete             |
+| blast-core:10000000   |                      1763.90 ms |                     779.56 ms | not run: oom at 4000000 | incomplete             |
+| blast-mid:10000000    |                      1515.16 ms |                     676.42 ms |                     oom | incomplete             |
 
-The kernel’s memory guard terminated Z3 on the million-package closure,
+In the original October runs, the kernel’s memory guard terminated Z3 on
+the million-package closure,
 four-million-package core blast radius and ten-million-package framework
 blast radius, at approximately 14 GiB resident memory. On the four-million
 core case, three samples completed before a later sample was killed; no
 stable completion ranking is inferred from that partial cohort. The larger
 core case was not run after that failure. No exact-time ratio is claimed
 for a memory failure or omitted input. On the completed 500,000-package
-closure, median peak resident memory is 394 MiB for serial Ergodis,
-405 MiB for parallel Ergodis and 7,722 MiB for Z3.
+closure, December median peak memory is 405 MiB for serial Ergodis and
+418 MiB for parallel Ergodis; retained October Z3 uses 7,722 MiB.
 
-The original Soufflé, DuckDB and TypeDB comparison remains in its own UI
-panels. Two additional panels compare Z3 with the fresh serial and parallel
-Ergodis samples; their rankings do not mix cohorts. The table exposes all
-measurements and statuses, and the original certificate measurements remain
-separately identified.
+Ergodis's displayed medians also increase against its own October cohort.
+For each pair below, the first value is one thread and the second the
+original parallel count, in milliseconds:
+
+| input                 | October Ergodis, 1 / N | December Ergodis, 1 / N |
+| :-------------------- | ---------------------: | ----------------------: |
+| access:1500000        |       1293.81 / 297.02 |        1618.15 / 382.60 |
+| blast-core:1000000    |          98.94 / 53.30 |          138.40 / 95.05 |
+| blast-closure:500000  |       2572.93 / 567.41 |        3160.33 / 799.40 |
+| blast-closure:1000000 |      6502.65 / 1644.74 |       8395.97 / 2902.38 |
+| blast-core:4000000    |        487.98 / 173.19 |         624.39 / 312.30 |
+| blast-core:10000000   |       1376.75 / 426.36 |        1763.90 / 779.56 |
+| blast-mid:10000000    |       1232.79 / 388.34 |        1515.16 / 676.42 |
+
+Only the displayed 1,000-account input improves in both arms. Increases in
+the other rows range from about 23% to 83%; shared-host conditions and code
+changes both differ between the October and December records. Z3's retained
+memory failures remain failures, not timing wins with an exact ratio.
+
+The engines page draws two Z3 panels from this December Ergodis cohort and
+the retained October Z3 values in `wasm/www/datalog-z3-scaling.json`. These
+panels remain separate from the refreshed native scaling curves and do not
+replace the Ergodis values in those curves or the fixed-count scaling tables.
 
 Reproduction:
 
 ```text
-scripts/build-z3-datalog.sh <client-directory>
-nix develop path:./nix -c cargo build --release -p ergodis-rules --example datalog_process
-# Retain that serial executable, then build and retain --features parallel.
-python3 scripts/datalog_z3_run.py --suite scaling \
+python3 scripts/datalog_z3_run.py --suite scaling --engines ergodis --reference-month 2026-10 \
   --ergodis <retained-serial-driver> --ergodis-parallel <retained-parallel-driver> \
-  --z3 <client-directory>/z3_datalog --work <work-directory> \
-  --raw-jsonl <raw.jsonl> --output <summary.json>
-python3 scripts/datalog_z3_page.py <summary.json> wasm/www/datalog-z3-scaling.json
+  --work <fresh-work-directory> --raw-jsonl <December-raw.jsonl> \
+  --output <December-summary.json> --cpu 3 --timeout 300
 ```
+
+The runner reads the original per-input thread counts from the maintained
+inputs and keeps seven rounds, or five above 20 million facts. Build the serial and parallel release
+examples under the pinned Nix shell. The original Z3 build recipe remains in
+`scripts/build-z3-datalog.sh`; it is not part of the December run.
 
 #### The queries
 
@@ -2111,125 +2206,137 @@ needed to reconstruct a corrected cohort. The live charts omit TypeDB timing
 points and speed ratios until that refresh; its checked answers and recorded
 failures remain visible. Soufflé, DuckDB and Z3 use compiled native programs.
 
-Each time is the geometric mean, in milliseconds, of seven fresh-process runs.
-The two 10-million-package blast-radius sizes use five runs, and TypeDB three
-at every size. In brackets is the geometric mean of the per-round ratio of
-that arm's time to an Ergodis arm's with the same threading: one-thread arms
-and the C search against Ergodis on one thread, and multi-threaded arms
-against Ergodis on N threads. For the Ergodis N column the bracket is its
-time over Ergodis on one thread. A value above 1 means Ergodis was faster.
-The number after an engine's name is its thread count: the count that ran
-fastest in a probe at a large size. "C search" is the lower-bound program,
-not a Datalog engine. "Timed out" means a sample ran past 300 seconds, and
-"not run" means the arm failed at a smaller size of the same query.
+The following four wall-time tables give geometric means in milliseconds:
+Ergodis was measured December 3, 2026; all other columns are October 2026
+observations. Runs use seven rounds, except the two ten-million-package
+blast-radius inputs, which use five; TypeDB uses three. Parentheses on
+Ergodis arms give the paired December ratio to Ergodis 1. Comparator
+parentheses divide October comparator means by the corresponding December
+Ergodis mean; they are cross-date quotients, without paired confidence
+intervals. TypeDB ratios are omitted because its historical clock includes
+Python startup. "C search" is a query-specific lower bound. "Timed out" means
+a sample exceeded 300 seconds; "not run" follows failure at a smaller size.
+Thread counts are retained from the original probe, not newly optimized.
 
 Blast radius, most popular core library vulnerable:
 
+Ergodis: December 3, 2026. Controls: original October 2026 values.
+
 | packages   | input facts |    output | Ergodis 1 |    Ergodis 8 |       Soufflé 1 |       Soufflé 2 |      DuckDB 1 |      DuckDB 8 |         TypeDB 4 |      C search |
 | :--------- | ----------: | --------: | --------: | -----------: | --------------: | --------------: | ------------: | ------------: | ---------------: | ------------: |
-| 4,000      |      12,163 |     3,554 |      2.83 | 3.72 (1.32x) |    5.79 (2.04x) |    5.41 (1.45x) |  17.8 (6.29x) |  22.5 (6.03x) |       678 (145x) |  2.22 (0.78x) |
-| 64,000     |     194,954 |    54,962 |      7.21 | 11.3 (1.56x) |    60.4 (8.37x) |    62.9 (5.58x) |  41.0 (5.68x) |  48.5 (4.30x) |     5,315 (453x) |  5.83 (0.81x) |
-| 250,000    |     762,039 |   187,588 |      30.1 | 31.2 (1.03x) |    334 (11.08x) |    322 (10.34x) |   132 (4.37x) |   154 (4.95x) |    24,841 (801x) |  23.2 (0.77x) |
-| 1,000,000  |   3,050,125 |   828,457 |       125 | 67.8 (0.54x) |  1,365 (10.93x) |  1,322 (19.50x) |   442 (3.54x) |   251 (3.70x) | 124,022 (1,698x) |  86.6 (0.69x) |
-| 4,000,000  |  12,210,260 | 2,749,730 |       583 |  199 (0.34x) |   5,546 (9.51x) |  5,726 (28.76x) | 2,083 (3.57x) | 1,011 (5.08x) |        timed out |   443 (0.76x) |
-| 10,000,000 |  30,525,652 | 7,344,330 |     1,416 |  435 (0.31x) | 15,268 (10.79x) | 15,200 (34.93x) | 5,725 (4.04x) | 2,084 (4.79x) |          not run | 1,011 (0.71x) |
+| 4,000      |      12,163 |     3,554 |      3.09 | 4.23 (1.37x) |    5.79 (1.87x) |    5.41 (1.28x) |  17.8 (5.76x) |  22.5 (5.30x) |              678 |  2.22 (0.72x) |
+| 64,000     |     194,954 |    54,962 |      9.21 | 14.9 (1.62x) |    60.4 (6.56x) |    62.9 (4.21x) |  41.0 (4.45x) |  48.5 (3.24x) |            5,315 |  5.83 (0.63x) |
+| 250,000    |     762,039 |   187,588 |      29.1 | 41.7 (1.43x) |    334 (11.46x) |     322 (7.74x) |   132 (4.52x) |   154 (3.70x) |           24,841 |  23.2 (0.80x) |
+| 1,000,000  |   3,050,125 |   828,457 |       130 | 96.2 (0.74x) |  1,365 (10.48x) |  1,322 (13.74x) |   442 (3.39x) |   251 (2.61x) |          124,022 |  86.6 (0.67x) |
+| 4,000,000  |  12,210,260 | 2,749,730 |       586 |  304 (0.52x) |   5,546 (9.46x) |  5,726 (18.83x) | 2,083 (3.55x) | 1,011 (3.32x) |        timed out |   443 (0.76x) |
+| 10,000,000 |  30,525,652 | 7,344,330 |     1,710 |  694 (0.41x) |  15,268 (8.94x) | 15,200 (21.91x) | 5,725 (3.35x) | 2,084 (3.00x) |          not run | 1,011 (0.59x) |
 
 Blast radius, most popular framework vulnerable:
 
+Ergodis: December 3, 2026. Controls: original October 2026 values.
+
 | packages   | input facts |    output | Ergodis 1 |    Ergodis 8 |       Soufflé 1 |       Soufflé 2 |      DuckDB 1 |      DuckDB 8 |         TypeDB 4 |     C search |
 | :--------- | ----------: | --------: | --------: | -----------: | --------------: | --------------: | ------------: | ------------: | ---------------: | -----------: |
-| 4,000      |      12,163 |     2,202 |      2.66 | 3.74 (1.40x) |    5.52 (2.07x) |    5.32 (1.42x) |  18.9 (7.08x) |  25.7 (6.88x) |       662 (150x) | 2.35 (0.88x) |
-| 64,000     |     194,954 |    29,896 |      6.32 | 7.99 (1.27x) |    50.3 (7.97x) |    51.6 (6.46x) |  39.0 (6.18x) |  51.4 (6.43x) |     4,959 (609x) | 5.42 (0.86x) |
-| 250,000    |     762,039 |   121,904 |      20.3 | 14.6 (0.72x) |    211 (10.41x) |    214 (14.66x) |  87.0 (4.29x) |  93.2 (6.39x) |  22,533 (1,505x) | 16.9 (0.83x) |
-| 1,000,000  |   3,050,125 |   548,660 |      87.8 | 44.8 (0.51x) |  1,012 (11.53x) |  1,011 (22.58x) |   310 (3.53x) |   194 (4.33x) | 109,492 (2,450x) | 73.8 (0.84x) |
-| 4,000,000  |  12,210,260 | 1,899,966 |       404 |  158 (0.39x) |  4,670 (11.56x) |  4,673 (29.62x) | 1,596 (3.95x) |   617 (3.91x) |        timed out |  338 (0.84x) |
-| 10,000,000 |  30,525,652 | 5,326,975 |     1,217 |  389 (0.32x) | 12,654 (10.40x) | 12,688 (32.65x) | 4,439 (3.65x) | 1,529 (3.93x) |          not run |  910 (0.75x) |
+| 4,000      |      12,163 |     2,202 |      2.20 | 2.78 (1.26x) |    5.52 (2.50x) |    5.32 (1.91x) |  18.9 (8.56x) |  25.7 (9.25x) |              662 | 2.35 (1.07x) |
+| 64,000     |     194,954 |    29,896 |      7.13 | 7.30 (1.02x) |    50.3 (7.06x) |    51.6 (7.07x) |  39.0 (5.47x) |  51.4 (7.03x) |            4,959 | 5.42 (0.76x) |
+| 250,000    |     762,039 |   121,904 |      24.2 | 35.8 (1.48x) |     211 (8.74x) |     214 (5.97x) |  87.0 (3.60x) |  93.2 (2.60x) |           22,533 | 16.9 (0.70x) |
+| 1,000,000  |   3,050,125 |   548,660 |       107 |  104 (0.97x) |   1,012 (9.42x) |   1,011 (9.74x) |   310 (2.88x) |   194 (1.87x) |          109,492 | 73.8 (0.69x) |
+| 4,000,000  |  12,210,260 | 1,899,966 |       451 |  226 (0.50x) |  4,670 (10.37x) |  4,673 (20.66x) | 1,596 (3.54x) |   617 (2.73x) |        timed out |  338 (0.75x) |
+| 10,000,000 |  30,525,652 | 5,326,975 |     1,410 |  577 (0.41x) |  12,654 (8.99x) | 12,688 (21.99x) | 4,439 (3.15x) | 1,529 (2.65x) |          not run |  910 (0.65x) |
 
 Transitive dependencies of every package:
 
+Ergodis: December 3, 2026. Controls: original October 2026 values.
+
 | packages  | input facts |     output | Ergodis 1 |     Ergodis 8 |      Soufflé 1 |      Soufflé 4 |      DuckDB 1 |      DuckDB 4 |      TypeDB 8 |
 | :-------- | ----------: | ---------: | --------: | ------------: | -------------: | -------------: | ------------: | ------------: | ------------: |
-| 4,000     |      12,162 |     92,489 |      6.60 |  9.48 (1.44x) |   23.0 (3.49x) |   24.2 (2.56x) |  30.9 (4.69x) |  30.7 (3.23x) |  1,622 (166x) |
-| 16,000    |      48,597 |    389,759 |      27.1 |  24.5 (0.90x) |   95.0 (3.51x) |   96.7 (3.95x) |  79.2 (2.92x) |  81.2 (3.32x) |  6,344 (280x) |
-| 64,000    |     194,953 |  1,832,685 |       208 |  70.3 (0.34x) |    467 (2.25x) |    465 (6.61x) |   336 (1.62x) |   327 (4.65x) | 30,915 (435x) |
-| 250,000   |     762,038 |  8,639,229 |     1,150 |   267 (0.23x) |  2,292 (1.99x) |  2,278 (8.52x) | 1,693 (1.47x) | 1,429 (5.35x) | out of memory |
-| 500,000   |   1,524,676 | 15,735,135 |     2,447 |   548 (0.22x) |  4,484 (1.83x) |  4,448 (8.11x) | 3,238 (1.32x) | 2,665 (4.86x) |       not run |
-| 1,000,000 |   3,050,124 | 38,399,559 |     6,295 | 1,838 (0.29x) | 11,204 (1.78x) | 11,136 (6.06x) | 7,953 (1.26x) | 6,385 (3.47x) |       not run |
+| 4,000     |      12,162 |     92,489 |      5.98 |  11.3 (1.90x) |   23.0 (3.85x) |   24.2 (2.14x) |  30.9 (5.17x) |  30.7 (2.70x) |         1,622 |
+| 16,000    |      48,597 |    389,759 |      28.3 |  33.7 (1.19x) |   95.0 (3.35x) |   96.7 (2.87x) |  79.2 (2.80x) |  81.2 (2.41x) |         6,344 |
+| 64,000    |     194,953 |  1,832,685 |       257 |   118 (0.46x) |    467 (1.81x) |    465 (3.94x) |   336 (1.30x) |   327 (2.77x) |        30,915 |
+| 250,000   |     762,038 |  8,639,229 |     1,340 |   348 (0.26x) |  2,292 (1.71x) |  2,278 (6.56x) | 1,693 (1.27x) | 1,429 (4.11x) | out of memory |
+| 500,000   |   1,524,676 | 15,735,135 |     2,840 |   650 (0.23x) |  4,484 (1.58x) |  4,448 (6.84x) | 3,238 (1.14x) | 2,665 (4.10x) |       not run |
+| 1,000,000 |   3,050,124 | 38,399,559 |     8,130 | 2,760 (0.34x) | 11,204 (1.38x) | 11,136 (4.04x) | 7,953 (0.98x) | 6,385 (2.31x) |       not run |
 
-The transitive-dependency rows were measured again with the thread probe
-limited to 2, 4 and 8 threads, which caps the Ergodis thread arm at eight
-cores; the methodology below gives the details.
+The original October transitive-dependency probe supplied the retained
+eight-thread Ergodis count. December did not repeat that probe; the
+methodology below gives the fixed counts.
 
 Access audit over nested groups. "Ergodis 1, default bound" is the same
 one-thread evaluation without the page's row bound, explained below:
 
+Ergodis: December 3, 2026. Controls: original October 2026 values.
+
 | accounts  | input facts |    output | Ergodis 1 |    Ergodis 4 | Ergodis 1, default bound |     Soufflé 1 |     Soufflé 4 |      DuckDB 1 |     DuckDB 4 |        TypeDB 4 |     C search |
 | :-------- | ----------: | --------: | --------: | -----------: | -----------------------: | ------------: | ------------: | ------------: | -----------: | --------------: | -----------: |
-| 1,000     |       1,420 |     2,383 |      2.90 | 2.99 (1.03x) |             2.24 (0.77x) |  4.34 (1.50x) |  3.55 (1.19x) |  19.4 (6.70x) | 19.1 (6.38x) |      675 (194x) | 2.25 (0.78x) |
-| 10,000    |      13,313 |    23,713 |      12.6 | 15.2 (1.21x) |             12.2 (0.97x) |  10.1 (0.80x) |  10.0 (0.66x) |  28.1 (2.23x) | 26.2 (1.72x) |  1,425 (85.48x) | 2.70 (0.21x) |
-| 50,000    |      66,094 |   118,564 |      16.0 | 11.7 (0.73x) |             79.3 (4.96x) |  38.3 (2.39x) |  40.2 (3.45x) |  55.3 (3.46x) | 49.1 (4.21x) |    6,660 (519x) | 5.84 (0.37x) |
-| 300,000   |     395,969 |   711,377 |       189 | 54.3 (0.29x) |              242 (1.28x) |   223 (1.18x) |   226 (4.17x) |   237 (1.25x) |  173 (3.19x) | 98,249 (1,826x) | 21.7 (0.11x) |
-| 1,000,000 |   1,319,610 | 2,371,240 |       747 |  159 (0.21x) |              804 (1.08x) |   771 (1.03x) |   765 (4.81x) |   888 (1.19x) |  527 (3.31x) |       timed out | 70.1 (0.09x) |
-| 1,500,000 |   1,979,353 | 3,556,858 |     1,243 |  240 (0.19x) |            1,245 (1.00x) | 1,163 (0.94x) | 1,166 (4.85x) | 1,536 (1.24x) |  872 (3.63x) |         not run |  104 (0.08x) |
+| 1,000     |       1,420 |     2,383 |      2.31 | 3.11 (1.35x) |             2.27 (0.98x) |  4.34 (1.88x) |  3.55 (1.14x) |  19.4 (8.42x) | 19.1 (6.14x) |             675 | 2.25 (0.98x) |
+| 10,000    |      13,313 |    23,713 |      12.4 | 13.7 (1.11x) |             12.8 (1.03x) |  10.1 (0.81x) |  10.0 (0.73x) |  28.1 (2.27x) | 26.2 (1.91x) |           1,425 | 2.70 (0.22x) |
+| 50,000    |      66,094 |   118,564 |      21.7 | 15.7 (0.72x) |             80.7 (3.73x) |  38.3 (1.77x) |  40.2 (2.56x) |  55.3 (2.55x) | 49.1 (3.13x) |           6,660 | 5.84 (0.27x) |
+| 300,000   |     395,969 |   711,377 |       232 | 66.5 (0.29x) |              287 (1.24x) |   223 (0.96x) |   226 (3.40x) |   237 (1.02x) |  173 (2.61x) |          98,249 | 21.7 (0.09x) |
+| 1,000,000 |   1,319,610 | 2,371,240 |       938 |  198 (0.21x) |              921 (0.98x) |   771 (0.82x) |   765 (3.87x) |   888 (0.95x) |  527 (2.66x) |       timed out | 70.1 (0.07x) |
+| 1,500,000 |   1,979,353 | 3,556,858 |     1,440 |  317 (0.22x) |            1,440 (1.00x) | 1,163 (0.81x) | 1,166 (3.67x) | 1,536 (1.06x) |  872 (2.75x) |         not run |  104 (0.07x) |
 
-Ergodis on N threads against the multi-threaded engines and the C search,
-with 95 per cent intervals. Each ratio is the other arm's time over Ergodis
-N's, so a value above 1 means Ergodis on N threads was faster; the last
-column is Ergodis N's time over Ergodis on one thread:
+
+Ergodis on N threads against the historical multi-threaded engines and C search.
+Comparator / Ergodis values divide October geometric means by December geometric
+means; these are cross-date quotients without paired confidence intervals. The
+last column is the December paired Ergodis N / Ergodis 1 ratio with its 95 per
+cent interval. A value above 1 favors Ergodis N in the comparator columns.
 
 | query and size                         | DuckDB N / Ergodis N | Soufflé N / Ergodis N | C search / Ergodis N | Ergodis N / Ergodis 1 |
 | :------------------------------------- | -------------------: | --------------------: | -------------------: | --------------------: |
-| blast radius, core library, 4,000      |    6.03 [4.23, 8.60] |     1.45 [1.20, 1.76] |    0.60 [0.49, 0.72] |     1.32 [1.13, 1.53] |
-| blast radius, core library, 64,000     |    4.30 [3.40, 5.43] |     5.58 [4.78, 6.51] |    0.52 [0.44, 0.60] |     1.56 [1.32, 1.86] |
-| blast radius, core library, 250,000    |    4.95 [2.69, 9.11] |   10.34 [5.63, 18.99] |    0.75 [0.39, 1.44] |     1.03 [0.67, 1.60] |
-| blast radius, core library, 1,000,000  |    3.70 [3.34, 4.10] |  19.50 [17.37, 21.88] |    1.28 [1.10, 1.48] |     0.54 [0.44, 0.66] |
-| blast radius, core library, 4,000,000  |    5.08 [3.55, 7.27] |  28.76 [23.69, 34.91] |    2.23 [1.80, 2.76] |     0.34 [0.27, 0.43] |
-| blast radius, core library, 10,000,000 |    4.79 [4.19, 5.48] |  34.93 [30.74, 39.69] |    2.32 [2.01, 2.68] |     0.31 [0.28, 0.34] |
-| blast radius, framework, 4,000         |    6.88 [4.79, 9.88] |     1.42 [1.10, 1.84] |    0.63 [0.48, 0.83] |     1.40 [1.19, 1.66] |
-| blast radius, framework, 64,000        |    6.43 [4.15, 9.95] |     6.46 [4.99, 8.36] |    0.68 [0.56, 0.83] |     1.27 [0.98, 1.63] |
-| blast radius, framework, 250,000       |    6.39 [5.50, 7.43] |  14.66 [13.67, 15.71] |    1.16 [1.08, 1.24] |     0.72 [0.67, 0.77] |
-| blast radius, framework, 1,000,000     |    4.33 [3.71, 5.06] |  22.58 [20.62, 24.72] |    1.65 [1.50, 1.81] |     0.51 [0.47, 0.55] |
-| blast radius, framework, 4,000,000     |    3.91 [3.47, 4.41] |  29.62 [26.92, 32.58] |    2.14 [1.95, 2.35] |     0.39 [0.36, 0.43] |
-| blast radius, framework, 10,000,000    |    3.93 [3.54, 4.38] |  32.65 [28.69, 37.14] |    2.34 [2.06, 2.66] |     0.32 [0.28, 0.37] |
-| transitive deps, 4,000                 |    3.23 [2.80, 3.74] |     2.56 [2.24, 2.91] |                    – |     1.44 [1.22, 1.69] |
-| transitive deps, 16,000                |    3.32 [2.72, 4.04] |     3.95 [3.25, 4.80] |                    – |     0.90 [0.75, 1.09] |
-| transitive deps, 64,000                |    4.65 [4.29, 5.05] |     6.61 [6.31, 6.93] |                    – |     0.34 [0.32, 0.36] |
-| transitive deps, 250,000               |    5.35 [5.09, 5.62] |     8.52 [8.21, 8.85] |                    – |     0.23 [0.22, 0.24] |
-| transitive deps, 500,000               |    4.86 [4.66, 5.07] |     8.11 [7.74, 8.50] |                    – |     0.22 [0.21, 0.23] |
-| transitive deps, 1,000,000             |    3.47 [3.08, 3.92] |     6.06 [5.35, 6.86] |                    – |     0.29 [0.26, 0.33] |
-| access audit, 1,000                    |    6.38 [5.08, 8.01] |     1.19 [0.95, 1.48] |    0.75 [0.59, 0.96] |     1.03 [0.89, 1.20] |
-| access audit, 10,000                   |    1.72 [1.59, 1.87] |     0.66 [0.60, 0.73] |    0.18 [0.16, 0.19] |     1.21 [1.15, 1.26] |
-| access audit, 50,000                   |    4.21 [3.77, 4.71] |     3.45 [3.15, 3.78] |    0.50 [0.44, 0.57] |     0.73 [0.68, 0.78] |
-| access audit, 300,000                  |    3.19 [3.05, 3.34] |     4.17 [4.05, 4.29] |    0.40 [0.38, 0.42] |     0.29 [0.27, 0.30] |
-| access audit, 1,000,000                |    3.31 [3.22, 3.41] |     4.81 [4.69, 4.93] |    0.44 [0.43, 0.45] |     0.21 [0.21, 0.22] |
-| access audit, 1,500,000                |    3.63 [3.44, 3.83] |     4.85 [4.65, 5.07] |    0.43 [0.41, 0.46] |     0.19 [0.18, 0.20] |
+| blast radius, core library, 4,000      |                 5.30 |                  1.28 |                 0.52 |     1.37 [1.22, 1.54] |
+| blast radius, core library, 64,000     |                 3.24 |                  4.21 |                 0.39 |     1.62 [1.54, 1.71] |
+| blast radius, core library, 250,000    |                 3.70 |                  7.74 |                 0.56 |     1.43 [1.04, 1.98] |
+| blast radius, core library, 1,000,000  |                 2.61 |                 13.74 |                 0.90 |     0.74 [0.57, 0.96] |
+| blast radius, core library, 4,000,000  |                 3.32 |                 18.83 |                 1.46 |     0.52 [0.39, 0.69] |
+| blast radius, core library, 10,000,000 |                 3.00 |                 21.91 |                 1.46 |     0.41 [0.37, 0.45] |
+| blast radius, framework, 4,000         |                 9.25 |                  1.91 |                 0.85 |     1.26 [1.11, 1.44] |
+| blast radius, framework, 64,000        |                 7.03 |                  7.07 |                 0.74 |     1.02 [0.92, 1.14] |
+| blast radius, framework, 250,000       |                 2.60 |                  5.97 |                 0.47 |     1.48 [0.99, 2.22] |
+| blast radius, framework, 1,000,000     |                 1.87 |                  9.74 |                 0.71 |     0.97 [0.72, 1.30] |
+| blast radius, framework, 4,000,000     |                 2.73 |                 20.66 |                 1.49 |     0.50 [0.46, 0.55] |
+| blast radius, framework, 10,000,000    |                 2.65 |                 21.99 |                 1.58 |     0.41 [0.39, 0.43] |
+| transitive dependencies, 4,000         |                 2.70 |                  2.14 |                    – |     1.90 [1.11, 3.25] |
+| transitive dependencies, 16,000        |                 2.41 |                  2.87 |                    – |     1.19 [0.65, 2.18] |
+| transitive dependencies, 64,000        |                 2.77 |                  3.94 |                    – |     0.46 [0.28, 0.76] |
+| transitive dependencies, 250,000       |                 4.11 |                  6.56 |                    – |     0.26 [0.22, 0.31] |
+| transitive dependencies, 500,000       |                 4.10 |                  6.84 |                    – |     0.23 [0.21, 0.25] |
+| transitive dependencies, 1,000,000     |                 2.31 |                  4.04 |                    – |     0.34 [0.32, 0.36] |
+| access audit, 1,000                    |                 6.14 |                  1.14 |                 0.73 |     1.35 [1.16, 1.57] |
+| access audit, 10,000                   |                 1.91 |                  0.73 |                 0.20 |     1.11 [1.02, 1.20] |
+| access audit, 50,000                   |                 3.13 |                  2.56 |                 0.37 |     0.72 [0.56, 0.94] |
+| access audit, 300,000                  |                 2.61 |                  3.40 |                 0.33 |     0.29 [0.26, 0.31] |
+| access audit, 1,000,000                |                 2.66 |                  3.87 |                 0.35 |     0.21 [0.20, 0.22] |
+| access audit, 1,500,000                |                 2.75 |                  3.67 |                 0.33 |     0.22 [0.21, 0.23] |
 
 CPU time, in milliseconds, at the largest size of each query and at a few
-smaller ones. Each cell is the median wall time, then the median user and
+smaller ones. Ergodis is December 3, 2026; controls are October 2026. Each cell is the
+median wall time, then the median user and
 system CPU time of the process and every thread it ran, summed. N is each
 engine's thread count in the tables above. For TypeDB the CPU time adds the
 server's to the client's and the loader's:
 
 | query and size                         |     Ergodis 1 |      Ergodis N |       Soufflé N |       DuckDB N |          TypeDB N |
 | :------------------------------------- | ------------: | -------------: | --------------: | -------------: | ----------------: |
-| blast radius, core library, 64,000     |   7.03 / 6.84 |    11.6 / 34.6 |     62.5 / 61.8 |    43.8 / 64.1 |    5,312 / 11,738 |
-| blast radius, core library, 1,000,000  |     117 / 117 |     66.9 / 297 |   1,299 / 1,291 |      249 / 557 | 124,963 / 313,538 |
-| blast radius, core library, 10,000,000 | 1,415 / 1,409 |    428 / 2,175 | 15,074 / 15,034 |  2,061 / 7,182 |                 – |
-| blast radius, framework, 10,000,000    | 1,198 / 1,194 |    377 / 1,859 | 12,672 / 12,640 |  1,500 / 5,540 |                 – |
-| transitive deps, 16,000                |   27.0 / 26.7 |     22.5 / 111 |     95.3 / 94.7 |     79.8 / 143 |     6,329 / 8,333 |
-| transitive deps, 250,000               | 1,112 / 1,108 |    266 / 1,827 |   2,285 / 2,279 |  1,410 / 2,432 |     out of memory |
-| transitive deps, 1,000,000             | 6,283 / 6,236 | 1,937 / 12,375 | 11,143 / 11,057 | 6,320 / 8,243 |                 – |
-| access audit, 10,000                   |   12.4 / 12.1 |    14.6 / 22.8 |     9.79 / 9.60 |    25.5 / 34.1 |     1,430 / 1,778 |
-| access audit, 1,500,000                | 1,245 / 1,240 |      236 / 818 |   1,172 / 1,168 |    865 / 1,426 |                 – |
+| blast radius, core library, 64,000     |   9.33 / 8.50 |    15.0 / 51.2 |     62.5 / 61.8 |    43.8 / 64.1 |    5,312 / 11,738 |
+| blast radius, core library, 1,000,000  |     129 / 129 |     97.2 / 413 |   1,299 / 1,291 |      249 / 557 | 124,963 / 313,538 |
+| blast radius, core library, 10,000,000 | 1,720 / 1,710 |    692 / 2,430 | 15,074 / 15,034 |  2,061 / 7,182 |                 – |
+| blast radius, framework, 10,000,000    | 1,370 / 1,360 |    576 / 1,850 | 12,672 / 12,640 |  1,500 / 5,540 |                 – |
+| transitive deps, 16,000                |   28.1 / 27.7 |     26.8 / 130 |     95.3 / 94.7 |     79.8 / 143 |     6,329 / 8,333 |
+| transitive deps, 250,000               | 1,320 / 1,300 |    342 / 2,310 |   2,285 / 2,279 |  1,410 / 2,432 |     out of memory |
+| transitive deps, 1,000,000             | 8,330 / 8,210 | 2,760 / 16,700 | 11,143 / 11,057 |  6,320 / 8,243 |                 – |
+| access audit, 10,000                   |   12.1 / 11.6 |    13.5 / 13.5 |     9.79 / 9.60 |    25.5 / 34.1 |     1,430 / 1,778 |
+| access audit, 1,500,000                | 1,440 / 1,440 |    313 / 1,080 |   1,172 / 1,168 |    865 / 1,426 |                 – |
 
-Peak resident set size (RSS) at the largest size of each query, MiB:
+Peak resident set size (RSS) at the largest size of each query, MiB.
+Ergodis is December 3, 2026; controls are October 2026:
 
 | query                             | Ergodis 1 | Ergodis N | Soufflé 1 | Soufflé N | DuckDB 1 | DuckDB N | C search |
 | :-------------------------------- | --------: | --------: | --------: | --------: | -------: | -------: | -------: |
-| blast radius, core, 10 M packages |       506 |       515 |       356 |       356 |      725 |      810 |      654 |
-| blast radius, framework, 10 M     |       506 |       515 |       337 |       337 |      586 |      708 |      654 |
-| transitive deps, 1 M packages     |     1,038 |     1,049 |       579 |       578 |    1,516 |    1,516 |        – |
-| access audit, 1.5 M accounts      |       383 |       389 |       120 |       120 |      528 |      429 |       75 |
+| blast radius, core, 10 M packages |       972 |       979 |       356 |       356 |      725 |      810 |      654 |
+| blast radius, framework, 10 M     |       972 |       979 |       337 |       337 |      586 |      708 |      654 |
+| transitive deps, 1 M packages     |     1,061 |     1,073 |       579 |       578 |    1,516 |    1,516 |        – |
+| access audit, 1.5 M accounts      |       398 |       404 |       120 |       120 |      528 |      429 |       75 |
 
 TypeDB at the largest size of each query it finished, with the server's
 start, which is not in the timed region, and the timed stages. Times are in
@@ -2245,84 +2352,113 @@ rankings. Peak memory is the server's, the client's is under 75 MiB:
 
 #### What the results show
 
-- **Against DuckDB.** Ergodis on N threads is faster than DuckDB on its
-  fastest thread count at every size of every query: 3.7 to 6.9 times on the
-  blast radius against eight DuckDB threads, 3.2 to 5.4 times on the
-  transitive dependencies and 1.7 to 6.4 times on the access audit, with
-  every interval above 1. On one thread, Ergodis is faster than
-  single-threaded DuckDB everywhere, by 1.19 to 7.1 times, and faster than
-  eight DuckDB threads on the blast radius at every size. On the access
-  audit, four DuckDB threads are faster than one-thread Ergodis from 300,000
-  accounts (0.92 of its time) and take 0.70 of it from a million accounts.
-  On the transitive dependencies at a million packages, four DuckDB threads
-  and one-thread Ergodis are level.
-- **Against Soufflé.** On the blast radius and the transitive dependencies
-  Ergodis is faster at every size on one thread and on N, and the margin on N
-  threads grows to 33 to 35 times on the 10-million-package blast radius,
-  because Soufflé's times barely move with threads on these queries. The
-  access audit has two losses. At 10,000 accounts, Soufflé takes 0.80 of
-  Ergodis's time on one thread and 0.66 [0.60, 0.73] of it on four threads;
-  on so few accounts membership is a direct bitmap over every pair of
-  entities, which is touched sparsely (about 15,000 page faults against 660
-  for Soufflé). At 1.5 million accounts, one-thread Soufflé takes 0.94 [0.92,
-  0.96] of one-thread Ergodis's time. On four threads Ergodis is 3.4 to 4.9
-  times faster than Soufflé from 50,000 accounts up.
-- **Threads cost time on small inputs.** Ergodis on N threads is slower than
-  on one thread at the smallest sizes: 1.3 to 1.6 times on the blast radius
-  up to 64,000 packages, 1.4 times on the transitive dependencies at 4,000
-  packages and 1.2 times on the access audit at 10,000 accounts. Starting
-  the worker pool and the workers' bounded wait for the next phase cost more
-  than the work they share. From a million packages or 300,000 accounts the
-  N-thread run takes 0.19 to 0.54 of the one-thread time.
-- **CPU time.** Once the input is large enough for threads to help, Ergodis
-  on N threads spends 3 to 10 times its wall time in CPU time: an idle worker watches for the next phase for up to 3 ms before
-  it blocks, and a watching worker counts as busy. At the largest sizes it
-  still uses less CPU time than DuckDB on the blast radius (2,175 against
-  7,182 ms) and the access audit (818 against 1,426 ms). On the transitive
-  dependencies at a million packages it uses more: 12.4 s on eight cores
-  against 8.2 s for DuckDB and 11.1 s for Soufflé, each on four, which is a
-  loss in CPU time while it is 3.5 and 6.1 times faster in wall time. Up to
-  500,000 packages it uses less CPU time than DuckDB on four threads (1,827
-  against 2,432 ms at 250,000), and less than Soufflé from 64,000 to
-  500,000 packages.
-  At 16,000 packages it spends 111 ms of CPU for a 22.5 ms run that one
-  thread finishes in 26.7 ms of CPU.
-- **Against the hand-written search.** The C graph search, written for one
-  query, is faster than one-thread Ergodis at every size: 0.69 to 0.88 of its
-  time on the blast radius and 0.08 to 0.78 on the access audit. On N
-  threads, Ergodis overtakes it on the blast radius from 250,000 packages
-  for the framework and a million for the core library; at 10 million
-  packages, eight threads take about 0.43 of the search's time. On the access audit the search remains
-  faster than Ergodis on four threads at every size, taking 0.18 to 0.75 of
-  its time. It reads the same text, but it does no rule evaluation, keeps no
-  derivation record and admits no source.
-- **Against TypeDB.** TypeDB 3.13.6 returns the same tuples as every other
-  arm wherever it finished. Its speed ranking is withdrawn because the
-  historical client process clock includes Python startup. The recorded
-  stage diagnostics put most blast-radius time in the bulk load: at a
-  million packages, loading a million entities and three million relations
-  takes 95 to 100 s, and the recursive query 12 to 24 s. On the access audit
-  and the transitive dependencies most of its time is the query. It
-  exceeded the 300-second bound at 4 million packages on the blast radius
-  and at a million accounts on the access audit. On the transitive
-  dependencies at 250,000 packages, whose answer is 8.6 million pairs, the
-  kernel's out-of-memory killer stopped its server at 10.4 GiB resident
-  during the query; the host had about 9 GiB available. The larger sizes of
-  those queries were not run.
-- **Memory.** At the largest size of each query, Ergodis on N threads holds
-  0.64 to 0.91 of DuckDB's peak RSS on DuckDB's fastest thread count (515
-  against 810 MiB on the 10-million-package blast radius, 1,049 against
-  1,516 MiB on a million packages' transitive dependencies, and 389 against
-  429 MiB on 1.5 million accounts). It holds 1.4 to 1.8 times Soufflé's peak
-  on the blast radius and the transitive dependencies and 3.2 times on the
-  access audit, and five times the C search's on the access audit. The
-  thread arm adds 6 to 17 MiB to the one-thread peak. TypeDB's server held
-  1.6 to 2.8 GiB at the largest sizes it finished.
-- **Where Ergodis's time goes.** On the 10-million-package blast radius on
-  eight threads, the driver spends 49 ms reading the text fact files, 195 ms
-  admitting and preparing the source, 134 ms evaluating and 10 ms writing.
-  On the transitive dependencies at a million packages on eight threads,
-  evaluation is 1.73 s of the driver's 1.87 s.
+All comparisons below use December Ergodis and retained October controls.
+Quotients divide reported means from different dates; they have no paired
+cross-engine interval.
+
+- **Blast radius, core library.** Ergodis beats Soufflé and DuckDB at every
+  size on one thread and at the recorded parallel counts. At ten million
+  packages, eight-thread Ergodis takes 694 ms against one-thread Ergodis's
+  1,710 ms; the parallel DuckDB and Soufflé means are 3.00 and 21.91 times
+  the Ergodis eight-thread mean. C search beats one-thread Ergodis at every
+  size and beats eight-thread Ergodis through one million packages; Ergodis
+  overtakes it at four and ten million. Eight threads cost 1.37, 1.62 and
+  1.43 times one thread at 4,000, 64,000 and 250,000 packages.
+- **Blast radius, framework.** Ergodis again beats Soufflé and DuckDB at
+  every size in the serial and parallel comparisons. Eight-thread Ergodis
+  takes 577 ms at ten million packages; parallel DuckDB and Soufflé take
+  2.65 and 21.99 times its mean. C search beats one-thread Ergodis at every
+  size except 4,000, and beats eight-thread Ergodis through one million.
+  Eight threads win against C search at four and ten million packages.
+  Eight threads cost 1.26, 1.02 and 1.48 times one thread through 250,000
+  packages; the last two paired intervals include 1, so those point means
+  do not establish a reliable parallel loss.
+- **Transitive dependencies.** Ergodis beats Soufflé at all sizes in both
+  arms. One-thread DuckDB beats one-thread Ergodis at one million packages:
+  7,953 against 8,130 ms; four-thread DuckDB also wins against serial
+  Ergodis, at 6,385 ms. Ergodis wins the other serial comparisons, and its
+  eight-thread arm beats both recorded parallel controls at every size,
+  including 2,760 ms at one million packages. Eight threads are slower than
+  one at 4,000 and 16,000 packages, by 1.90 and 1.19 times; the latter
+  paired interval includes 1. No C-search control exists for this query.
+- **Access audit.** One-thread Soufflé beats one-thread Ergodis at 10,000,
+  300,000, one million and 1.5 million accounts, taking 0.81 to 0.96 of its
+  time. Four-thread Soufflé also beats serial Ergodis on those inputs and
+  beats four-thread Ergodis at 10,000 accounts, 10.0 against 13.7 ms.
+  Ergodis wins the other matched-thread Soufflé comparisons. One-thread
+  DuckDB wins against serial Ergodis at one million accounts, 888 against
+  938 ms; four-thread DuckDB wins against it from 300,000 accounts upward.
+  Four-thread Ergodis beats DuckDB at all sizes. C search beats both
+  Ergodis arms at every access size. Four threads cost 1.35 and 1.11 times
+  one at 1,000 and 10,000 accounts, then help from 50,000 upward. The
+  default-bound serial arm is slower than the page-bound arm at 10,000,
+  50,000 and 300,000 accounts, by 1.03, 3.73 and 1.24 times respectively;
+  the largest displayed ratio rounds to a tie.
+- **CPU cost.** The eight-thread transitive arm uses more CPU than
+  four-thread Soufflé at 16,000, 250,000 and one million packages. At one
+  million it also exceeds four-thread DuckDB: 16.7 s against 11.1 and
+  8.24 s respectively, despite the lower Ergodis wall time. At 10,000
+  access accounts both Ergodis arms exceed Soufflé's CPU cost, and at
+  1.5 million the serial arm exceeds both recorded parallel controls.
+  The other displayed Ergodis CPU comparisons favor Ergodis. Worker-pool
+  overhead is visible: for example, at 64,000 core packages eight threads
+  spend 51.2 ms of CPU against one thread's 8.5 ms.
+- **Memory cost.** Both Ergodis blast arms use more memory than every
+  displayed control at ten million packages: 972/979 MiB against core
+  DuckDB's 725/810, Soufflé's 356/356 and C search's 654 MiB; framework
+  controls are smaller still. Both transitive arms exceed Soufflé's RSS
+  (1,061/1,073 against 579/578 MiB), while staying below DuckDB. Both
+  access arms exceed Soufflé and C search (398/404 against 120/120 and
+  75 MiB), while staying below DuckDB. Parallel Ergodis adds 6 to 12 MiB
+  over serial at these largest sizes.
+- **TypeDB and specialized search.** C search reads the same text, but
+  evaluates one hard-coded graph query with no rule admission or derivation
+  record. TypeDB's answers agree wherever it finished, but its speed ranking
+  stays withdrawn because the historical client clock includes Python
+  startup. It exceeded 300 seconds at four million blast packages and one
+  million access accounts, and was killed for memory at 250,000 transitive
+  packages. Its original stage diagnostics and unrun larger sizes remain
+  visible rather than being interpreted as exact-time ratios.
+
+**Changes against October Ergodis.** The following lists every increase in
+the displayed evaluation geometric means. Each entry is October to December
+in milliseconds; omitted sizes improve. These are observed increases across
+dates, not isolated causal regression measurements.
+
+| query and arm                      | package/account sizes with higher December means, October → December ms                                        |
+| :--------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| core blast, 1 thread               | 4 k: 2.83 → 3.09; 64 k: 7.21 → 9.21; 1 M: 125 → 130; 4 M: 583 → 586; 10 M: 1,416 → 1,710                       |
+| core blast, 8 threads              | 4 k: 3.72 → 4.23; 64 k: 11.3 → 14.9; 250 k: 31.2 → 41.7; 1 M: 67.8 → 96.2; 4 M: 199 → 304; 10 M: 435 → 694     |
+| framework blast, 1 thread          | 64 k: 6.32 → 7.13; 250 k: 20.3 → 24.2; 1 M: 87.8 → 107; 4 M: 404 → 451; 10 M: 1,217 → 1,410                    |
+| framework blast, 8 threads         | 250 k: 14.6 → 35.8; 1 M: 44.8 → 104; 4 M: 158 → 226; 10 M: 389 → 577                                           |
+| transitive dependencies, 1 thread  | 16 k: 27.1 → 28.3; 64 k: 208 → 257; 250 k: 1,150 → 1,340; 500 k: 2,447 → 2,840; 1 M: 6,295 → 8,130             |
+| transitive dependencies, 8 threads | 4 k: 9.48 → 11.3; 16 k: 24.5 → 33.7; 64 k: 70.3 → 118; 250 k: 267 → 348; 500 k: 548 → 650; 1 M: 1,838 → 2,760  |
+| access, 1 thread                   | 50 k: 16.0 → 21.7; 300 k: 189 → 232; 1 M: 747 → 938; 1.5 M: 1,243 → 1,440                                      |
+| access, 4 threads                  | 1 k: 2.99 → 3.11; 50 k: 11.7 → 15.7; 300 k: 54.3 → 66.5; 1 M: 159 → 198; 1.5 M: 240 → 317                      |
+| access, default bound, 1 thread    | 1 k: 2.24 → 2.27; 10 k: 12.2 → 12.8; 50 k: 79.3 → 80.7; 300 k: 242 → 287; 1 M: 804 → 921; 1.5 M: 1,245 → 1,440 |
+
+The CPU table's Ergodis wall medians increase in both arms on every row
+except the 10,000-account access row. CPU medians increase on those same
+rows, except framework blast's eight-thread CPU median falls from 1,859 to
+1,850 ms. The largest CPU increase shown is transitive dependencies on eight
+threads at one million packages, 12,375 to 16,700 ms. Every displayed RSS
+also increases against October: core and framework blast both rise from
+506/515 to 972/979 MiB, transitive dependencies from 1,038/1,049 to
+1,061/1,073 MiB, and access from 383/389 to 398/404 MiB (one/N threads).
+
+Same-day cohort variation is material: ten-million-package framework blast
+on one thread averages 1,408 ms in the fixed-count cohort and 1,666 ms in
+the demo sweep, about 18% apart. That variation does not determine the cause of the roughly doubled
+framework parallel times.
+
+Attribution of these increases, from later measurements. The peak-memory
+increase on blast radius (for example 506 to 972 MiB at ten million packages)
+comes from a change made after the October measurements: it retained extra
+copies of the checked prepared source during demand plan verification.
+Correcting it is in progress. The December engine changes listed above add
+only small instruction costs, about 0.4 to 6 percent depending on the query.
+The remaining wall-time increases are not yet attributed to any change, and
+those losses remain visible.
 
 **The row bound.** The pages give the evaluator a row bound for each derived
 relation: the package count, or a bound the access generator computes from
@@ -2330,18 +2466,16 @@ the group nesting. The Ergodis arms get the same bound, passed as the
 driver's last argument. Computing it is part of fact generation and is
 outside the timed region. Without a bound, the plan reserves the default
 capacity of 2^24 rows. On the access audit it then hashes membership over a
-table sized for that capacity, touching about thirteen times as many pages
-at 50,000 accounts (69,000 minor faults against 5,200) and taking 79 ms
-instead of 16 ms. The transitive dependencies have no page and no bound of
-their own: up to 500,000 packages they run at the default capacity, and at
+table sized for that capacity; at 50,000 accounts the December run takes
+80.7 ms without the page bound and 21.7 ms with it. The transitive
+dependencies have no page and no bound of their own: up to 500,000 packages they run at the default capacity, and at
 a million packages, whose 38 million derived pairs exceed it, the Ergodis
 arms pass a bound of 2^26 rows. Soufflé, DuckDB and TypeDB need no such
 bound.
 
 #### Certificates at scale
 
-These checker timings are historical and predate the December checker decode
-and storage changes.
+The certificate table uses December 3, 2026 Ergodis measurements.
 
 Ergodis's `check` mode runs in separate fresh processes, three per size, on
 one thread. It evaluates, builds the derivation certificate, and has the
@@ -2353,30 +2487,47 @@ certificate, so this column has no counterpart.
 
 | query and size                  | derivations | Ergodis run | certificate build | independent check | checking peak RSS |
 | :------------------------------ | ----------: | ----------: | ----------------: | ----------------: | ----------------: |
-| blast radius, 250 k packages    |     187,588 |     30.1 ms |           4.82 ms |           58.7 ms |            67 MiB |
-| blast radius, 1 M packages      |     828,457 |      125 ms |           29.8 ms |            261 ms |           260 MiB |
-| blast radius, 10 M packages     |   7,344,330 |    1,416 ms |            605 ms |          2,818 ms |         2,464 MiB |
-| transitive deps, 64 k packages  |   1,832,685 |      208 ms |           28.6 ms |            546 ms |           242 MiB |
-| transitive deps, 250 k packages |   8,639,229 |    1,150 ms |            120 ms |          5,072 ms |           753 MiB |
-| transitive deps, 1 M packages   |  38,399,559 |    6,295 ms |            558 ms |         34,685 ms |         3,297 MiB |
-| access audit, 50 k accounts     |     340,346 |     16.0 ms |           4.97 ms |           35.8 ms |            35 MiB |
-| access audit, 1.5 M accounts    |  10,210,800 |    1,243 ms |            140 ms |          1,337 ms |           970 MiB |
+| blast radius, 250 k packages    |     187,588 |     29.1 ms |           9.60 ms |           55.8 ms |            73 MiB |
+| blast radius, 1 M packages      |     828,457 |      130 ms |           66.1 ms |            270 ms |           285 MiB |
+| blast radius, 10 M packages     |   7,344,330 |    1,710 ms |          1,370 ms |          3,010 ms |         2,697 MiB |
+| transitive deps, 64 k packages  |   1,832,685 |      257 ms |           13.0 ms |            825 ms |           236 MiB |
+| transitive deps, 250 k packages |   8,639,229 |    1,340 ms |           63.2 ms |          5,670 ms |           776 MiB |
+| transitive deps, 1 M packages   |  38,399,559 |    8,130 ms |            283 ms |         40,400 ms |         3,367 MiB |
+| access audit, 50 k accounts     |     340,346 |     21.7 ms |           3.76 ms |           38.4 ms |            35 MiB |
+| access audit, 1.5 M accounts    |  10,210,800 |    1,440 ms |            108 ms |          1,400 ms |           981 MiB |
 
-The "Ergodis run" column is the one-thread arm. On the blast radius and the
-access audit, checking costs one to two times the one-thread evaluating
-process and four to seven times the N-thread one at the largest sizes. On
-the transitive dependencies it costs three to five and a half times the
-one-thread run, because the closed-world check repeats the join over every
-derived pair. The checking process holds two and a half to five times the
-evaluating process's memory. Every
-size in the evidence file has its certificate row.
+The "Ergodis run" column is the one-thread evaluation arm. Certificate
+build and independent check are medians from three separate check processes.
+All 72 checks passed across the 24 inputs.
+
+These historical per-stage values use the recorded implementation, which
+retained the prepared source during preparation. Removing that retained copy
+makes source encoding first reconstruct fact-order rows, moving work out of
+the separately timed certificate-build stage. The table retains its original
+stage state; its build column does not describe the later storage change or
+establish a standalone certificate-construction speedup from it.
+
+Compared with October Ergodis, certificate construction is slower on each
+blast row shown: 4.82 to 9.60 ms at 250,000 packages, 29.8 to 66.1 ms at
+one million, and 605 to 1,370 ms at ten million. Construction improves on
+the displayed transitive and access inputs, but independent checking is
+slower on every row except the 250,000-package blast: 261 to 270 and 2,818
+to 3,010 ms for the other two blast rows; 546 to 825, 5,072 to 5,670 and
+34,685 to 40,400 ms for transitive dependencies; and 35.8 to 38.4 and 1,337
+to 1,400 ms for access. Checking RSS rises on all three blast rows, from
+67/260/2,464 to 73/285/2,697 MiB; on transitive dependencies at 250,000 and
+one million, from 753/3,297 to 776/3,367 MiB; and on 1.5-million-account
+access, from 970 to 981 MiB. The other two displayed checking-RSS rows
+improve or stay equal. The evaluation column repeats the increases already
+listed above; separate-date means and checker medians are different
+statistics and should not be substituted for one another.
 
 #### Methodology
 
 The facts for each size are written once by `scripts/datalog_scaling_facts.mjs`.
 It imports the pages' generators, so the instances are the ones the pages
 run at the same size. Each sample is a fresh process under `choom -n 1000`.
-Within a round the arms run in an order rotated by the round number. Before
+Within a round the available arms run in an order rotated by the round number. Before
 every sample each fact file is mapped and every page of it touched, so every
 arm reads its input from the page cache; the file system here is compressed,
 and a file that has not been mapped can otherwise be decompressed again on
@@ -2386,26 +2537,11 @@ tab-separated text, and exit. A monotonic clock in the parent measures it.
 GNU time wrapped around the engine records peak RSS, and `wait4` gives the
 user and system CPU time of the engine and its children.
 
-Single-threaded arms are pinned to one full-size core. An arm with N threads
-gets the first N cores, one logical CPU per physical core, full-size cores
-first. The host has four full-size and eight compact cores, and SMT siblings
-are not used. The thread probe ran each of 2, 4, 8 and 12 threads three
-times for Ergodis, Soufflé and DuckDB on the 4-million-package blast radius,
-the million-account audit and the 250,000-package transitive dependencies,
-and for TypeDB on the 64,000-package blast radius, the 50,000-account audit
-and the 16,000-package transitive dependencies. Each engine runs at the count
-with the lowest median for that query family. Soufflé's times barely move
-with threads on these queries, so its chosen count is within noise of the
-others.
-
-The transitive-dependency rows were measured again with the probe limited
-to 2, 4 and 8 threads, so that the Ergodis thread arm uses at most eight
-cores. The first probe had chosen twelve threads for Ergodis on this query
-(211 ms against 259 ms on eight at 250,000 packages). The new probe chose
-eight threads for Ergodis and, as before, four for Soufflé and DuckDB,
-whose slowest count in the first probe was twelve. For TypeDB it chose
-eight threads instead of four; its medians on four and eight threads at
-16,000 packages differ by under 1 per cent (6.20 and 6.17 s).
+Single-threaded arms are pinned to one full-size core. An N-thread arm uses
+the first N physical cores, with full-size cores first. The December runs
+retain the original comparison counts: eight for blast and transitive
+dependencies, four for access. They did not repeat the thread probe. The
+original controls use their historical probed counts.
 
 - Ergodis: `crates/rules/examples/datalog_process.rs`, release build. The
   one-thread arm is built without features; the N-thread arm is built with
@@ -2441,13 +2577,57 @@ eight threads instead of four; its medians on four and eight threads at
 - C search: `benches/datalog-scaling/lower_bound.c`, gcc 15.2.0,
   `-O3 -march=native`.
 
-Soufflé, DuckDB, GNU time, gcc and the C++ runtime the TypeDB binaries load
-come from the nixpkgs revision the repository flake locks.
+The original October comparator packages, GNU time, gcc and the TypeDB C++
+runtime are pinned in the original evidence. No comparator was rebuilt for
+the December refresh; it used GNU time 1.10 under the current pinned shell.
 
 Before any ratio was read, each arm's first output was reduced to its sorted
 distinct lines and hashed, and every digest had to equal Ergodis's. A later
 output with different bytes was checked the same way, since a multi-threaded
 writer may reorder rows. Every arm passed at every size it finished.
+
+The December serial and parallel executables were built from clean committed
+revisions. They use the original whole-process clocks and input sizes; the
+retained thread counts are not a new search for the fastest setting. Shared
+host load and kernel behavior can vary between the October and December runs,
+so cross-date quotients have no paired interval and do not establish an exact
+performance change.
+
+Original comparator results and their raw samples remain in
+`evidence/datalog-scaling.json` and `evidence/datalog-scaling.raw.jsonl`.
+The December Ergodis results and raw samples are in
+`evidence/datalog-scaling-2026-12-03-blast-ergodis.json`,
+`evidence/datalog-scaling-2026-12-03-access-ergodis.json`, and
+`evidence/datalog-scaling-2026-12-03-closure-ergodis.json`, with their
+corresponding raw JSONL files. The recorded reproduction settings name the
+retained executables and thread counts.
+
+##### Original October comparator protocol
+
+The retained comparator columns use the following original protocol. It is
+preserved for independent reproduction; no comparator was rerun in December.
+
+Single-threaded arms are pinned to one full-size core. An arm with N threads
+gets the first N cores, one logical CPU per physical core, full-size cores
+first. The host has four full-size and eight compact cores, and SMT siblings
+are not used. The thread probe ran each of 2, 4, 8 and 12 threads three
+times for Ergodis, Soufflé and DuckDB on the 4-million-package blast radius,
+the million-account audit and the 250,000-package transitive dependencies,
+and for TypeDB on the 64,000-package blast radius, the 50,000-account audit
+and the 16,000-package transitive dependencies. Each engine runs at the count
+with the lowest median for that query family. Soufflé's times barely move
+with threads on these queries, so its chosen count is within noise of the
+others.
+
+The transitive-dependency rows were measured again with the probe limited
+to 2, 4 and 8 threads, so that the Ergodis thread arm uses at most eight
+cores. The first probe had chosen twelve threads for Ergodis on this query
+(211 ms against 259 ms on eight at 250,000 packages). The new probe chose
+eight threads for Ergodis and, as before, four for Soufflé and DuckDB,
+whose slowest count in the first probe was twelve. For TypeDB it chose
+eight threads instead of four; its medians on four and eight threads at
+16,000 packages differ by under 1 per cent (6.20 and 6.17 s).
+
 
 Each run was taken from a clean committed revision. The blast-radius and
 access-audit rows come from one revision, the transitive-dependency rows
@@ -2470,20 +2650,60 @@ million packages ranged from 1.48 to 2.10 s, and its slowest samples ran at
 load averages of 1.6 to 1.7, so that spread is not explained by the load.
 Load averages include the benchmark's own threads.
 
-Results, per-sample transcripts with CPU times, input digests, binary
-hashes, versions and the thread probe are in `evidence/datalog-scaling.json`
-and `evidence/datalog-scaling.raw.jsonl`. The pages read a small derived
-summary, `wasm/www/datalog-scaling.json`. Replay everything with:
+
+The original full comparison, including comparator builds and acquisition,
+can be replayed with the pinned versions in the original evidence:
 
 ```text
 scripts/datalog-scaling.sh
 ```
 
-That script does not forward the run script's `--probe-threads` option. To
-replay the transitive-dependency rows, call `scripts/datalog_scaling_run.py`
-with the same arguments that script passes, plus `--probe-threads 2,4,8
---probe blast-closure:250000 --typedb-probe blast-closure:16000 --ladder
-blast-closure:4000,16000,64000,250000,500000,1000000`.
+That wrapper does not forward `--probe-threads`. For the original transitive
+rerun, use the same `datalog_scaling_run.py` arguments it supplies, plus
+`--probe-threads 2,4,8 --probe blast-closure:250000
+--typedb-probe blast-closure:16000
+--ladder blast-closure:4000,16000,64000,250000,500000,1000000`.
+
+##### December Ergodis-only replay
+
+Use retained default and parallel release drivers under the pinned shell.
+Each command below preserves seven evaluation rounds, five on inputs above
+20 million facts, three certificate rounds, CPU 3, the original CPU order
+and the 300-second process limit. TypeDB is absent from the December arm
+list, so rotation is over the available arms rather than the complete
+October list. Input generation, clocks and answer checks are unchanged.
+The `--reference-month` option records the retained comparator month; it
+does not date a new comparator run.
+
+```text
+python3 scripts/datalog_scaling_run.py --engines ergodis \
+  --ergodis <retained-serial-driver> --ergodis-parallel <retained-parallel-driver> \
+  --programs benches/datalog-scaling --facts-script scripts/datalog_scaling_facts.mjs \
+  --reference evidence/datalog-scaling.json --reference-month 2026-10 \
+  --ladder 'blast-core:4000,64000,250000,1000000,4000000,10000000;blast-mid:4000,64000,250000,1000000,4000000,10000000' \
+  --thread-counts 8 --rounds 7 --large-rounds 5 --check-rounds 3 \
+  --cpu 3 --cpu-order 0,1,2,3,4,5,6,7,8,9,10,11 --timeout 300 \
+  --gnu-time <gnu-time-1.10> --work <fresh-blast-directory> \
+  --output <blast-summary.json> --raw-jsonl <blast-raw.jsonl>
+python3 scripts/datalog_scaling_run.py --engines ergodis \
+  --ergodis <retained-serial-driver> --ergodis-parallel <retained-parallel-driver> \
+  --programs benches/datalog-scaling --facts-script scripts/datalog_scaling_facts.mjs \
+  --reference evidence/datalog-scaling.json --reference-month 2026-10 \
+  --ladder 'access:1000,10000,50000,300000,1000000,1500000' \
+  --thread-counts 4 --rounds 7 --large-rounds 5 --check-rounds 3 \
+  --cpu 3 --cpu-order 0,1,2,3,4,5,6,7,8,9,10,11 --timeout 300 \
+  --gnu-time <gnu-time-1.10> --work <fresh-access-directory> \
+  --output <access-summary.json> --raw-jsonl <access-raw.jsonl>
+python3 scripts/datalog_scaling_run.py --engines ergodis \
+  --ergodis <retained-serial-driver> --ergodis-parallel <retained-parallel-driver> \
+  --programs benches/datalog-scaling --facts-script scripts/datalog_scaling_facts.mjs \
+  --reference evidence/datalog-scaling.json --reference-month 2026-10 \
+  --ladder 'blast-closure:4000,16000,64000,250000,500000,1000000' \
+  --thread-counts 8 --rounds 7 --large-rounds 5 --check-rounds 3 \
+  --cpu 3 --cpu-order 0,1,2,3,4,5,6,7,8,9,10,11 --timeout 300 \
+  --gnu-time <gnu-time-1.10> --work <fresh-closure-directory> \
+  --output <closure-summary.json> --raw-jsonl <closure-raw.jsonl>
+```
 
 #### What this does not establish
 
@@ -2534,22 +2754,42 @@ full scope, hashes, state-stratified results, and limitations.
 
 ## A structured CNF instance, and the suite it was selected from
 
-`vlsat2_544_8738.cnf` from the VLSAT2 collection is a 544-variable, 8,738-clause
-unsatisfiable instance. Read as a graph-colouring question it is a complete
-multipartite graph on 34 vertices in 17 parts of two, asked for 16 colours, and
-for that shape the chromatic number equals the number of parts, so the answer
-follows from the structure without search. Over fifteen rounds in September 2026, before the DIMACS scanner was
-rewritten in late November, recognition plus
-certificate construction took a median of 1.28 ms, timed across two streaming
-DIMACS passes; Kissat, timed end to end including process launch, does not
-finish within the 120-second limit. Instance, solver and input hashes are in
-`evidence/vlsat2-structured-sample.json`.
+`vlsat2_544_8738.cnf` from the VLSAT2 collection is a 544-variable,
+8,738-clause unsatisfiable instance. Read as graph colouring, it is a complete
+multipartite graph on 34 vertices in 17 parts of two, asked for 16 colours.
+A clique of 17 vertices is sufficient to certify that the answer is UNSAT.
 
-Read this for exactly what it is: one instance whose structure a theorem
-settles, where recognizing the structure is the entire result. It is not a
-solver comparison, it says nothing about instances without that structure, and
-the two timed regions are deliberately different — one measures recognition, the
-other an end-to-end solver run.
+On December 3, 2026, fifteen fresh Ergodis processes took a median of
+**0.281 ms**, with a range of 0.241 to 1.188 ms. The clock starts before the
+CNF file read and covers input loading, parsing, clique recognition and
+certificate construction; it stops before JSON encoding and output. The
+existing runner restores this boundary with `--include-input-loading`;
+its default post-load clock is unchanged. Every certificate names the same
+17-vertex clique, and independent replay against the exact original input
+accepted all fifteen records.
+
+The September 2026 Ergodis median remains historical at 1.28 ms. That
+implementation used two streaming DIMACS passes and a complete-multipartite
+certificate; the December implementation parses the loaded source and emits
+the clique certificate. The input-loading-to-certificate boundary is retained,
+while the implementation and host software have changed. September Kissat and Z3
+values remain unchanged: both exceeded their 120-second limits under their
+end-to-end process clocks, including process launch. Neither was rerun.
+The Ergodis clock excludes process launch and text output, so these distinct
+boundaries describe one structure-recognized instance rather than a general
+solver-speed ranking.
+
+December samples, input and binary hashes, boundary, reproduction command and
+independent replay result are in
+`evidence/vlsat2-structured-2026-12-03-ergodis.json`. September comparator
+support remains in `evidence/vlsat2-structured-sample.json`. Reproduce the
+Ergodis refresh with the original CNF and a retained release example:
+
+```text
+python3 python/run_vlsat_sample.py --engines ergodis --include-input-loading \
+  --cnf <official-vlsat2_544_8738.cnf> --ergodis <retained-example> \
+  --output <December-summary.json> --rounds 15 --timeout 120
+```
 
 `evidence/satcomp24-commercial-suite.json` records the instance selection that
 frames further work of this kind: the official SAT Competition 2024 metadata URL

@@ -94,7 +94,7 @@ fn distance_subcommands_preserve_witnesses_and_create_only_evidence() {
 
 fn run_application(input: Value) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ergodis"))
-        .args(["application", "--input", "-"])
+        .args(["demo-app", "--input", "-"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

@@ -528,6 +528,7 @@ struct Settings {
     threads: usize,
     batching: fact_text::WriteBatching,
     check: bool,
+    verify_first: bool,
     policy: Policy,
     count: bool,
 }
@@ -538,6 +539,7 @@ fn run(name: &str, domain: u32, fact_dir: &Path, out_dir: &Path, settings: Setti
         threads,
         batching,
         check,
+        verify_first,
         policy,
         count,
     } = settings;
@@ -654,6 +656,15 @@ fn run(name: &str, domain: u32, fact_dir: &Path, out_dir: &Path, settings: Setti
         let certificate_started = Instant::now();
         let certificate = plan.certificate(&workspace)?;
         let certificate_ns = certificate_started.elapsed().as_nanos();
+        if verify_first {
+            // This is the first in-process admission on this freshly built plan.
+            // Paired runs without the flag subtract the shared setup and check.
+            let checked = plan.verify(&certificate)?;
+            if checked.get(output as usize).map(Vec::len) != Some(rows.len()) {
+                return Err("in-process checker output length differs".into());
+            }
+            std::hint::black_box(checked);
+        }
         let check_started = Instant::now();
         let relations = derivation::check(Source::Prepared(&encoding), &certificate)
             .map_err(|rejection| format!("certificate rejected: {rejection:?}"))?;
@@ -794,9 +805,15 @@ fn route(nodes: u32, fact_dir: &Path, out_dir: &Path) -> Result<()> {
 fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let usage = "usage: datalog_process emit SCENARIO DOMAIN FACT_DIR \
-                 | run|check [--threads N] [--write-interval-ms MS] [--write-buffer-mib MIB] \
+                 | run|check [--verify-first] [--threads N] [--write-interval-ms MS] [--write-buffer-mib MIB] \
                    SCENARIO DOMAIN FACT_DIR OUT_DIR [MAX_ROWS] \
                  | route NODES FACT_DIR OUT_DIR";
+    let verify_first = if let Some(at) = args.iter().position(|arg| arg == "--verify-first") {
+        args.remove(at);
+        true
+    } else {
+        false
+    };
     let mut threads = 1usize;
     if let Some(at) = args.iter().position(|arg| arg == "--threads") {
         threads = args.get(at + 1).ok_or(usage)?.parse()?;
@@ -847,6 +864,9 @@ fn main() -> Result<()> {
         return Err("--threads above one needs the `parallel` feature".into());
     }
     let (mode, rest) = args.split_first().ok_or(usage)?;
+    if verify_first && mode != "check" {
+        return Err("--verify-first requires check mode".into());
+    }
     if mode == "route" {
         let nodes: u32 = rest.first().ok_or(usage)?.parse()?;
         let fact_dir = PathBuf::from(rest.get(1).ok_or(usage)?);
@@ -869,6 +889,7 @@ fn main() -> Result<()> {
                 threads,
                 batching,
                 check: mode == "check",
+                verify_first,
                 policy,
                 count,
             };

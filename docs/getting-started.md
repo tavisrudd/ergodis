@@ -25,8 +25,8 @@ cargo build --release --features parallel --bin ergodis
 # Run a GF(4) transfer example showing scalar-vs-labelled separation
 ./target/release/ergodis transfer --input examples/data/f4-scalar-separation.json
 
-# Run a storage-repair application example
-./target/release/ergodis application --input examples/data/ceph-repair.json
+# Run a bundled domain demo example
+./target/release/ergodis demo-app --input examples/data/repair-dag.json
 ```
 
 All bundled JSON inputs live under `examples/data/`. Every subcommand also

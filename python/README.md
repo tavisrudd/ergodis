@@ -1,8 +1,10 @@
 # Ergodis from Python
 
-The `ergodis` package is the typed Python 3.14+ API for exact Rust primitives.
-Use it to construct finite-field queries and receive exact results from the
-Rust solver. A `Client` keeps one `ergodis-rpc` worker process alive across calls.
+The `ergodis` package is the typed Python 3.14+ client for calling Ergodis's
+Rust solver over a persistent `ergodis-rpc` worker process, controlling native
+discovery campaigns, and running exact differential reference checks. For
+general CLI and Rust library usage (scheduling, Datalog/Rel, SAT, and domain
+case studies), start with [../README.md](../README.md).
 
 - **Quickstart:** [Start a Python session](#start-a-python-session) and
   [Sum a quadratic character](#sum-a-quadratic-character).

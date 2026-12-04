@@ -78,7 +78,7 @@
 .chart .dot { stroke: var(--c-surface); stroke-width: 2; }
 .chart .dot.series-plans { fill: var(--c-muted); }
 .chart .dot.series-steps { fill: var(--c-accent); }
-.chart .direct { font: 600 var(--c-fs-meta) var(--c-font); }
+.chart .direct { font: 600 var(--c-fs-meta) var(--c-font); stroke: none; }
 .chart .direct.series-plans { fill: var(--c-text-2); }
 .chart .direct.series-steps { fill: var(--c-accent); }
 .chart .crosshair { stroke: var(--c-border-2); stroke-width: 1; }
@@ -272,7 +272,7 @@
 .fix-best .subhead { margin-top: .4rem; }
 .fix-edits, .diff { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .35rem; font-size: var(--c-fs-small); }
 .fix-edits li { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: 0 .4rem; }
-.fix-edits code { overflow-wrap: anywhere; }
+.fix-edits code { grid-column: 2; overflow-wrap: anywhere; }
 .fix-edits small { grid-column: 2; color: var(--c-muted); font-size: var(--c-fs-meta); }
 .diff li { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: .4rem; color: var(--c-text-2); }
 .minus { color: var(--c-bad); font-weight: 700; }

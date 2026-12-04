@@ -1,10 +1,36 @@
-# Ergodis component guide
+# Ergodis architecture and design philosophy
 
-Ergodis compiles finite algebraic structure into exact optimization procedures.
-Its public interfaces separate four jobs: describing a problem, compiling an
-executable representation, running an exact search, and checking the evidence
-that authorizes a reduction. This separation lets a frontend or host change
-without changing the mathematical meaning of a solve.
+Ergodis is an exact, structure-compiling solver and reasoning engine. Its public
+interfaces separate four jobs: describing a problem and proposing reductions,
+independently checking what a reduction or answer preserves, compiling an
+executable zero-allocation representation, and running that kernel across native
+or WebAssembly hosts. This separation lets a frontend, discovery loop, or host
+change without changing the mathematical meaning of a solve.
+
+![Ergodis layered architecture and independent trust boundary](docs/architecture.svg)
+
+## Design philosophy
+
+1. **Compile structure before searching.** General-purpose SAT, SMT, MILP, and
+   CP-SAT solvers flatten structured models into generic variables and clauses,
+   then spend exponential time rediscovering symmetries, linear equations, and
+   repeated blocks. Ergodis compiles that structure up front into compact exact
+   states and reusable surfaces. See [the philosophy overview](docs/philosophy.svg).
+2. **Strict separation of proposal and mathematical authority.** Discovery
+   (**Evolve**) and external heuristics have *proposal authority only*. A
+   proposed reduction can restrict an exact search only after an independent
+   checker in `ergodis-verify` proves it preserves the stated query.
+3. **Zero-allocation hot kernels.** Cold compilation validates inputs, quotients
+   equivalent states, and presizes caller-owned workspaces. Hot search loops
+   perform zero heap allocations, use iterative traversal rather than unbounded
+   recursion, and enforce explicit work budgets.
+4. **Fail closed — and compose in front of general solvers.** Ergodis can run
+   standalone or sit in front of general-purpose solvers as a structure detector
+   and compiler. When arbitrary side constraints, continuous variables, or
+   unstructured clauses dominate, Ergodis returns a typed refusal rather than
+   guessing, handing the unstructured residual to Gurobi, CP-SAT, Z3, or Kissat.
+
+![Discovery, checking and exact execution in Ergodis](docs/discovery.svg)
 
 ## From problem to result
 

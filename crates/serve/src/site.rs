@@ -141,6 +141,7 @@ pub enum Section {
     Library,
     Examples,
     Demos,
+    Docs,
 }
 
 impl Section {
@@ -150,6 +151,7 @@ impl Section {
             Self::Library => "library",
             Self::Examples => "examples",
             Self::Demos => "demos",
+            Self::Docs => "docs",
         }
     }
 }

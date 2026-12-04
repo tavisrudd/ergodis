@@ -106,8 +106,8 @@ enum Command {
         #[arg(long, requires = "parallel")]
         threads: Option<NonZeroUsize>,
     },
-    /// Run a bundled storage, repair-DAG, QC-LDPC, vector-code, or GPU example model.
-    Application {
+    /// Run a bundled domain demo model (storage, repair-DAG, QC-LDPC, vector-code, or GPU recovery).
+    DemoApp {
         /// Tagged JSON input file, or '-' for standard input.
         #[arg(short, long, default_value = "-")]
         input: PathBuf,
@@ -1393,7 +1393,7 @@ fn main() -> Result<()> {
                 schedule(input, parallel)
             })?)
         }
-        Command::Application { input } => {
+        Command::DemoApp { input } => {
             let input = read_json(&input)?;
             write_json(&application(input)?)
         }

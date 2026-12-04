@@ -87,7 +87,7 @@ const SHELL_FILES: [(&str, &str, &str); 6] = [
     ),
 ];
 /// Navigation sections, each with an index page at /sections/ID.
-const SECTION_IDS: [&str; 4] = ["campaigns", "demos", "examples", "library"];
+const SECTION_IDS: [&str; 5] = ["campaigns", "demos", "docs", "examples", "library"];
 
 /// Pages the core contributes to the navigation shell: section, group,
 /// route, title and summary.
@@ -1197,6 +1197,7 @@ impl State {
         let mut sections: Vec<(Section, Vec<Value>)> = [
             Section::Campaigns,
             Section::Demos,
+            Section::Docs,
             Section::Examples,
             Section::Library,
         ]
@@ -1246,6 +1247,7 @@ impl State {
             Section::Library => "Library",
             Section::Examples => "Examples",
             Section::Demos => "Demos",
+            Section::Docs => "Docs",
         };
         json!({
             "sections": sections
