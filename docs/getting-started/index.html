@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting Started &amp; Testing · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>docs/getting-started.md</code> (rendered live — zero drift)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/getting-started.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="getting-started-and-testing-guide">Getting started and testing guide</h1>
+<p>This guide is for first-time users and testers evaluating Ergodis locally. If you want to explore what Ergodis does before installing anything, start with the <a href="https://tavisrudd.github.io/ergodis/" target="_blank" rel="noopener">live interactive web demo</a>.</p>
+<h2 id="option-1-build-and-test-with-cargo-no-nix-required">Option 1: Build and test with Cargo (no Nix required)</h2>
+<p>Ergodis declares <strong>Rust 1.95.0</strong> in <code>Cargo.toml</code> and <code>rust-toolchain.toml</code>. If you use <code>rustup</code>, it selects the pinned toolchain automatically when you run <code>cargo</code> inside the repository.</p>
+<h3 id="build-the-cli-and-run-bundled-examples">Build the CLI and run bundled examples</h3>
+<pre><code class="language-sh">git clone https://github.com/tavisrudd/ergodis.git
+cd ergodis
+
+# Build the CLI with Rayon parallelism enabled
+cargo build --release --features parallel --bin ergodis
+
+# Run a bundled capacitated scheduling example
+./target/release/ergodis schedule --input examples/data/schedule.json
+
+# Run a GF(4) transfer example showing scalar-vs-labelled separation
+./target/release/ergodis transfer --input examples/data/f4-scalar-separation.json
+
+# Run a bundled domain demo example
+./target/release/ergodis demo-app --input examples/data/repair-dag.json</code></pre>
+<p>All bundled JSON inputs live under <code>examples/data/</code>. Every subcommand also accepts <code>--input -</code> to read JSON from standard input and writes structured JSON to standard output.</p>
+<h3 id="run-a-rust-library-example">Run a Rust library example</h3>
+<pre><code class="language-sh">cargo run --release --example library_composition</code></pre>
+<h3 id="cargo-feature-flags">Cargo feature flags</h3>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Feature</th><th style="text-align:left">Default</th><th style="text-align:left">What it enables</th></tr></thead><tbody><tr><td style="text-align:left"><code>cli</code></td><td style="text-align:left">yes</td><td style="text-align:left">The <code>ergodis</code> command-line binary (<code>clap</code>).</td></tr><tr><td style="text-align:left"><code>parallel</code></td><td style="text-align:left">no</td><td style="text-align:left">Rayon multi-threaded execution (<code>--parallel</code>, <code>--threads</code>) and <code>css-distance-random</code>.</td></tr><tr><td style="text-align:left"><code>large-css</code></td><td style="text-align:left">no</td><td style="text-align:left">CSS distance instances above 384 coordinates or physical rank 192.</td></tr><tr><td style="text-align:left"><code>control-plane</code></td><td style="text-align:left">no</td><td style="text-align:left">Native Unix-socket campaign control integration.</td></tr></tbody></table></div>
+<h3 id="run-tests-without-nix">Run tests without Nix</h3>
+<pre><code class="language-sh"># Default-feature tests
+cargo test --locked
+
+# All-feature tests (requires Python 3 on PATH for SHA256SUMS / parity checks)
+cargo test --locked --all-features</code></pre>
+<h2 id="option-2-use-the-pinned-nix-flake">Option 2: Use the pinned Nix flake</h2>
+<p>If you have Nix with flakes enabled (<code>experimental-features = nix-command flakes</code>), the <code>nix/</code> flake pins Rust 1.95.0, Python 3.14, Node.js, and WebAssembly tools without modifying your global environment. Run all commands from the repository root:</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Command</th><th style="text-align:left">Purpose</th></tr></thead><tbody><tr><td style="text-align:left"><code>nix run path:./nix#build</code></td><td style="text-align:left">Build the workspace with the pinned toolchain</td></tr><tr><td style="text-align:left"><code>nix run path:./nix -- --help</code></td><td style="text-align:left">Run the <code>ergodis</code> CLI directly</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#check</code></td><td style="text-align:left">Full validation: fixtures, <code>SHA256SUMS</code>, <code>cargo fmt</code>, strict Clippy, and all-feature tests</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#python</code></td><td style="text-align:left">Start Python 3.14 with the <code>ergodis</code> package and <code>ergodis-rpc</code> worker configured</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#wasm-build</code></td><td style="text-align:left">Build the browser WebAssembly package and Datalog provider module</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#serve</code></td><td style="text-align:left">Start the local workspace web server at <code>http://127.0.0.1:8765/</code></td></tr><tr><td style="text-align:left"><code>nix develop path:./nix</code></td><td style="text-align:left">Interactive native development shell</td></tr><tr><td style="text-align:left"><code>nix develop path:./nix#wasm</code></td><td style="text-align:left">Interactive browser / WebAssembly development shell</td></tr></tbody></table></div>
+<p>With <code>direnv</code> installed, run <code>direnv allow</code> once in the checkout root to load the pinned environment automatically.</p>
+<h2 id="common-tester-gotchas">Common tester gotchas</h2>
+<ul><li><strong>Toolchain version mismatch:</strong> <code>tests/toolchain_pin.rs</code> checks that the active Rust compiler matches <code>rust-toolchain.toml</code> (<code>1.95.0</code>). Use <code>rustup</code> or <code>nix develop path:./nix</code> so formatting and pin checks agree.</li><li><strong>Modified files and <code>SHA256SUMS</code>:</strong> <code>tests/evidence_manifest.rs</code> verifies that <code>SHA256SUMS</code> matches the tracked source, fixture, script, and document trees. If you edit tracked files locally and run <code>cargo test</code>, refresh the manifest with <code>python3 python/generate_evidence.py --write</code>.</li><li><strong>Platform support:</strong> Builds and tests are validated on Linux x86-64. Native Unix-socket control (<code>ergodis-plan/native</code>), the native repository, and <code>ergodis-serve</code> are Unix-only; see <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/dev/platform-support.md" target="_blank" rel="noopener">platform support</a> for the full matrix.</li><li><strong>Large CSS instances:</strong> Pass <code>--features large-css,parallel</code> when building <code>ergodis</code> for quantum LDPC codes with more than 384 coordinates or physical rank 192.</li></ul>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs">← Overview &amp; Quickstart</a>
+    <a class="doc-pager-next" href="/ergodis/docs/agent-guide">AI Agent Cheatsheet →</a>
+  </nav>
+</main>
+</body>
+</html>

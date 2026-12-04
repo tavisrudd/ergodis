@@ -13,6 +13,7 @@ export function comparison(row) {
 }
 export function summarizeComparisons(groups) {
   const summary = { wins: 0, ties: 0, total: 0, incomplete: 0, losses: [] };
+  // Historical and mixed-date groups are excluded from the current-results total.
   for (const group of groups.filter(group => !group.historical && !group.id.endsWith('-reference'))) {
     for (const row of group.rows) {
       const result = comparison(row);

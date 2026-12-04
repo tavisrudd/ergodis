@@ -11,8 +11,8 @@
 <body><main class="page">
   <nav class="walk-nav" aria-label="What Ergodis does"><a class="brand" href="index.html">ergodis</a><ol><li><span aria-current="page">Overview</span></li><li><a href="repair.html">Rebuild a lost block</a></li><li><a href="budgets.html">Every budget at once</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li><li><a href="blast.html">Blast radius</a></li><li><a href="access.html">Who can reach production</a></li></ol></nav>
   <header class="show-intro">
-    <h1>Solve exactly. Discover useful structure. Reuse it where it applies.</h1>
-    <p class="lede">Ergodis combines exact solving of finite optimization problems with a search for structure that makes them cheaper: symmetries, repeated patterns, a smaller state that still answers the question. Its discovery engine, Evolve, proposes that structure; a check decides how each proposal may be used; measurement decides whether it pays. Answers come back as concrete choices in the original problem, with what was checked. The panels below run live in your browser.</p>
+    <h1>Exact, structure-compiling solver — with proofs you can check.</h1>
+    <p class="lede">Ergodis is a fast exact solver and reasoning engine in Rust for problems usually split across <strong>MILP / CP-SAT</strong> (scheduling and resource optimization), <strong>Datalog</strong> (recursive graph queries and policy audits), and <strong>structured SAT / SMT</strong> — plus specialized algebraic domains like coding theory and error correction. Instead of flattening structured inputs into generic variables and clauses, it compiles symmetries, linear equations, and repeated blocks up front, proves every proposed shortcut (<strong>Evolve</strong>) safe before search, and returns an original-space witness with an independently checked certificate. The panels below run live in your browser via WebAssembly.</p>
   </header>
 
   <ol class="loop" aria-label="How Ergodis works">
@@ -74,7 +74,7 @@
     <h2 id="fit-heading">Where it wins, and where it loses</h2>
     <p>Ergodis wins when it can replace broad search with a compact computation, exploit repeated load types, or prune a search with strong bounds. A general solver can win when the search grows or the compact optimality proof does not close. Discovery, checking and preparation cost work too: for a cheap one-off problem, or inputs that change before preparation can repay itself, a direct solve can win. Measured outside the browser against matched exact solvers, with exact answers checked wherever proved and unfinished searches identified:</p>
     <p class="status">Python startup and imports are excluded from solver-speed comparisons. Operation clocks start after input loading and include model construction, solving and witness extraction. Independent application witness checking is reported separately; native scheduling proof costs are paid.</p>
-    <p class="status">Datalog comparison rows are historical and excluded from the current-results total. They were measured in October 2026, before later evaluator changes: selective static triangle-index sizing, first-phase worker parking, size-aware join planning with worst-case-optimal joins, a corrected hash mix, parallel bucket sorting and worker hand-off without hot-path locks. No competitive timing was refreshed.</p>
+    <p class="status">The positive Datalog rows compare Ergodis measurements from December 3, 2026 with Soufflé and Z3 results retained from October 2026. Ratios divide reported means from different dates. These rows and the separate historical access-audit operation are excluded from the current-results total.</p>
     <p id="fit-verdict" class="fit-verdict" hidden></p>
     <table id="fit-table">
       <tr><th>Problem</th><th>Compared with</th><th>Result</th></tr>

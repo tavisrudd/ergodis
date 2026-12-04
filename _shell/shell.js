@@ -2,7 +2,7 @@
 // on narrow ones. It renders in a shadow root so page styles and the rail's
 // styles cannot affect each other; colours come from the shared tokens, which
 // inherit into the shadow tree.
-const SECTION_ORDER = ['campaigns', 'demos', 'examples', 'library'];
+const SECTION_ORDER = ['campaigns', 'demos', 'docs', 'examples', 'library'];
 
 const STYLE = `
 :host { all: initial; font: 14px/1.45 var(--eg-font); color: var(--eg-text); }

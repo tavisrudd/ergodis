@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Agent Cheatsheet · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>docs/agent-guide.md</code> (rendered live — zero drift)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/agent-guide.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="ergodis-cheatsheet-for-ai-agents">Ergodis cheatsheet for AI agents</h1>
+<p>This guide is a concise operational reference for AI coding agents, reasoning agents, and automated tool-use or Reinforcement Learning with Verifiable Rewards (RLVR) loops calling Ergodis as an exact solver, front-end structure compiler, or independent verification oracle.</p>
+<h2 id="1-when-to-call-ergodis-routing-decision-table">1. When to call Ergodis (routing decision table)</h2>
+<p>Use Ergodis standalone when the problem fits one of its exact families, or sit Ergodis <strong>in front of general solvers</strong> (Gurobi, HiGHS, OR-Tools CP-SAT, Z3, Kissat) to compile structure and fail closed on the unstructured residual.</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Problem shape</th><th style="text-align:left">Entry point</th><th style="text-align:left">What you get back</th><th style="text-align:left">When to hand off instead</th></tr></thead><tbody><tr><td style="text-align:left">Discrete choices under resource capacities / multi-budget grids</td><td style="text-align:left"><code>ergodis schedule</code> or <code>ergodis</code> scheduler API</td><td style="text-align:left">Exact assignment, aggregate loads, work counters, optimality certificates</td><td style="text-align:left">Continuous variables or arbitrary side constraints → Gurobi / HiGHS / CP-SAT</td></tr><tr><td style="text-align:left">Precedence DAG scheduling under shared budgets</td><td style="text-align:left"><code>ergodis demo-app</code> (<code>&quot;kind&quot;: &quot;repair-dag&quot;</code>) or <code>PrecedenceSurfaceKernel</code></td><td style="text-align:left">Minimum-round schedule + replayed plan across budget grids</td><td style="text-align:left">Single tightly contended schedule with no reusable structure → CP-SAT</td></tr><tr><td style="text-align:left">Recursive graph reachability, policy audits, min-plus rules</td><td style="text-align:left"><code>ergodis-rules</code>, <code>ergodis-rel-driver</code>, or WASM Datalog module</td><td style="text-align:left">Exact derived tuples + soundness-and-completeness certificate (proves omitted rows are unreachable)</td><td style="text-align:left">Ad-hoc SQL analytics without recursion or proofs → DuckDB</td></tr><tr><td style="text-align:left">Structured SAT / CNF parsing and algebraic checks</td><td style="text-align:left"><code>ergodis-sat</code> (public CNF/SAT types)</td><td style="text-align:left">Shared parsed CNF, typed refusals on unsupported shapes</td><td style="text-align:left">General unstructured CDCL SAT (in progress) → Kissat / CryptoMiniSat / Z3</td></tr><tr><td style="text-align:left">Exact quantum CSS or binary linear code distance</td><td style="text-align:left"><code>ergodis css-distance</code>, <code>ergodis binary-linear-distance</code></td><td style="text-align:left">Exact bounded distance, logical-operator witness, sharded ledger</td><td style="text-align:left"><span class="sym-no" aria-label="Outside scope">–</span></td></tr><tr><td style="text-align:left">Finite-field composition, coding theory, character sums</td><td style="text-align:left"><code>ergodis compose</code>, <code>ergodis transfer*</code>, Python <code>Client</code> (<code>ergodis-rpc</code>)</td><td style="text-align:left">Exact costs, coefficient witnesses, finite-field sums</td><td style="text-align:left">Symbolic algebra outside finite fields → SymPy / Sage</td></tr><tr><td style="text-align:left">Testing an agent-proposed shortcut, symmetry, or rewrite</td><td style="text-align:left"><code>ergodis-verify</code> / <code>CampaignSession</code> / <code>ergodis css-automorphism</code></td><td style="text-align:left">In-memory admission proof, or a <strong>concrete counterexample</strong> refuting the proposal</td><td style="text-align:left">Never trust an unchecked heuristic in an exact solve</td></tr></tbody></table></div>
+<h2 id="2-cli-cheatsheet-json-stdinstdout-contract">2. CLI cheatsheet (JSON stdin/stdout contract)</h2>
+<p>Every CLI subcommand reads JSON from <code>--input FILE</code> or <code>--input -</code> (standard input) and writes structured JSON to standard output. Non-zero exit codes indicate invalid input, budget exhaustion, or typed refusal; inspect stderr for diagnostics.</p>
+<pre><code class="language-sh"># Build once with Rayon parallelism
+cargo build --release --features parallel --bin ergodis</code></pre>
+<h3 id="minimal-copy-pasteable-json-inputs">Minimal copy-pasteable JSON inputs</h3>
+<p><strong>Capacitated discrete scheduling (<code>ergodis schedule --input -</code>):</strong></p>
+<pre><code class="language-json">{
+  &quot;capacities&quot;: [1, 1],
+  &quot;families&quot;: [
+    [[1, 0], [0, 1]],
+    [[1, 0], [0, 1]]
+  ],
+  &quot;positive_grading&quot;: [1, 1]
+}</code></pre>
+<p>Check <code>&quot;complete&quot;: true</code> in the JSON output before treating <code>&quot;repaired_count&quot;</code> and <code>&quot;assignment&quot;</code> as a proved optimum.</p>
+<p><strong>Precedence-DAG scheduling (<code>ergodis demo-app --input -</code>):</strong></p>
+<pre><code class="language-json">{
+  &quot;kind&quot;: &quot;repair-dag&quot;,
+  &quot;capacities&quot;: [1, 1],
+  &quot;tasks&quot;: [
+    { &quot;predecessors&quot;: 0, &quot;loads&quot;: [1, 0] },
+    { &quot;predecessors&quot;: 0, &quot;loads&quot;: [0, 1] },
+    { &quot;predecessors&quot;: 3, &quot;loads&quot;: [1, 1] }
+  ],
+  &quot;budget&quot;: 1000
+}</code></pre>
+<p><strong>Bundled working schemas:</strong> Inspect <code>examples/data/*.json</code> before inventing a JSON shape — every supported CLI schema has a tested example there (<code>schedule.json</code>, <code>repair-dag.json</code>, <code>azure-repair-batch.json</code>, <code>ceph-repair.json</code>, <code>gpu-checkpoint-recovery.json</code>, <code>qc-ldpc-search.json</code>, <code>vector-repair.json</code>, <code>f4-scalar-separation.json</code>, <code>transfer-tower.json</code>).</p>
+<p><strong>Common flags and contracts:</strong></p>
+<ul><li><code>--parallel --threads N</code> — enable Rayon workers (<code>compose</code>, <code>transfer-tower</code>, <code>schedule</code>, <code>css-distance</code>).</li><li>Evidence / certificate output paths are <strong>create-only</strong>: Ergodis refuses to overwrite an existing evidence file. Pass a fresh path per run.</li><li><code>ergodis &lt;subcommand&gt; --help</code> is the authoritative flag reference.</li></ul>
+<h2 id="3-using-ergodis-as-an-ai-proposer-and-verifier-loop">3. Using Ergodis as an AI proposer-and-verifier loop</h2>
+<p>Ergodis enforces a strict split between <strong>proposal</strong> and <strong>mathematical authority</strong>. This makes it safe to put an LLM or heuristic agent in the outer loop:</p>
+<ol><li><strong>Propose:</strong> The agent proposes a symmetry permutation, coordinate restriction, policy edit, or candidate reduction.</li><li><strong>Check:</strong> Pass the proposal to <code>ergodis-verify</code> (or <code>ergodis css-automorphism</code>, <code>ergodis verify-hall</code>, or <code>CampaignSession::check</code>).</li><li><strong>Act on the verdict:</strong></li></ol>
+<ul><li><strong>Admitted:</strong> The reduction is proved safe for the stated source identity and query; run the faster exact solve.</li><li><strong>Refuted:</strong> Ergodis returns a <strong>concrete original-space counterexample</strong> (e.g., the cheaper plan or violating path the shortcut would hide). Feed that counterexample back into the agent&#x27;s next iteration.</li></ul>
+<p>For long-running native campaigns, connect an external agent or LLM wrapper as a bounded proposer via <code>python/ergodis_client.py</code> (<code>ProposalRole.HEURISTIC</code>) or <code>ergodis_command_provider.CommandProvider</code> over Unix sockets — see <a href="/ergodis/docs/python#control-a-native-campaign">Python guide</a> and <a href="https://github.com/tavisrudd/ergodis/blob/main/CONTROL_PROTOCOL.md" target="_blank" rel="noopener">CONTROL_PROTOCOL.md</a>.</p>
+<h2 id="4-rust-crate-selection-cheatsheet">4. Rust crate selection cheatsheet</h2>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Need</th><th style="text-align:left">Crate</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left">Scheduling, allocation surfaces, finite fields, composition, CSS distance</td><td style="text-align:left"><code>ergodis</code></td><td style="text-align:left">Enable <code>features = [&quot;parallel&quot;]</code> for Rayon; <code>large-css</code> above 384 qubits</td></tr><tr><td style="text-align:left">Boolean Datalog &amp; weighted min-plus rules</td><td style="text-align:left"><code>ergodis-rules</code></td><td style="text-align:left">Emits soundness-and-completeness certificates</td></tr><tr><td style="text-align:left">Rel source frontend &amp; layered demand driver</td><td style="text-align:left"><code>ergodis-rel-frontend</code>, <code>ergodis-rel-driver</code></td><td style="text-align:left">Bounded finite Rel evaluation with source-bound certificates</td></tr><tr><td style="text-align:left">Shared CNF parsing &amp; core SAT types</td><td style="text-align:left"><code>ergodis-sat</code></td><td style="text-align:left">Public foundation for structured SAT pipelines</td></tr><tr><td style="text-align:left">Independent verification (zero solver dependency)</td><td style="text-align:left"><code>ergodis-verify</code>, <code>ergodis-contract</code></td><td style="text-align:left">Always call this to validate certificates or admissions</td></tr><tr><td style="text-align:left">Browser WebAssembly workers</td><td style="text-align:left"><code>wasm</code> (<code>wasm32-unknown-unknown</code>)</td><td style="text-align:left">Runs the same Rust kernels and verifiers client-side</td></tr></tbody></table></div>
+<h2 id="5-python-client-quickstart-ergodis-rpc">5. Python client quickstart (<code>ergodis-rpc</code>)</h2>
+<pre><code class="language-sh">nix run path:./nix#python -- my_agent_script.py</code></pre>
+<pre><code class="language-python">from ergodis import CharacterSumQuery, Client, Polynomial
+
+with Client() as client:
+    chi = client.GF(5).quadratic_character
+    batch = chi.sum_many([
+        CharacterSumQuery(&quot;S&quot;, Polynomial([36, -108, 213, -246, 213, -108, 36])),
+    ])
+    print(batch[&quot;S&quot;].value)</code></pre>
+<p>Use <code>Client.call()</code> for newly registered RPC methods; one persistent <code>ergodis-rpc</code> worker stays alive across calls in the <code>with</code> block.</p>
+<h2 id="6-critical-rules-and-common-agent-pitfalls">6. Critical rules and common agent pitfalls</h2>
+<ul><li><strong>Never trust a serialized receipt or hash as proof.</strong> A JSON status field or saved file carries zero mathematical authority by itself; always invoke the matching verifier in <code>ergodis-verify</code> (or <code>ergodis verify-*</code>).</li><li><strong>Always check completion / budget status.</strong> An optimum, a feasible witness, and a budget-exhausted search are distinct results. Never report an incomplete run as proved optimal.</li><li><strong>Do not confuse orbit/quotient counts with solution counts.</strong> Symmetry and quotient reductions preserve existence and optimal values, not solution multiplicities.</li><li><strong>Respect typed refusals.</strong> When Ergodis refuses an unsupported shape or exceeds a presized workspace budget, do not retry blindly with the same parameters — either adjust the explicit budget or route the problem to a general solver (Gurobi, HiGHS, CP-SAT, Z3, Kissat).</li><li><strong>Check exact schema files first.</strong> Read <code>examples/data/*.json</code> and <a href="/ergodis/docs/verification#checker-coverage">verification.md</a> before generating inputs or claiming what a certificate proves.</li></ul>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/getting-started">← Getting Started &amp; Testing</a>
+    <a class="doc-pager-next" href="/ergodis/docs/design">Architecture &amp; Philosophy →</a>
+  </nav>
+</main>
+</body>
+</html>

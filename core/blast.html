@@ -155,9 +155,9 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
   </section>
 
   <section class="demo scaling" id="engines" aria-labelledby="engines-heading" hidden>
-    <h2 id="engines-heading">Historical comparison against other engines at scale</h2>
+    <h2 id="engines-heading">Comparison against other engines at scale</h2>
     <p>The same query shape at much larger sizes, run outside the browser as described above: whole-process time for Ergodis, for other engines that return the same answer and for a C program written by hand for this one query. Each chart shows time relative to the fastest engine at each size against the input facts, both on logarithmic scales; Time switches to absolute times. Ergodis also returns a checked certificate for the whole answer, which these times do not include.</p>
-    <p class="status">These comparison values were measured in October 2026. The evaluator has changed since: selective static triangle-index sizing and first-phase worker parking, then size-aware join planning with worst-case-optimal joins, a corrected hash mix, parallel bucket sorting and worker hand-off without hot-path locks. The values have not been refreshed.</p>
+    <p class="status">Ergodis measurements are from December 3, 2026. Soufflé, DuckDB and C search measurements are from October 2026; the controls were not rerun. Cross-date comparisons use reported means and do not have paired confidence intervals.</p>
     <div id="engines-chart"></div>
     <p id="engines-summary"></p>
     <p id="engines-source" class="status"></p>

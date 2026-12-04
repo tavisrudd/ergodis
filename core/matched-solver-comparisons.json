@@ -2354,8 +2354,8 @@
     },
     {
       "id": "datalog-z3",
-      "title": "Historical: Positive Datalog, one thread each",
-      "note": "Historical cohort, from October 2026, before later evaluator changes; values and original clock boundaries are unchanged. Same host, identical input hashes and complete output digests, one thread per engine. Native spawn-to-reap clocks include fact reads, evaluation and TSV output; compilation and certificate work are excluded. Ergodis and compiled Soufflé 2.5 are the one-thread runs of one 9-round rotated cohort at the recorded revision, the same cohort as the fastest-thread panel. Z3 4.16 comes from its own nine-round matched cohort under the same per-sample rules, so no paired ratio against it is inferred.",
+      "title": "Positive Datalog, one thread each",
+      "note": "Ergodis was measured on 2026-12-03. Soufflé 2.5 retains its October 2026 measurements and Z3 4.16 Datalog retains its October 2026 measurements. Inputs and complete answer digests match. Native process clocks include fact reads, evaluation and TSV output. Each timing interval describes one engine’s samples. Ratios divide reported means from different dates. All engines use one thread.",
       "statistic": "Geometric means with individual 95% confidence intervals; memory is median peak resident memory",
       "rows": [
         {
@@ -2369,14 +2369,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 2.4909000241973036,
-              "median_ms": 2.189076,
+              "ms": 2.807341595294618,
+              "median_ms": 2.330884,
               "interval": [
-                1.89395954466016,
-                3.27598493222274
+                2.1142545222807114,
+                3.7276339010355644
               ],
-              "samples": 9,
-              "rss_mib": 3.01953125
+              "rss_mib": 3.21875,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2416,14 +2416,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 970.5144655333602,
-              "median_ms": 918.786917,
+              "ms": 1076.5836402864097,
+              "median_ms": 1075.992382,
               "interval": [
-                866.729890953423,
-                1086.72648496453
+                1061.8053564497561,
+                1091.567609347601
               ],
-              "samples": 9,
-              "rss_mib": 29.4375
+              "rss_mib": 31.41796875,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2463,14 +2463,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 685.274151994304,
-              "median_ms": 651.162732,
+              "ms": 695.0773833176488,
+              "median_ms": 710.947408,
               "interval": [
-                630.4232154895403,
-                744.8974781597393
+                659.3964015802213,
+                732.6891193853935
               ],
-              "samples": 9,
-              "rss_mib": 251.859375
+              "rss_mib": 251.8828125,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2510,14 +2510,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 66.87388820513867,
-              "median_ms": 66.693236,
+              "ms": 76.08893919839144,
+              "median_ms": 72.387189,
               "interval": [
-                66.1447659170557,
-                67.61104770226773
+                67.76736475736863,
+                85.4323713053486
               ],
-              "samples": 9,
-              "rss_mib": 30.30078125
+              "rss_mib": 30.1953125,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2557,14 +2557,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 81.0002406148894,
-              "median_ms": 77.60659,
+              "ms": 78.95124295249084,
+              "median_ms": 78.656652,
               "interval": [
-                73.36881371883125,
-                89.42544723175736
+                77.28210150469575,
+                80.65643457385141
               ],
-              "samples": 9,
-              "rss_mib": 49.203125
+              "rss_mib": 49.1328125,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2604,14 +2604,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 107.70402953607216,
-              "median_ms": 106.984088,
+              "ms": 45.4443655435196,
+              "median_ms": 45.28768,
               "interval": [
-                105.1964535410856,
-                110.27137881389258
+                44.20512714330047,
+                46.71834452502015
               ],
-              "samples": 9,
-              "rss_mib": 125.84375
+              "rss_mib": 62.2890625,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2651,14 +2651,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 85.57298537104191,
-              "median_ms": 85.661153,
+              "ms": 25.48968188306617,
+              "median_ms": 25.469772,
               "interval": [
-                85.0329555815802,
-                86.11644479753683
+                25.192848689250148,
+                25.79001249577427
               ],
-              "samples": 9,
-              "rss_mib": 72.02734375
+              "rss_mib": 8.4765625,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2698,14 +2698,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 39.92325574027003,
-              "median_ms": 41.677441,
+              "ms": 29.572534801688228,
+              "median_ms": 28.24886,
               "interval": [
-                36.28492909621256,
-                43.926401087259464
+                27.426396431323386,
+                31.886610287535436
               ],
-              "samples": 9,
-              "rss_mib": 18.5859375
+              "rss_mib": 15.75,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2745,14 +2745,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 130.45406896250873,
-              "median_ms": 120.999273,
+              "ms": 115.5986549689325,
+              "median_ms": 115.695652,
               "interval": [
-                115.76909840525232,
-                147.00178496080338
+                114.5933362372619,
+                116.61279328632625
               ],
-              "samples": 9,
-              "rss_mib": 66.8203125
+              "rss_mib": 54.77734375,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2784,14 +2784,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 245.57538429060196,
-              "median_ms": 245.169388,
+              "ms": 49.24512279009342,
+              "median_ms": 47.656385,
               "interval": [
-                243.53766040775741,
-                247.6301581796581
+                45.38157647386808,
+                53.43759091330388
               ],
-              "samples": 9,
-              "rss_mib": 44.22265625
+              "rss_mib": 42.30859375,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2831,14 +2831,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 286.5614128584065,
-              "median_ms": 264.627492,
+              "ms": 37.52572899678612,
+              "median_ms": 35.694785,
               "interval": [
-                243.02000017696233,
-                337.90405431491166
+                34.38065880779708,
+                40.958503576460785
               ],
-              "samples": 9,
-              "rss_mib": 23.76953125
+              "rss_mib": 21.8671875,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2878,14 +2878,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 58.951145070569446,
-              "median_ms": 58.685303,
+              "ms": 9.804080572284786,
+              "median_ms": 9.656203,
               "interval": [
-                57.53332888899639,
-                60.40390104727601
+                9.321575255252231,
+                10.311561429887426
               ],
-              "samples": 9,
-              "rss_mib": 69.9765625
+              "rss_mib": 6.3984375,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2925,14 +2925,14 @@
               "id": "ergodis",
               "label": "Ergodis",
               "status": "ok",
-              "ms": 1911.954797170528,
-              "median_ms": 1973.398606,
+              "ms": 161.89464374374793,
+              "median_ms": 157.029354,
               "interval": [
-                1710.5450789481085,
-                2137.079689634003
+                151.138066852152,
+                173.41677195431103
               ],
-              "samples": 9,
-              "rss_mib": 49.24609375
+              "rss_mib": 41.2109375,
+              "samples": 9
             },
             {
               "id": "z3",
@@ -2963,12 +2963,22 @@
           ]
         }
       ],
-      "historical": true
+      "historical": true,
+      "measurement_dates": {
+        "ergodis": "2026-12-03",
+        "souffle": "2026-10",
+        "z3": "2026-10"
+      },
+      "evidence": {
+        "ergodis": "evidence/datalog-threads-2026-12-03-ergodis.json",
+        "souffle": "evidence/2026-10-16-datalog-threads.json",
+        "z3": "evidence/datalog-z3-legacy.json"
+      }
     },
     {
       "id": "datalog-threads",
-      "title": "Historical: Positive Datalog, fastest thread count each",
-      "note": "Historical cohort, from October 2026, before later evaluator changes; values and original clock boundaries are unchanged. The one-thread panel's inputs, input hashes and complete output digests. Ergodis and compiled Soufflé 2.5 each ran at 1, 2, 4, 8 and 12 threads, on that many physical cores, in one 9-round rotated cohort; each engine's fastest count is shown beside its one-thread time. Soufflé's threaded executable is compiled with -j so that it contains parallel loops. Native spawn-to-reap clocks include fact reads, evaluation and TSV output; compilation is excluded. Z3 4.16's Datalog engine runs on one thread; its times come from its own matched cohort under the same per-sample rules, so no paired ratio against it is inferred.",
+      "title": "Positive Datalog, fastest thread count each",
+      "note": "Ergodis was measured on 2026-12-03. Soufflé 2.5 retains its October 2026 measurements and Z3 4.16 Datalog retains its October 2026 measurements. Inputs and complete answer digests match. Native process clocks include fact reads, evaluation and TSV output. Each timing interval describes one engine’s samples. Ratios divide reported means from different dates. Ergodis and Soufflé each use the fastest measured count from their own cohort. Z3 stays on one thread.",
       "statistic": "Geometric means with individual 95% confidence intervals; memory is median peak resident memory",
       "rows": [
         {
@@ -2982,32 +2992,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 2.3040116174492344,
-              "median_ms": 2.179799,
+              "threads": 2,
+              "ms": 2.4477975916995502,
+              "median_ms": 2.244623,
               "interval": [
-                2.0802280719013893,
-                2.5518690017912027
+                2.0614470929593955,
+                2.9065567922621134
               ],
+              "rss_mib": 3.49609375,
               "samples": 9,
-              "rss_mib": 3.421875,
-              "threads": 4,
-              "cpu_per_wall": 1.031261616682455,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 4 threads."
+              "cpu_per_wall": 0.958125970246841,
+              "note": "2 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 2.4909000241973036,
-              "median_ms": 2.189076,
-              "interval": [
-                1.89395954466016,
-                3.27598493222274
-              ],
-              "samples": 9,
-              "rss_mib": 3.01953125,
               "threads": 1,
-              "cpu_per_wall": 0.9414462343710787
+              "ms": 2.807341595294618,
+              "median_ms": 2.330884,
+              "interval": [
+                2.1142545222807114,
+                3.7276339010355644
+              ],
+              "rss_mib": 3.21875,
+              "samples": 9,
+              "cpu_per_wall": 0.8933857310091912
             },
             {
               "id": "souffle-n",
@@ -3061,76 +3071,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 2.4909000241973036,
-                "median_ms": 2.189076,
-                "interval": [
-                  1.89395954466016,
-                  3.27598493222274
-                ],
-                "samples": 9,
-                "rss_mib": 3.01953125,
                 "threads": 1,
-                "cpu_per_wall": 0.9414462343710787
+                "ms": 2.807341595294618,
+                "median_ms": 2.330884,
+                "interval": [
+                  2.1142545222807114,
+                  3.7276339010355644
+                ],
+                "rss_mib": 3.21875,
+                "samples": 9,
+                "cpu_per_wall": 0.8933857310091912
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 2.396504535757555,
-                "median_ms": 2.269346,
-                "interval": [
-                  2.119766194091817,
-                  2.709371441960909
-                ],
-                "samples": 9,
-                "rss_mib": 3.1953125,
                 "threads": 2,
-                "cpu_per_wall": 0.9888311434219375
+                "ms": 2.4477975916995502,
+                "median_ms": 2.244623,
+                "interval": [
+                  2.0614470929593955,
+                  2.9065567922621134
+                ],
+                "rss_mib": 3.49609375,
+                "samples": 9,
+                "cpu_per_wall": 0.958125970246841
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 2.3040116174492344,
-                "median_ms": 2.179799,
-                "interval": [
-                  2.0802280719013893,
-                  2.5518690017912027
-                ],
-                "samples": 9,
-                "rss_mib": 3.421875,
                 "threads": 4,
-                "cpu_per_wall": 1.031261616682455
+                "ms": 2.4934925201483376,
+                "median_ms": 2.564489,
+                "interval": [
+                  2.307904177463979,
+                  2.694004806936032
+                ],
+                "rss_mib": 3.49609375,
+                "samples": 9,
+                "cpu_per_wall": 0.9491169585831718
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 3.417253424256358,
-                "median_ms": 3.169012,
-                "interval": [
-                  2.7540494227075563,
-                  4.240163908936435
-                ],
-                "samples": 9,
-                "rss_mib": 3.25,
                 "threads": 8,
-                "cpu_per_wall": 1.2844616051476188
+                "ms": 2.8914515017622713,
+                "median_ms": 2.941702,
+                "interval": [
+                  2.6711761791818303,
+                  3.129891563200476
+                ],
+                "rss_mib": 3.49609375,
+                "samples": 9,
+                "cpu_per_wall": 1.0795905684857245
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 3.5461217763789925,
-                "median_ms": 3.496961,
-                "interval": [
-                  3.2703871129537774,
-                  3.845104331258118
-                ],
-                "samples": 9,
-                "rss_mib": 3.1328125,
                 "threads": 12,
-                "cpu_per_wall": 1.7177772357198147
+                "ms": 3.235166476954288,
+                "median_ms": 3.196676,
+                "interval": [
+                  3.016938206165673,
+                  3.46918014834344
+                ],
+                "rss_mib": 3.49609375,
+                "samples": 9,
+                "cpu_per_wall": 1.2105272465086818
               }
             ],
             "souffle": [
@@ -3222,32 +3232,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 970.5144655333602,
-              "median_ms": 918.786917,
-              "interval": [
-                866.729890953423,
-                1086.72648496453
-              ],
-              "samples": 9,
-              "rss_mib": 29.4375,
               "threads": 1,
-              "cpu_per_wall": 0.9962134720234765,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 1 thread."
+              "ms": 1076.5836402864097,
+              "median_ms": 1075.992382,
+              "interval": [
+                1061.8053564497561,
+                1091.567609347601
+              ],
+              "rss_mib": 31.41796875,
+              "samples": 9,
+              "cpu_per_wall": 0.9969039148172958,
+              "note": "1 thread gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 970.5144655333602,
-              "median_ms": 918.786917,
-              "interval": [
-                866.729890953423,
-                1086.72648496453
-              ],
-              "samples": 9,
-              "rss_mib": 29.4375,
               "threads": 1,
-              "cpu_per_wall": 0.9962134720234765
+              "ms": 1076.5836402864097,
+              "median_ms": 1075.992382,
+              "interval": [
+                1061.8053564497561,
+                1091.567609347601
+              ],
+              "rss_mib": 31.41796875,
+              "samples": 9,
+              "cpu_per_wall": 0.9969039148172958
             },
             {
               "id": "souffle-n",
@@ -3301,76 +3311,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 970.5144655333602,
-                "median_ms": 918.786917,
-                "interval": [
-                  866.729890953423,
-                  1086.72648496453
-                ],
-                "samples": 9,
-                "rss_mib": 29.4375,
                 "threads": 1,
-                "cpu_per_wall": 0.9962134720234765
+                "ms": 1076.5836402864097,
+                "median_ms": 1075.992382,
+                "interval": [
+                  1061.8053564497561,
+                  1091.567609347601
+                ],
+                "rss_mib": 31.41796875,
+                "samples": 9,
+                "cpu_per_wall": 0.9969039148172958
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 1504.7913088028258,
-                "median_ms": 1521.162128,
-                "interval": [
-                  1466.7440995150716,
-                  1543.8254592584801
-                ],
-                "samples": 9,
-                "rss_mib": 28.0546875,
                 "threads": 2,
-                "cpu_per_wall": 1.9896261840144893
+                "ms": 1426.3628886365498,
+                "median_ms": 1426.022956,
+                "interval": [
+                  1402.7201956651888,
+                  1450.404076569818
+                ],
+                "rss_mib": 30.2109375,
+                "samples": 9,
+                "cpu_per_wall": 1.9892930237493023
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 1213.6008308584983,
-                "median_ms": 1170.528781,
-                "interval": [
-                  1129.533740075069,
-                  1303.9247296522126
-                ],
-                "samples": 9,
-                "rss_mib": 31.76953125,
                 "threads": 4,
-                "cpu_per_wall": 3.961091766710366
+                "ms": 1154.2136611024262,
+                "median_ms": 1138.452217,
+                "interval": [
+                  1105.1866969472615,
+                  1205.4155005260966
+                ],
+                "rss_mib": 32.8359375,
+                "samples": 9,
+                "cpu_per_wall": 3.9555167770572495
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 1242.4865465446155,
-                "median_ms": 1203.668172,
-                "interval": [
-                  1132.771893509036,
-                  1362.8276153305267
-                ],
-                "samples": 9,
-                "rss_mib": 35.8046875,
                 "threads": 8,
-                "cpu_per_wall": 7.864070016881824
+                "ms": 1294.3470148709935,
+                "median_ms": 1234.536173,
+                "interval": [
+                  1157.5169898484628,
+                  1447.3517102541878
+                ],
+                "rss_mib": 38.66796875,
+                "samples": 9,
+                "cpu_per_wall": 7.777496180115886
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 1458.6745941289616,
-                "median_ms": 1338.201405,
-                "interval": [
-                  1258.91669052513,
-                  1690.128971655586
-                ],
-                "samples": 9,
-                "rss_mib": 41.328125,
                 "threads": 12,
-                "cpu_per_wall": 11.715848648096902
+                "ms": 1352.9589465923798,
+                "median_ms": 1395.415881,
+                "interval": [
+                  1253.6324446368344,
+                  1460.155182641783
+                ],
+                "rss_mib": 44.82421875,
+                "samples": 9,
+                "cpu_per_wall": 11.702141098130506
               }
             ],
             "souffle": [
@@ -3462,32 +3472,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 454.0543076883295,
-              "median_ms": 406.051466,
-              "interval": [
-                384.8335777339717,
-                535.7258988269638
-              ],
-              "samples": 9,
-              "rss_mib": 253.33203125,
               "threads": 4,
-              "cpu_per_wall": 3.688724522422978,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 4 threads."
+              "ms": 439.6499874810206,
+              "median_ms": 416.676479,
+              "interval": [
+                389.57191586690794,
+                496.1654154713176
+              ],
+              "rss_mib": 253.62109375,
+              "samples": 9,
+              "cpu_per_wall": 3.726842898374927,
+              "note": "4 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 685.274151994304,
-              "median_ms": 651.162732,
-              "interval": [
-                630.4232154895403,
-                744.8974781597393
-              ],
-              "samples": 9,
-              "rss_mib": 251.859375,
               "threads": 1,
-              "cpu_per_wall": 0.9854127497255054
+              "ms": 695.0773833176488,
+              "median_ms": 710.947408,
+              "interval": [
+                659.3964015802213,
+                732.6891193853935
+              ],
+              "rss_mib": 251.8828125,
+              "samples": 9,
+              "cpu_per_wall": 0.9832952285966703
             },
             {
               "id": "souffle-n",
@@ -3541,76 +3551,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 685.274151994304,
-                "median_ms": 651.162732,
-                "interval": [
-                  630.4232154895403,
-                  744.8974781597393
-                ],
-                "samples": 9,
-                "rss_mib": 251.859375,
                 "threads": 1,
-                "cpu_per_wall": 0.9854127497255054
+                "ms": 695.0773833176488,
+                "median_ms": 710.947408,
+                "interval": [
+                  659.3964015802213,
+                  732.6891193853935
+                ],
+                "rss_mib": 251.8828125,
+                "samples": 9,
+                "cpu_per_wall": 0.9832952285966703
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 589.8093725898966,
-                "median_ms": 567.041895,
-                "interval": [
-                  540.893226524016,
-                  643.1492925701142
-                ],
-                "samples": 9,
-                "rss_mib": 250.94921875,
                 "threads": 2,
-                "cpu_per_wall": 1.9424924526557552
+                "ms": 568.1974398563184,
+                "median_ms": 557.170875,
+                "interval": [
+                  544.2216229144234,
+                  593.2295172881088
+                ],
+                "rss_mib": 250.99609375,
+                "samples": 9,
+                "cpu_per_wall": 1.947780727829399
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 454.0543076883295,
-                "median_ms": 406.051466,
-                "interval": [
-                  384.8335777339717,
-                  535.7258988269638
-                ],
-                "samples": 9,
-                "rss_mib": 253.33203125,
                 "threads": 4,
-                "cpu_per_wall": 3.688724522422978
+                "ms": 439.6499874810206,
+                "median_ms": 416.676479,
+                "interval": [
+                  389.57191586690794,
+                  496.1654154713176
+                ],
+                "rss_mib": 253.62109375,
+                "samples": 9,
+                "cpu_per_wall": 3.726842898374927
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 464.8170510330393,
-                "median_ms": 481.189159,
-                "interval": [
-                  423.7091983194333,
-                  509.91314747943665
-                ],
-                "samples": 9,
-                "rss_mib": 258.46484375,
                 "threads": 8,
-                "cpu_per_wall": 7.246386420068604
+                "ms": 570.6726259005246,
+                "median_ms": 487.323135,
+                "interval": [
+                  361.52333729803314,
+                  900.8194281071434
+                ],
+                "rss_mib": 258.7109375,
+                "samples": 9,
+                "cpu_per_wall": 6.548929992242733
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 497.4130176087414,
-                "median_ms": 479.39081,
-                "interval": [
-                  427.6858510642105,
-                  578.5080555528779
-                ],
-                "samples": 9,
-                "rss_mib": 263.84375,
                 "threads": 12,
-                "cpu_per_wall": 9.698927784315535
+                "ms": 466.0766627994277,
+                "median_ms": 470.097938,
+                "interval": [
+                  417.9915700357218,
+                  519.693389002288
+                ],
+                "rss_mib": 263.93359375,
+                "samples": 9,
+                "cpu_per_wall": 9.97079727406939
               }
             ],
             "souffle": [
@@ -3702,32 +3712,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 66.87388820513867,
-              "median_ms": 66.693236,
+              "threads": 4,
+              "ms": 70.43720108832363,
+              "median_ms": 67.689716,
               "interval": [
-                66.1447659170557,
-                67.61104770226773
+                64.22687493721673,
+                77.24802587712422
               ],
+              "rss_mib": 30.86328125,
               "samples": 9,
-              "rss_mib": 30.30078125,
-              "threads": 1,
-              "cpu_per_wall": 0.9926590895243138,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 1 thread."
+              "cpu_per_wall": 3.6386620384106796,
+              "note": "4 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 66.87388820513867,
-              "median_ms": 66.693236,
-              "interval": [
-                66.1447659170557,
-                67.61104770226773
-              ],
-              "samples": 9,
-              "rss_mib": 30.30078125,
               "threads": 1,
-              "cpu_per_wall": 0.9926590895243138
+              "ms": 76.08893919839144,
+              "median_ms": 72.387189,
+              "interval": [
+                67.76736475736863,
+                85.4323713053486
+              ],
+              "rss_mib": 30.1953125,
+              "samples": 9,
+              "cpu_per_wall": 0.9941482428695524
             },
             {
               "id": "souffle-n",
@@ -3781,76 +3791,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 66.87388820513867,
-                "median_ms": 66.693236,
-                "interval": [
-                  66.1447659170557,
-                  67.61104770226773
-                ],
-                "samples": 9,
-                "rss_mib": 30.30078125,
                 "threads": 1,
-                "cpu_per_wall": 0.9926590895243138
+                "ms": 76.08893919839144,
+                "median_ms": 72.387189,
+                "interval": [
+                  67.76736475736863,
+                  85.4323713053486
+                ],
+                "rss_mib": 30.1953125,
+                "samples": 9,
+                "cpu_per_wall": 0.9941482428695524
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 67.67097171241454,
-                "median_ms": 67.158562,
-                "interval": [
-                  65.14380363976363,
-                  70.29617794235119
-                ],
-                "samples": 9,
-                "rss_mib": 28.3046875,
                 "threads": 2,
-                "cpu_per_wall": 1.905508308085297
+                "ms": 71.88756135020071,
+                "median_ms": 70.029916,
+                "interval": [
+                  67.00281272894885,
+                  77.1284259033217
+                ],
+                "rss_mib": 28.42578125,
+                "samples": 9,
+                "cpu_per_wall": 1.9019912152034744
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 79.24517612594629,
-                "median_ms": 62.746666,
-                "interval": [
-                  50.69603207065169,
-                  123.87158684294091
-                ],
-                "samples": 9,
-                "rss_mib": 30.8203125,
                 "threads": 4,
-                "cpu_per_wall": 3.683412533023046
+                "ms": 70.43720108832363,
+                "median_ms": 67.689716,
+                "interval": [
+                  64.22687493721673,
+                  77.24802587712422
+                ],
+                "rss_mib": 30.86328125,
+                "samples": 9,
+                "cpu_per_wall": 3.6386620384106796
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 88.73858975727053,
-                "median_ms": 78.807925,
-                "interval": [
-                  67.72193864499766,
-                  116.2774939652561
-                ],
-                "samples": 9,
-                "rss_mib": 35.7109375,
                 "threads": 8,
-                "cpu_per_wall": 6.440881665400869
+                "ms": 110.98511352275865,
+                "median_ms": 121.331604,
+                "interval": [
+                  83.73374478584218,
+                  147.1055123016822
+                ],
+                "rss_mib": 35.92578125,
+                "samples": 9,
+                "cpu_per_wall": 6.628586233805992
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 129.74022560330056,
-                "median_ms": 109.531309,
-                "interval": [
-                  82.49307438921316,
-                  204.04774902893374
-                ],
-                "samples": 9,
-                "rss_mib": 39.828125,
                 "threads": 12,
-                "cpu_per_wall": 9.207520006344458
+                "ms": 112.458706124235,
+                "median_ms": 102.497237,
+                "interval": [
+                  80.30753772509398,
+                  157.48161307634277
+                ],
+                "rss_mib": 40.42578125,
+                "samples": 9,
+                "cpu_per_wall": 8.850544067972638
               }
             ],
             "souffle": [
@@ -3942,32 +3952,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 50.721708782007234,
-              "median_ms": 36.040756,
-              "interval": [
-                34.629262059207655,
-                74.29242174921515
-              ],
-              "samples": 9,
-              "rss_mib": 55.75390625,
               "threads": 12,
-              "cpu_per_wall": 8.912267172483675,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 12 threads."
+              "ms": 45.98650495701949,
+              "median_ms": 44.633833,
+              "interval": [
+                39.485716504647215,
+                53.55756018541754
+              ],
+              "rss_mib": 55.98828125,
+              "samples": 9,
+              "cpu_per_wall": 8.30897791668768,
+              "note": "12 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 81.0002406148894,
-              "median_ms": 77.60659,
-              "interval": [
-                73.36881371883125,
-                89.42544723175736
-              ],
-              "samples": 9,
-              "rss_mib": 49.203125,
               "threads": 1,
-              "cpu_per_wall": 0.993822028813793
+              "ms": 78.95124295249084,
+              "median_ms": 78.656652,
+              "interval": [
+                77.28210150469575,
+                80.65643457385141
+              ],
+              "rss_mib": 49.1328125,
+              "samples": 9,
+              "cpu_per_wall": 0.9936310758791393
             },
             {
               "id": "souffle-n",
@@ -4021,76 +4031,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 81.0002406148894,
-                "median_ms": 77.60659,
-                "interval": [
-                  73.36881371883125,
-                  89.42544723175736
-                ],
-                "samples": 9,
-                "rss_mib": 49.203125,
                 "threads": 1,
-                "cpu_per_wall": 0.993822028813793
+                "ms": 78.95124295249084,
+                "median_ms": 78.656652,
+                "interval": [
+                  77.28210150469575,
+                  80.65643457385141
+                ],
+                "rss_mib": 49.1328125,
+                "samples": 9,
+                "cpu_per_wall": 0.9936310758791393
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 56.90625613657246,
-                "median_ms": 56.559125,
-                "interval": [
-                  55.1638989879115,
-                  58.70364580630585
-                ],
-                "samples": 9,
-                "rss_mib": 47.9140625,
                 "threads": 2,
-                "cpu_per_wall": 1.8300519338073276
+                "ms": 62.922962741092704,
+                "median_ms": 57.48512,
+                "interval": [
+                  53.44882472908668,
+                  74.07645088896226
+                ],
+                "rss_mib": 48.11328125,
+                "samples": 9,
+                "cpu_per_wall": 1.7946596523132057
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 71.19000333353034,
-                "median_ms": 44.376548,
-                "interval": [
-                  37.85366835548718,
-                  133.88442375079387
-                ],
-                "samples": 9,
-                "rss_mib": 50.1328125,
                 "threads": 4,
-                "cpu_per_wall": 3.3699656178730146
+                "ms": 46.51787080357591,
+                "median_ms": 45.259478,
+                "interval": [
+                  41.61161088886657,
+                  52.002608355571915
+                ],
+                "rss_mib": 50.36328125,
+                "samples": 9,
+                "cpu_per_wall": 3.2306307915374934
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 68.66401926156716,
-                "median_ms": 46.021912,
-                "interval": [
-                  40.830135219787614,
-                  115.4722490085692
-                ],
-                "samples": 9,
-                "rss_mib": 53.73828125,
                 "threads": 8,
-                "cpu_per_wall": 6.079636167123243
+                "ms": 47.17996988736535,
+                "median_ms": 45.896746,
+                "interval": [
+                  38.85319914113889,
+                  57.291281227233696
+                ],
+                "rss_mib": 53.73828125,
+                "samples": 9,
+                "cpu_per_wall": 6.052195869728129
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 50.721708782007234,
-                "median_ms": 36.040756,
-                "interval": [
-                  34.629262059207655,
-                  74.29242174921515
-                ],
-                "samples": 9,
-                "rss_mib": 55.75390625,
                 "threads": 12,
-                "cpu_per_wall": 8.912267172483675
+                "ms": 45.98650495701949,
+                "median_ms": 44.633833,
+                "interval": [
+                  39.485716504647215,
+                  53.55756018541754
+                ],
+                "rss_mib": 55.98828125,
+                "samples": 9,
+                "cpu_per_wall": 8.30897791668768
               }
             ],
             "souffle": [
@@ -4182,32 +4192,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 60.92741148091755,
-              "median_ms": 61.647235,
-              "interval": [
-                58.74261107589464,
-                63.1934706642338
-              ],
-              "samples": 9,
-              "rss_mib": 127.28515625,
               "threads": 4,
-              "cpu_per_wall": 2.3695713463122554,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 4 threads."
+              "ms": 31.41285235789718,
+              "median_ms": 30.80861,
+              "interval": [
+                27.41020754295306,
+                35.9999934955887
+              ],
+              "rss_mib": 63.59765625,
+              "samples": 9,
+              "cpu_per_wall": 2.675594608259951,
+              "note": "4 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 107.70402953607216,
-              "median_ms": 106.984088,
-              "interval": [
-                105.1964535410856,
-                110.27137881389258
-              ],
-              "samples": 9,
-              "rss_mib": 125.84375,
               "threads": 1,
-              "cpu_per_wall": 0.9951226959517395
+              "ms": 45.4443655435196,
+              "median_ms": 45.28768,
+              "interval": [
+                44.20512714330047,
+                46.71834452502015
+              ],
+              "rss_mib": 62.2890625,
+              "samples": 9,
+              "cpu_per_wall": 0.9907227915332125
             },
             {
               "id": "souffle-n",
@@ -4261,76 +4271,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 107.70402953607216,
-                "median_ms": 106.984088,
-                "interval": [
-                  105.1964535410856,
-                  110.27137881389258
-                ],
-                "samples": 9,
-                "rss_mib": 125.84375,
                 "threads": 1,
-                "cpu_per_wall": 0.9951226959517395
+                "ms": 45.4443655435196,
+                "median_ms": 45.28768,
+                "interval": [
+                  44.20512714330047,
+                  46.71834452502015
+                ],
+                "rss_mib": 62.2890625,
+                "samples": 9,
+                "cpu_per_wall": 0.9907227915332125
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 74.4138557162892,
-                "median_ms": 74.825795,
-                "interval": [
-                  73.46855971205703,
-                  75.3713145360049
-                ],
-                "samples": 9,
-                "rss_mib": 127.3515625,
                 "threads": 2,
-                "cpu_per_wall": 1.5819678227274432
+                "ms": 34.68187977615482,
+                "median_ms": 34.391616,
+                "interval": [
+                  33.75255720066484,
+                  35.63678975956122
+                ],
+                "rss_mib": 63.78515625,
+                "samples": 9,
+                "cpu_per_wall": 1.6641972735993042
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 60.92741148091755,
-                "median_ms": 61.647235,
-                "interval": [
-                  58.74261107589464,
-                  63.1934706642338
-                ],
-                "samples": 9,
-                "rss_mib": 127.28515625,
                 "threads": 4,
-                "cpu_per_wall": 2.3695713463122554
+                "ms": 31.41285235789718,
+                "median_ms": 30.80861,
+                "interval": [
+                  27.41020754295306,
+                  35.9999934955887
+                ],
+                "rss_mib": 63.59765625,
+                "samples": 9,
+                "cpu_per_wall": 2.675594608259951
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 77.14398650500361,
-                "median_ms": 74.771524,
-                "interval": [
-                  68.95934360108133,
-                  86.30004787039273
-                ],
-                "samples": 9,
-                "rss_mib": 127.1171875,
                 "threads": 8,
-                "cpu_per_wall": 3.568759264359611
+                "ms": 32.18518514564261,
+                "median_ms": 30.94839,
+                "interval": [
+                  27.330899927956114,
+                  37.90164779022557
+                ],
+                "rss_mib": 63.59765625,
+                "samples": 9,
+                "cpu_per_wall": 4.45220127459806
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 74.46849636409381,
-                "median_ms": 73.665955,
-                "interval": [
-                  70.38774375784762,
-                  78.78583194550504
-                ],
-                "samples": 9,
-                "rss_mib": 127.03125,
                 "threads": 12,
-                "cpu_per_wall": 5.048410761796274
+                "ms": 31.56762040100391,
+                "median_ms": 33.415628,
+                "interval": [
+                  28.241765258996097,
+                  35.28514059383912
+                ],
+                "rss_mib": 63.41015625,
+                "samples": 9,
+                "cpu_per_wall": 5.899609623479052
               }
             ],
             "souffle": [
@@ -4422,32 +4432,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 45.659554368259634,
-              "median_ms": 45.176455,
+              "threads": 2,
+              "ms": 16.09519335702941,
+              "median_ms": 16.116041,
               "interval": [
-                44.1301661849596,
-                47.24194548396229
+                15.878891292211842,
+                16.314441885953528
               ],
+              "rss_mib": 9.59765625,
               "samples": 9,
-              "rss_mib": 73.1484375,
-              "threads": 4,
-              "cpu_per_wall": 2.1725615545208496,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 4 threads."
+              "cpu_per_wall": 1.6382646813008452,
+              "note": "2 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 85.57298537104191,
-              "median_ms": 85.661153,
-              "interval": [
-                85.0329555815802,
-                86.11644479753683
-              ],
-              "samples": 9,
-              "rss_mib": 72.02734375,
               "threads": 1,
-              "cpu_per_wall": 0.994419975787902
+              "ms": 25.48968188306617,
+              "median_ms": 25.469772,
+              "interval": [
+                25.192848689250148,
+                25.79001249577427
+              ],
+              "rss_mib": 8.4765625,
+              "samples": 9,
+              "cpu_per_wall": 0.9899249048153747
             },
             {
               "id": "souffle-n",
@@ -4501,76 +4511,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 85.57298537104191,
-                "median_ms": 85.661153,
-                "interval": [
-                  85.0329555815802,
-                  86.11644479753683
-                ],
-                "samples": 9,
-                "rss_mib": 72.02734375,
                 "threads": 1,
-                "cpu_per_wall": 0.994419975787902
+                "ms": 25.48968188306617,
+                "median_ms": 25.469772,
+                "interval": [
+                  25.192848689250148,
+                  25.79001249577427
+                ],
+                "rss_mib": 8.4765625,
+                "samples": 9,
+                "cpu_per_wall": 0.9899249048153747
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 59.37759438077171,
-                "median_ms": 59.353354,
-                "interval": [
-                  58.437418916831376,
-                  60.33289593890613
-                ],
-                "samples": 9,
-                "rss_mib": 73.1484375,
                 "threads": 2,
-                "cpu_per_wall": 1.5417979759991256
+                "ms": 16.09519335702941,
+                "median_ms": 16.116041,
+                "interval": [
+                  15.878891292211842,
+                  16.314441885953528
+                ],
+                "rss_mib": 9.59765625,
+                "samples": 9,
+                "cpu_per_wall": 1.6382646813008452
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 45.659554368259634,
-                "median_ms": 45.176455,
-                "interval": [
-                  44.1301661849596,
-                  47.24194548396229
-                ],
-                "samples": 9,
-                "rss_mib": 73.1484375,
                 "threads": 4,
-                "cpu_per_wall": 2.1725615545208496
+                "ms": 23.713538655707733,
+                "median_ms": 24.632791,
+                "interval": [
+                  19.171780226978672,
+                  29.33123105513317
+                ],
+                "rss_mib": 9.59765625,
+                "samples": 9,
+                "cpu_per_wall": 2.4444361880678485
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 56.90978539312981,
-                "median_ms": 56.646233,
-                "interval": [
-                  51.70429501943043,
-                  62.639354666280255
-                ],
-                "samples": 9,
-                "rss_mib": 72.9609375,
                 "threads": 8,
-                "cpu_per_wall": 3.373307209644842
+                "ms": 21.652244810490178,
+                "median_ms": 21.870404,
+                "interval": [
+                  19.787307657069647,
+                  23.692950726719914
+                ],
+                "rss_mib": 9.6015625,
+                "samples": 9,
+                "cpu_per_wall": 3.782012700548254
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 57.296444796725574,
-                "median_ms": 56.292184,
-                "interval": [
-                  52.65445366055869,
-                  62.347671623517265
-                ],
-                "samples": 9,
-                "rss_mib": 72.42578125,
                 "threads": 12,
-                "cpu_per_wall": 4.119595078167742
+                "ms": 21.074461864599446,
+                "median_ms": 21.271317,
+                "interval": [
+                  19.150775991243478,
+                  23.191381022133626
+                ],
+                "rss_mib": 9.2265625,
+                "samples": 9,
+                "cpu_per_wall": 5.783702631636082
               }
             ],
             "souffle": [
@@ -4662,32 +4672,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 22.323228454256654,
-              "median_ms": 21.255822,
-              "interval": [
-                20.20844949168587,
-                24.659315343611823
-              ],
-              "samples": 9,
-              "rss_mib": 21.375,
               "threads": 2,
-              "cpu_per_wall": 1.5702034002217757,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 2 threads."
+              "ms": 19.538746071186342,
+              "median_ms": 19.374844,
+              "interval": [
+                18.945600037714584,
+                20.15046223262042
+              ],
+              "rss_mib": 18.46484375,
+              "samples": 9,
+              "cpu_per_wall": 1.6211700613756377,
+              "note": "2 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 39.92325574027003,
-              "median_ms": 41.677441,
-              "interval": [
-                36.28492909621256,
-                43.926401087259464
-              ],
-              "samples": 9,
-              "rss_mib": 18.5859375,
               "threads": 1,
-              "cpu_per_wall": 0.9861929862728376
+              "ms": 29.572534801688228,
+              "median_ms": 28.24886,
+              "interval": [
+                27.426396431323386,
+                31.886610287535436
+              ],
+              "rss_mib": 15.75,
+              "samples": 9,
+              "cpu_per_wall": 0.9680036645726589
             },
             {
               "id": "souffle-n",
@@ -4741,76 +4751,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 39.92325574027003,
-                "median_ms": 41.677441,
-                "interval": [
-                  36.28492909621256,
-                  43.926401087259464
-                ],
-                "samples": 9,
-                "rss_mib": 18.5859375,
                 "threads": 1,
-                "cpu_per_wall": 0.9861929862728376
+                "ms": 29.572534801688228,
+                "median_ms": 28.24886,
+                "interval": [
+                  27.426396431323386,
+                  31.886610287535436
+                ],
+                "rss_mib": 15.75,
+                "samples": 9,
+                "cpu_per_wall": 0.9680036645726589
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 22.323228454256654,
-                "median_ms": 21.255822,
-                "interval": [
-                  20.20844949168587,
-                  24.659315343611823
-                ],
-                "samples": 9,
-                "rss_mib": 21.375,
                 "threads": 2,
-                "cpu_per_wall": 1.5702034002217757
+                "ms": 19.538746071186342,
+                "median_ms": 19.374844,
+                "interval": [
+                  18.945600037714584,
+                  20.15046223262042
+                ],
+                "rss_mib": 18.46484375,
+                "samples": 9,
+                "cpu_per_wall": 1.6211700613756377
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 30.060820398219725,
-                "median_ms": 25.235474,
-                "interval": [
-                  22.67914828573029,
-                  39.845099632008726
-                ],
-                "samples": 9,
-                "rss_mib": 24.046875,
                 "threads": 4,
-                "cpu_per_wall": 2.2050896369218456
+                "ms": 26.8550226240193,
+                "median_ms": 32.717788,
+                "interval": [
+                  20.23087852594146,
+                  35.648093048051514
+                ],
+                "rss_mib": 23.359375,
+                "samples": 9,
+                "cpu_per_wall": 2.4231147533922384
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 29.491729704477645,
-                "median_ms": 26.046333,
-                "interval": [
-                  22.894338737689694,
-                  37.990270473727534
-                ],
-                "samples": 9,
-                "rss_mib": 25.81640625,
                 "threads": 8,
-                "cpu_per_wall": 3.5144522325634426
+                "ms": 23.524825024513387,
+                "median_ms": 24.355826,
+                "interval": [
+                  19.588069602150423,
+                  28.25277853685061
+                ],
+                "rss_mib": 28.640625,
+                "samples": 9,
+                "cpu_per_wall": 4.389149737845002
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 26.21391493583991,
-                "median_ms": 25.972185,
-                "interval": [
-                  22.343856138149768,
-                  30.754285742566243
-                ],
-                "samples": 9,
-                "rss_mib": 25.76953125,
                 "threads": 12,
-                "cpu_per_wall": 4.334697576194601
+                "ms": 23.532399086532582,
+                "median_ms": 22.878803,
+                "interval": [
+                  21.659391842091352,
+                  25.567375612627963
+                ],
+                "rss_mib": 31.4375,
+                "samples": 9,
+                "cpu_per_wall": 5.4068443897971035
               }
             ],
             "souffle": [
@@ -4902,32 +4912,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 71.19055013967579,
-              "median_ms": 62.074113,
+              "threads": 8,
+              "ms": 59.425708281656306,
+              "median_ms": 51.734053,
               "interval": [
-                58.921547374841694,
-                86.01427924063086
+                48.52539178855717,
+                72.77457583782477
               ],
+              "rss_mib": 66.51171875,
               "samples": 9,
-              "rss_mib": 68.10546875,
-              "threads": 4,
-              "cpu_per_wall": 2.396276619654242,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 4 threads."
+              "cpu_per_wall": 4.276213762952505,
+              "note": "8 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 130.45406896250873,
-              "median_ms": 120.999273,
-              "interval": [
-                115.76909840525232,
-                147.00178496080338
-              ],
-              "samples": 9,
-              "rss_mib": 66.8203125,
               "threads": 1,
-              "cpu_per_wall": 0.9945397536083184
+              "ms": 115.5986549689325,
+              "median_ms": 115.695652,
+              "interval": [
+                114.5933362372619,
+                116.61279328632625
+              ],
+              "rss_mib": 54.77734375,
+              "samples": 9,
+              "cpu_per_wall": 0.9945922600444829
             },
             {
               "id": "souffle-n",
@@ -4973,76 +4983,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 130.45406896250873,
-                "median_ms": 120.999273,
-                "interval": [
-                  115.76909840525232,
-                  147.00178496080338
-                ],
-                "samples": 9,
-                "rss_mib": 66.8203125,
                 "threads": 1,
-                "cpu_per_wall": 0.9945397536083184
+                "ms": 115.5986549689325,
+                "median_ms": 115.695652,
+                "interval": [
+                  114.5933362372619,
+                  116.61279328632625
+                ],
+                "rss_mib": 54.77734375,
+                "samples": 9,
+                "cpu_per_wall": 0.9945922600444829
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 75.7231237686751,
-                "median_ms": 73.078756,
-                "interval": [
-                  72.43779345460256,
-                  79.15745634741945
-                ],
-                "samples": 9,
-                "rss_mib": 65.07421875,
                 "threads": 2,
-                "cpu_per_wall": 1.7039473713089486
+                "ms": 73.78268536659948,
+                "median_ms": 73.598616,
+                "interval": [
+                  72.0179628759772,
+                  75.5906504781533
+                ],
+                "rss_mib": 53.08984375,
+                "samples": 9,
+                "cpu_per_wall": 1.7127579713379866
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 71.19055013967579,
-                "median_ms": 62.074113,
-                "interval": [
-                  58.921547374841694,
-                  86.01427924063086
-                ],
-                "samples": 9,
-                "rss_mib": 68.10546875,
                 "threads": 4,
-                "cpu_per_wall": 2.396276619654242
+                "ms": 66.91123520538191,
+                "median_ms": 65.300954,
+                "interval": [
+                  60.04861939549645,
+                  74.55814041655914
+                ],
+                "rss_mib": 57.8515625,
+                "samples": 9,
+                "cpu_per_wall": 2.6991506136493197
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 73.76705755186605,
-                "median_ms": 69.373566,
-                "interval": [
-                  64.41359700220616,
-                  84.47872860871198
-                ],
-                "samples": 9,
-                "rss_mib": 73.05859375,
                 "threads": 8,
-                "cpu_per_wall": 3.94605570822906
+                "ms": 59.425708281656306,
+                "median_ms": 51.734053,
+                "interval": [
+                  48.52539178855717,
+                  72.77457583782477
+                ],
+                "rss_mib": 66.51171875,
+                "samples": 9,
+                "cpu_per_wall": 4.276213762952505
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 82.13864922261821,
-                "median_ms": 86.199228,
-                "interval": [
-                  71.25691176572306,
-                  94.68215123184349
-                ],
-                "samples": 9,
-                "rss_mib": 76.66796875,
                 "threads": 12,
-                "cpu_per_wall": 5.433683001256201
+                "ms": 65.59130215244427,
+                "median_ms": 66.8442,
+                "interval": [
+                  55.40366498417099,
+                  77.65224411205284
+                ],
+                "rss_mib": 72.96484375,
+                "samples": 9,
+                "cpu_per_wall": 6.260740322383216
               }
             ],
             "souffle": [
@@ -5134,32 +5144,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 97.39449316030479,
-              "median_ms": 96.823498,
-              "interval": [
-                89.69591765151334,
-                105.75383525041194
-              ],
-              "samples": 9,
-              "rss_mib": 47.47265625,
               "threads": 12,
-              "cpu_per_wall": 5.191208853041025,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 12 threads."
+              "ms": 29.687263250177086,
+              "median_ms": 30.42204,
+              "interval": [
+                27.759349025291296,
+                31.74907302337457
+              ],
+              "rss_mib": 49.75,
+              "samples": 9,
+              "cpu_per_wall": 5.498970488124092,
+              "note": "12 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 245.57538429060196,
-              "median_ms": 245.169388,
-              "interval": [
-                243.53766040775741,
-                247.6301581796581
-              ],
-              "samples": 9,
-              "rss_mib": 44.22265625,
               "threads": 1,
-              "cpu_per_wall": 0.9967972735118809
+              "ms": 49.24512279009342,
+              "median_ms": 47.656385,
+              "interval": [
+                45.38157647386808,
+                53.43759091330388
+              ],
+              "rss_mib": 42.30859375,
+              "samples": 9,
+              "cpu_per_wall": 0.9907835314612666
             },
             {
               "id": "souffle-n",
@@ -5213,76 +5223,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 245.57538429060196,
-                "median_ms": 245.169388,
-                "interval": [
-                  243.53766040775741,
-                  247.6301581796581
-                ],
-                "samples": 9,
-                "rss_mib": 44.22265625,
                 "threads": 1,
-                "cpu_per_wall": 0.9967972735118809
+                "ms": 49.24512279009342,
+                "median_ms": 47.656385,
+                "interval": [
+                  45.38157647386808,
+                  53.43759091330388
+                ],
+                "rss_mib": 42.30859375,
+                "samples": 9,
+                "cpu_per_wall": 0.9907835314612666
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 157.0142157704096,
-                "median_ms": 156.922481,
-                "interval": [
-                  154.35435212452927,
-                  159.71991469412498
-                ],
-                "samples": 9,
-                "rss_mib": 46.6875,
                 "threads": 2,
-                "cpu_per_wall": 1.733255929956764
+                "ms": 38.96023361184863,
+                "median_ms": 38.291895,
+                "interval": [
+                  37.661905070465984,
+                  40.30331976701143
+                ],
+                "rss_mib": 44.62890625,
+                "samples": 9,
+                "cpu_per_wall": 1.6206332971075408
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 110.48186018059603,
-                "median_ms": 110.342652,
-                "interval": [
-                  109.44639940632578,
-                  111.5271173394058
-                ],
-                "samples": 9,
-                "rss_mib": 47.44140625,
                 "threads": 4,
-                "cpu_per_wall": 2.7926825612275477
+                "ms": 34.13557168333724,
+                "median_ms": 32.624444,
+                "interval": [
+                  29.341636029553335,
+                  39.712756745213895
+                ],
+                "rss_mib": 45.62890625,
+                "samples": 9,
+                "cpu_per_wall": 2.704511967490383
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 115.3533161130154,
-                "median_ms": 111.375506,
-                "interval": [
-                  107.68735136003569,
-                  123.56499969788881
-                ],
-                "samples": 9,
-                "rss_mib": 47.484375,
                 "threads": 8,
-                "cpu_per_wall": 3.9453940546894155
+                "ms": 37.64495949013928,
+                "median_ms": 35.522404,
+                "interval": [
+                  32.40584835306212,
+                  43.73108704251274
+                ],
+                "rss_mib": 46.67578125,
+                "samples": 9,
+                "cpu_per_wall": 4.2063876082260645
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 97.39449316030479,
-                "median_ms": 96.823498,
-                "interval": [
-                  89.69591765151334,
-                  105.75383525041194
-                ],
-                "samples": 9,
-                "rss_mib": 47.47265625,
                 "threads": 12,
-                "cpu_per_wall": 5.191208853041025
+                "ms": 29.687263250177086,
+                "median_ms": 30.42204,
+                "interval": [
+                  27.759349025291296,
+                  31.74907302337457
+                ],
+                "rss_mib": 49.75,
+                "samples": 9,
+                "cpu_per_wall": 5.498970488124092
               }
             ],
             "souffle": [
@@ -5374,32 +5384,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 65.76281067932266,
-              "median_ms": 67.92663,
-              "interval": [
-                60.79507231130088,
-                71.13647708649125
-              ],
-              "samples": 9,
-              "rss_mib": 23.875,
               "threads": 12,
-              "cpu_per_wall": 7.353726715620571,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 12 threads."
+              "ms": 21.82492566722271,
+              "median_ms": 21.115708,
+              "interval": [
+                19.86281689481169,
+                23.980857443448357
+              ],
+              "rss_mib": 26.3515625,
+              "samples": 9,
+              "cpu_per_wall": 5.0495205589449705,
+              "note": "12 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 286.5614128584065,
-              "median_ms": 264.627492,
-              "interval": [
-                243.02000017696233,
-                337.90405431491166
-              ],
-              "samples": 9,
-              "rss_mib": 23.76953125,
               "threads": 1,
-              "cpu_per_wall": 0.9963719233515422
+              "ms": 37.52572899678612,
+              "median_ms": 35.694785,
+              "interval": [
+                34.38065880779708,
+                40.958503576460785
+              ],
+              "rss_mib": 21.8671875,
+              "samples": 9,
+              "cpu_per_wall": 0.9873431090844222
             },
             {
               "id": "souffle-n",
@@ -5453,76 +5463,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 286.5614128584065,
-                "median_ms": 264.627492,
-                "interval": [
-                  243.02000017696233,
-                  337.90405431491166
-                ],
-                "samples": 9,
-                "rss_mib": 23.76953125,
                 "threads": 1,
-                "cpu_per_wall": 0.9963719233515422
+                "ms": 37.52572899678612,
+                "median_ms": 35.694785,
+                "interval": [
+                  34.38065880779708,
+                  40.958503576460785
+                ],
+                "rss_mib": 21.8671875,
+                "samples": 9,
+                "cpu_per_wall": 0.9873431090844222
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 130.79607271016346,
-                "median_ms": 131.071287,
-                "interval": [
-                  128.86173887220943,
-                  132.7594426873889
-                ],
-                "samples": 9,
-                "rss_mib": 24.0234375,
                 "threads": 2,
-                "cpu_per_wall": 1.9149908114563394
+                "ms": 25.922944781654195,
+                "median_ms": 24.027233,
+                "interval": [
+                  22.471858779653047,
+                  29.904026753725788
+                ],
+                "rss_mib": 22.07421875,
+                "samples": 9,
+                "cpu_per_wall": 1.6275589229723355
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 101.79988127975396,
-                "median_ms": 109.402546,
-                "interval": [
-                  85.70472613728421,
-                  120.9176704207877
-                ],
-                "samples": 9,
-                "rss_mib": 24.203125,
                 "threads": 4,
-                "cpu_per_wall": 2.92358826822915
+                "ms": 24.954228279438276,
+                "median_ms": 23.747231,
+                "interval": [
+                  22.04798021298283,
+                  28.243562585185728
+                ],
+                "rss_mib": 22.56640625,
+                "samples": 9,
+                "cpu_per_wall": 2.6175104828993128
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 89.98860062685733,
-                "median_ms": 87.615745,
-                "interval": [
-                  83.55359975794744,
-                  96.919202359199
-                ],
-                "samples": 9,
-                "rss_mib": 23.98046875,
                 "threads": 8,
-                "cpu_per_wall": 5.050677415821183
+                "ms": 25.350680124911843,
+                "median_ms": 21.716908,
+                "interval": [
+                  20.25276226670318,
+                  31.731818817237045
+                ],
+                "rss_mib": 23.48046875,
+                "samples": 9,
+                "cpu_per_wall": 4.198146241966933
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 65.76281067932266,
-                "median_ms": 67.92663,
-                "interval": [
-                  60.79507231130088,
-                  71.13647708649125
-                ],
-                "samples": 9,
-                "rss_mib": 23.875,
                 "threads": 12,
-                "cpu_per_wall": 7.353726715620571
+                "ms": 21.82492566722271,
+                "median_ms": 21.115708,
+                "interval": [
+                  19.86281689481169,
+                  23.980857443448357
+                ],
+                "rss_mib": 26.3515625,
+                "samples": 9,
+                "cpu_per_wall": 5.0495205589449705
               }
             ],
             "souffle": [
@@ -5614,32 +5624,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 35.628624290816184,
-              "median_ms": 35.583242,
+              "threads": 2,
+              "ms": 7.3500036968382485,
+              "median_ms": 7.334808,
               "interval": [
-                34.9497187108633,
-                36.32071775334701
+                6.934789511089516,
+                7.790078452582839
               ],
+              "rss_mib": 6.83984375,
               "samples": 9,
-              "rss_mib": 70.40234375,
-              "threads": 4,
-              "cpu_per_wall": 1.8864228417158695,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 4 threads."
+              "cpu_per_wall": 1.4419112862067318,
+              "note": "2 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 58.951145070569446,
-              "median_ms": 58.685303,
-              "interval": [
-                57.53332888899639,
-                60.40390104727601
-              ],
-              "samples": 9,
-              "rss_mib": 69.9765625,
               "threads": 1,
-              "cpu_per_wall": 0.9934358492798286
+              "ms": 9.804080572284786,
+              "median_ms": 9.656203,
+              "interval": [
+                9.321575255252231,
+                10.311561429887426
+              ],
+              "rss_mib": 6.3984375,
+              "samples": 9,
+              "cpu_per_wall": 0.9802243805785187
             },
             {
               "id": "souffle-n",
@@ -5693,76 +5703,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 58.951145070569446,
-                "median_ms": 58.685303,
-                "interval": [
-                  57.53332888899639,
-                  60.40390104727601
-                ],
-                "samples": 9,
-                "rss_mib": 69.9765625,
                 "threads": 1,
-                "cpu_per_wall": 0.9934358492798286
+                "ms": 9.804080572284786,
+                "median_ms": 9.656203,
+                "interval": [
+                  9.321575255252231,
+                  10.311561429887426
+                ],
+                "rss_mib": 6.3984375,
+                "samples": 9,
+                "cpu_per_wall": 0.9802243805785187
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 44.54479235683561,
-                "median_ms": 44.144325,
-                "interval": [
-                  43.467932204238025,
-                  45.64833028611702
-                ],
-                "samples": 9,
-                "rss_mib": 70.4296875,
                 "threads": 2,
-                "cpu_per_wall": 1.41633334585386
+                "ms": 7.3500036968382485,
+                "median_ms": 7.334808,
+                "interval": [
+                  6.934789511089516,
+                  7.790078452582839
+                ],
+                "rss_mib": 6.83984375,
+                "samples": 9,
+                "cpu_per_wall": 1.4419112862067318
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 35.628624290816184,
-                "median_ms": 35.583242,
-                "interval": [
-                  34.9497187108633,
-                  36.32071775334701
-                ],
-                "samples": 9,
-                "rss_mib": 70.40234375,
                 "threads": 4,
-                "cpu_per_wall": 1.8864228417158695
+                "ms": 9.14430641531784,
+                "median_ms": 8.158803,
+                "interval": [
+                  6.946833966766165,
+                  12.036899142437454
+                ],
+                "rss_mib": 6.6640625,
+                "samples": 9,
+                "cpu_per_wall": 2.042405842794955
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 36.168619055970844,
-                "median_ms": 35.255662,
-                "interval": [
-                  34.021182852535745,
-                  38.451602640806875
-                ],
-                "samples": 9,
-                "rss_mib": 69.87890625,
                 "threads": 8,
-                "cpu_per_wall": 2.706685936908683
+                "ms": 12.54209571904767,
+                "median_ms": 12.811693,
+                "interval": [
+                  10.131970864473942,
+                  15.525524809522949
+                ],
+                "rss_mib": 6.46484375,
+                "samples": 9,
+                "cpu_per_wall": 4.390880783916856
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 44.70282881481137,
-                "median_ms": 46.002114,
-                "interval": [
-                  40.56481922973437,
-                  49.262955979883344
-                ],
-                "samples": 9,
-                "rss_mib": 70.25,
                 "threads": 12,
-                "cpu_per_wall": 3.350916648040549
+                "ms": 14.019629083781155,
+                "median_ms": 14.341164,
+                "interval": [
+                  12.110896592180351,
+                  16.22918651404463
+                ],
+                "rss_mib": 6.65234375,
+                "samples": 9,
+                "cpu_per_wall": 5.959676934159155
               }
             ],
             "souffle": [
@@ -5854,32 +5864,32 @@
               "id": "ergodis",
               "label": "Ergodis, fastest thread count",
               "status": "ok",
-              "ms": 396.5840829530715,
-              "median_ms": 397.229879,
-              "interval": [
-                374.99285442672414,
-                419.41848489932215
-              ],
-              "samples": 9,
-              "rss_mib": 49.55859375,
               "threads": 12,
-              "cpu_per_wall": 7.261710185946624,
-              "note": "Fastest of 1, 2, 4, 8 and 12 threads: 12 threads."
+              "ms": 62.034471933541724,
+              "median_ms": 61.563018,
+              "interval": [
+                58.05776557233946,
+                66.2835655168034
+              ],
+              "rss_mib": 44.40625,
+              "samples": 9,
+              "cpu_per_wall": 6.211785753154618,
+              "note": "12 threads gave the lowest mean on 2026-12-03."
             },
             {
               "id": "ergodis-1",
               "label": "Ergodis, one thread",
               "status": "ok",
-              "ms": 1911.954797170528,
-              "median_ms": 1973.398606,
-              "interval": [
-                1710.5450789481085,
-                2137.079689634003
-              ],
-              "samples": 9,
-              "rss_mib": 49.24609375,
               "threads": 1,
-              "cpu_per_wall": 0.9972903980828582
+              "ms": 161.89464374374793,
+              "median_ms": 157.029354,
+              "interval": [
+                151.138066852152,
+                173.41677195431103
+              ],
+              "rss_mib": 41.2109375,
+              "samples": 9,
+              "cpu_per_wall": 0.995463549903964
             },
             {
               "id": "souffle-n",
@@ -5933,76 +5943,76 @@
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 1911.954797170528,
-                "median_ms": 1973.398606,
-                "interval": [
-                  1710.5450789481085,
-                  2137.079689634003
-                ],
-                "samples": 9,
-                "rss_mib": 49.24609375,
                 "threads": 1,
-                "cpu_per_wall": 0.9972903980828582
+                "ms": 161.89464374374793,
+                "median_ms": 157.029354,
+                "interval": [
+                  151.138066852152,
+                  173.41677195431103
+                ],
+                "rss_mib": 41.2109375,
+                "samples": 9,
+                "cpu_per_wall": 0.995463549903964
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 830.2224344471812,
-                "median_ms": 837.536812,
-                "interval": [
-                  758.4297708950965,
-                  908.8109632694542
-                ],
-                "samples": 9,
-                "rss_mib": 49.625,
                 "threads": 2,
-                "cpu_per_wall": 1.9523712568688174
+                "ms": 85.36828386581139,
+                "median_ms": 85.379098,
+                "interval": [
+                  84.30890684721484,
+                  86.44097240402667
+                ],
+                "rss_mib": 41.82421875,
+                "samples": 9,
+                "cpu_per_wall": 1.7420906192188554
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 566.3598238332844,
-                "median_ms": 601.223398,
-                "interval": [
-                  470.4980848270345,
-                  681.7529345956609
-                ],
-                "samples": 9,
-                "rss_mib": 49.6328125,
                 "threads": 4,
-                "cpu_per_wall": 3.2547551884926964
+                "ms": 80.56762816694213,
+                "median_ms": 79.928351,
+                "interval": [
+                  69.06338466551766,
+                  93.98819272881045
+                ],
+                "rss_mib": 42.1796875,
+                "samples": 9,
+                "cpu_per_wall": 2.541620396447338
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 481.0318217244682,
-                "median_ms": 497.664896,
-                "interval": [
-                  439.71420409070873,
-                  526.2318373136445
-                ],
-                "samples": 9,
-                "rss_mib": 49.5625,
                 "threads": 8,
-                "cpu_per_wall": 5.292531995131954
+                "ms": 74.90308029267028,
+                "median_ms": 76.082785,
+                "interval": [
+                  67.96926097508995,
+                  82.54424657326189
+                ],
+                "rss_mib": 43.7265625,
+                "samples": 9,
+                "cpu_per_wall": 4.447844434013327
               },
               {
                 "id": "ergodis",
                 "label": "ergodis",
                 "status": "ok",
-                "ms": 396.5840829530715,
-                "median_ms": 397.229879,
-                "interval": [
-                  374.99285442672414,
-                  419.41848489932215
-                ],
-                "samples": 9,
-                "rss_mib": 49.55859375,
                 "threads": 12,
-                "cpu_per_wall": 7.261710185946624
+                "ms": 62.034471933541724,
+                "median_ms": 61.563018,
+                "interval": [
+                  58.05776557233946,
+                  66.2835655168034
+                ],
+                "rss_mib": 44.40625,
+                "samples": 9,
+                "cpu_per_wall": 6.211785753154618
               }
             ],
             "souffle": [
@@ -6085,7 +6095,17 @@
           }
         }
       ],
-      "historical": true
+      "historical": true,
+      "measurement_dates": {
+        "ergodis": "2026-12-03",
+        "souffle": "2026-10",
+        "z3": "2026-10"
+      },
+      "evidence": {
+        "ergodis": "evidence/datalog-threads-2026-12-03-ergodis.json",
+        "souffle": "evidence/2026-10-16-datalog-threads.json",
+        "z3": "evidence/datalog-z3-legacy.json"
+      }
     },
     {
       "id": "application-operations",

@@ -1,0 +1,177 @@
+/* Documentation pages rendered directly from ergodis Markdown sources. */
+.doc-page {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 4rem;
+}
+
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .5rem .85rem;
+  margin-bottom: 1.4rem;
+  border: 1px solid var(--c-border);
+  border-radius: calc(var(--c-radius) + 1px);
+  background: var(--c-surface);
+  font-size: var(--c-fs-meta);
+  color: var(--c-muted);
+}
+.doc-meta code {
+  font-family: var(--c-mono);
+  color: var(--c-text-2);
+}
+.doc-meta a {
+  color: var(--c-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.doc-meta a:hover { text-decoration: underline; }
+
+.doc-article h1 {
+  margin: 0 0 .8rem;
+  font-size: clamp(1.65rem, 3vw, 2.15rem);
+  line-height: 1.2;
+}
+.doc-article h2 {
+  margin: 2rem 0 .65rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--c-border);
+  font-size: 1.28rem;
+  line-height: 1.3;
+}
+.doc-article h3 {
+  margin: 1.4rem 0 .45rem;
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+.doc-article p {
+  margin: 0 0 .85rem;
+  line-height: 1.65;
+  color: var(--c-text-2);
+}
+.doc-article p strong { color: var(--c-text); }
+.doc-article a { color: var(--c-accent); }
+.doc-article ul, .doc-article ol {
+  margin: 0 0 1rem;
+  padding-left: 1.45rem;
+  color: var(--c-text-2);
+  line-height: 1.6;
+}
+.doc-article li { margin-bottom: .32rem; }
+.doc-article li strong { color: var(--c-text); }
+
+.doc-article blockquote {
+  margin: 1rem 0;
+  padding: .75rem 1rem;
+  border-left: 3px solid var(--c-accent);
+  border-radius: 0 var(--c-radius) var(--c-radius) 0;
+  background: var(--c-surface);
+}
+.doc-article blockquote p:last-child { margin-bottom: 0; }
+
+.doc-article code {
+  font-family: var(--c-mono);
+  font-size: .88em;
+  padding: .1rem .32rem;
+  border-radius: 4px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  color: var(--c-text);
+}
+.doc-article pre {
+  margin: .9rem 0 1.15rem;
+  padding: .85rem 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--c-border);
+  border-radius: calc(var(--c-radius) + 1px);
+  background: var(--c-surface);
+  line-height: 1.5;
+}
+.doc-article pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--c-fs-small);
+}
+
+.doc-figure {
+  margin: 1.25rem 0 1.4rem;
+  padding: .6rem;
+  border: 1px solid var(--c-border);
+  border-radius: calc(var(--c-radius) + 2px);
+  background: #f8fafc;
+}
+.doc-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--c-radius);
+}
+.doc-figure figcaption {
+  margin-top: .45rem;
+  font-size: var(--c-fs-meta);
+  color: #475569;
+  text-align: center;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin: .9rem 0 1.15rem;
+}
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--c-fs-small);
+}
+.doc-table th, .doc-table td {
+  padding: .5rem .65rem;
+  border-bottom: 1px solid var(--c-border);
+  vertical-align: top;
+}
+.doc-table thead th {
+  font-size: var(--c-fs-meta);
+  font-weight: 600;
+  color: var(--c-text);
+  background: var(--c-surface);
+}
+.doc-table td { color: var(--c-text-2); }
+.sym-yes {
+  color: #16a34a;
+  font-weight: 700;
+  font-size: 1.1em;
+}
+.sym-partial {
+  color: #d97706;
+  font-weight: 700;
+  font-size: 1.1em;
+}
+.sym-no {
+  color: var(--c-muted);
+  opacity: .65;
+  font-weight: 500;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-eg-theme="paper"]) .sym-yes { color: #4ade80; }
+  :root:not([data-eg-theme="paper"]) .sym-partial { color: #fbbf24; }
+}
+:root[data-eg-theme="instrument"] .sym-yes { color: #4ade80; }
+:root[data-eg-theme="instrument"] .sym-partial { color: #fbbf24; }
+
+.doc-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--c-border);
+  font-size: var(--c-fs-small);
+  font-weight: 600;
+}
+.doc-pager a {
+  color: var(--c-accent);
+  text-decoration: none;
+}
+.doc-pager a:hover { text-decoration: underline; }

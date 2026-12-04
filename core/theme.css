@@ -65,9 +65,8 @@ body { margin: 0; background: var(--c-bg); }
 .walk-nav [aria-current="page"] { color: var(--c-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--c-accent); }
 .walk-nav [aria-current="page"] .n { color: var(--c-accent); }
 .walk-nav .tool { padding-left: 1.5rem; border-left: 1px solid var(--c-border); }
-/* Inside the workspace its navigation already carries the wordmark. */
-body:has(> ergodis-shell) .walk-nav .brand { display: none; }
-body:has(> ergodis-shell) .walk-nav ol { margin-right: auto; }
+/* Inside the workspace shell, the rail and top bar already carry navigation. */
+html.eg-shell .walk-nav, body:has(> ergodis-shell) .walk-nav { display: none; }
 
 /* Type. */
 h1 { font: 600 var(--c-fs-display)/1.08 var(--c-font); letter-spacing: -.03em; margin: .5rem 0 1.1rem; text-wrap: balance; }

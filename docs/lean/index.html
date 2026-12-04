@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lean 4 Backend · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>lean/README.md</code> (rendered live — zero drift)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/lean/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="ergodis-lean-4-backend-ergodis-core-weightedrules">Ergodis Lean 4 backend (<code>Ergodis</code> core + <code>WeightedRules</code>)</h1>
+<p>Ergodis provides two Lean 4 Lake packages under <code>lean/</code>:</p>
+<ol><li><strong><code>lean/core/</code> (<code>Ergodis</code> — zero Mathlib, recommended):</strong> Pure Lean 4 (<code>Init</code>/<code>Lean</code> only) package with the <code>ergodis_solve</code> term elaborator and the <code>by ergodis</code> tactic. Reflects a Lean <code>Program n</code> in memory, pipes it directly to <code>ergodis rules-cert --input - --support</code>, and kernel-checks the one-pass support certificate with zero added axioms — no Mathlib, no Python, and no external JSON fixture files.</li><li><strong><code>lean/</code> (<code>WeightedRules</code> — with Mathlib):</strong> Full formal convergence, sharpness, incremental replay, relational support, and lowering-square proofs (<code>OrderedConvergence.lean</code>, <code>BooleanRules.lean</code>, <code>Incremental.lean</code>, <code>Support.lean</code>, <code>RelationalSupport.lean</code>, and <code>*AxiomAudit.lean</code>).</li></ol>
+<h2 id="quickstart-zero-mathlib-leancore">Quickstart (zero-Mathlib <code>lean/core/</code>)</h2>
+<ol><li>Build the <code>ergodis</code> binary from the repository root:</li></ol>
+<pre><code class="language-sh">cargo build --release --bin ergodis</code></pre>
+<ol><li>Build the zero-Mathlib Lean 4 core package (calls <code>ergodis</code> directly during elaboration):</li></ol>
+<pre><code class="language-sh">cd lean/core
+export ERGODIS_BIN=&quot;$(realpath ../../target/release/ergodis)&quot; # or put ergodis on PATH
+lake build</code></pre>
+<h2 id="example-leancoreergodisexamplelean">Example (<code>lean/core/Ergodis/Example.lean</code>)</h2>
+<pre><code class="language-lean">import Ergodis.Oracle
+open Ergodis
+
+-- Define a finite min-plus program directly in Lean (no external JSON file):
+def chainProgram : Program 7 := ⟨chainInputs, chainRules⟩
+
+-- Term elaborator: reflects `chainProgram` in memory, calls `ergodis rules-cert`,
+-- and kernel-checks the returned support certificate in one pass:
+def chainSol : SupportedSolution chainProgram := ergodis_solve chainProgram
+
+-- Tactic mode: close `IsLeastClosed` goals directly:
+theorem chain_least :
+    IsLeastClosed chainProgram
+      (listState [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,
+                  ⟨4, by decide⟩, ⟨5, by decide⟩, ⟨1, by decide⟩]) := by
+  ergodis</code></pre>
+<p>The Rust producer is untrusted and adds zero custom axioms (<code>#print axioms Ergodis.Example.chain_least</code> depends only on standard Lean axioms: <code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>). Once elaborated, importing the compiled <code>.olean</code> module does not invoke Ergodis again.</p>
+<h2 id="full-mathlib-development-weightedrules">Full Mathlib development (<code>WeightedRules</code>)</h2>
+<p>To build the Mathlib-backed convergence and incremental-replay library in <code>lean/</code>:</p>
+<pre><code class="language-sh">cargo build --release -p ergodis-rules-module
+cd lean
+export ERGODIS_RULE_LIBRARY=&quot;$(realpath ../target/release/libergodis_rules_module.so)&quot;
+lake build WeightedRules</code></pre>
+<p>See <a href="https://github.com/tavisrudd/ergodis/blob/main/lean/WeightedRules/README.md" target="_blank" rel="noopener">WeightedRules/README.md</a> for the complete module map, rejection tests, and C ABI oracle details.</p>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/python">← Python Client</a>
+    <a class="doc-pager-next" href="/ergodis/docs/index">Full Docs Index →</a>
+  </nav>
+</main>
+</body>
+</html>

@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>Can a solver find its own shortcuts?</h1>
-    <p>Evolve is a tool for agents. It runs beside an exact search, where Evolve or an agent proposes shortcuts, and nothing is used until an independent check proves it safe.</p>
+    <p><strong>Design principle: untrusted discovery paired with an independent checker.</strong> Evolve runs beside an exact solver — and lets external heuristics or agents propose symmetries and reductions — but nothing may restrict the search until an independent checker proves it preserves the exact answer.</p>
   </header>
 
   <ol class="read-strip" aria-label="How to read a race">

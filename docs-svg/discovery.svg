@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">Discovery, checking and exact execution in Ergodis</title>
+  <desc id="desc">An existing solver can answer the original problem directly. Evolve proposes a change; a separate check either rejects it with a counterexample or permits its use in a specialized solve. Measurements inform further discovery. These are conceptual roles; each workflow exposes a bounded subset.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 27px system-ui, sans-serif; fill: #0f172a; }
+      .heading { font: 700 19px system-ui, sans-serif; fill: #0f172a; }
+      .body { font: 16px system-ui, sans-serif; fill: #334155; }
+      .small { font: 14px system-ui, sans-serif; fill: #475569; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1200" height="440" rx="20" fill="#f8fafc"/>
+  <text x="40" y="45" class="title">Discover a useful change. Check it before restricting search.</text>
+  <rect x="40" y="130" width="220" height="145" rx="14" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="60" y="165" class="heading">Your problem</text>
+  <text x="60" y="200" class="body">Choices and costs</text>
+  <text x="60" y="228" class="body">Required answer</text>
+  <path d="M260 202 H325" class="arrow"/>
+  <rect x="330" y="130" width="220" height="145" rx="14" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="350" y="165" class="heading">Evolve</text>
+  <text x="350" y="200" class="body">Propose a change</text>
+  <text x="350" y="228" class="body">Assess its usefulness</text>
+  <path d="M550 202 H615" class="arrow"/>
+  <rect x="620" y="130" width="220" height="145" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="640" y="165" class="heading">Separate check</text>
+  <text x="640" y="200" class="body">What is preserved?</text>
+  <text x="640" y="228" class="body">For which problem?</text>
+  <path d="M840 202 H905" class="arrow"/>
+  <text x="847" y="187" class="small">accept</text>
+  <rect x="910" y="130" width="250" height="145" rx="14" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+  <text x="930" y="165" class="heading">Solve</text>
+  <text x="930" y="200" class="body">Existing or checked plan</text>
+  <text x="930" y="228" class="body">Recover the answer</text>
+  <path d="M150 130 V90 H1035 V125" class="arrow"/>
+  <text x="460" y="80" class="small">Direct solving remains available</text>
+  <path d="M730 275 V310 H480 V280" class="arrow"/>
+  <text x="530" y="332" class="small">Rejected proposal: counterexample</text>
+  <path d="M1035 275 V365 H400 V280" class="arrow"/>
+  <text x="610" y="388" class="small">Execution measurements inform further discovery</text>
+  <text x="40" y="422" class="small">Conceptual roles. Supported families, reuse and host integration are specified per workflow.</text>
+</svg>

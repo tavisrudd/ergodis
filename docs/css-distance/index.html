@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CSS &amp; Linear Code Distance · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>docs/css-distance.md</code> (rendered live — zero drift)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/css-distance.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="exact-css-and-binary-linear-code-distance">Exact CSS and binary linear code distance</h1>
+<p>Ergodis provides exact bounded-distance search, symmetry verification, shard accounting, and randomized witness-finding tools for Calderbank–Shor–Steane (CSS) quantum codes and small-rank binary linear codes.</p>
+<h2 id="build-requirements">Build requirements</h2>
+<p>Large portfolio instances require the <code>large-css</code> and <code>parallel</code> features:</p>
+<pre><code class="language-sh">cargo build --release --features large-css,parallel --bin ergodis</code></pre>
+<p>Without <code>large-css</code>, <code>ergodis css-distance</code> rejects instances above 384 coordinates or physical rank 192; without <code>parallel</code>, <code>--threads</code> cannot exceed one.</p>
+<p>For multi-hour proof campaigns, the opt-in <code>campaign</code> profile retains release optimization while enabling integer overflow checks:</p>
+<pre><code class="language-sh">cargo build --profile campaign --features large-css,parallel --bin ergodis</code></pre>
+<p>Ordinary application and benchmark builds use <code>release</code>; campaign evidence should record which profile produced the executable.</p>
+<h2 id="exact-css-distance-css-distance">Exact CSS distance (<code>css-distance</code>)</h2>
+<p><code>ergodis css-distance</code> consumes sparse physical checks, logical observations, verified coordinate-orbit anchors, and an optional incumbent support. It independently replays the incumbent and exhaustively closes every smaller connected-support class to prove a lower bound. This connected-support approach follows the irreducible-cluster verification lineage of Dumer, Kovalev, and Pryadko (<a href="https://arxiv.org/abs/1611.07164v1" target="_blank" rel="noopener">arXiv:1611.07164v1</a>).</p>
+<p>Key flags and behavior:</p>
+<ul><li><code>--rounds</code> reuses the compiled residual-syndrome filters.</li><li><code>--evidence</code> writes one create-only JSONL record.</li><li><code>--compiled-out</code> creates a versioned, checksummed filter artifact, and <code>--compiled-in</code> reloads it only when its cryptographic source fingerprint matches the supplied matrices. Artifact and evidence output never overwrite. Compatible older payloads remain readable across internal layout-width changes (including large-CSS version-1 migration).</li><li>Evidence schema v7 records both the raw input-file BLAKE3 and a canonical semantic BLAKE3 of the coordinate order, physical row space, and physical-plus-logical observable row space, distinguishing harmless row reordering from a changed search predicate. The shard ledger still reads v6 evidence.</li><li>With <code>parallel</code>, <code>--threads N</code> statically partitions anchors across workers with disjoint depth-first search (DFS) workspaces and deterministic post-join reduction. On Linux, <code>--worker-cpus</code> pins the Rayon pool in worker-index order and verifies affinity startup before search.</li><li>Direct optimization uses parity-aware iterative deepening and anchor-level Young-Brothers-Wait with cache-line-separated worker mailboxes controlled by <code>--pulse-interval</code>.</li></ul>
+<h3 id="check-presentation-seeding-and-probing">Check presentation seeding and probing</h3>
+<p>For long syndrome-driven searches with dependent physical checks, <code>--check-presentation-seed S</code> deterministically selects another original-row basis and fixed check order for the same physical row space. This is an exact cold compilation choice: the zero-syndrome and logical predicates are unchanged. Evidence records the seed, shard ledgers reject mixed seeds, and compiled artifacts persist and replay it. Omitting the flag preserves the default presentation byte-for-byte.</p>
+<p>For searches long enough to amortize compilation, <code>--check-presentation-probes N</code> tests the default plus seeds <code>0..N-1</code> at an exact shallow radius (default <code>min(15, maximum_weight)</code>, configurable via <code>--check-presentation-probe-weight</code>) and retains the presentation visiting the fewest candidates. Use <code>--compiled-out</code> once, then <code>--compiled-in</code> for every long shard. Autotuning is rejected inside a shard invocation, and short solves should omit it.</p>
+<h2 id="symmetry-discovery-and-transport">Symmetry discovery and transport</h2>
+<p>Coordinate symmetry discovery is optional and stays outside the solver. External graph-automorphism tools have proposal authority only; Ergodis independently checks every admitted generator for bijection, preservation of the physical row space, preservation of the physical-plus-logical observable row space, and the final orbit transversal. Malformed, cross-instance, oversized, or observable-breaking proposals fail closed.</p>
+<h3 id="automorphisms-css-automorphism">Automorphisms (<code>css-automorphism</code>)</h3>
+<p><code>ergodis css-automorphism</code> can invoke a <code>dreadnaut</code> executable on the sparse physical Tanner graph, or consume the same bounded backend-neutral proposal schema from <code>--proposal-in</code>:</p>
+<pre><code class="language-sh">ergodis css-automorphism --input problem.json --output upgraded.json \
+  --proposal-out proposal.json
+ergodis css-automorphism --input problem.json --output replayed.json \
+  --proposal-in proposal.json</code></pre>
+<h3 id="isomorphisms-css-isomorphism">Isomorphisms (<code>css-isomorphism</code>)</h3>
+<p><code>ergodis css-isomorphism</code> applies the same proposal-versus-proof boundary to two CSS inputs, verifying equality of the transported physical row space and physical-plus-logical observable row space. A successful create-only admission record transports every exact bounded-distance verdict and witness in both directions:</p>
+<pre><code class="language-sh">ergodis css-isomorphism --source a.json --target b.json \
+  --proposal-out a-to-b.json --output admitted.json
+ergodis css-isomorphism --source a.json --target b.json \
+  --proposal-in a-to-b.json --output replayed.json</code></pre>
+<h2 id="sharded-exhaustions-and-coverage-ledgers">Sharded exhaustions and coverage ledgers</h2>
+<p>Long exhaustions can be split into deterministic, thread-count-independent pieces with <code>--shard-index I --shard-count N</code>. Run every <code>I</code> in <code>0..N</code> with identical input, maximum weight, anchors, and binary semantics. Shards may run in any order, on different machines, and survive session boundaries independently. Maintainers can check every supported CSS feature combination with <code>scripts/check-css-feature-matrix.sh</code>.</p>
+<p><code>ergodis css-distance-shard-ledger</code> accepts one record per shard and emits a create-only compact coverage manifest only when every index is present exactly once and the schema, input, executable, compiled artifact, search kernel, requested and effective search maxima, completed rounds, frontier-partition digests, and final-round counters agree:</p>
+<pre><code class="language-sh">cargo run --release --bin ergodis -- css-distance-shard-ledger \
+  shard-*.json --output coverage.json</code></pre>
+<p>Supplying <code>--transport-source</code>, <code>--transport-target</code>, <code>--transport-admission</code>, and <code>--transport-output</code> together transports a verified complete shard cover across a checked <code>css-isomorphism</code> admission, independently rechecking the coordinate equivalence and mapping any positive witness.</p>
+<h2 id="randomized-witness-finding-and-bp-osd">Randomized witness finding and BP-OSD</h2>
+<ul><li><code>ergodis css-distance-random</code> (requires <code>parallel</code>) searches for upper-bound witnesses by random information sets, as in QDistRnd (<a href="https://arxiv.org/abs/2308.15140v1" target="_blank" rel="noopener">arXiv:2308.15140v1</a>), with optional bounded order-2 ordered statistics decoding (OSD). <code>--seed</code>, <code>--trials</code>, <code>--threads</code>, <code>--osd-order</code>, <code>--osd-window</code>, <code>--best-effort</code>, and <code>--evidence</code> are explicit. This is a witness finder, not a lower-bound procedure.</li><li><code>ergodis::bp_osd</code> provides a library-level sparse normalized-min-sum belief propagation backend followed by OSD-0, bounded combination sweep, or bounded exhaustive OSD, with allocation-free typed solves over pre-sized worker workspaces. Applications must independently replay a nontrivial logical observable to verify a distance upper bound.</li></ul>
+<h2 id="exact-small-rank-binary-linear-distance-binary-linear-distance">Exact small-rank binary linear distance (<code>binary-linear-distance</code>)</h2>
+<p><code>ergodis binary-linear-distance</code> takes a sparse JSON input (<code>label</code>, <code>coordinate_count</code>, <code>generators</code>) and returns the exact minimum nonzero weight and a replayable support. It uses a canonical GF(2) basis and allocation-free packed Gray-code enumeration for small spans, switching to exact Brouwer–Zimmermann fixed-weight enumeration at rank 24 and above when its cost model predicts at least an 8x win (related to <a href="https://arxiv.org/abs/2408.10743v2" target="_blank" rel="noopener">arXiv:2408.10743v2</a>). Both hot kernels dispatch once to POPCNT/AVX2/BMI implementations when supported by the host. The CLI defaults to <code>--maximum-rank 30</code> (hard limit 63).</p>
+<h2 id="wide-backend-highlights-bb288">Wide-backend highlights (BB288)</h2>
+<p>Inputs with 257–320 coordinates dispatch to a separately monomorphized wide backend that removes redundant check rows for syndrome tracking, applies precomputed odd-check neighborhood packings as exact lower bounds, and branches on the first odd check (related to translation-anchored cluster search in <a href="https://arxiv.org/abs/2609.39395v2" target="_blank" rel="noopener">arXiv:2609.39395v2</a>).</p>
+<p>On the official bivariate-bicycle <code>[[288,12,18]]</code> code:</p>
+<ul><li>Warm single-core exact search closes distance 18 in about 2.5–2.6 s after a ~1.8 s compile (compiled artifact reload: 12–25 ms).</li><li>The 16-worker multiversioned x86-64 kernel closes the exact distance in a retained median of 0.1537 s (16.24x over the retained single-worker run).</li><li>On the same input and two verified translation anchors, an 8-thread Gurobi binary-slack control remained unresolved after two 60-second orbit limits (lower bound 13), making the cached-cold exact Ergodis run more than 282x faster in time to proof on this protocol.</li></ul>
+<p>Evidence records for these measurements live in the companion evidence repository: <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-native-distance.jsonl" target="_blank" rel="noopener">bb288-native-distance.jsonl</a>, <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-native-scale-t1.jsonl" target="_blank" rel="noopener">bb288-native-scale-t1.jsonl</a> through <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-native-scale-t8.jsonl" target="_blank" rel="noopener">bb288-native-scale-t8.jsonl</a>, <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-native-cached-t8.jsonl" target="_blank" rel="noopener">bb288-native-cached-t8.jsonl</a>, <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-native-multiversion-t16.jsonl" target="_blank" rel="noopener">bb288-native-multiversion-t16.jsonl</a>, <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-native-input.json" target="_blank" rel="noopener">bb288-native-input.json</a>, and <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/evidence/bb288-gurobi-binary-t8.jsonl" target="_blank" rel="noopener">bb288-gurobi-binary-t8.jsonl</a>, verified independently by <code>python/check_bb_native.py</code> and <code>python/check_bb_gurobi.py</code>. See <a href="/ergodis/docs/benchmarks#exact-css-distance-on-published-quantum-ldpc-codes">BENCHMARKS.md</a> for additional published quantum LDPC codes.</p>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/datalog-certificates">← Datalog Certificates</a>
+    <a class="doc-pager-next" href="/ergodis/docs/wasm">Browser / WebAssembly →</a>
+  </nav>
+</main>
+</body>
+</html>

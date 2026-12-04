@@ -18,10 +18,66 @@
   </header>
 
   <ol class="hw-method" aria-label="The method">
-    <li><strong>Start from the whole problem</strong><span>Every choice, every combination, exactly as stated.</span></li>
-    <li><strong>Keep only what the question needs</strong><span>Drop the detail that cannot change the answer, and nothing else, so the result stays exact.</span></li>
-    <li><strong>Run a small computation, then check it</strong><span>Answer from what was kept, and check the answer against the original problem.</span></li>
+    <li><strong>Start from the whole problem</strong><span>Every choice, every combination, exactly as stated — whether it is a scheduling grid, a recursive Datalog query, a finite-field code, or a structured SAT instance.</span></li>
+    <li><strong>Keep only what the question needs</strong><span>Compile symmetries, linear spans, and equivalent states into a compact representation, and check the reduction independently before search.</span></li>
+    <li><strong>Run a zero-allocation kernel, then check it</strong><span>Answer from what was kept in native code or browser WebAssembly, and verify the witness and certificate without trusting the solver.</span></li>
   </ol>
+
+  <section class="hw-arch" aria-labelledby="hw-arch-h">
+    <h2 id="hw-arch-h">Architecture and trust boundary</h2>
+    <p class="hw-arch-lede">Ergodis separates <em>proposal</em> (discovery and heuristics) from <em>mathematical authority</em>. The verifier crate (<code>ergodis-verify</code>) depends only on the wire contract and never imports the solver or host runtime.</p>
+    <figure class="hw-arch-fig">
+      <svg class="hw-arch-svg" viewBox="0 0 920 270" role="img" aria-labelledby="hw-arch-title hw-arch-desc">
+        <title id="hw-arch-title">Ergodis four-layer architecture and independent verifier boundary</title>
+        <desc id="hw-arch-desc">Left stack shows problem models and Evolve proposers, structure-compiling zero-allocation kernels, and native plus WebAssembly hosts. Right dashed box shows the independent verifier TCB that admits reductions before solve and checks certificates after solve without importing the solver.</desc>
+        <defs>
+          <marker id="hw-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/>
+          </marker>
+        </defs>
+        <rect x="8" y="10" width="548" height="72" rx="8" class="hw-svg-box"/>
+        <text x="22" y="34" class="hw-svg-h">1. Problem models &amp; discovery (untrusted proposers)</text>
+        <text x="22" y="54" class="hw-svg-p">Scheduling &amp; optimization · Datalog / Rel · Structured SAT · Algebraic domains · Evolve</text>
+        <text x="22" y="70" class="hw-svg-m">Proposal authority only — cannot restrict an exact search without admission</text>
+
+        <rect x="8" y="98" width="548" height="76" rx="8" class="hw-svg-box-accent"/>
+        <text x="22" y="122" class="hw-svg-h">2. Structure-compiling exact kernels</text>
+        <text x="22" y="142" class="hw-svg-p">Cold compile: quotient states, presize workspaces, build reusable surfaces</text>
+        <text x="22" y="160" class="hw-svg-m">Hot loop: zero heap allocation, iterative search, explicit work budgets, Rayon parallel</text>
+
+        <rect x="8" y="190" width="548" height="68" rx="8" class="hw-svg-box"/>
+        <text x="22" y="214" class="hw-svg-h">3. Portable hosts (native Linux x86-64 + browser WebAssembly)</text>
+        <text x="22" y="234" class="hw-svg-p">Rust crate · CLI · Python RPC · Local workspace server · Browser Web Workers</text>
+
+        <path d="M282 82 V94" class="hw-svg-arrow" marker-end="url(#hw-arrow)"/>
+        <path d="M282 174 V186" class="hw-svg-arrow" marker-end="url(#hw-arrow)"/>
+
+        <rect x="614" y="10" width="298" height="248" rx="10" class="hw-svg-tcb"/>
+        <text x="630" y="35" class="hw-svg-h">4. Independent verifier TCB</text>
+        <text x="630" y="53" class="hw-svg-warn">Zero dependency on solver or host</text>
+
+        <rect x="630" y="68" width="266" height="74" rx="7" class="hw-svg-inner"/>
+        <text x="642" y="90" class="hw-svg-h">Pre-solve admission</text>
+        <text x="642" y="108" class="hw-svg-p">Proves reduction preserves exact query,</text>
+        <text x="642" y="124" class="hw-svg-p">or returns a concrete counterexample</text>
+
+        <rect x="630" y="156" width="266" height="86" rx="7" class="hw-svg-inner"/>
+        <text x="642" y="178" class="hw-svg-h">Post-solve certificate check</text>
+        <text x="642" y="196" class="hw-svg-p">Replays original witness, optimality,</text>
+        <text x="642" y="212" class="hw-svg-p">and Datalog completeness proofs</text>
+        <text x="642" y="230" class="hw-svg-m">ergodis-verify → ergodis-contract</text>
+
+        <path d="M556 44 H608" class="hw-svg-arrow-warn" marker-end="url(#hw-arrow)"/>
+        <text x="585" y="36" text-anchor="middle" class="hw-svg-m">propose</text>
+
+        <path d="M614 118 H562" class="hw-svg-arrow-warn" marker-end="url(#hw-arrow)"/>
+        <text x="585" y="110" text-anchor="middle" class="hw-svg-m">admit</text>
+
+        <path d="M556 154 H608" class="hw-svg-arrow-warn" marker-end="url(#hw-arrow)"/>
+        <text x="585" y="146" text-anchor="middle" class="hw-svg-m">certify</text>
+      </svg>
+    </figure>
+  </section>
 
   <section class="hw-index" aria-labelledby="index-h">
     <h2 id="index-h">Pick an example</h2>

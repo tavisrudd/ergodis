@@ -13,14 +13,124 @@
 <body><main class="demo-page start-page">
   <nav data-tour></nav>
   <header class="question start-hero">
-    <h1>Exact answers, with a proof you can check.</h1>
-    <p>Ergodis compiles exploitable structure into exact solvers for finite decision problems and recursive rules. When most choices are interchangeable for the question asked, it collapses them, proves the reduction safe, and returns an original-space witness with a checkable certificate.</p>
+    <h1>A fast, exact, structure-compiling solver — with proofs you can check.</h1>
+    <p>Ergodis is an exact solver and reasoning engine in Rust for problems usually split across <strong>MILP / CP-SAT</strong> (discrete optimization and scheduling), <strong>Datalog</strong> (recursive graph queries and policy audits), and <strong>structured SAT / SMT</strong> — plus specialized algebraic domains like coding theory and quantum error correction. Instead of flattening structured inputs into generic variables and clauses, it compiles symmetries, linear equations, and repeated blocks up front, proves every proposed shortcut safe before search, and returns an original-space witness with an independently checked certificate.</p>
     <div class="hero-actions">
       <a class="hero-cta primary" href="/ergodis/demos/repair">Start the interactive tour →</a>
+      <a class="hero-cta" href="/ergodis/docs">Docs</a>
+      <a class="hero-cta" href="/ergodis/demos/how-it-works">Architecture &amp; pipeline</a>
       <a class="hero-cta" href="/ergodis/demos/benchmarks">Benchmarks</a>
       <a class="hero-cta" href="https://github.com/tavisrudd/ergodis" target="_blank" rel="noopener">GitHub ↗</a>
     </div>
   </header>
+
+  <section class="part arch-contrast" aria-labelledby="philosophy-heading">
+    <h2 id="philosophy-heading">Design philosophy: compile structure first, never trust the search</h2>
+    <p class="arch-lede">General solvers accept broad inputs but erase algebraic and relational structure when encoding a problem, then spend exponential time rediscovering it. Ergodis inverts that pipeline and separates <em>proposal</em> from <em>mathematical authority</em>.</p>
+    <figure class="arch-figure">
+      <svg class="arch-svg" viewBox="0 0 960 320" role="img" aria-labelledby="phil-svg-title phil-svg-desc">
+        <title id="phil-svg-title">Traditional flatten-and-search solvers vs. Ergodis structure compilation</title>
+        <desc id="phil-svg-desc">Top row shows traditional SAT, SMT, MILP, and CP-SAT solvers flattening structured problems into generic variables and clauses before exponential search. Bottom row shows Ergodis recognizing or evolving structure, checking reductions independently, running zero-allocation compiled kernels, and returning a witness with a solver-free certificate.</desc>
+        <defs>
+          <marker id="phil-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/>
+          </marker>
+        </defs>
+        <!-- Row 1: Traditional -->
+        <rect x="8" y="10" width="944" height="114" rx="10" class="svg-band-muted"/>
+        <text x="24" y="34" class="svg-band-title muted">Traditional solvers (SAT, SMT, MILP, CP-SAT)</text>
+        <g class="svg-row-muted">
+          <rect x="24" y="46" width="196" height="62" rx="7" class="svg-box-muted"/>
+          <text x="36" y="70" class="svg-h muted">Structured problem</text>
+          <text x="36" y="90" class="svg-p">Symmetry, parity, recursion</text>
+          <path d="M220 77 H252" class="svg-arrow muted" marker-end="url(#phil-arrow)"/>
+
+          <rect x="258" y="46" width="210" height="62" rx="7" class="svg-box-warn"/>
+          <text x="270" y="70" class="svg-h muted">Flatten to generic model</text>
+          <text x="270" y="90" class="svg-p">Structure is erased</text>
+          <path d="M468 77 H500" class="svg-arrow muted" marker-end="url(#phil-arrow)"/>
+
+          <rect x="506" y="46" width="206" height="62" rx="7" class="svg-box-warn"/>
+          <text x="518" y="70" class="svg-h muted">Exponential search</text>
+          <text x="518" y="90" class="svg-p">Rediscover structure live</text>
+          <path d="M712 77 H744" class="svg-arrow muted" marker-end="url(#phil-arrow)"/>
+
+          <rect x="750" y="46" width="186" height="62" rx="7" class="svg-box-muted"/>
+          <text x="762" y="70" class="svg-h muted">Answer</text>
+          <text x="762" y="90" class="svg-p">Must trust the solver</text>
+        </g>
+
+        <!-- Row 2: Ergodis -->
+        <rect x="8" y="140" width="944" height="170" rx="10" class="svg-band-accent"/>
+        <text x="24" y="164" class="svg-band-title">Ergodis (structure-compiling exact engine + solver-free verifier)</text>
+        <g class="svg-row-main">
+          <rect x="24" y="178" width="154" height="72" rx="7" class="svg-box"/>
+          <text x="34" y="201" class="svg-h">1. Structured input</text>
+          <text x="34" y="220" class="svg-p">Scheduling, Datalog,</text>
+          <text x="34" y="236" class="svg-p">SAT &amp; constraints</text>
+          <path d="M178 214 H202" class="svg-arrow" marker-end="url(#phil-arrow)"/>
+
+          <rect x="208" y="178" width="164" height="72" rx="7" class="svg-box"/>
+          <text x="218" y="201" class="svg-h">2. Recognize / Evolve</text>
+          <text x="218" y="220" class="svg-p">Propose quotients,</text>
+          <text x="218" y="236" class="svg-p">symmetries, surfaces</text>
+          <path d="M372 214 H396" class="svg-arrow" marker-end="url(#phil-arrow)"/>
+
+          <rect x="402" y="178" width="164" height="72" rx="7" class="svg-box-check"/>
+          <text x="412" y="201" class="svg-h">3. Independent check</text>
+          <text x="412" y="220" class="svg-p">Admit safe reduction</text>
+          <text x="412" y="236" class="svg-p">or refute with example</text>
+          <path d="M566 214 H590" class="svg-arrow" marker-end="url(#phil-arrow)"/>
+
+          <rect x="596" y="178" width="164" height="72" rx="7" class="svg-box"/>
+          <text x="606" y="201" class="svg-h">4. Compiled kernel</text>
+          <text x="606" y="220" class="svg-p">Zero-alloc hot loops,</text>
+          <text x="606" y="236" class="svg-p">native + WASM</text>
+          <path d="M760 214 H784" class="svg-arrow" marker-end="url(#phil-arrow)"/>
+
+          <rect x="790" y="178" width="146" height="72" rx="7" class="svg-box-accent"/>
+          <text x="800" y="201" class="svg-h">5. Verified result</text>
+          <text x="800" y="220" class="svg-p">Original witness +</text>
+          <text x="800" y="236" class="svg-p">checked certificate</text>
+
+          <path d="M484 250 V278 H290 V256" class="svg-arrow-refute" marker-end="url(#phil-arrow)"/>
+          <text x="387" y="296" text-anchor="middle" class="svg-refute-label">Bad shortcut rejected with concrete counterexample</text>
+        </g>
+      </svg>
+    </figure>
+  </section>
+
+  <section class="part" aria-labelledby="compare-heading">
+    <h2 id="compare-heading">How Ergodis compares to other tools</h2>
+    <p class="arch-lede">Ergodis works both standalone and <strong>in front of general-purpose solvers as a structure detector and compiler</strong>: it decides or collapses algebraic, symmetry, and repeated-interface structure in milliseconds, and fails closed cleanly so Gurobi, CP-SAT, Z3, or Kissat handle any unstructured residual.</p>
+    <div class="table-scroll"><table class="compare-matrix">
+      <thead>
+        <tr>
+          <th scope="col">Capability</th>
+          <th scope="col" class="col-ergodis">Ergodis</th>
+          <th scope="col">Gurobi / HiGHS<small>MILP</small></th>
+          <th scope="col">OR-Tools<small>CP-SAT</small></th>
+          <th scope="col">Z3<small>SMT</small></th>
+          <th scope="col">Kissat / CMS<small>SAT</small></th>
+          <th scope="col">Soufflé<small>Datalog</small></th>
+          <th scope="col">DuckDB<small>SQL</small></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Discrete optimization &amp; resource scheduling</th><td class="col-ergodis yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="part-cell">◐</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Recursive relational logic (Datalog / min-plus)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="no">—</td><td class="yes">✓</td><td class="part-cell">◐</td></tr>
+        <tr><th scope="row">Structured SAT, parity &amp; constraint solving</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Compiles symmetries, spans &amp; quotients up front</th><td class="col-ergodis yes">✓</td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Prepare-once, query-many budget surfaces</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Solver-free certificates (incl. completeness)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="yes">✓<small>UNSAT</small></td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Checked adaptive shortcut discovery (Evolve)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Runs natively &amp; in-browser WebAssembly</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr class="boundary-row"><th scope="row">Continuous variables &amp; arbitrary side constraints</th><td class="col-ergodis no">—</td><td class="yes">✓</td><td class="yes">✓<small>int</small></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr class="boundary-row"><th scope="row">General unstructured CDCL SAT</th><td class="col-ergodis part-cell">◐<small>in progress</small></td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+      </tbody>
+    </table></div>
+    <p class="compare-legend"><strong>✓</strong> primary strength · <strong>◐</strong> partial or via generic encoding · <strong>—</strong> outside scope (use the general solver directly). <a href="/ergodis/demos/benchmarks">See head-to-head benchmarks (wins and losses) →</a></p>
+  </section>
 
   <section class="answers" aria-labelledby="answers-heading">
     <h2 id="answers-heading">Three kinds of answer to one question</h2>
@@ -100,14 +210,14 @@
   </section>
 
   <section class="part" aria-labelledby="kinds-heading">
-    <h2 id="kinds-heading">Problems it answers</h2>
+    <h2 id="kinds-heading">Interactive demos by problem class</h2>
     <ul class="kinds">
-      <li><a href="/ergodis/demos/repair"><strong>Choose the cheapest set</strong><span>Rebuild a lost block from the fewest disk reads.</span></a></li>
-      <li><a href="/ergodis/demos/budgets"><strong>Fit work under budgets</strong><span>Schedule repairs or rollouts across every resource pair.</span></a></li>
-      <li><a href="/ergodis/demos/affected"><strong>Derive everything that follows</strong><span>Certify vulnerability blast radius and access reachability.</span></a></li>
-      <li><a href="/ergodis/demos/code-distance"><strong>Find the smallest failure</strong><span>Exact minimum logical error in a quantum code or circuit.</span></a></li>
-      <li><a href="/ergodis/demos/evolve"><strong>Construct a rare object</strong><span>Find an 84 × 84 Hadamard matrix among billions of candidates.</span></a></li>
-      <li><a href="/ergodis/demos/real-dependencies"><strong>Audit real dependency graphs</strong><span>Query npm lockfiles and Debian archives with DuckDB + Ergodis.</span></a></li>
+      <li><a href="/ergodis/demos/repair"><strong>Linear / finite-field optimization</strong><span>Rebuild a lost storage block from the fewest disk reads without enumerating plans.</span></a></li>
+      <li><a href="/ergodis/demos/budgets"><strong>Multi-budget scheduling (CP-SAT / MILP class)</strong><span>Compile one surface to answer every network and disk-time budget exactly.</span></a></li>
+      <li><a href="/ergodis/demos/affected"><strong>Recursive relational logic (Datalog)</strong><span>Certify vulnerability blast radius and access reachability with completeness proofs.</span></a></li>
+      <li><a href="/ergodis/demos/code-distance"><strong>Exact code &amp; circuit distance (QEC / MILP class)</strong><span>Prove the smallest undetectable logical error in a quantum LDPC code or circuit.</span></a></li>
+      <li><a href="/ergodis/demos/evolve"><strong>Checked discovery (Evolve)</strong><span>Race exact search against solver-discovered shortcuts proved safe on the fly.</span></a></li>
+      <li><a href="/ergodis/demos/real-dependencies"><strong>SQL + certified graph logic (DuckDB + Ergodis)</strong><span>Audit real npm lockfiles and Debian archives locally in WebAssembly.</span></a></li>
     </ul>
   </section>
 
@@ -116,21 +226,6 @@
     <p>Timed from loaded input to answer on the same machine and inputs, computed live from the benchmark data (losses included).</p>
     <div id="measured" class="measured"><p class="idea-note">Loading comparisons…</p></div>
     <p class="measured-link"><a href="/ergodis/demos/benchmarks">Every comparison, with charts and method →</a></p>
-  </section>
-
-  <section class="part" aria-labelledby="sits-heading">
-    <h2 id="sits-heading">Where it sits among other tools</h2>
-    <p>General solvers (SAT, CP, MIP) accept broad models but spend most of their time rediscovering symmetries, repeated blocks, and linear dependencies. Ergodis compiles that structure up front — like a compiler that proves each optimization before applying it — and hands off to general solvers when arbitrary side constraints dominate.</p>
-    <div class="table-scroll"><table class="landscape">
-      <thead><tr><th scope="col">Tool family</th><th scope="col">Strength</th><th scope="col">How Ergodis relates</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">SAT, CP, and MIP<small>OR-Tools CP-SAT, Gurobi, SCIP, HiGHS, Z3</small></th><td>Broad models, strong relaxations</td><td>Collapses equivalent choices first; use them directly when arbitrary side constraints or continuous variables dominate.</td></tr>
-        <tr><th scope="row">Dynamic programming</th><td>Exact recurrences over a chosen state</td><td>Derives the sufficient state from the problem’s algebra instead of by hand.</td></tr>
-        <tr><th scope="row">Decision diagrams<small>BDD / ZDD libraries</small></th><td>Compile once, query many times</td><td>Same prepare-once model, after linear and symmetry reduction.</td></tr>
-        <tr><th scope="row">Datalog engines<small>Soufflé</small></th><td>Recursive rules over large fact sets</td><td>Evaluates the same rules and adds a whole-model certificate covering what is <em>not</em> derived.</td></tr>
-        <tr><th scope="row">Proof-producing solvers<small>DRAT, VIPR checkers</small></th><td>Independently checkable results</td><td>Extends that discipline to shortcuts: every reformulation is checked before it may restrict search.</td></tr>
-      </tbody>
-    </table></div>
   </section>
 
   <section class="part" aria-labelledby="tracks-heading">

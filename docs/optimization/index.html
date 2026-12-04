@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimization Guide · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>OPTIMIZATION.md</code> (rendered live — zero drift)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/OPTIMIZATION.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="ergodis-for-optimization-researchers">Ergodis for optimization researchers</h1>
+<p>Ergodis is a structure-compiling exact solver and reasoning engine with CEGAR-style adaptive discovery (<strong>Evolve</strong>) and independent verification. A solve becomes cheaper when it compiles and retains only the interface information needed by the requested answer instead of flattening the problem into generic variables and clauses. The core mathematical task is deciding which details can be discarded without losing exactness.</p>
+<p>This guide begins with a two-state example, then explains discovery and checking before developing the recovery mathematics. No coding-theory background is assumed. The later sections describe implementations and bounded performance comparisons.</p>
+<h2 id="start-with-a-two-state-example">Start with a two-state example</h2>
+<p>Suppose a block can expose either interface state <code>a</code> at cost 1 or interface state <code>b</code> at cost 2. If we retain only the scalar minimum, the block appears to cost 1. A linking constraint in the next layer may require state <code>b</code>; the true cost is then 2.</p>
+<p>This is the basic obstruction studied in the paper. A scalar optimum is a lossy projection of a conditional value function:</p>
+<pre><code class="language-text">interface state       a       b
+minimum local cost    1       2</code></pre>
+<p>The next layer does not see an interchangeable collection of local optima. It sees particular interface states constrained by an outer system. Exact composition therefore requires the value indexed by the interface state, not only the minimum over states.</p>
+<h2 id="finding-and-using-structure">Finding and using structure</h2>
+<p>The two-state example shows why a smaller representation is not sufficient by itself: it must preserve the answer that the next computation needs. <strong>Evolve</strong> searches for useful changes within supported families. The system checks a candidate before allowing it to restrict an exact search. This checked permission is called <strong>admission</strong>; it states the problem and use for which the change is valid.</p>
+<p>The current <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/admission.md" target="_blank" rel="noopener">bounded discovery interface</a> searches for a coordinate restriction in a binary composition problem. An independent checker either establishes that every feasible combination obeys the restriction or returns a counterexample. This example supplies a complete discovery/check/solve path for one family, not an automatic reformulation engine for arbitrary models.</p>
+<p>A change can be valid and still make execution slower. Discovery, checking and preparation all cost work; a smaller state space can also have a more expensive implementation. Measurements help choose which admitted changes to use. Repeated queries may repay preparation that is not worthwhile for a cheap one-shot solve. The performance comparisons later in this guide measure their stated algorithms, not autonomous discovery of those algorithms by Evolve.</p>
+<p>Some library interfaces retain prepared tables for further queries. Others execute one solve or retain only a report. Reuse must preserve the new query&#x27;s meaning, and source changes can require a fresh check. A saved record is not automatically a reusable solver or a valid proof for a different problem.</p>
+<h2 id="recovery-as-a-mathematical-example">Recovery as a mathematical example</h2>
+<p>The companion paper, <a href="https://github.com/tavisrudd/compositional-recovery" target="_blank" rel="noopener">Exact Compositional Transfer of Bounded Linear Recovery</a>, proves which state is sufficient for exact recovery composition, when scalar summaries lose information, and when a rank-one test controls every target dimension. It supplies the results developed below; it is not a correctness proof for every component of Ergodis.</p>
+<p>Linear recovery supplies a nontrivial version of the two-state example. A feasible solution is a linear equation that reconstructs a requested quantity from available helper coordinates. Its cost is the number of distinct helpers it uses. When several coded blocks are composed, a recovery equation induces a linear functional on each block. Those induced functionals are the interface states.</p>
+<h2 id="a-dictionary-for-optimization-readers">A dictionary for optimization readers</h2>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Coding-theory term</th><th style="text-align:left">Optimization interpretation</th></tr></thead><tbody><tr><td style="text-align:left">recovery equation</td><td style="text-align:left">feasible linear certificate reconstructing a requested quantity</td></tr><tr><td style="text-align:left">helper support</td><td style="text-align:left">active-variable set; its cardinality is the objective</td></tr><tr><td style="text-align:left">represented inner code</td><td style="text-align:left">finite linear block with a chosen interface parametrization</td></tr><tr><td style="text-align:left">induced functional</td><td style="text-align:left">interface state passed between adjacent blocks</td></tr><tr><td style="text-align:left">prescribed-coset support cost</td><td style="text-align:left">conditional value function at a fixed interface state</td></tr><tr><td style="text-align:left">outer functional dual</td><td style="text-align:left">feasible set of linking-state assignments</td></tr><tr><td style="text-align:left">confinement</td><td style="text-align:left">every feasible solution below a cost limit stays in one block</td></tr><tr><td style="text-align:left">nonconfinement cost</td><td style="text-align:left">least cost of a solution that crosses a block boundary</td></tr><tr><td style="text-align:left">concatenation tower</td><td style="text-align:left">hierarchical structured instance with repeated block interfaces</td></tr><tr><td style="text-align:left">coefficient witness</td><td style="text-align:left">original-space feasible solution reconstructed from stored lifts</td></tr><tr><td style="text-align:left">relative generalized weight</td><td style="text-align:left">rank-indexed minimum active-set cost after labels are minimized</td></tr></tbody></table></div>
+<p>The chosen representation matters for composition because it assigns concrete interface labels to coefficient fibres. Two representations can describe the same unlabelled feasible supports while presenting different conditional value functions to the next layer.</p>
+<h3 id="the-separation-proved-in-the-paper">The separation proved in the paper</h3>
+<p>The paper gives an explicit example over GF(4), the finite field with four elements, in which two representations have all of the following in common:</p>
+<ul><li>the underlying binary code;</li><li>its dual code, the algebraic orthogonal complement that records parity relations, not an LP or Lagrangian dual;</li><li>all scalar recovery data relevant to the one-dimensional target;</li><li>the complete relative-weight hierarchy;</li><li>the smallest support of a nonzero parity relation; and</li><li>the unlabelled family of minimum helper supports.</li></ul>
+<p>The labelled conditional costs differ. The same outer linking constraint then gives exact costs 1 and 2. Nothing except the alignment between costs and interface labels has changed.</p>
+<h2 id="the-mathematical-results-in-optimization-language">The mathematical results in optimization language</h2>
+<h3 id="1-exact-local-value-by-recovered-dimension">1. Exact local value by recovered dimension</h3>
+<p>Fix a target set and a helper set inside one linear block. The paper restricts the parity relations to helper coordinates, once directly and once after forcing the target coordinates to zero. Coding theory calls these operations puncturing and shortening. The resulting canonical nested pair has relative generalized Hamming weights equal to the minimum numbers of helpers required to recover target subspaces of dimensions <code>1, 2, ...</code>.</p>
+<p>For an optimizer, this says that the rank-indexed local objective is not a new ad hoc recovery statistic. It is a standard quotient-support value function applied to the canonical target/helper pair.</p>
+<p>This value is complete for one question:</p>
+<blockquote><p>What is the minimum union of active helpers needed to recover a subspace of a given dimension inside one block?</p></blockquote>
+<p>It is not complete for composition or for reliability under random helper failures.</p>
+<h3 id="2-exact-finite-composition-has-two-sectors">2. Exact finite composition has two sectors</h3>
+<p>Let <code>beta_h</code> denote the interface functional induced in block <code>h</code>. Write <code>c_target(beta_j)</code> for the least normalized recovery cost in the target block, where normalized means that the recovery equation acts as the prescribed identity on the requested target subspace. Write <code>c_helper(beta_h)</code> for the least cost of realizing the prescribed functional in another block. Let <code>D(O)</code> be the set of label assignments allowed by the outer linking constraints, and let <code>delta</code> be the least nonzero internal dual support.</p>
+<p>The first solution that leaves the target block has cost</p>
+<pre><code class="language-math">\Gamma = \min\!\left\{
+  c_{\mathrm{target}}(0)+\delta,
+  \min_{0\ne\beta\in D(O)}
+  \left(c_{\mathrm{target}}(\beta_j)
+  +\sum_{h\ne j}c_{\mathrm{helper}}(\beta_h)\right)
+\right\}.</code></pre>
+<p>The first term is the <strong>zero-interface sector</strong>: start with an internal recovery and add the cheapest nonzero null perturbation in another block. The second is the <strong>nonzero-interface sector</strong>: the outer constraints select compatible nonzero labels, and each block pays its conditional realization cost.</p>
+<p>This is an exact finite characterization. It is not a relaxation, lower bound, or sufficient condition. A cost limit <code>r</code> confines every relevant recovery to its target block exactly when <code>r &lt; Gamma</code>.</p>
+<h3 id="3-the-conditional-value-functions-close-under-composition">3. The conditional value functions close under composition</h3>
+<p>Suppose block type <code>B</code> is used inside block type <code>A</code>. For an output interface state <code>c</code>, the composite conditional cost has the Bellman form</p>
+<pre><code class="language-math">\Lambda_{A\circ B}(c)
+=\min_{X:\,\phi_A X=c}\sum_e \Lambda_B(X_e).</code></pre>
+<p>Here <code>X</code> ranges over compatible intermediate interface states and <code>e</code> indexes the inner blocks. The target-normalized version also tracks which part of the requested quantity is supplied by target coordinates.</p>
+<p>The paper proves that this min-sum substitution is exact and associative through every finite tower. Either parenthesization eliminates the same intermediate states and sums the same leaf costs. In dynamic-programming language, the label-conditioned local value functions form a closed state representation for hierarchical composition.</p>
+<p>Numerical values and witnesses are separate layers:</p>
+<ul><li>storing one minimum per interface state is enough to propagate exact values;</li><li>storing an argmin lift per attained state reconstructs one optimal coefficient-level witness; and</li><li>retaining every lift is necessary only when the full feasible family is wanted.</li></ul>
+<p>ergodis follows this separation so that witness support does not enlarge every hot numerical state.</p>
+<h3 id="4-strong-outer-constraints-collapse-the-labelled-state-to-a-scalar">4. Strong outer constraints collapse the labelled state to a scalar</h3>
+<p>The labelled state is needed for unrestricted finite composition. The outer dual distance is the least number of blocks participating in a nonzero linking relation. If it is large enough, every competitive nonzero-interface assignment is too expensive. Only the zero-interface sector remains, and the exact answer collapses to</p>
+<pre><code class="language-text">rank-indexed local recovery cost + internal dual distance.</code></pre>
+<p>This explains when the familiar scalar threshold is exact and why it can fail without the outer-distance condition. The scalar is not intrinsically wrong; it is the correct projection after a structural condition removes the states it forgets.</p>
+<h3 id="5-rank-one-controls-complete-bounded-transfer">5. Rank one controls complete bounded transfer</h3>
+<p>A recovery of a higher-dimensional target subspace restricts to a target line without increasing its helper support. The paper proves the resulting exact criterion:</p>
+<blockquote><p>Every recoverable target dimension is confined through a fixed cost limit if and only if every rank-one target is confined through that limit.</p></blockquote>
+<p>The conclusion concerns the complete bounded recovery systems, including their coefficients and exact helper supports, not only a scalar locality parameter. This turns an all-ranks certification problem into a rank-one obstruction test.</p>
+<p>At rank one, two inner models are indistinguishable to every compatible outer optimization problem exactly when every outer probe sees the same best conditional cost.</p>
+<p>Technically, that minimal numerical response records the zero-sector cost and the zero-truncated line-probe values for each projective label tuple that an outer problem can expose. It is a response family over all finite outer contexts, not one fixed finite table, and equivalence persists under further concatenation. At rank <code>t</code>, tests with linking-state dimension at most <code>t</code> suffice; the paper does not claim a general minimal state at higher rank.</p>
+<p>The line-probe profile records the best nonzero-interface cost along each one-dimensional projective direction, truncated when the zero-interface sector already wins. Thus it identifies precisely which numerical distinctions an outer composition can expose and which distinctions can be merged safely.</p>
+<h3 id="6-different-questions-require-different-projections">6. Different questions require different projections</h3>
+<p>The full recovery equations can be projected in two directions:</p>
+<pre><code class="language-text">coefficient-labelled recovery equations
+              |
+              +--&gt; conditional costs by interface label --&gt; composition
+              |
+              +--&gt; exact helper-support families --------&gt; reliability and capacity sharing
+
+both branches --&gt; rank-indexed minimum support values</code></pre>
+<p>The paper proves two information-loss results that matter computationally:</p>
+<ul><li>the complete rank-indexed minimum hierarchy need not determine bounded reliability, because it forgets overlaps between feasible helper supports;</li><li>unlabelled supports and scalar thresholds need not determine finite composition, because they forget which cost belongs to which interface functional.</li></ul>
+<p>Thus there is no single scalar recovery score that answers every downstream question. ergodis retains the branch needed by the requested computation.</p>
+<h2 id="compile-structure-before-search">Compile structure before search</h2>
+<p>A generic finite-domain model exposes raw decisions and asks propagation or search to rediscover their equivalences. ergodis moves deductions supported by the algebra into a compilation phase:</p>
+<pre><code class="language-text">linear instance and resource constraints
+                  |
+                  v
+quotients, functional labels, symmetries, and conserved quantities
+                  |
+                  v
+small exact state space and conditional value functions
+                  |
+                  v
+specialized dynamic program, enumerator, flow kernel, or external model
+                  |
+                  v
+exact optimum + expanded original-space witness + work counters</code></pre>
+<p>Depending on the problem, compilation can use:</p>
+<ul><li>quotienting by linear kernels and proportional columns;</li><li>merging choices that generate the same subspace;</li><li>preserving only reachable interface labels;</li><li>cyclic or orbit symmetry;</li><li>bounded load types rather than individual assignments;</li><li>incidence masks and packed finite-field syndromes; or</li><li>min-sum elimination through a hierarchy.</li></ul>
+<p>These reductions change the mathematical state space before low-level tuning matters. The Rust implementation then uses compact contiguous states, preallocation, allocation-free hot loops, specialized finite-field arithmetic, and optional parallelism where independent work exists.</p>
+<h2 id="implemented-structured-models">Implemented structured models</h2>
+<p>The application front ends are worked examples of the compilation model, not claims that ergodis is a complete product for each industry.</p>
+<p>The <code>transfer</code>, <code>transfer-subspace</code>, <code>transfer-tower</code>, <code>compose</code>, and <code>schedule</code> commands expose the core recovery workflows. Most application rows below are tagged models accepted by <code>ergodis demo-app</code>; the final finite-field construction row describes library machinery exercised by tests and benchmark drivers rather than a separate general-purpose CLI.</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Example</th><th style="text-align:left">Exact operational question</th><th style="text-align:left">Main compiled structure</th></tr></thead><tbody><tr><td style="text-align:left">linear recovery</td><td style="text-align:left">Which helpers and coefficients recover the requested quantity?</td><td style="text-align:left">quotient fibres and minimum support</td></tr><tr><td style="text-align:left">concatenation tower</td><td style="text-align:left">What is the exact composed cost and witness at every level?</td><td style="text-align:left">labelled min-sum state</td></tr><tr><td style="text-align:left">storage repair scheduling</td><td style="text-align:left">Which simultaneous repairs fit node, rack, or link capacities?</td><td style="text-align:left">recurring load types and capacity vectors</td></tr><tr><td style="text-align:left">dependent repair tasks</td><td style="text-align:left">What is the shortest capacity-feasible repair schedule?</td><td style="text-align:left">equivalent ready-task sets</td></tr><tr><td style="text-align:left">sparse-code search</td><td style="text-align:left">What is the smallest failure-causing support pattern?</td><td style="text-align:left">cyclic symmetry and graph components</td></tr><tr><td style="text-align:left">vector repair</td><td style="text-align:left">Which physical nodes span the requested symbols?</td><td style="text-align:left">generated-subspace aggregation</td></tr><tr><td style="text-align:left">support reliability</td><td style="text-align:left">Which minimal supports survive a failure pattern?</td><td style="text-align:left">compressed support families and overlap counts</td></tr><tr><td style="text-align:left">finite-field construction</td><td style="text-align:left">Which orbit selections meet syndrome and incidence conditions?</td><td style="text-align:left">packed syndromes, orbit states, and elimination</td></tr></tbody></table></div>
+<p>The storage examples include single and simultaneous erasure repair, rack-aware helper assignment, local-reconstruction-code batches, and placement-aware MDS checkpoint recovery. The sparse-code example searches repeated parity-check structures for small trapping or stopping patterns. These front ends solve the stated discrete models; they do not simulate storage systems, networks, GPU execution, or iterative decoder dynamics.</p>
+<h2 id="relationship-to-established-solver-classes">Relationship to established solver classes</h2>
+<p>Ergodis runs standalone on structured problems or in front of general solvers as a structure compiler.</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Solver class</th><th style="text-align:left">Natural strength</th><th style="text-align:left">Where Ergodis fits</th></tr></thead><tbody><tr><td style="text-align:left">CP-SAT / constraint solvers</td><td style="text-align:left">broad models and mature propagation</td><td style="text-align:left">compile capacities, budgets, and quotients up front</td></tr><tr><td style="text-align:left">MILP (Gurobi, HiGHS)</td><td style="text-align:left">relaxations; mixed discrete/continuous</td><td style="text-align:left">exact finite algebraic cores and multi-budget surfaces</td></tr><tr><td style="text-align:left">SAT / SMT (Z3, Kissat, CryptoMiniSat)</td><td style="text-align:left">unstructured CDCL and rich SMT theories</td><td style="text-align:left">structured parity/algebraic cores; fail closed on rest</td></tr><tr><td style="text-align:left">Datalog / SQL (Soufflé, DuckDB)</td><td style="text-align:left">recursive rules and analytical queries</td><td style="text-align:left">positive Datalog / min-plus with completeness proofs</td></tr><tr><td style="text-align:left">network flow / matching</td><td style="text-align:left">specialized polynomial network models</td><td style="text-align:left">aggregate identical load classes before witness replay</td></tr><tr><td style="text-align:left">BDD/ZDD tools</td><td style="text-align:left">compressed support-family enumeration</td><td style="text-align:left">reduce by linear structure before or within the diagram</td></tr><tr><td style="text-align:left">dynamic programming</td><td style="text-align:left">exact recurrence over a chosen state</td><td style="text-align:left">derive a sufficient state from the mathematics</td></tr><tr><td style="text-align:left">coding packages</td><td style="text-align:left">construction, parameters, decoding, fields</td><td style="text-align:left">optimize recovery, capacities, composition, witnesses</td></tr></tbody></table></div>
+<p>CP-SAT remains the appropriate default when arbitrary side constraints dominate and no useful algebraic quotient is available. For structured instances, the compiled state can instead define a smaller external model after equivalences and impossible states have been removed. Comparison adapters in the benchmark harness exercise this pattern; the ergodis CLI does not expose a universal CP-SAT model-export command. Comparisons include both direct CP-SAT and controls given the same safe preprocessing where that distinction applies.</p>
+<h2 id="scope-and-limits">Scope and limits</h2>
+<p>ergodis is a good candidate when:</p>
+<ul><li>the variables live in finite linear or algebraic domains;</li><li>many raw assignments induce the same quotient, span, syndrome, orbit, or load state;</li><li>the instance repeats a small interface through blocks or levels;</li><li>an exact optimum and reconstructible witness are required; or</li><li>a generic solver spends most of its effort rediscovering algebraic equivalences.</li></ul>
+<p>It is less suitable when:</p>
+<ul><li>arbitrary business constraints dominate the algebraic core;</li><li>continuous variables or strong linear relaxations drive the problem;</li><li>no compact sufficient state or symmetry is known;</li><li>approximate solutions are adequate and exact certification has little value; or</li><li>the desired model is repair bandwidth, subpacketization, network timing, or another quantity not represented by the chosen finite support-cost model.</li></ul>
+<p>Ergodis does not replace Gurobi, HiGHS, OR-Tools, Z3, Kissat, Soufflé, or SageMath when continuous variables, arbitrary side constraints, or general symbolic algebra dominate.</p>
+<h2 id="what-the-performance-evidence-means">What the performance evidence means</h2>
+<p>The benchmark suite compares exact outputs: the same optimum, support family, feasibility verdict, or replayed witness. Timings include input or model construction. The headline cases illustrate different sources of advantage:</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Scenario</th><th style="text-align:left">Why the control loses</th><th style="text-align:right">ergodis</th><th style="text-align:left">Exact control</th><th style="text-align:right">Speedup</th></tr></thead><tbody><tr><td style="text-align:left">XOR repair sets (256 supports)</td><td style="text-align:left">linear quotient removes duplicates before ZDD traversal</td><td style="text-align:right">102 us</td><td style="text-align:left">Graphillion ZDD, 864 us</td><td style="text-align:right">8x</td></tr><tr><td style="text-align:left">six-level tower (4,096 leaves)</td><td style="text-align:left">interface-state DP replaces raw leaf and link variables</td><td style="text-align:right">766 us</td><td style="text-align:left">direct CP-SAT, 263.76 s</td><td style="text-align:right">344,300x</td></tr><tr><td style="text-align:left">local-code batch (4,095 by 2,718)</td><td style="text-align:left">labelled costs replace coefficient and parity variables</td><td style="text-align:right">231 ms</td><td style="text-align:left">direct CP-SAT, 100 s</td><td style="text-align:right">432x</td></tr><tr><td style="text-align:left">checkpoint repair (10,000 shards)</td><td style="text-align:left">load classes replace a shard-level flow graph</td><td style="text-align:right">100 us</td><td style="text-align:left">OR-Tools flow, 103,061 us</td><td style="text-align:right">1,029x</td></tr></tbody></table></div>
+<p>The table is evidence for these fixed instances, not a universal solver ranking. The tower and local-recovery cases primarily demonstrate mathematical state reduction. The support-family case combines compression with a tight compiled kernel. The checkpoint case benefits from both aggregation and a specialized witness construction.</p>
+<p>See <a href="/ergodis/docs/benchmarks">BENCHMARKS.md</a> for complete scales, control formulations, peak resident memory, replay commands, hardware flags, and crossover data. Machine-readable results and hashes are in <a href="https://github.com/tavisrudd/ergodis-evidence/blob/main/evidence/benchmarks.json" target="_blank" rel="noopener">benchmarks.json</a>.</p>
+<h2 id="try-the-main-workflows">Try the main workflows</h2>
+<p>Build the release binary from this directory:</p>
+<pre><code class="language-text">cargo build --release</code></pre>
+<p>The bundled four-element-field example demonstrates why labels matter:</p>
+<pre><code class="language-text">target/release/ergodis transfer \
+  --input examples/data/f4-scalar-separation.json</code></pre>
+<p>The output reports the common scalar data, both labelled cost tables, the outer label that exposes their difference, the exact composed costs, and coefficient-level witnesses.</p>
+<p>Compile an explicit target subspace or a hierarchy:</p>
+<pre><code class="language-text">target/release/ergodis transfer-subspace \
+  --input examples/data/transfer-subspace.json
+
+target/release/ergodis transfer-tower \
+  --input examples/data/transfer-tower.json</code></pre>
+<p>Solve a capacitated allocation problem:</p>
+<pre><code class="language-text">target/release/ergodis schedule \
+  --input examples/data/schedule.json</code></pre>
+<p>Every command accepts <code>--input -</code> for JSON on standard input and writes JSON to standard output. Invalid algebraic dimensions, unsupported fields, exhausted budgets, and inconsistent input fail closed with a nonzero exit status.</p>
+<h2 id="exactness-evidence-and-trust">Exactness, evidence, and trust</h2>
+<p>The mathematical theorems do not depend on ergodis or its benchmarks. The paper proves the transfer and composition statements with human proofs. The software evaluates finite instances of those statements and reconstructs checkable witnesses.</p>
+<p>The test suite contains focused library and CLI tests, exhaustive small-field checks, seeded property tests, four-element-field transfer witnesses, and independent differential fixtures. Work counters are reported separately from wall-clock time so that an implementation benchmark is not presented as an algorithmic complexity claim.</p>
+<p>The Python implementation in <code>python/</code> is an independent reference and evidence layer. The Rust library and <code>ergodis</code> executable are the production solver.</p>
+<h2 id="where-to-read-next">Where to read next</h2>
+<ul><li><a href="/ergodis/docs">README.md</a> gives the solver overview, tool comparison table, and modes of use.</li><li><a href="/ergodis/docs/design">DESIGN.md</a> records the four-layer architecture, crate boundaries, and solver-free verification model.</li><li><a href="/ergodis/docs/domain-case-studies">Tailoring Ergodis to specialized domains</a> covers worked domain models and <code>ergodis demo-app</code>.</li><li><a href="/ergodis/docs/getting-started">Getting started and testing guide</a> covers Cargo/Nix builds, feature flags, and validation.</li><li><a href="https://github.com/tavisrudd/ergodis/blob/main/CONTROL_PROTOCOL.md" target="_blank" rel="noopener">CONTROL_PROTOCOL.md</a> specifies the optional bounded local campaign protocol.</li><li><a href="/ergodis/docs/benchmarks">BENCHMARKS.md</a> gives the complete experimental evidence, including losses.</li><li><a href="https://github.com/tavisrudd/compositional-recovery" target="_blank" rel="noopener">Exact Compositional Transfer of Bounded Linear Recovery</a> contains the definitions, theorem statements, proofs, information-loss examples, and literature positioning.</li><li><code>cargo doc --all-features --no-deps --open</code> opens the Rust library API.</li></ul>
+<p>For the mathematical route, read the paper&#x27;s introduction first, then the sections on exact confinement under concatenation and sharp limits of coarser recovery invariants. The exact-recovery-optimization section connects the theorems back to the implementation.</p>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/datalog-and-ide-analysis">← IDEs &amp; Formal Methods</a>
+    <a class="doc-pager-next" href="/ergodis/docs/benchmarks">Benchmarks &amp; Controls →</a>
+  </nav>
+</main>
+</body>
+</html>
