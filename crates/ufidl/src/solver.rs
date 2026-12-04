@@ -389,6 +389,7 @@ pub fn check_vc(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResult, U
         &mut edge_buf,
         limits,
         &mut stats,
+        0,
     ) {
         BranchOutcome::Unsat(proof) => Ok(CheckResult::Valid { proof, stats }),
         BranchOutcome::Sat(model) => Ok(CheckResult::Invalid { model, stats }),
@@ -402,6 +403,9 @@ enum BranchOutcome {
     BudgetExceeded,
 }
 
+const MAX_SEARCH_DEPTH: usize = 256;
+
+#[allow(clippy::too_many_arguments)]
 fn search_branch(
     vc: &RefinementVc,
     app_indices: &[u32],
@@ -410,7 +414,11 @@ fn search_branch(
     edge_buf: &mut Vec<DiffEdge>,
     limits: SolveLimits,
     stats: &mut CheckStats,
+    depth: usize,
 ) -> BranchOutcome {
+    if depth > MAX_SEARCH_DEPTH {
+        return BranchOutcome::BudgetExceeded;
+    }
     stats.branches_explored += 1;
     if stats.branches_explored > limits.max_branches {
         return BranchOutcome::BudgetExceeded;
@@ -603,6 +611,7 @@ fn search_branch(
                             edge_buf,
                             limits,
                             stats,
+                            depth,
                         );
                     }
                 }
@@ -612,12 +621,14 @@ fn search_branch(
     };
 
     // 3. Check if any active Neq is violated by `vals` (split into `<` vs `>`).
-    for &(lhs, rhs) in &state.neqs {
+    for (n_idx, &(lhs, rhs)) in state.neqs.iter().enumerate() {
         if vals[lhs as usize] == vals[rhs as usize] {
+            let mut next_state = state.clone();
+            next_state.neqs.swap_remove(n_idx);
             return run_split(
                 vc,
                 app_indices,
-                state,
+                &next_state,
                 SplitKind::Disequality { lhs, rhs },
                 vec![
                     Formula::Atom {
@@ -639,25 +650,29 @@ fn search_branch(
                 edge_buf,
                 limits,
                 stats,
+                depth,
             );
         }
     }
 
     // 4. Check if any active disjunction is currently unsatisfied by `vals`.
-    for disj in &state.disjunctions {
+    for (d_idx, disj) in state.disjunctions.iter().enumerate() {
         if !disj.iter().any(|d| eval_nnf(d, &vals)) {
+            let mut next_state = state.clone();
+            let chosen = next_state.disjunctions.swap_remove(d_idx);
             return run_split(
                 vc,
                 app_indices,
-                state,
+                &next_state,
                 SplitKind::Disjunction {
-                    disjuncts: disj.clone(),
+                    disjuncts: chosen.clone(),
                 },
-                disj.clone(),
+                chosen,
                 workspace,
                 edge_buf,
                 limits,
                 stats,
+                depth,
             );
         }
     }
@@ -726,6 +741,7 @@ fn search_branch(
                         edge_buf,
                         limits,
                         stats,
+                        depth,
                     );
                 }
             }
@@ -747,12 +763,22 @@ fn run_split(
     edge_buf: &mut Vec<DiffEdge>,
     limits: SolveLimits,
     stats: &mut CheckStats,
+    depth: usize,
 ) -> BranchOutcome {
     let mut proofs = Vec::with_capacity(branch_extras.len());
     for extra in branch_extras {
         let mut child = state.clone();
         child.add_nnf(&to_nnf(&extra, false));
-        match search_branch(vc, app_indices, &child, workspace, edge_buf, limits, stats) {
+        match search_branch(
+            vc,
+            app_indices,
+            &child,
+            workspace,
+            edge_buf,
+            limits,
+            stats,
+            depth + 1,
+        ) {
             BranchOutcome::Unsat(p) => proofs.push(p),
             BranchOutcome::Sat(m) => return BranchOutcome::Sat(m),
             BranchOutcome::BudgetExceeded => return BranchOutcome::BudgetExceeded,

@@ -429,3 +429,156 @@ fn differential_fuzz_200_random_uflia_vcs_all_independently_verified() {
     }
     assert!(valid_count > 20 && invalid_count > 20);
 }
+
+#[test]
+#[ignore = "Manual release timing harness for the 6 Liquid VC workloads"]
+fn bench_six_liquid_workloads() {
+    use std::time::Instant;
+
+    let run_bench = |name: &str, vc: &RefinementVc, iters: usize| {
+        let res0 = check_vc(vc, SolveLimits::default()).expect("check succeeds");
+        verify_result(vc, &res0).expect("verify succeeds");
+        let mut solve_us = Vec::with_capacity(iters);
+        let mut verify_us = Vec::with_capacity(iters);
+        for _ in 0..iters {
+            let t0 = Instant::now();
+            let r = check_vc(vc, SolveLimits::default()).expect("check");
+            let t1 = Instant::now();
+            verify_result(vc, &r).expect("verify");
+            let t2 = Instant::now();
+            solve_us.push(t1.duration_since(t0).as_nanos() as f64 / 1000.0);
+            verify_us.push(t2.duration_since(t1).as_nanos() as f64 / 1000.0);
+        }
+        solve_us.sort_by(|a, b| a.total_cmp(b));
+        verify_us.sort_by(|a, b| a.total_cmp(b));
+        let s_med = solve_us[iters / 2];
+        let v_med = verify_us[iters / 2];
+        println!(
+            "{name:28}  solve_med={s_med:7.2} us  verify_med={v_med:7.2} us  total={:7.2} us",
+            s_med + v_med
+        );
+    };
+
+    // 1. bounds_congruent_len
+    let vc1 = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("i"),
+            var("xs"),
+            var("ys"),
+            app("len(xs)", "len", vec![2]),
+            app("len(ys)", "len", vec![3]),
+        ],
+        assumptions: vec![diff(0, 1, 0), diff(1, 4, -1), eq(2, 3)],
+        goal: Formula::And {
+            items: vec![diff(0, 1, 0), diff(1, 5, -1)],
+        },
+    };
+    run_bench("bounds_congruent_len", &vc1, 500);
+
+    // 2. bounds_chain_50
+    let mut terms2 = vec![TermDef::Zero];
+    for k in 0..50 {
+        terms2.push(var(&format!("x{k}")));
+    }
+    terms2.push(var("n")); // id 51
+    let mut assumps2 = vec![diff(0, 1, 0)];
+    for k in 1..50 {
+        assumps2.push(diff(k, k + 1, 0));
+    }
+    assumps2.push(diff(50, 51, -1));
+    let vc2 = RefinementVc {
+        terms: terms2,
+        assumptions: assumps2,
+        goal: Formula::And {
+            items: vec![diff(0, 50, 0), diff(50, 51, -1)],
+        },
+    };
+    run_bench("bounds_chain_50", &vc2, 200);
+
+    // 3. append_length
+    let vc3 = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("xs"),
+            var("ys"),
+            app("append(xs, ys)", "append", vec![1, 2]),
+            app("len(xs)", "len", vec![1]),
+            app("len(ys)", "len", vec![2]),
+            app("len(append(xs, ys))", "len", vec![3]),
+        ],
+        assumptions: vec![
+            diff(0, 4, -1),
+            diff(0, 5, -1),
+            lin_eq(vec![(6, 1), (4, -1), (5, -1)], 0),
+        ],
+        goal: diff(0, 6, -2),
+    };
+    run_bench("append_length", &vc3, 500);
+
+    // 4. binary_search_midpoint
+    let vc4 = RefinementVc {
+        terms: vec![TermDef::Zero, var("lo"), var("hi"), var("mid")],
+        assumptions: vec![
+            diff(0, 1, 0),
+            diff(1, 2, 0),
+            lin(vec![(3, 2), (1, -1), (2, -1)], 0),
+            lin(vec![(1, 1), (2, 1), (3, -2)], 1),
+        ],
+        goal: Formula::And {
+            items: vec![diff(1, 3, 0), diff(3, 2, 0)],
+        },
+    };
+    run_bench("binary_search_midpoint", &vc4, 500);
+
+    // 5. ledger_conservation_fee
+    // 1:ba, 2:bb, 3:amt, 4:fee, 5:ba2, 6:bb2, 7:net
+    let vc5 = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("ba"),
+            var("bb"),
+            var("amt"),
+            var("fee"),
+            var("ba2"),
+            var("bb2"),
+            var("net"),
+        ],
+        assumptions: vec![
+            diff(0, 1, 0),
+            diff(0, 2, 0),
+            diff(0, 3, 0),
+            diff(3, 1, 0),
+            diff(0, 4, 0),
+            lin(vec![(4, 2), (3, -1)], 0),
+            lin_eq(vec![(5, 1), (1, -1), (3, 1)], 0),
+            lin_eq(vec![(6, 1), (2, -1), (3, -1)], 0),
+            lin_eq(vec![(7, 1), (3, -1), (4, 1)], 0),
+        ],
+        goal: Formula::And {
+            items: vec![
+                lin_eq(vec![(5, 1), (6, 1), (1, -1), (2, -1)], 0),
+                diff(0, 5, 0),
+                diff(0, 6, 0),
+                diff(4, 7, 0),
+            ],
+        },
+    };
+    run_bench("ledger_conservation_fee", &vc5, 500);
+
+    // 6. branch_and_bound_2x_3y
+    let vc6 = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y")],
+        assumptions: vec![
+            lin_eq(vec![(1, 2), (2, 3)], 5),
+            diff(0, 1, 0),
+            diff(1, 0, 1),
+            diff(0, 2, 0),
+            diff(2, 0, 1),
+        ],
+        goal: Formula::And {
+            items: vec![diff(0, 1, -1), diff(1, 0, 1), diff(0, 2, -1), diff(2, 0, 1)],
+        },
+    };
+    run_bench("branch_and_bound_2x_3y", &vc6, 500);
+}
