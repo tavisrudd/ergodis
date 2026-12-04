@@ -24,6 +24,7 @@ export const campaignsession_dispatchJson: (a: number, b: number, c: number) => 
 export const campaignsession_new: (a: number, b: number) => [number, number, number];
 export const captureChildRunBundle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
 export const captureRunBundle: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const checkUfidlJson: (a: number, b: number) => [number, number, number, number];
 export const composeJson: (a: number, b: number) => [number, number, number, number];
 export const compositiondenserequest_new: (a: number, b: number) => [number, number, number];
 export const compositiondenserequest_resultJson: (a: number, b: number, c: number) => [number, number, number, number];
@@ -59,6 +60,7 @@ export const repositoryimage_snapshot: (a: number) => [number, number, number, n
 export const solveCompositionJson: (a: number, b: number) => [number, number, number, number];
 export const verifyBundleJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const verifyRequiredAccess: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+export const verifyUfidlJson: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const verifyWeightedRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const weightedRouteSource: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;

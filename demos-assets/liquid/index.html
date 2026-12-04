@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Liquid refinement types (QF_UFIDL) · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <style>
+    .preset-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.1rem 0; }
+    .preset-row button { padding: .42rem .75rem; font-size: var(--c-fs-meta); }
+    .preset-row button[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
+    .liq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; margin: 1.1rem 0; align-items: start; }
+    @media (max-width: 860px) { .liq-grid { grid-template-columns: 1fr; } }
+    .liq-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.15rem; }
+    .liq-card h2 { margin: 0 0 .55rem; font-size: var(--c-fs-h2); }
+    .liq-card label { display: block; font-size: var(--c-fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--c-muted); margin: .7rem 0 .25rem; }
+    .liq-card textarea { min-height: 6.5rem; margin-top: 0; font-size: var(--c-fs-small); }
+    .liq-card input[type="text"] { font-family: var(--c-mono); font-size: var(--c-fs-small); }
+    .verdict-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .4rem 0 .9rem; }
+    .badge { display: inline-flex; align-items: center; gap: .35rem; padding: .26rem .65rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
+    .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
+    .badge.bad { border-color: #dc2626; color: #b91c1c; background: rgba(220, 38, 38, .1); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-eg-theme="paper"]) .badge.ok { color: #4ade80; border-color: #4ade80; }
+      :root:not([data-eg-theme="paper"]) .badge.bad { color: #f87171; border-color: #f87171; }
+    }
+    :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
+    :root[data-eg-theme="instrument"] .badge.bad { color: #f87171; border-color: #f87171; }
+    .proof-box { font: var(--c-fs-meta)/1.6 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .85rem 1rem; white-space: pre-wrap; overflow-x: auto; color: var(--c-text); margin: .5rem 0; }
+    .model-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .5rem; }
+    .model-table th, .model-table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--c-border); }
+    .model-table th { font-size: var(--c-fs-label); text-transform: uppercase; letter-spacing: .07em; color: var(--c-muted); }
+    .model-table td.num { font-family: var(--c-mono); text-align: right; }
+    .liq-snippet { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .9rem; margin: .4rem 0 .8rem; color: var(--c-text); white-space: pre-wrap; }
+    .err-msg { color: var(--c-bad); font-size: var(--c-fs-small); margin-top: .5rem; }
+  </style>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="page">
+  <nav data-tour></nav>
+  <header>
+    <p class="eyebrow">Refinement types in browser WASM · QF_UFIDL</p>
+    <h1>Liquid refinement types without Z3</h1>
+    <p class="lede">
+      Check refinement-type obligations combining integer difference bounds (<code>0 &lt;= i &lt; len(xs)</code>,
+      <code>j == i + 1</code>), equalities/disequalities (<code>x != 0</code>), uninterpreted measures
+      (<code>len(xs)</code>), and Boolean connectives directly in a browser WebAssembly worker — returning
+      an independently verified negative-cycle + congruence proof when valid, or a verified counterexample when invalid.
+    </p>
+  </header>
+
+  <div class="preset-row" id="presets" role="group" aria-label="Refinement presets"></div>
+
+  <div class="liq-grid">
+    <section class="liq-card" aria-labelledby="vc-heading">
+      <h2 id="vc-heading">Refinement verification condition</h2>
+      <div id="code-context" class="liq-snippet"></div>
+      <label for="assumptions-in">Assumptions (one per line)</label>
+      <textarea id="assumptions-in" spellcheck="false"></textarea>
+      <label for="goal-in">Goal obligation</label>
+      <input id="goal-in" type="text" spellcheck="false">
+      <div class="button-row" style="margin-top:.85rem">
+        <button id="check-btn" class="primary" type="button">Check &amp; verify in WASM</button>
+      </div>
+      <p id="parse-err" class="err-msg" hidden></p>
+      <p class="muted" style="margin-top:.75rem">
+        Supported syntax: <code>x &lt;= y</code>, <code>x &lt; y</code>, <code>x &gt;= c</code>,
+        <code>x - y &lt;= c</code>, <code>x == y + c</code>, <code>x == y</code>, <code>x != y</code>,
+        measures <code>len(xs)</code>, and <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code>.
+      </p>
+    </section>
+
+    <section class="liq-card" aria-labelledby="res-heading">
+      <h2 id="res-heading">Solver &amp; independent verifier</h2>
+      <div class="verdict-row" id="verdict-badges"><span class="badge">Running…</span></div>
+      <p class="muted" id="verdict-summary"></p>
+      <div id="proof-area"></div>
+      <p class="muted" id="timing-line"></p>
+    </section>
+  </div>
+
+  <details>
+    <summary>Scope note: QF_UFIDL vs. full Z3 (QF_UFLIA)</summary>
+    <p class="muted">
+      This kernel decides <code>QF_UFIDL</code> (uninterpreted functions + integer difference logic
+      <code>x - y &lt;= c</code> + Boolean combinations) with solver-free certificates in ~600 KiB gzipped WASM.
+      It covers bounds, counters, non-zero checks, typestate, and measure congruence. General linear integer
+      combinations (<code>2*x + 3*y &lt;= z</code> or <code>len(append(xs, ys)) == len(xs) + len(ys)</code>)
+      require exact-rational Dual Simplex (<code>QF_LIA</code>) or Z3.
+    </p>
+  </details>
+  <details>
+    <summary>Raw VC &amp; certificate JSON</summary>
+    <pre id="raw-json">Running…</pre>
+  </details>
+
+  <nav data-tour-next></nav>
+
+  <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+  <script type="module">
+    const PRESETS = [
+      {
+        id: 'bounds-ok',
+        label: 'Safe indexing + len congruence',
+        snippet: '// Liquid type: get(xs, i: {v | 0 <= v && v < len(xs)}) when xs == ys\n// Proves safe access into ys via congruence len(xs) == len(ys).',
+        assumptions: '0 <= i\ni < len(xs)\nxs == ys',
+        goal: '0 <= i && i < len(ys)',
+      },
+      {
+        id: 'off-by-one',
+        label: 'Off-by-one bounds bug',
+        snippet: '// Buggy loop guard: i <= len(xs) instead of i < len(xs)\n// Solver finds an exact counterexample where i == len(xs).',
+        assumptions: '0 <= i\ni <= len(xs)',
+        goal: 'i < len(xs)',
+      },
+      {
+        id: 'safe-div',
+        label: 'Safe division (v != 0)',
+        snippet: '// Branch refinement: if x >= 1 || x <= -1 then safe_div(y, x)\n// Discharged by case split + two negative cycles.',
+        assumptions: 'x >= 1 || x <= -1',
+        goal: 'x != 0',
+      },
+      {
+        id: 'loop-step',
+        label: 'Loop step invariant',
+        snippet: '// Inside while (i < n): j = i + 1 preserves 1 <= j && j <= n.',
+        assumptions: '0 <= i\ni < n\nj == i + 1',
+        goal: '1 <= j && j <= n',
+      },
+      {
+        id: 'contrapositive',
+        label: 'Measure contrapositive (EUF)',
+        snippet: '// Nelson-Oppen trichotomy + congruence:\n// If len(xs) != len(ys), then xs and ys cannot be equal.',
+        assumptions: 'len(xs) != len(ys)',
+        goal: 'xs != ys',
+      },
+    ];
+
+    // --- Minimal recursive-descent parser from Liquid VC text to RefinementVc JSON ---
+    function tokenize(src) {
+      const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-<>])|(-?\d+)|([A-Za-z_][A-Za-z0-9_]*))/gy;
+      const out = [];
+      let pos = 0;
+      while (pos < src.length) {
+        if (/\s/.test(src[pos])) { pos++; continue; }
+        re.lastIndex = pos;
+        const m = re.exec(src);
+        if (!m) throw new Error(`Unexpected character at '${src.slice(pos, pos + 12)}'`);
+        if (m[1]) out.push({ kind: 'sym', val: m[1] });
+        else if (m[2]) out.push({ kind: 'num', val: Number(m[2]) });
+        else out.push({ kind: 'id', val: m[3] });
+        pos = re.lastIndex;
+      }
+      return out;
+    }
+
+    function parseVcText(assumptionsText, goalText) {
+      const terms = [{ kind: 'zero' }];
+      const termIds = new Map();
+
+      function internVar(name) {
+        const key = `var:${name}`;
+        if (!termIds.has(key)) {
+          termIds.set(key, terms.length);
+          terms.push({ kind: 'var', name });
+        }
+        return termIds.get(key);
+      }
+
+      function internApp(func, argIds, displayName) {
+        const key = `app:${func}(${argIds.join(',')})`;
+        if (!termIds.has(key)) {
+          termIds.set(key, terms.length);
+          terms.push({ kind: 'app', name: displayName, func, args: argIds });
+        }
+        return termIds.get(key);
+      }
+
+      function parseFormulaStr(src) {
+        const toks = tokenize(src);
+        let p = 0;
+        const peek = () => toks[p];
+        const eat = sym => {
+          if (toks[p]?.kind === 'sym' && toks[p].val === sym) { p++; return true; }
+          return false;
+        };
+
+        function parseImplies() {
+          let lhs = parseOr();
+          while (eat('=>')) lhs = { kind: 'implies', lhs, rhs: parseOr() };
+          return lhs;
+        }
+        function parseOr() {
+          const items = [parseAnd()];
+          while (eat('||')) items.push(parseAnd());
+          return items.length === 1 ? items[0] : { kind: 'or', items };
+        }
+        function parseAnd() {
+          const items = [parseUnary()];
+          while (eat('&&')) items.push(parseUnary());
+          return items.length === 1 ? items[0] : { kind: 'and', items };
+        }
+        function parseUnary() {
+          if (eat('!')) return { kind: 'not', inner: parseUnary() };
+          if (eat('(')) {
+            const inner = parseImplies();
+            if (!eat(')')) throw new Error('Missing closing )');
+            return inner;
+          }
+          return parseAtom();
+        }
+
+        // Parse a term or constant or `term +/- const` or `term1 - term2`.
+        function parseTermAtom() {
+          const t = peek();
+          if (!t) throw new Error('Unexpected end of expression');
+          if (t.kind === 'num') { p++; return { term: 0, offset: t.val }; }
+          if (t.kind === 'id') {
+            p++;
+            if (eat('(')) {
+              const args = [];
+              const names = [];
+              do {
+                const a = parseTermAtom();
+                if (a.offset !== 0) throw new Error('Function arguments must be bare terms');
+                args.push(a.term);
+                names.push(terms[a.term].name || '0');
+              } while (eat(','));
+              if (!eat(')')) throw new Error(`Missing ) in ${t.val}(...)`);
+              return { term: internApp(t.val, args, `${t.val}(${names.join(', ')})`), offset: 0 };
+            }
+            return { term: internVar(t.val), offset: 0 };
+          }
+          throw new Error(`Expected term or integer, got '${t.val}'`);
+        }
+
+        function parseLinearSide() {
+          const first = parseTermAtom();
+          if (eat('+')) {
+            const right = parseTermAtom();
+            if (right.term !== 0) throw new Error('QF_UFIDL supports term + constant, not term + term');
+            return { pos: first.term, neg: 0, offset: first.offset + right.offset };
+          }
+          if (eat('-')) {
+            const right = parseTermAtom();
+            if (right.term === 0) return { pos: first.term, neg: 0, offset: first.offset - right.offset };
+            if (first.offset !== 0 || right.offset !== 0) throw new Error('Unsupported offset in term - term');
+            return { pos: first.term, neg: right.term, offset: 0 };
+          }
+          return { pos: first.term, neg: 0, offset: first.offset };
+        }
+
+        function parseAtom() {
+          const L = parseLinearSide();
+          const opTok = peek();
+          if (!opTok || opTok.kind !== 'sym') throw new Error('Expected comparison operator (<=, <, >=, >, ==, !=)');
+          const op = opTok.val;
+          p++;
+          const R = parseLinearSide();
+
+          // Normalize L op R into (u - v) op c.
+          if (L.neg !== 0 && R.pos !== 0) throw new Error('Only difference constraints x - y <= c are supported in QF_UFIDL');
+          const u = L.pos;
+          const v = L.neg !== 0 ? L.neg : R.pos;
+          const c = R.offset - L.offset;
+
+          const diff = (lhs, rhs, bound) => ({ kind: 'atom', atom: { op: 'diff_le', lhs, rhs, bound } });
+          if (op === '<=') return diff(u, v, c);
+          if (op === '<') return diff(u, v, c - 1);
+          if (op === '>=') return diff(v, u, -c);
+          if (op === '>') return diff(v, u, -c - 1);
+          if (op === '==') {
+            if (c === 0) return { kind: 'atom', atom: { op: 'eq', lhs: u, rhs: v } };
+            return { kind: 'and', items: [diff(u, v, c), diff(v, u, -c)] };
+          }
+          if (op === '!=') {
+            if (c === 0) return { kind: 'atom', atom: { op: 'neq', lhs: u, rhs: v } };
+            return { kind: 'or', items: [diff(u, v, c - 1), diff(v, u, -c - 1)] };
+          }
+          throw new Error(`Unsupported operator '${op}'`);
+        }
+
+        const out = parseImplies();
+        if (p !== toks.length) throw new Error(`Unexpected token '${toks[p].val}'`);
+        return out;
+      }
+
+      const assumptions = assumptionsText
+        .split('\n')
+        .map(s => s.trim())
+        .filter(s => s && !s.startsWith('//') && !s.startsWith('#'))
+        .map(parseFormulaStr);
+      const goal = parseFormulaStr(goalText.trim());
+      return { terms, assumptions, goal };
+    }
+
+    function termName(terms, id) {
+      const t = terms[id];
+      return t.kind === 'zero' ? '0' : t.name;
+    }
+
+    function formatProof(terms, proof, indent = '') {
+      if (proof.node === 'direct_false') return `${indent}Direct contradiction (False active)`;
+      if (proof.node === 'negative_cycle') {
+        const lines = [];
+        for (const c of proof.congruences) {
+          lines.push(`${indent}Congruence: ${termName(terms, c.lhs)} == ${termName(terms, c.rhs)}`);
+        }
+        const sum = proof.edges.reduce((acc, e) => acc + e.bound, 0);
+        lines.push(`${indent}Negative cycle (weight sum = ${sum} < 0):`);
+        for (const e of proof.edges) {
+          lines.push(`${indent}  ${termName(terms, e.lhs)} - ${termName(terms, e.rhs)} <= ${e.bound}`);
+        }
+        return lines.join('\n');
+      }
+      if (proof.node === 'case_split') {
+        const s = proof.split;
+        const header = s.kind === 'trichotomy'
+          ? `Trichotomy split on (${termName(terms, s.lhs)}, ${termName(terms, s.rhs)}):`
+          : s.kind === 'disequality'
+            ? `Disequality split on ${termName(terms, s.lhs)} != ${termName(terms, s.rhs)}:`
+            : `Disjunction split (${proof.branches.length} branches):`;
+        const sub = proof.branches.map((b, i) => `${indent}  Branch ${i + 1}:\n${formatProof(terms, b, indent + '    ')}`);
+        return `${indent}${header}\n${sub.join('\n')}`;
+      }
+      return `${indent}${JSON.stringify(proof)}`;
+    }
+
+    // Worker client
+    const worker = new Worker('/ergodis/demos-assets/liquid/worker.js', { type: 'module' });
+    let nextId = 0;
+    const pending = new Map();
+    worker.onmessage = ({ data }) => {
+      const req = pending.get(data.id);
+      if (!req) return;
+      pending.delete(data.id);
+      if (data.error) req.reject(new Error(data.error));
+      else req.resolve(data.result);
+    };
+    window.addEventListener('pagehide', () => worker.terminate());
+
+    function checkInWorker(vc) {
+      const id = ++nextId;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, vcJson: JSON.stringify(vc) });
+      });
+    }
+
+    const presetsEl = document.getElementById('presets');
+    const snippetEl = document.getElementById('code-context');
+    const assumptionsEl = document.getElementById('assumptions-in');
+    const goalEl = document.getElementById('goal-in');
+    const parseErrEl = document.getElementById('parse-err');
+
+    let activePreset = PRESETS[0].id;
+    function loadPreset(preset) {
+      activePreset = preset.id;
+      for (const b of presetsEl.querySelectorAll('button')) {
+        b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
+      }
+      snippetEl.textContent = preset.snippet;
+      assumptionsEl.value = preset.assumptions;
+      goalEl.value = preset.goal;
+      runCheck();
+    }
+
+    presetsEl.innerHTML = PRESETS.map(p =>
+      `<button type="button" class="secondary" data-id="${p.id}" aria-pressed="false">${p.label}</button>`,
+    ).join('');
+    for (const btn of presetsEl.querySelectorAll('button')) {
+      btn.addEventListener('click', () => loadPreset(PRESETS.find(p => p.id === btn.dataset.id)));
+    }
+
+    async function runCheck() {
+      parseErrEl.hidden = true;
+      let vc;
+      try {
+        vc = parseVcText(assumptionsEl.value, goalEl.value);
+      } catch (err) {
+        parseErrEl.textContent = `Parse error: ${err.message}`;
+        parseErrEl.hidden = false;
+        return;
+      }
+
+      document.getElementById('verdict-badges').innerHTML = '<span class="badge">Checking in WASM…</span>';
+      try {
+        const res = await checkInWorker(vc);
+        const { check, verified, verifyError, solveMs, verifyMs, loadMs } = res;
+        const badges = [];
+        const proofArea = document.getElementById('proof-area');
+
+        if (check.status === 'valid') {
+          badges.push('<span class="badge ok">✓ VALID</span>');
+          badges.push(verified
+            ? '<span class="badge ok">✓ Proof verified (solver-free)</span>'
+            : `<span class="badge bad">✗ Verifier error: ${verifyError}</span>`);
+          document.getElementById('verdict-summary').textContent =
+            'All assumptions imply the goal for every integer assignment and uninterpreted function.';
+          proofArea.innerHTML = `<div class="proof-box">${formatProof(vc.terms, check.proof)}</div>`;
+        } else if (check.status === 'invalid') {
+          badges.push('<span class="badge bad">✗ INVALID (counterexample)</span>');
+          badges.push(verified
+            ? '<span class="badge ok">✓ Counterexample verified</span>'
+            : `<span class="badge bad">✗ Verifier error: ${verifyError}</span>`);
+          document.getElementById('verdict-summary').textContent =
+            'Found a concrete congruent assignment where every assumption holds and the goal fails:';
+          const rows = vc.terms.slice(1).map((t, i) =>
+            `<tr><td><code>${t.name}</code></td><td class="num">${check.model.values[i + 1]}</td></tr>`,
+          ).join('');
+          proofArea.innerHTML = `<table class="model-table"><thead><tr><th>Term</th><th style="text-align:right">Counterexample value</th></tr></thead><tbody>${rows}</tbody></table>`;
+        } else {
+          badges.push('<span class="badge">Budget exceeded</span>');
+          proofArea.innerHTML = '';
+        }
+
+        document.getElementById('verdict-badges').innerHTML = badges.join('');
+        const stats = check.stats;
+        document.getElementById('timing-line').textContent =
+          `solve ${solveMs.toFixed(2)} ms · independent verify ${verifyMs.toFixed(2)} ms · ${stats.branches_explored} branch(es) · ${stats.idl_runs} IDL run(s) · ${stats.congruence_steps} congruence(s)` +
+          (loadMs > 0 ? ` · WASM init ${loadMs.toFixed(0)} ms` : '');
+        document.getElementById('raw-json').textContent = JSON.stringify({ vc, result: check }, null, 2);
+      } catch (err) {
+        document.getElementById('verdict-badges').innerHTML = `<span class="badge bad">Error</span>`;
+        document.getElementById('verdict-summary').textContent = String(err);
+      }
+    }
+
+    document.getElementById('check-btn').addEventListener('click', runCheck);
+    loadPreset(PRESETS[0]);
+  </script>
+</main>
+</body>
+</html>

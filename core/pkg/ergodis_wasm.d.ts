@@ -150,6 +150,13 @@ export function captureChildRunBundle(parent_bundle: Uint8Array | number[], pare
 export function captureRunBundle(metadata: string, payload: Uint8Array | number[]): Uint8Array;
 
 /**
+ * Decide a bounded `QF_UFIDL` refinement verification condition (`assumptions => goal`)
+ * and return a `CheckResult` JSON carrying either an independently checkable UNSAT proof
+ * or a concrete counterexample model.
+ */
+export function checkUfidlJson(vc_json: string): string;
+
+/**
  * Accept the same composition document and return the same result schema as native `compose`.
  * Browser input limits are applied before mathematical compilation.
  */
@@ -224,6 +231,12 @@ export function verifyBundleJson(input: Uint8Array | number[], record: string, e
 export function verifyRequiredAccess(source: Uint8Array | number[], model_bytes: Uint8Array | number[], relation: number, required: Uint32Array | number[]): number;
 
 /**
+ * Independently verify a `CheckResult` JSON against its `RefinementVc` JSON
+ * without invoking the solver.
+ */
+export function verifyUfidlJson(vc_json: string, result_json: string): string;
+
+/**
  * Re-admit source and independently check complete support and closure.
  */
 export function verifyWeightedRoute(source: Uint8Array | number[], result: Uint8Array | number[], envelope: Uint8Array | number[]): Uint32Array;
@@ -260,6 +273,7 @@ export interface InitOutput {
     readonly campaignsession_new: (a: number, b: number) => [number, number, number];
     readonly captureChildRunBundle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly captureRunBundle: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly checkUfidlJson: (a: number, b: number) => [number, number, number, number];
     readonly composeJson: (a: number, b: number) => [number, number, number, number];
     readonly compositiondenserequest_new: (a: number, b: number) => [number, number, number];
     readonly compositiondenserequest_resultJson: (a: number, b: number, c: number) => [number, number, number, number];
@@ -295,6 +309,7 @@ export interface InitOutput {
     readonly solveCompositionJson: (a: number, b: number) => [number, number, number, number];
     readonly verifyBundleJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly verifyRequiredAccess: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+    readonly verifyUfidlJson: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly verifyWeightedRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly weightedRouteSource: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
