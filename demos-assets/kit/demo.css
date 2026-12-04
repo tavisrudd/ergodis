@@ -52,13 +52,32 @@ ul.limits li + li { margin-top: .25rem; }
 details.more { margin: .6rem 0; font-size: var(--c-fs-small); color: var(--c-text-2); max-width: 46rem; }
 details.more > summary { cursor: pointer; color: var(--c-muted); }
 
-/* 7. Next chapter. */
+/* 7. Next chapter: unmistakable primary navigation action, distinct from callouts. */
 .tour-next { margin-top: 3rem; }
-.tour-next a { display: grid; gap: .15rem; max-width: 30rem; padding: .9rem 1.1rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); color: var(--c-text); text-decoration: none; }
-.tour-next a:hover { border-color: var(--c-accent); }
-.tour-next span { font-size: var(--c-fs-meta); color: var(--c-muted); }
-.tour-next strong { font-size: var(--c-fs-h3); }
-.tour-next em { font-style: normal; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.tour-next a {
+  display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap;
+  max-width: 38rem; padding: 1.05rem 1.25rem;
+  border: 1.5px solid var(--c-accent); border-radius: calc(var(--c-radius) + 4px);
+  background: var(--c-accent-soft); color: var(--c-text); text-decoration: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+  transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.tour-next a:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .1);
+  transform: translateY(-1px);
+}
+.tour-next-body { display: grid; gap: .2rem; flex: 1 1 16rem; }
+.tour-next-body span { font-size: var(--c-fs-label); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--c-accent); }
+.tour-next-body strong { font-size: var(--c-fs-h2); color: var(--c-text); }
+.tour-next-body em { font-style: normal; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.tour-next-cta {
+  display: inline-flex; align-items: center; gap: .35rem; flex: none;
+  padding: .55rem 1rem; border-radius: 999px;
+  background: var(--c-accent); color: var(--c-accent-ink);
+  font-size: var(--c-fs-small); font-weight: 600; white-space: nowrap;
+  transition: transform .15s ease, filter .15s ease;
+}
+.tour-next a:hover .tour-next-cta { transform: translateX(3px); filter: brightness(1.08); }
 
 /* Scenes: one idea per step, for multi-step stories. */
 .scenes { display: flex; flex-wrap: wrap; gap: .25rem; margin: 1rem 0; border-bottom: 1px solid var(--c-border); }

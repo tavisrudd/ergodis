@@ -109,9 +109,9 @@ function renderNav(el, at) {
 function renderNext(el, path) {
   const next = nextChapter(path);
   el.classList.add('tour-next');
-  if (!next) { el.innerHTML = `<a href="/ergodis/sections/demos"><span>Back to</span><strong>All demos</strong></a>`; return; }
+  if (!next) { el.innerHTML = `<a href="/ergodis/sections/demos"><div class="tour-next-body"><span>Back to</span><strong>All demos</strong></div><span class="tour-next-cta" aria-hidden="true">Browse →</span></a>`; return; }
   const label = locate(path)?.track === next.track ? 'Next chapter' : `Next: ${escape(next.track.title)}`;
-  el.innerHTML = `<a href="/ergodis${next.chapter.route}"><span>${label}</span><strong>${escape(next.chapter.title)}</strong><em>${escape(next.chapter.idea)}</em></a>`;
+  el.innerHTML = `<a href="/ergodis${next.chapter.route}"><div class="tour-next-body"><span>${label}</span><strong>${escape(next.chapter.title)}</strong><em>${escape(next.chapter.idea)}</em></div><span class="tour-next-cta" aria-hidden="true">Continue →</span></a>`;
 }
 
 /** Fill the tour navigation and hydrate shared blocks under `root`. */
