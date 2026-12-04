@@ -1,0 +1,7 @@
+// Transitive closure, the same two rules the Ergodis driver evaluates.
+.decl edge(x:number, y:number)
+.input edge
+.decl path(x:number, y:number)
+.output path
+path(x, y) :- edge(x, y).
+path(x, z) :- path(x, y), edge(y, z).

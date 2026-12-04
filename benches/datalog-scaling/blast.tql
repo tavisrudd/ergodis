@@ -1,0 +1,15 @@
+# Blast radius for TypeDB 3: every package that transitively depends on a
+# vulnerable one. A package is a `node` entity keyed by its integer id; each
+# input relation is a TypeDB relation between nodes. The recursion is a
+# stream function, the TypeQL form of the two Datalog rules
+#   affected(p) :- vulnerable(p).
+#   affected(p) :- depends(p, q), affected(q).
+define
+attribute nid, value integer;
+entity node, owns nid @key, plays depends:a, plays depends:b, plays vulnerable:a;
+relation depends, relates a, relates b;
+relation vulnerable, relates a;
+fun affected() -> { node }:
+  match
+    { vulnerable(a: $p); } or { let $q in affected(); depends(a: $p, b: $q); };
+  return { $p };

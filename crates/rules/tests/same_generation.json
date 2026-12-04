@@ -1,0 +1,187 @@
+{
+  "schema": "finite-min-plus-rules.v1",
+  "semiring": "boolean",
+  "stability": 0,
+  "domain": 7,
+  "relations": [
+    {
+      "name": "par",
+      "arity": 2,
+      "input": true
+    },
+    {
+      "name": "sg",
+      "arity": 2,
+      "input": false
+    },
+    {
+      "name": "up",
+      "arity": 2,
+      "input": false
+    }
+  ],
+  "facts": [
+    {
+      "relation": "par",
+      "tuple": [
+        1,
+        0
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "par",
+      "tuple": [
+        2,
+        0
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "par",
+      "tuple": [
+        3,
+        1
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "par",
+      "tuple": [
+        4,
+        1
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "par",
+      "tuple": [
+        5,
+        2
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "par",
+      "tuple": [
+        6,
+        5
+      ],
+      "cost": 1
+    }
+  ],
+  "rules": [
+    {
+      "head": {
+        "relation": "sg",
+        "terms": [
+          {
+            "variable": "x"
+          },
+          {
+            "variable": "y"
+          }
+        ]
+      },
+      "body": [
+        {
+          "relation": "par",
+          "terms": [
+            {
+              "variable": "x"
+            },
+            {
+              "variable": "p"
+            }
+          ]
+        },
+        {
+          "relation": "par",
+          "terms": [
+            {
+              "variable": "y"
+            },
+            {
+              "variable": "p"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "head": {
+        "relation": "up",
+        "terms": [
+          {
+            "variable": "x"
+          },
+          {
+            "variable": "q"
+          }
+        ]
+      },
+      "body": [
+        {
+          "relation": "par",
+          "terms": [
+            {
+              "variable": "x"
+            },
+            {
+              "variable": "p"
+            }
+          ]
+        },
+        {
+          "relation": "sg",
+          "terms": [
+            {
+              "variable": "p"
+            },
+            {
+              "variable": "q"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "head": {
+        "relation": "sg",
+        "terms": [
+          {
+            "variable": "x"
+          },
+          {
+            "variable": "y"
+          }
+        ]
+      },
+      "body": [
+        {
+          "relation": "up",
+          "terms": [
+            {
+              "variable": "x"
+            },
+            {
+              "variable": "q"
+            }
+          ]
+        },
+        {
+          "relation": "par",
+          "terms": [
+            {
+              "variable": "y"
+            },
+            {
+              "variable": "q"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "symmetries": []
+}

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Change dependency versions under a Cargo that honours a minimum publish
+# age; build, test and format stay on the rust-toolchain.toml pin.
+#
+# Cargo 1.100 is the first release with registry.global-min-publish-age:
+# when it resolves, it skips crate versions published more recently than
+# that age and reports what it held back. The pin follows nixpkgs and is
+# older, so the Nix cargo cannot apply it. Resolution does not depend on
+# the compiler release (rust-version in Cargo.toml still bounds it), so
+# only this step runs under the newer Cargo, and Cargo.lock carries the
+# result back to the pinned toolchain.
+#
+# Usage: scripts/cargo-resolve update [-p crate ...] [--dry-run]
+#        scripts/cargo-resolve add crate[@version] ...
+#        scripts/cargo-resolve remove crate
+#        scripts/cargo-resolve generate-lockfile
+#
+# CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE sets the age (default "4 weeks").
+# ERGODIS_RESOLVE_TOOLCHAIN sets the rustup toolchain (default 1.100.0).
+# To take one recent version on purpose:
+#   CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow \
+#     scripts/cargo-resolve update -p crate --precise X.Y.Z
+set -euo pipefail
+
+toolchain=${ERGODIS_RESOLVE_TOOLCHAIN:-1.100.0}
+export CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE=${CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE:-4 weeks}
+
+case ${1:-} in
+  update | add | remove | generate-lockfile) ;;
+  *)
+    echo "usage: scripts/cargo-resolve {update|add|remove|generate-lockfile} [cargo args]" >&2
+    exit 2
+    ;;
+esac
+
+if ! command -v rustup >/dev/null; then
+  echo "cargo-resolve: rustup not found; it supplies Cargo $toolchain" >&2
+  exit 1
+fi
+if ! rustup run "$toolchain" cargo --version >/dev/null 2>&1; then
+  rustup toolchain install --profile minimal "$toolchain"
+fi
+
+exec rustup run "$toolchain" cargo "$@"

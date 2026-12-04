@@ -1,0 +1,53 @@
+[package]
+autotests = false
+name = "ergodis-rules"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+license = "AGPL-3.0-only"
+description = "Finite weighted-rule evaluation and certificate production"
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+instrument = []
+# Multi-threaded fact loading and plan preparation through `std::thread::scope`.
+# The browser build reaches this crate through `ergodis-runtime`, which never
+# enables it, so WebAssembly stays single-threaded.
+parallel = []
+
+[dependencies]
+ergodis-contract = { path = "../contract" }
+ergodis-verify = { path = "../verify" }
+serde_json = "1"
+
+# The workspace reserves its large tables as anonymous `MAP_NORESERVE` mappings
+# so that commit follows first touch rather than the caller's row bound. The
+# dependency is target-gated: WebAssembly and any non-Unix target build the
+# `alloc_zeroed` shape instead and never see it. `libc` is already a dependency
+# of the root crate and of `crates/repository-native`, so this adds no new
+# external crate to the tree.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }
+proptest = "1"
+sha2 = "0.10"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[[test]]
+name = "perf"
+path = "tests/perf/main.rs"
+
+[[test]]
+name = "allocation_contract"
+path = "tests/allocation_contract/main.rs"

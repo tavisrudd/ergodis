@@ -1,0 +1,2 @@
+match let $p in affected(); $p has nid $a;
+fetch { "a": $a };

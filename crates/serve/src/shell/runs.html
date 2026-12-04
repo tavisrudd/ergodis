@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Native runs · Ergodis</title>
+</head>
+<body class="eg-page">
+<main class="eg-main">
+  <h1>Native runs</h1>
+  <p class="eg-lede">Campaign daemons found in the configured run directories. Live runs answer read-only status requests; stopped runs show what they saved. The list refreshes every few seconds.</p>
+  <div id="runs" class="eg-scroll"><p class="eg-empty">Loading runs…</p></div>
+</main>
+<script type="module">
+const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`;
+const target = document.getElementById('runs');
+let views = [];
+try { views = (await (await fetch('/api/nav', {cache: 'no-store'})).json()).run_views; } catch { /* links fall back to the status page */ }
+async function refresh() {
+  try {
+    const response = await fetch('/api/runs', {cache: 'no-store'});
+    if (!response.ok) throw Error(`HTTP ${response.status}`);
+    const {roots, runs} = await response.json();
+    if (!runs.length) {
+      target.innerHTML = `<p class="eg-empty">${roots.length ? `No runs found under ${roots.map(r => `<code>${escape(r)}</code>`).join(', ')}.` : 'No run directories configured. Start the server with <code>--runs DIR</code> or set <code>ERGODIS_RUN_ROOT</code>.'}</p>`;
+      return;
+    }
+    const ordered = [...runs].sort((a, b) => Number(b.live) - Number(a.live) || b.id.localeCompare(a.id));
+    target.innerHTML = `<table class="eg-table"><thead><tr><th>Run</th><th>Problem</th><th>State</th><th>Ledger</th><th>Views</th></tr></thead><tbody>${ordered.map(r => `
+      <tr><td><a class="eg-mono" href="${views[0] ? views[0].route.replace('{run}', encodeURIComponent(r.id)) : `/runs/${encodeURIComponent(r.id)}`}">${escape(r.id)}</a></td><td>${escape(r.problem)}</td>
+      <td><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span></td><td class="eg-num">${kib(r.ledger_bytes)}</td>
+      <td>${[...views.map(v => `<a href="${v.route.replace('{run}', encodeURIComponent(r.id))}">${escape(v.title)}</a>`), `<a href="/runs/${encodeURIComponent(r.id)}">Status and ledger</a>`].join(' · ')}</td></tr>`).join('')}</tbody></table>`;
+  } catch (error) {
+    target.innerHTML = `<p class="eg-empty">Runs are unavailable: ${escape(error.message)}</p>`;
+  }
+}
+await refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

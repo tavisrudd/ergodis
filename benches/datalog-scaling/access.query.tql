@@ -1,0 +1,2 @@
+match let $u, $x in can_access(); $u has nid $a; $x has nid $b;
+fetch { "a": $a, "b": $b };

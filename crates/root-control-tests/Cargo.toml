@@ -1,0 +1,23 @@
+[package]
+name = "ergodis-root-control-tests"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+license = "AGPL-3.0-only"
+autotests = false
+
+[lib]
+test = false
+doctest = false
+
+[dev-dependencies]
+ergodis = { path = "../.." }
+ergodis-plan = { path = "../plan" }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

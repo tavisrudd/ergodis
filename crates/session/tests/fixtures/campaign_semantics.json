@@ -1,0 +1,2953 @@
+{
+  "cases": [
+    {
+      "commands": [
+        {
+          "candidate": {
+            "parameter_origin": {
+              "generator": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
+              "kind": "Human",
+              "parents": [],
+              "run": [
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9
+              ]
+            },
+            "parameters": {
+              "coordinate": 0,
+              "value": 0
+            },
+            "theorem_origin": {
+              "generator": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
+              "kind": "Human",
+              "parents": [],
+              "run": [
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9
+              ]
+            }
+          },
+          "command": "Propose"
+        },
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "command": "Execute"
+        },
+        {
+          "candidate": {
+            "parameter_origin": {
+              "generator": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
+              "kind": "Human",
+              "parents": [],
+              "run": [
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9
+              ]
+            },
+            "parameters": {
+              "coordinate": 0,
+              "value": 1
+            },
+            "theorem_origin": {
+              "generator": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
+              "kind": "Human",
+              "parents": [],
+              "run": [
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9
+              ]
+            }
+          },
+          "command": "Propose"
+        },
+        {
+          "command": "Execute"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 1,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Proposed",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 1,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Admitted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 1,
+          "cost": 0,
+          "coverage": "CompleteFiniteProblem",
+          "evidence": "Admitted",
+          "executions": 1,
+          "outcome": "Executed",
+          "phase": "Active",
+          "result": {
+            "candidate_revision": 1,
+            "cost": 0,
+            "coverage": "CompleteFiniteProblem"
+          },
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 2,
+          "evidence": "Unchecked",
+          "executions": 1,
+          "outcome": "Proposed",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 2,
+          "evidence": "Unchecked",
+          "executions": 1,
+          "outcome": "MissingAdmission",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        }
+      ],
+      "name": "admit_execute_revision",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "command": "Execute"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Refuted",
+          "executions": 0,
+          "outcome": "Refuted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Refuted",
+          "executions": 0,
+          "outcome": "MissingAdmission",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        }
+      ],
+      "name": "refutation",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            1,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "command": "Execute"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "cost": null,
+          "coverage": "RestrictedOnly",
+          "evidence": "Unchecked",
+          "executions": 1,
+          "outcome": "Executed",
+          "phase": "Active",
+          "result": {
+            "candidate_revision": 0,
+            "cost": null,
+            "coverage": "RestrictedOnly"
+          },
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        }
+      ],
+      "name": "unchecked_heuristic",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "Heuristic",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            1,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "command": "Cancel"
+        },
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "command": "Resume"
+        },
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Cancelled",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Paused",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Resumed",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Admitted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        }
+      ],
+      "name": "cancel_resume",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "budget": {
+            "max_assignments": 1,
+            "max_cell_updates": 1
+          },
+          "command": "Check"
+        },
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 4
+          },
+          "command": "Check"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "CheckIncomplete",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 1,
+          "spent_cell_updates": 1
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "BudgetExhausted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 1,
+          "spent_cell_updates": 1
+        }
+      ],
+      "name": "incomplete_then_aggregate_budget",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 4,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 1
+          },
+          "command": "Check"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Admitted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "CheckIncomplete",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 8,
+          "spent_cell_updates": 101
+        }
+      ],
+      "name": "admitted_then_incomplete_preserves_evidence",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 8,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "command": "Execute"
+        },
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "command": "Execute"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "cost": 0,
+          "coverage": "RestrictedOnly",
+          "evidence": "Unchecked",
+          "executions": 1,
+          "outcome": "Executed",
+          "phase": "Active",
+          "result": {
+            "candidate_revision": 0,
+            "cost": 0,
+            "coverage": "RestrictedOnly"
+          },
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 1,
+          "outcome": "Admitted",
+          "phase": "Active",
+          "result": {
+            "candidate_revision": 0,
+            "cost": 0,
+            "coverage": "RestrictedOnly"
+          },
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "cost": 0,
+          "coverage": "CompleteFiniteProblem",
+          "evidence": "Admitted",
+          "executions": 2,
+          "outcome": "Executed",
+          "phase": "Active",
+          "result": {
+            "candidate_revision": 0,
+            "cost": 0,
+            "coverage": "CompleteFiniteProblem"
+          },
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        }
+      ],
+      "name": "heuristic_result_survives_check",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "Heuristic",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "command": "Cancel"
+        },
+        {
+          "command": "Execute"
+        },
+        {
+          "command": "Resume"
+        },
+        {
+          "command": "Execute"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Admitted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Cancelled",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Paused",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Resumed",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "cost": 0,
+          "coverage": "CompleteFiniteProblem",
+          "evidence": "Admitted",
+          "executions": 1,
+          "outcome": "Executed",
+          "phase": "Active",
+          "result": {
+            "candidate_revision": 0,
+            "cost": 0,
+            "coverage": "CompleteFiniteProblem"
+          },
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        }
+      ],
+      "name": "cancel_after_check_resume_execute",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "budget": {
+            "max_assignments": 4,
+            "max_cell_updates": 100
+          },
+          "command": "Check"
+        },
+        {
+          "command": "Cancel"
+        },
+        {
+          "command": "Resume"
+        },
+        {
+          "budget": {
+            "max_assignments": 1,
+            "max_cell_updates": 1
+          },
+          "command": "Check"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Admitted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Cancelled",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "Resumed",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Admitted",
+          "executions": 0,
+          "outcome": "BudgetExhausted",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 4,
+          "spent_cell_updates": 100
+        }
+      ],
+      "name": "resume_does_not_reset_budget",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 4,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    },
+    {
+      "commands": [
+        {
+          "command": "Cancel"
+        },
+        {
+          "candidate": {
+            "parameter_origin": {
+              "generator": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
+              "kind": "Human",
+              "parents": [],
+              "run": [
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9
+              ]
+            },
+            "parameters": {
+              "coordinate": 0,
+              "value": 1
+            },
+            "theorem_origin": {
+              "generator": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
+              "kind": "Human",
+              "parents": [],
+              "run": [
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9,
+                9
+              ]
+            }
+          },
+          "command": "Propose"
+        },
+        {
+          "command": "Resume"
+        },
+        {
+          "command": "Execute"
+        }
+      ],
+      "expected": [
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Cancelled",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Paused",
+          "phase": "Cancelled",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "Resumed",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        },
+        {
+          "candidate_revision": 0,
+          "evidence": "Unchecked",
+          "executions": 0,
+          "outcome": "MissingAdmission",
+          "phase": "Active",
+          "result": null,
+          "spent_assignments": 0,
+          "spent_cell_updates": 0
+        }
+      ],
+      "name": "paused_propose_is_atomic",
+      "spec": {
+        "initial_candidate": {
+          "parameter_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          },
+          "parameters": {
+            "coordinate": 0,
+            "value": 0
+          },
+          "theorem_origin": {
+            "generator": [
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7,
+              7
+            ],
+            "kind": "Human",
+            "parents": [],
+            "run": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9
+            ]
+          }
+        },
+        "limits": {
+          "max_check_assignments": 16,
+          "max_check_cell_updates": 10000,
+          "max_events": 128,
+          "max_executions": 128
+        },
+        "mode": "ProofGenerating",
+        "problem": {
+          "blocks": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "inner_cols": 1,
+          "inner_rows": 1,
+          "labels": [
+            {
+              "cost": 0,
+              "values": [
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "values": [
+                1
+              ]
+            }
+          ],
+          "output_rows": 2,
+          "target": [
+            0,
+            0
+          ]
+        },
+        "schema": 1
+      }
+    }
+  ],
+  "schema": "ergodis-campaign-semantics-v1"
+}

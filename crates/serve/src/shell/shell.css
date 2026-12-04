@@ -1,0 +1,152 @@
+/* Design tokens for the Ergodis workspace. Pages opt into the layout
+   classes; the tokens are prefixed so they never collide with page styles. */
+/* Workspace design tokens. Paper (light) is the default and Instrument (dark)
+   follows a dark system scheme; html[data-eg-theme] pins either one, and
+   html[data-eg-accent] selects the accent (prussian, umber or plum) in either theme.
+   Pages that are dark-only use Instrument. Every page and chart takes its
+   colours from these tokens; --eg-d1 … --eg-d6 is the categorical order. */
+:root {
+  --eg-bg: #f4f1ea; --eg-surface: #fbf9f4; --eg-surface-2: #efebe2;
+  --eg-border: #dcd5c7; --eg-border-2: #c7bfae;
+  --eg-text: #1d1b18; --eg-text-2: #4a463f; --eg-muted: #736d63;
+  --eg-accent: #1d4d87; --eg-accent-ink: #fbf9f4; --eg-accent-soft: rgba(29,77,135,.08);
+  --eg-good: #225899; --eg-ok: #225899; --eg-warn: #955816; --eg-bad: #9a3b2a; --eg-danger: #9a3b2a;
+  --eg-d1: #225899; --eg-d2: #bc7d19; --eg-d3: #8b4486; --eg-d4: #0091a4; --eg-d5: #504a8f; --eg-d6: #ba673f;
+  --eg-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --eg-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --eg-radius: 6px;
+  --eg-scheme: light;
+  /* Type scale: every page sizes text from these steps only. */
+  --eg-fs-label: 11px;     /* uppercase eyebrows and table headings */
+  --eg-fs-meta: 12.5px;    /* captions, notes, table detail */
+  --eg-fs-small: 13.5px;   /* secondary text, controls, table cells */
+  --eg-fs-body: 15px;      /* running text */
+  --eg-fs-h3: 15px;        /* card and panel titles */
+  --eg-fs-h2: 18px;        /* section titles */
+  --eg-fs-h1: 26px;        /* page titles */
+  --eg-fs-figure: 22px;    /* headline numbers in readouts */
+  --eg-fs-display: 32px;   /* the introduction pages' opening line only */
+  /* Controls: one height, radius and padding for buttons and fields. */
+  --eg-control-height: 36px;
+  --eg-control-pad: 0 14px;
+  /* Content column: every page starts its content at the same place. */
+  --eg-page-pad: 32px 40px 72px;
+}
+:root[data-eg-accent="umber"] { --eg-accent: #955816; --eg-accent-soft: rgba(149,88,22,.09); }
+:root[data-eg-accent="plum"] { --eg-accent: #7e3261; --eg-accent-soft: rgba(126,50,97,.08); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-eg-theme="paper"]) {
+    --eg-bg: #111213; --eg-surface: #18191b; --eg-surface-2: #1f2023;
+    --eg-border: #2a2c2f; --eg-border-2: #3a3c40;
+    --eg-text: #ebe7e1; --eg-text-2: #b9b4ab; --eg-muted: #8a857d;
+    --eg-accent: #7ea7dc; --eg-accent-ink: #0e1420; --eg-accent-soft: rgba(126,167,220,.14);
+    --eg-good: #8fb7e8; --eg-ok: #8fb7e8; --eg-warn: #d4b45c; --eg-bad: #e0766a; --eg-danger: #e0766a;
+    --eg-d1: #4284c5; --eg-d2: #a9912b; --eg-d3: #9a66be; --eg-d4: #00a0a1; --eg-d5: #ca5747; --eg-d6: #6d7ac2;
+    --eg-scheme: dark;
+  }
+}
+:root[data-eg-theme="instrument"] {
+  --eg-bg: #111213; --eg-surface: #18191b; --eg-surface-2: #1f2023;
+  --eg-border: #2a2c2f; --eg-border-2: #3a3c40;
+  --eg-text: #ebe7e1; --eg-text-2: #b9b4ab; --eg-muted: #8a857d;
+  --eg-accent: #7ea7dc; --eg-accent-ink: #0e1420; --eg-accent-soft: rgba(126,167,220,.14);
+  --eg-good: #8fb7e8; --eg-ok: #8fb7e8; --eg-warn: #d4b45c; --eg-bad: #e0766a; --eg-danger: #e0766a;
+  --eg-d1: #4284c5; --eg-d2: #a9912b; --eg-d3: #9a66be; --eg-d4: #00a0a1; --eg-d5: #ca5747; --eg-d6: #6d7ac2;
+  --eg-scheme: dark;
+}
+/* Accent choices in the dark theme: the same hues, lightened for a dark ground. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-eg-theme="paper"])[data-eg-accent="umber"] { --eg-accent: #c89a6f; --eg-accent-soft: rgba(200,154,111,.14); }
+  :root:not([data-eg-theme="paper"])[data-eg-accent="plum"] { --eg-accent: #c588b0; --eg-accent-soft: rgba(197,136,176,.14); }
+}
+:root[data-eg-theme="instrument"][data-eg-accent="umber"] { --eg-accent: #c89a6f; --eg-accent-soft: rgba(200,154,111,.14); }
+:root[data-eg-theme="instrument"][data-eg-accent="plum"] { --eg-accent: #c588b0; --eg-accent-soft: rgba(197,136,176,.14); }
+@font-face { font-family: "Inter"; src: url("/_shell/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/_shell/fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+
+/* Space for the navigation rail and top bar on every page, reserved before
+   the shell script runs, with their surfaces painted so the first frame of a
+   page already looks like the last frame of the previous one. */
+html.eg-shell body { margin-left: 236px; padding-top: 52px; }
+html.eg-shell::before { content: ""; position: fixed; inset: 0 auto 0 0; width: 236px; z-index: 2147482990;
+  background: var(--eg-bg); border-right: 1px solid var(--eg-border); }
+html.eg-shell::after { content: ""; position: fixed; inset: 0 0 auto 236px; height: 52px; z-index: 2147482990;
+  background: var(--eg-bg); border-bottom: 1px solid var(--eg-border); }
+@media (max-width: 999px) {
+  html.eg-shell body { margin-left: 0; }
+  html.eg-shell::before { display: none; }
+  html.eg-shell::after { left: 0; }
+}
+/* Layout contract: a page's main element starts at the same place on every
+   page, whatever its own width. */
+html.eg-shell body > main { margin-left: 0 !important; margin-right: auto !important; padding: var(--eg-page-pad) !important; box-sizing: border-box; }
+@media (max-width: 900px) { html.eg-shell body > main { padding: 22px 16px 56px !important; } }
+
+/* The canvas behind every page takes the theme at once, so a page that
+   paints its own background a moment later never shows the browser's
+   default white first. */
+html { background-color: var(--eg-bg); color-scheme: var(--eg-scheme); }
+
+body.eg-page { color-scheme: var(--eg-scheme); margin: 0; background: var(--eg-bg); color: var(--eg-text); font: var(--eg-fs-body)/1.55 var(--eg-font); -webkit-font-smoothing: antialiased; }
+.eg-page a { color: var(--eg-accent); text-decoration: none; }
+.eg-page a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.eg-main { max-width: 1120px; }
+.eg-num, .eg-page code, .eg-mono { font-family: var(--eg-mono); font-variant-numeric: tabular-nums; }
+.eg-page code { font-size: var(--eg-fs-meta); background: var(--eg-surface-2); padding: 1px 5px; border-radius: 4px; }
+.eg-eyebrow { display: flex; gap: 8px; align-items: baseline; font: 600 var(--eg-fs-label)/1.2 var(--eg-font); letter-spacing: .1em; text-transform: uppercase; color: var(--eg-muted); margin: 0 0 10px; }
+.eg-eyebrow .eg-mono { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--eg-fs-meta); }
+.eg-sep { color: var(--eg-border-2); }
+.eg-main h1 { font: 650 var(--eg-fs-h1)/1.12 var(--eg-font); letter-spacing: -.022em; margin: 0 0 10px; text-wrap: balance; }
+.eg-lede { color: var(--eg-text-2); max-width: 66ch; margin: 0 0 18px; }
+.eg-facts { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--eg-text-2); font: var(--eg-fs-meta) var(--eg-mono); margin: 0 0 20px; }
+.eg-live { display: inline-flex; align-items: center; gap: 7px; color: var(--eg-text); }
+.eg-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--eg-border-2); display: inline-block; flex: none; }
+.eg-dot.live { background: var(--eg-accent); box-shadow: 0 0 0 3px var(--eg-accent-soft); }
+.eg-section { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 32px; padding: 26px 0; border-top: 1px solid var(--eg-border); }
+.eg-section > header h2 { font: 600 var(--eg-fs-h3)/1.3 var(--eg-font); margin: 0 0 6px; color: var(--eg-text); }
+.eg-section > header p { color: var(--eg-muted); font-size: var(--eg-fs-meta); margin: 0; }
+.eg-notice { display: flex; gap: 12px; border: 1px solid var(--eg-border); border-left: 3px solid var(--eg-warn); background: var(--eg-surface); border-radius: var(--eg-radius); padding: 12px 16px; margin: 0 0 24px; font-size: var(--eg-fs-small); }
+.eg-notice ul { margin: 4px 0 0; padding-left: 18px; color: var(--eg-text-2); }
+.eg-empty { color: var(--eg-muted); border: 1px dashed var(--eg-border-2); border-radius: var(--eg-radius); padding: 16px 18px; margin: 0; }
+.eg-tag { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--eg-fs-label)/1 var(--eg-font); letter-spacing: .05em; text-transform: uppercase; padding: 4px 8px 4px 7px; border-radius: 5px; border: 1px solid currentColor; color: var(--eg-muted); white-space: nowrap; }
+.eg-tag.live { color: var(--eg-accent); }
+.eg-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.eg-button { display: inline-flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--eg-border-2); background: var(--eg-surface); color: var(--eg-text) !important; min-width: 220px; max-width: 340px; text-decoration: none !important; }
+.eg-button:hover { border-color: var(--eg-accent); }
+.eg-button.primary { background: var(--eg-accent); border-color: var(--eg-accent); color: var(--eg-accent-ink) !important; }
+.eg-button strong { font-weight: 600; }
+.eg-button span { font-size: var(--eg-fs-meta); opacity: .8; }
+.eg-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin: 0; }
+.eg-readouts > div { padding: 2px 18px 12px 0; }
+.eg-readouts > div + div { padding-left: 18px; border-left: 1px solid var(--eg-border); }
+.eg-readouts dt { font: 600 var(--eg-fs-label)/1.3 var(--eg-font); letter-spacing: .08em; text-transform: uppercase; color: var(--eg-muted); }
+.eg-readouts dd { margin: 4px 0 0; font: 500 var(--eg-fs-figure)/1.2 var(--eg-font); font-variant-numeric: tabular-nums; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.eg-table { width: 100%; border-collapse: collapse; font-size: var(--eg-fs-small); }
+.eg-table th { text-align: left; font-weight: 600; font-size: var(--eg-fs-label); letter-spacing: .06em; text-transform: uppercase; color: var(--eg-muted); padding: 6px 12px 8px 0; border-bottom: 1px solid var(--eg-border); white-space: nowrap; }
+.eg-table td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--eg-border); vertical-align: top; }
+.eg-table tr:last-child td { border-bottom: 0; }
+.eg-table .eg-num { font-size: var(--eg-fs-meta); color: var(--eg-text-2); }
+.eg-scroll { overflow-x: auto; }
+.eg-page details { border-top: 1px solid var(--eg-border); margin-top: 16px; padding-top: 10px; }
+.eg-page summary { cursor: pointer; color: var(--eg-text-2); font-size: var(--eg-fs-small); }
+.eg-page pre { font: var(--eg-fs-meta)/1.6 var(--eg-mono); background: var(--eg-surface); border: 1px solid var(--eg-border); border-radius: var(--eg-radius); padding: 12px; overflow: auto; max-height: 420px; }
+.eg-lead { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; padding: 4px 0 30px; }
+.eg-index { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--eg-border); }
+.eg-index a { display: block; padding: 18px 20px 18px 0; color: var(--eg-text) !important; text-decoration: none !important; border-bottom: 1px solid var(--eg-border); }
+.eg-index a:not(:nth-child(3n+1)) { padding-left: 20px; border-left: 1px solid var(--eg-border); }
+.eg-index a:hover strong { color: var(--eg-accent); }
+.eg-index strong { display: block; font: 600 var(--eg-fs-h3)/1.3 var(--eg-font); margin: 6px 0 4px; }
+.eg-index span { color: var(--eg-text-2); font-size: var(--eg-fs-meta); }
+.eg-toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 28px 32px; margin-top: 40px; }
+.eg-toc h2 { font: 600 var(--eg-fs-label)/1 var(--eg-font); letter-spacing: .1em; text-transform: uppercase; color: var(--eg-muted); margin: 0 0 8px; padding-bottom: 9px; border-bottom: 1px solid var(--eg-border); }
+.eg-toc a { display: block; padding: 6px 0; color: var(--eg-text) !important; text-decoration: none !important; }
+.eg-toc a:hover strong { color: var(--eg-accent); }
+.eg-toc strong { display: block; font-weight: 550; }
+.eg-toc span { display: block; color: var(--eg-muted); font-size: var(--eg-fs-meta); }
+@media (max-width: 900px) {
+  .eg-section { grid-template-columns: 1fr; gap: 12px; }
+  .eg-lead, .eg-index, .eg-toc { grid-template-columns: 1fr; gap: 20px; }
+  .eg-index a:not(:nth-child(3n+1)) { padding-left: 0; border-left: 0; }
+  .eg-readouts > div + div { border-left: 0; padding-left: 0; }
+  .eg-button { min-width: 0; flex: 1 1 100%; }
+}

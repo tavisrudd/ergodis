@@ -1,0 +1,1647 @@
+{
+  "cases": [
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "all_unary_and_bool",
+      "plan": {
+        "name": "all_unary_and_bool",
+        "output": "predicate",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "abs"
+          },
+          {
+            "op": "pop-count"
+          },
+          {
+            "op": "const",
+            "value": 3
+          },
+          {
+            "op": "eq"
+          },
+          {
+            "op": "not"
+          },
+          {
+            "op": "bool",
+            "value": true
+          },
+          {
+            "op": "and"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            -9,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "signed_arithmetic",
+      "plan": {
+        "name": "signed_arithmetic",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "add"
+          },
+          {
+            "op": "const",
+            "value": 2
+          },
+          {
+            "op": "mul"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": -8
+          },
+          "values": [
+            -7,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "signed_subtraction",
+      "plan": {
+        "name": "signed_subtraction",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "sub"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": -10
+          },
+          "values": [
+            -7,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "euclidean_mod",
+      "plan": {
+        "name": "euclidean_mod",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "mod"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 2
+          },
+          "values": [
+            -7,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "truncating_division",
+      "plan": {
+        "name": "truncating_division",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": -2
+          },
+          "values": [
+            -7,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "gcd_and_norms",
+      "plan": {
+        "name": "gcd_and_norms",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "gcd"
+          },
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "gaussian-norm"
+          },
+          {
+            "op": "add"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 54
+          },
+          "values": [
+            -6,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "eisenstein_norm",
+      "plan": {
+        "name": "eisenstein_norm",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "eisenstein-norm"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 19
+          },
+          "values": [
+            2,
+            -3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "parity",
+      "plan": {
+        "name": "parity",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "parity"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            -9
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "comparisons_and_logic",
+      "plan": {
+        "name": "comparisons_and_logic",
+        "output": "predicate",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "lt"
+          },
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": 4
+          },
+          {
+            "op": "eq"
+          },
+          {
+            "op": "or"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            4,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "all_comparisons",
+      "plan": {
+        "name": "all_comparisons",
+        "output": "predicate",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "ne"
+          },
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "le"
+          },
+          {
+            "op": "and"
+          },
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "gt"
+          },
+          {
+            "op": "and"
+          },
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "ge"
+          },
+          {
+            "op": "and"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 0
+          },
+          "values": [
+            4,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "min_max",
+      "plan": {
+        "name": "min_max",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "min"
+          },
+          {
+            "op": "const",
+            "value": 2
+          },
+          {
+            "op": "max"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 4
+          },
+          "values": [
+            4,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [],
+      "name": "eager_select",
+      "plan": {
+        "name": "eager_select",
+        "output": "score",
+        "program": [
+          {
+            "op": "bool",
+            "value": false
+          },
+          {
+            "op": "const",
+            "value": 11
+          },
+          {
+            "op": "const",
+            "value": 22
+          },
+          {
+            "op": "select"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 22
+          },
+          "values": []
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "legendre_prime",
+      "plan": {
+        "name": "legendre_prime",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "modulus": 7,
+            "op": "legendre"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": -1
+          },
+          "values": [
+            -2
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "boundary_abs",
+      "plan": {
+        "name": "boundary_abs",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "abs"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "division_by_zero",
+      "plan": {
+        "name": "division_by_zero",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid integer division in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "negative_divisor_mod",
+      "plan": {
+        "name": "negative_divisor_mod",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "mod"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 2
+          },
+          "values": [
+            -7,
+            -3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "negative_divisor_div",
+      "plan": {
+        "name": "negative_divisor_div",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 2
+          },
+          "values": [
+            -7,
+            -3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "min_div_negative_one",
+      "plan": {
+        "name": "min_div_negative_one",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": -1
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid integer division in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "min_mod_negative_one",
+      "plan": {
+        "name": "min_mod_negative_one",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": -1
+          },
+          {
+            "op": "mod"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid Euclidean remainder in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "min_abs",
+      "plan": {
+        "name": "min_abs",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "abs"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "min_gcd",
+      "plan": {
+        "name": "min_gcd",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "gcd"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "gcd does not fit signed plan value",
+            "error": "evaluation"
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "mul_overflow",
+      "plan": {
+        "name": "mul_overflow",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": 2
+          },
+          {
+            "op": "mul"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            9223372036854775807
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "add_overflow",
+      "plan": {
+        "name": "add_overflow",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "add"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            9223372036854775807
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "sub_overflow",
+      "plan": {
+        "name": "sub_overflow",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "sub"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "norm_intermediate_overflow",
+      "plan": {
+        "name": "norm_intermediate_overflow",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "gaussian-norm"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            9223372036854775807,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [],
+      "name": "eager_discarded_select_error",
+      "plan": {
+        "name": "eager_discarded_select_error",
+        "output": "score",
+        "program": [
+          {
+            "op": "bool",
+            "value": false
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          },
+          {
+            "op": "const",
+            "value": 22
+          },
+          {
+            "op": "select"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid integer division in plan",
+            "error": "evaluation"
+          },
+          "values": []
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "eisenstein_final_fits_but_square_overflows",
+      "plan": {
+        "name": "eisenstein_final_fits_but_square_overflows",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "eisenstein-norm"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "arithmetic overflow in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            3100000000,
+            1550000000
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "min_popcount",
+      "plan": {
+        "name": "min_popcount",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "pop-count"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "min_parity",
+      "plan": {
+        "name": "min_parity",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "op": "parity"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 0
+          },
+          "values": [
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "min_gcd_one",
+      "plan": {
+        "name": "min_gcd_one",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "gcd"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            -9223372036854775808,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "min_mod_positive",
+      "plan": {
+        "name": "min_mod_positive",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "mod"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            -9223372036854775808,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "positive_mod_min",
+      "plan": {
+        "name": "positive_mod_min",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "mod"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 7
+          },
+          "values": [
+            7,
+            -9223372036854775808
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0",
+        "x1"
+      ],
+      "name": "zero_remainder_divisor",
+      "plan": {
+        "name": "zero_remainder_divisor",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "name": "x1",
+            "op": "field"
+          },
+          {
+            "op": "mod"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid Euclidean remainder in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            7,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "legendre_zero",
+      "plan": {
+        "name": "legendre_zero",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "modulus": 7,
+            "op": "legendre"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 0
+          },
+          "values": [
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "legendre_residue",
+      "plan": {
+        "name": "legendre_residue",
+        "output": "score",
+        "program": [
+          {
+            "name": "x0",
+            "op": "field"
+          },
+          {
+            "modulus": 7,
+            "op": "legendre"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 1
+          },
+          "values": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [],
+      "name": "strict_and_error",
+      "plan": {
+        "name": "strict_and_error",
+        "output": "predicate",
+        "program": [
+          {
+            "op": "bool",
+            "value": false
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "eq"
+          },
+          {
+            "op": "and"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid integer division in plan",
+            "error": "evaluation"
+          },
+          "values": []
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [],
+      "name": "strict_or_error",
+      "plan": {
+        "name": "strict_or_error",
+        "output": "predicate",
+        "program": [
+          {
+            "op": "bool",
+            "value": true
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          },
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "eq"
+          },
+          {
+            "op": "or"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0"
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid integer division in plan",
+            "error": "evaluation"
+          },
+          "values": []
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "scope_negative_suppresses_error",
+      "plan": {
+        "name": "scope_negative_suppresses_error",
+        "output": "score",
+        "program": [
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0",
+        "scope": {
+          "field": "x0",
+          "mask": 1
+        }
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 0
+          },
+          "values": [
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "scope_64_suppresses_error",
+      "plan": {
+        "name": "scope_64_suppresses_error",
+        "output": "score",
+        "program": [
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0",
+        "scope": {
+          "field": "x0",
+          "mask": 1
+        }
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 0
+          },
+          "values": [
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "scope_inside_exposes_error",
+      "plan": {
+        "name": "scope_inside_exposes_error",
+        "output": "score",
+        "program": [
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0",
+        "scope": {
+          "field": "x0",
+          "mask": 1
+        }
+      },
+      "rows": [
+        {
+          "expected": {
+            "detail": "invalid integer division in plan",
+            "error": "evaluation"
+          },
+          "values": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "compile_admitted": true,
+      "fields": [
+        "x0"
+      ],
+      "name": "scope_suppresses_error",
+      "plan": {
+        "name": "scope_suppresses_error",
+        "output": "score",
+        "program": [
+          {
+            "op": "const",
+            "value": 1
+          },
+          {
+            "op": "const",
+            "value": 0
+          },
+          {
+            "op": "div"
+          }
+        ],
+        "role": "diagnostic",
+        "schema": "ergodis-attack-plan-v0",
+        "scope": {
+          "field": "x0",
+          "mask": 1
+        }
+      },
+      "rows": [
+        {
+          "expected": {
+            "value": 0
+          },
+          "values": [
+            2
+          ]
+        }
+      ]
+    }
+  ],
+  "schema": "ergodis-plan-semantics-v1"
+}

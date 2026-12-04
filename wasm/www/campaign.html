@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ergodis · Campaign controls</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="campaign.css">
+  </head>
+  <body>
+    <main class="page">
+      <nav class="walk-nav" aria-label="Ergodis pages"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li></ol><span class="tool" aria-current="page">Campaign controls</span><a href="bundle.html">Run bundles</a></nav>
+      <header class="tool-intro">
+        <h1>Campaign controls</h1>
+        <p class="lede">Drive a bounded campaign by hand: create it, propose a coordinate restriction, check it, execute it, then checkpoint and restore it. For a guided explanation of why a shortcut needs checking, see <a href="shortcut.html">Prove or refute a shortcut</a>.</p>
+        <p class="hint">The default specification is the four-rack stripe repair problem from that page. Its proposed restriction never reads neighbour-stripe parity. Everything runs in a Worker in this browser; a downloaded checkpoint replays here and is not an immutable run bundle.</p>
+      </header>
+
+      <div id="campaign-controls">
+      <section class="card" aria-labelledby="setup-heading">
+        <h2 id="setup-heading">Create campaign</h2>
+        <label for="campaign-mode">Mode</label>
+        <select id="campaign-mode">
+          <option value="ProofGenerating">Proof-generating</option>
+          <option value="Heuristic">Heuristic</option>
+        </select>
+        <p class="hint">Mode is fixed when the campaign is created.</p>
+        <details>
+          <summary>Edit bounded GF(2) campaign specification</summary>
+          <label for="campaign-spec">Specification JSON</label>
+          <textarea id="campaign-spec" rows="18" spellcheck="false"></textarea>
+        </details>
+        <div class="button-row">
+          <button id="campaign-create" type="button" disabled>Create local campaign</button>
+          <button id="campaign-new" type="button" disabled>Configure new campaign</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="proposal-heading">
+        <h2 id="proposal-heading">Propose coordinate restriction</h2>
+        <div class="grid two">
+          <label for="campaign-coordinate">Coordinate <input id="campaign-coordinate" type="number" min="0" step="1" value="3"></label>
+          <label for="campaign-value">Required GF(2) value <select id="campaign-value"><option value="0">0</option><option value="1">1</option></select></label>
+        </div>
+        <p class="hint">In the default problem, coordinates 0 to 3 are the two local parities, the global parity and the neighbour-stripe parity of a rack. The theorem and parameter provenance below are explicit declarations, not verification.</p>
+        <details>
+          <summary>Provenance declarations</summary>
+          <div class="grid two provenance">
+          <label for="campaign-theorem-generator">Theorem generator ID (64 hex) <input id="campaign-theorem-generator" value="a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"></label>
+          <label for="campaign-theorem-run">Theorem run ID (64 hex) <input id="campaign-theorem-run" value="b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4"></label>
+          <label for="campaign-parameter-generator">Parameter generator ID (64 hex) <input id="campaign-parameter-generator" value="c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5"></label>
+          <label for="campaign-parameter-run">Parameter run ID (64 hex) <input id="campaign-parameter-run" value="d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6"></label>
+          </div>
+        </details>
+        <button id="campaign-propose" type="button" disabled>Propose restriction</button>
+      </section>
+
+      <section class="card actions" aria-label="Campaign commands">
+        <h2>Commands</h2>
+        <div class="button-row">
+          <button id="campaign-check" type="button" disabled>Check</button>
+          <button id="campaign-execute" type="button" disabled>Execute</button>
+          <button id="campaign-cancel" type="button" disabled>Cancel</button>
+          <button id="campaign-resume" type="button" disabled>Resume</button>
+        </div>
+        <p class="hint">Check enumerates up to 65,536 assignments, which covers every read plan of the default problem. Commands are finite synchronous Worker requests. Cancel gates later commands; it does not interrupt work already running.</p>
+      </section>
+
+      <section class="card" aria-labelledby="checkpoint-heading">
+        <h2 id="checkpoint-heading">Checkpoint</h2>
+        <div class="button-row">
+          <button id="campaign-checkpoint-export" type="button" disabled>Export checkpoint</button>
+          <label class="file-label" for="campaign-checkpoint-file">Import checkpoint <input id="campaign-checkpoint-file" type="file" accept="application/json,.json"></label>
+        </div>
+        <p class="hint">An import creates a new local campaign ID and replays the bounded command log. It does not restore an in-progress solver stack.</p>
+      </section>
+
+      <section class="card status-card" aria-labelledby="campaign-status-heading">
+        <h2 id="campaign-status-heading">Current state</h2>
+        <p id="campaign-status" role="status" aria-live="polite">Starting Worker…</p>
+        <dl class="status-grid">
+          <div><dt>Mode</dt><dd id="campaign-current-mode">—</dd></div>
+          <div><dt>Current verification evidence</dt><dd id="campaign-current-evidence">—</dd></div>
+          <div><dt>Latest outcome</dt><dd id="campaign-latest-outcome">—</dd></div>
+          <div><dt>Prior run coverage</dt><dd id="campaign-prior-coverage">—</dd></div>
+          <div><dt>Logical budget</dt><dd id="campaign-budget">—</dd></div>
+          <div><dt>Prior run cost</dt><dd id="campaign-cost">—</dd></div>
+          <div class="wide"><dt>Choices</dt><dd id="campaign-choices">—</dd></div>
+          <div class="wide"><dt>Provenance</dt><dd id="campaign-provenance">—</dd></div>
+        </dl>
+        <details>
+          <summary>Inspect response</summary>
+          <pre id="campaign-output" tabindex="0"></pre>
+        </details>
+      </section>
+      </div>
+
+      <details class="card playground">
+        <summary>Composition request playground</summary>
+        <p class="hint">Send a raw composition request to the WebAssembly solver in a separate Worker. This is the lower-level interface beneath campaigns; it does not record a campaign.</p>
+        <label for="input">Composition request JSON</label>
+        <textarea id="input" spellcheck="false"></textarea>
+        <div class="button-row"><button id="solve" type="button">Run composition request</button></div>
+        <p id="status" role="status">Loading worker…</p>
+        <pre id="result">Waiting for a solve.</pre>
+      </details>
+    </main>
+    <script type="module" src="main.js"></script>
+    <script type="module" src="campaign.js"></script>
+  </body>
+</html>

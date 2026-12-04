@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergodis · What Ergodis does</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body><main class="page">
+  <nav class="walk-nav" aria-label="What Ergodis does"><a class="brand" href="index.html">ergodis</a><ol><li><span aria-current="page">Overview</span></li><li><a href="repair.html">Rebuild a lost block</a></li><li><a href="budgets.html">Every budget at once</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li><li><a href="blast.html">Blast radius</a></li><li><a href="access.html">Who can reach production</a></li></ol></nav>
+  <header class="show-intro">
+    <h1>Solve exactly. Discover useful structure. Reuse it where it applies.</h1>
+    <p class="lede">Ergodis combines exact solving of finite optimization problems with a search for structure that makes them cheaper: symmetries, repeated patterns, a smaller state that still answers the question. Its discovery engine, Evolve, proposes that structure; a check decides how each proposal may be used; measurement decides whether it pays. Answers come back as concrete choices in the original problem, with what was checked. The panels below run live in your browser.</p>
+  </header>
+
+  <ol class="loop" aria-label="How Ergodis works">
+    <li><strong>Discover</strong><span>Evolve, a person or a heuristic proposes a representation, reduction or execution plan.</span></li>
+    <li><strong>Check</strong><span>Before a proposal may change an exact answer, a check proves what it preserves, or returns a counterexample.</span></li>
+    <li><strong>Solve and reuse</strong><span>The exact solve returns its witnesses. Prepared structure is kept for later questions where repeated use repays its cost.</span></li>
+  </ol>
+
+  <section class="strengths" aria-label="What Ergodis does">
+    <article class="strength">
+      <h2>It checks every shortcut</h2>
+      <p class="claim">A shortcut may shrink an exact search only after a check proves it keeps every valid answer. A bad one is refuted with an answer it would have lost.</p>
+      <div class="visual"><div id="check-verdicts" class="verdicts"><p class="status">Checking two shortcuts…</p></div></div>
+      <p class="edge-line">Shortcuts can come from a person, a heuristic or Evolve’s own search. Other tools trust a shortcut they are given; Ergodis uses it only <strong>after a proof</strong>.</p>
+      <a class="more" href="shortcut.html">See three shortcuts checked →</a>
+    </article>
+    <article class="strength">
+      <h2>It shrinks the search</h2>
+      <p class="claim">The cheapest way to rebuild a lost block from 64 disks, out of more read plans than there are atoms in a person.</p>
+      <div class="visual"><dl class="figures">
+        <div><dt>possible read plans</dt><dd id="shrink-plans">…</dd></div>
+        <div><dt>search steps taken</dt><dd id="shrink-steps" class="accent">…</dd></div>
+        <div><dt>in your browser</dt><dd id="shrink-time">…</dd></div>
+        <div><dt>fragments to read</dt><dd id="shrink-cost">…</dd></div>
+      </dl></div>
+      <p class="edge-line">No branching: the work is fixed in advance. In a separate graph-code exclusion benchmark, Ergodis is 280× faster than CryptoMiniSat with XOR reasoning, excluding Python startup and imports. Both prove the same exclusion bound.</p>
+      <a class="more" href="repair.html">Grow the stripe and watch →</a>
+    </article>
+    <article class="strength">
+      <h2>It prepares once, then answers</h2>
+      <p class="claim">How many of 240 repairs fit tonight? Every network and disk-time budget, answered exactly, each with its plan.</p>
+      <div class="visual"><div id="reuse-map" class="heatmap" aria-label="Repairs finished for each budget"></div><p id="reuse-note" class="status" style="margin:.4rem 0 0">Preparing…</p></div>
+      <p class="edge-line">Preparation pays once enough questions are asked of it. An integer solver needs one solve per budget. For one measured budget on 100,000 cloud repairs, Ergodis is 507× faster than HiGHS, with the same optimum and Python startup and imports excluded.</p>
+      <a class="more" href="budgets.html">Explore every budget →</a>
+    </article>
+    <article class="strength">
+      <h2>It proves the whole answer</h2>
+      <p class="claim">A core library in a registry of <span id="proof-packages">a quarter of a million</span> packages is vulnerable. Every package it reaches, and a checked proof that the rest are safe.</p>
+      <div class="visual"><dl class="figures">
+        <div><dt>packages affected</dt><dd id="proof-affected" class="accent">…</dd></div>
+        <div><dt>proved safe</dt><dd id="proof-safe">…</dd></div>
+        <div><dt>to evaluate</dt><dd id="proof-evaluate">…</dd></div>
+        <div><dt>to check the certificate</dt><dd id="proof-check">…</dd></div>
+      </dl></div>
+      <p class="edge-line">Other Datalog engines return the set. Ergodis returns it with a certificate that an <strong>independent checker</strong> accepts. The same check audits who can reach production and proves a fix.</p>
+      <a class="more" href="blast.html">Trace a vulnerability →</a>
+      <a class="more more-next" href="access.html">Prove who cannot reach production →</a>
+    </article>
+  </section>
+
+  <section class="fit" id="matched-solvers" aria-labelledby="matched-solvers-heading">
+    <h2 id="matched-solvers-heading">Matched solver comparisons</h2>
+    <p>Each plot compares solvers on the same inputs, with paid work and clock differences stated below. Separate cohorts stay separate. Every completed answer is checked; a limit or memory failure remains an incomplete result.</p>
+    <div id="matched-solver-results"></div>
+    <p class="status">Application plots include construction, solving and extraction, with witness checking separate.</p>
+  </section>
+
+  <section class="fit" id="fit" aria-labelledby="fit-heading">
+    <h2 id="fit-heading">Where it wins, and where it loses</h2>
+    <p>Ergodis wins when it can replace broad search with a compact computation, exploit repeated load types, or prune a search with strong bounds. A general solver can win when the search grows or the compact optimality proof does not close. Discovery, checking and preparation cost work too: for a cheap one-off problem, or inputs that change before preparation can repay itself, a direct solve can win. Measured outside the browser against matched exact solvers, with exact answers checked wherever proved and unfinished searches identified:</p>
+    <p class="status">Python startup and imports are excluded from solver-speed comparisons. Operation clocks start after input loading and include model construction, solving and witness extraction. Independent application witness checking is reported separately; native scheduling proof costs are paid.</p>
+    <p class="status">Datalog comparison rows are historical and excluded from the current-results total. They were measured in October 2026, before later evaluator changes: selective static triangle-index sizing, first-phase worker parking, size-aware join planning with worst-case-optimal joins, a corrected hash mix, parallel bucket sorting and worker hand-off without hot-path locks. No competitive timing was refreshed.</p>
+    <p id="fit-verdict" class="fit-verdict" hidden></p>
+    <table id="fit-table">
+      <tr><th>Problem</th><th>Compared with</th><th>Result</th></tr>
+      <tr class="win" data-faster="Ergodis" data-application-operation><td>Cloud repair batching, 100,000 repair requests</td><td>HiGHS integer model</td><td class="faster"><strong>Ergodis</strong><span>507× faster; 3.7 µs versus HiGHS 1.85 ms</span><small>Same optimum: 100,000 requests reduce to six load types. Post-import/input clocks pay fresh construction, solving and original-witness extraction; independent checking is separate. Seven rotated pairs.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-application-operation><td>Repair dependency graph, shortest schedule</td><td>CP-SAT interval scheduling, one worker</td><td class="faster"><strong>Ergodis</strong><span>2,439× faster; 19.7 µs versus CP-SAT 48.0 ms</span><small>Both prove the shortest schedule on the 63-task layered input. Post-import/input clocks pay fresh construction, solving and original-witness extraction; independent checking is separate. Seven rotated pairs.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-grid-operation><td><a href="blast.html#rollout-benchmark">All 16 budgets of a dependency schedule, 17 measured graphs</a></td><td>CP-SAT, eight workers</td><td class="faster"><strong>Ergodis</strong><span>4.4–23,452× faster on the sixteen grids both complete</span><small>All 16 optima proved on 17 of 18 graphs. CP-SAT proves only 15 on the 40-task random graph; both leave one budget open on the 91-task rollout. Paid post-import preparation, all solves and all schedule extractions; no Python startup.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-grid-operation><td><a href="blast.html#rollout-benchmark">All 16 budgets, random graph of 60 tasks</a></td><td>CP-SAT, eight workers; both prove every budget</td><td class="faster"><strong>Ergodis</strong><span>18× faster; 360 ms versus CP-SAT 6.42 s</span><small>Both prove all 16 budgets. Post-import/input operation clocks include preparation, solving and original-task schedule extraction. Best completed CP-SAT mode uses eight workers with hints.</small></td></tr>
+      <tr data-grid-operation data-incomplete><td><a href="blast.html#rollout-benchmark">Three teams of twelve services, 91 tasks</a></td><td>CP-SAT, eight workers; both prove 15 of 16 budgets</td><td><strong>Shared proof gap</strong><span>Both prove 15 of 16 budgets; one remains at 14–15 rounds</span><small>Partial operation: Ergodis 0.67 ms; CP-SAT 10.77 s with eight workers. These are incomplete grids, so no exact speed ratio is claimed.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-application-operation><td>Sparse graph-code failure search, lift 50,000</td><td>CryptoMiniSat with built-in XOR reasoning</td><td class="faster"><strong>Ergodis</strong><span>280× faster; 2.55 ms versus CryptoMiniSat 712 ms</span><small>Both exclude the prescribed weight-four failure. Post-import/input clocks pay fresh construction, solving and original-witness extraction; independent checking is separate. Seven rotated pairs.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-application-operation><td>GPU checkpoint recovery, 10,000 shards</td><td>OR-Tools max-flow, bulk API</td><td class="faster"><strong>Ergodis</strong><span>127× faster; 0.462 ms versus max-flow 58.7 ms</span><small>Both return full helper flows; helper and rack loads are independently checked. Post-import/input clocks pay fresh construction, solving and original-witness extraction; independent checking is separate. Seven rotated pairs.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-certificate data-root-operation><td>Scheduling 18 repairs with random loads on six resources</td><td>CP-SAT and Z3, one- and eight-worker configurations</td><td class="faster"><strong>Ergodis <span class="check-key" title="Also returns a checked certificate">✓</span></strong><span>29× faster; 0.32 ms versus CP-SAT 9.41 / 12.89 ms (one / eight workers)</span><small>After imports and input loading, with construction, solving and witness extraction paid. Native optimality-proof construction and replay are included. Measured Z3 PB, integer and finite-domain controls prove no optimum within five seconds.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-certificate data-root-operation><td>Generated scheduling, three larger-load graphs</td><td>CP-SAT and Z3, one- and eight-worker configurations</td><td class="faster"><strong>Ergodis <span class="check-key" title="Also returns a checked certificate">✓</span></strong><span>15–39× faster; 0.30 / 0.44 / 0.47 ms versus CP-SAT 11.61 / 6.92 / 7.12 ms</span><small>Best completed CP-SAT mode uses one worker on each graph. Same post-import operation boundary, with checked native optimality proofs paid. None of the measured Z3 encodings proves an optimum within five seconds.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-certificate data-partition-operation><td>Random-load integer-gap scheduling, 12 and 18 demands</td><td>C++ CP-SAT linear; all Python/C++ encoding references below</td><td class="faster"><strong>Lower measured medians</strong><span>Cold: 4.63 / 4.25 ms; C++ CP-SAT 6.01 / 6.96 ms</span><small>Warm: 4.27 / 3.70 ms versus 4.51 / 5.30 ms; the 12-demand warm control is C++ CP-SAT Boolean. Observed ranges overlap on 18-demand cold and 12-demand warm; the latter differs by only 0.24 ms. Proof production is paid; independent checking is separate. All exact optima and certificates replay. Scheduler Z3 budget-eight settings execute serially in practice.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-certificate data-partition-operation><td>Random-load integer-gap scheduling, 24 demands</td><td>C++ CP-SAT linear, one worker</td><td class="faster"><strong>Lower measured medians; ranges overlap</strong><span>Cold: 10.30 ms versus 13.52 ms; 1.31× median ratio</span><span>Warm: 9.57 ms versus 12.07 ms; 1.26× median ratio</span><small>Cold ranges: Ergodis 9.49–15.31 ms, CP-SAT 12.91–18.92 ms. Warm: 8.96–15.26 ms versus 11.45–16.92 ms. Native proof production and JSON tree construction are paid; independent replay is separate (cold 74.66 µs, warm 72.67 µs). The earlier 1.47× median comparison also had overlapping ranges: 9.03–13.94 ms versus 13.34–14.16 ms. All thirteen scheduling optima retain checked certificates.</small></td></tr>
+      <tr data-access-proof-operation><td>Access audit, 10,000 accounts</td><td>Soufflé, DuckDB and Z3</td><td><strong>Historical: Ergodis, lowest measured median</strong><span>5.2 ms versus Soufflé 6.0 ms, DuckDB 10.9 ms and Z3 43.8 ms</span><small>1.2× / 2.1× / 8.4× median multiples. After runtime and input loading, with fresh construction, solving and complete output paid. Ergodis also produces complete proofs; the other engines return access answers. Independent checking is separate. Ergodis and Soufflé’s observed ranges overlap.</small></td></tr>
+      <tr data-certificate data-datalog-input="closure sparse, 4096"><td>Datalog transitive closure, 4,096-node sparse graph</td><td>Soufflé 2.5</td><td><strong data-winner>Comparison unavailable</strong><span data-ratio>No completed timing comparison is available.</span><small data-clock>Ergodis also returns a certificate; proof construction and checking are separate from the evaluator timing.</small></td></tr>
+      <tr data-certificate data-datalog-input="triangle dense, 1024"><td>Datalog triangle query, 1,024-node dense graph</td><td>Soufflé 2.5</td><td><strong data-winner>Comparison unavailable</strong><span data-ratio>No completed timing comparison is available.</span><small data-clock>Ergodis also returns a certificate; proof construction and checking are separate from the evaluator timing.</small></td></tr>
+      <tr class="win" data-faster="Ergodis" data-certificate data-encoding-operation><td>Subset sum with 40 items</td><td>Python/C++ CP-SAT Boolean; Z3 encoding references below</td><td class="faster"><strong>Lower measured medians</strong><span>Cold: 4.55 ms versus Python CP-SAT 12.64 ms (2.78× median ratio)</span><span>Warm: 4.10 ms versus C++ CP-SAT 10.62 ms (2.59× median ratio)</span><small>Selected CP-SAT controls use budget eight, with parallel execution observed. Warm is the second complete operation, including repeated setup. Plan preparation and witness extraction are paid; checking is separate (0.59 / 0.27 µs). Unsupported MaxSAT/native bit-vector arms retain refusals; mixed or bounded arms have no exact-time ratio.</small></td></tr>
+    </table>
+    <p class="status">“Outside the browser” means Ergodis and each other solver were built as ordinary programs for the computer’s own processor and run on the same machine, one fresh process per measurement; the live panels above instead run Ergodis compiled to WebAssembly in your browser. Current operation timings start after runtime setup and input loading. The October 21 subset and partition rows include proof/witness production and their stated JSON construction costs, with independent checking separate; the root-only reference rows retain their labelled earlier boundary. CP-SAT and Z3 compiled controls, Python references, cold/warm clocks and measured busy CPUs appear in the charts above. The Soufflé comparisons retain their documented native-process timing boundary, with proof costs stated separately. Methods, inputs and raw samples are in <code>BENCHMARKS.md</code> in the Ergodis repository.</p>
+  </section>
+</main><script type="module" src="overview.js"></script></body>
+</html>

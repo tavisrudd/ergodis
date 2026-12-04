@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e82b8048b5fc97010963f370c24171673b6c69a6c72611aecf7892aa8d3c3324 # shrinks to program = Program { schema: "finite-min-plus-rules.v1", semiring: "bounded-min-plus-u32", stability: 0, domain: 2, relations: [Relation { name: "e", arity: 2, input: true }, Relation { name: "p", arity: 1, input: false }, Relation { name: "q", arity: 1, input: false }], facts: [Fact { relation: "e", tuple: [0, 0], cost: 0 }], rules: [], symmetries: [] }, updates = [(Index(0), 0, true), (Index(0), 0, false)]

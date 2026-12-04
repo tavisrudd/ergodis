@@ -1,0 +1,53 @@
+name: public-lint
+
+# Independent re-check of the published tree. It duplicates only the part of
+# the release lint that is safe to state in public: no internal identifier
+# tokens, and no contributor or process documents. The full rule list is not
+# part of this repository.
+#
+# This workflow is the only process artifact on the published branch.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No internal identifier tokens
+        run: |
+          set -euo pipefail
+          hits=0
+          while IFS= read -r f; do
+            grep -Iqs . "$f" || continue
+            if grep -nE '\bC[0-9]{2,4}\b' "$f" | grep -vE '\bC(99|11|17)\b' | sed "s|^|$f:|" | grep . ; then
+              hits=1
+            fi
+          done < <(git ls-files)
+          if [ "$hits" -ne 0 ]; then
+            echo "internal identifier tokens found" >&2
+            exit 1
+          fi
+          echo "no internal identifier tokens"
+
+      - name: No contributor or process documents
+        run: |
+          set -euo pipefail
+          hits=0
+          while IFS= read -r f; do
+            case "$f" in
+              AGENTS.md|CLAUDE.md|PERFORMANCE.md|EXPORTS.md|RELEASE-CHECKLIST.md| \
+              */AGENTS.md|*/CLAUDE.md|*/PERFORMANCE.md|*/EXPORTS.md|*/RELEASE-CHECKLIST.md| \
+              hooks/*|docs-private/*|staging/*|.claude/*|.publicignore|.public-lint-allow)
+                echo "process document present: $f" >&2
+                hits=1
+                ;;
+            esac
+          done < <(git ls-files)
+          [ "$hits" -eq 0 ] || exit 1
+          echo "no process documents"

@@ -1,0 +1,216 @@
+{
+  "base_manifest": {
+    "abi": 1,
+    "capability": "test.generic",
+    "schema": "generic.v1",
+    "target": "x86_64-linux",
+    "artifact": "payload.so",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "imports": []
+  },
+  "manifests": [
+    {
+      "name": "valid",
+      "set": {},
+      "remove": [],
+      "accepted": true
+    },
+    {
+      "name": "abi",
+      "set": {
+        "abi": 2
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "empty capability",
+      "set": {
+        "capability": ""
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "nonstring capability",
+      "set": {
+        "capability": 42
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "empty schema",
+      "set": {
+        "schema": ""
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "parent artifact",
+      "set": {
+        "artifact": "../payload.so"
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "backslash artifact",
+      "set": {
+        "artifact": "a\\b"
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "dot artifact",
+      "set": {
+        "artifact": "."
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "uppercase digest",
+      "set": {
+        "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "short digest",
+      "set": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "imports type",
+      "set": {
+        "imports": [
+          1
+        ]
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "extra key",
+      "set": {
+        "unrecognized": true
+      },
+      "remove": [],
+      "accepted": false
+    },
+    {
+      "name": "missing abi",
+      "set": {},
+      "remove": [
+        "abi"
+      ],
+      "accepted": false
+    },
+    {
+      "name": "missing capability",
+      "set": {},
+      "remove": [
+        "capability"
+      ],
+      "accepted": false
+    },
+    {
+      "name": "missing schema",
+      "set": {},
+      "remove": [
+        "schema"
+      ],
+      "accepted": false
+    },
+    {
+      "name": "missing target",
+      "set": {},
+      "remove": [
+        "target"
+      ],
+      "accepted": false
+    },
+    {
+      "name": "missing artifact",
+      "set": {},
+      "remove": [
+        "artifact"
+      ],
+      "accepted": false
+    },
+    {
+      "name": "missing sha256",
+      "set": {},
+      "remove": [
+        "sha256"
+      ],
+      "accepted": false
+    },
+    {
+      "name": "missing imports",
+      "set": {},
+      "remove": [
+        "imports"
+      ],
+      "accepted": false
+    }
+  ],
+  "readouts": [
+    {
+      "name": "success",
+      "status": 0,
+      "written": 8,
+      "capacity": 8,
+      "accepted": true
+    },
+    {
+      "name": "empty",
+      "status": 0,
+      "written": 0,
+      "capacity": 0,
+      "accepted": true
+    },
+    {
+      "name": "overflow",
+      "status": 0,
+      "written": 9,
+      "capacity": 8,
+      "accepted": false
+    },
+    {
+      "name": "invalid empty",
+      "status": 1,
+      "written": 0,
+      "capacity": 8,
+      "accepted": true
+    },
+    {
+      "name": "rejection payload",
+      "status": 1,
+      "written": 1,
+      "capacity": 8,
+      "accepted": false
+    },
+    {
+      "name": "busy empty",
+      "status": 5,
+      "written": 0,
+      "capacity": 8,
+      "accepted": true
+    },
+    {
+      "name": "unknown status",
+      "status": 6,
+      "written": 0,
+      "capacity": 8,
+      "accepted": false
+    }
+  ]
+}

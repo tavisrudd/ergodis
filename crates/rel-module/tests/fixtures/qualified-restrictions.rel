@@ -1,0 +1,6 @@
+def raw = {(7, 1); (7, 2); (8, 3)}
+def e = {(1, 1); (1, 2); (2, 1); (3, 3)}
+module M[k]
+ def d(x) = raw(k, x)
+end
+def p(x in M[7]:d) = forall(y in M[7]:d: e(x, y)) and exists(z in M[7]:d: e(z, x))

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergodis · Prove who cannot reach production</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body><main class="page">
+  <nav class="walk-nav" aria-label="What Ergodis does"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="repair.html">Rebuild a lost block</a></li><li><a href="budgets.html">Every budget at once</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li><li><a href="blast.html">Blast radius</a></li><li><span aria-current="page">Who can reach production</span></li></ol></nav>
+  <header class="show-intro">
+    <h1>Who can reach the production database?<br>And can you prove nobody else can?</h1>
+    <p class="lede">A company of <span id="intro-accounts">tens of thousands of</span> people and service accounts sits in squads, teams, divisions and departments, with groups nested inside groups up to <span id="intro-depth">five</span> levels deep. Roles hand out access to eight systems. Your browser generates the organisation, and Ergodis evaluates four Datalog rules over every membership and grant in your browser and returns who can reach each system, with a certificate. An independent checker then confirms the complete answer, so "cannot reach" is proved as well: every intern, every contractor and every account not listed.</p>
+  </header>
+
+  <section class="demo" aria-labelledby="audit-heading">
+    <h2 id="audit-heading">Audit a system against its policy</h2>
+    <pre class="rules" aria-label="The four rules"><code>member(U, G)     :- in_group(U, G).
+member(U, G)     :- member(U, H), subgroup(H, G).
+can_access(U, X) :- member(U, G), role_of(G, R), grants(R, X).
+can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
+    <div class="control-row audit-controls">
+      <div class="control-group"><span class="control-label" id="system-label">System</span><div id="systems" class="chips" role="group" aria-labelledby="system-label"></div></div>
+      <div class="control-group"><span class="control-label" id="policy-label">Policy: only these may reach it</span><div id="policy" class="chips policy" role="group" aria-labelledby="policy-label"></div></div>
+    </div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>can reach it</dt><dd id="fig-reach">…</dd></div>
+      <div><dt>policy violations</dt><dd id="fig-violations" class="bad">…</dd></div>
+      <div><dt>proved unable to reach it</dt><dd id="fig-unable" class="accent">…</dd></div>
+      <div><dt>to evaluate all eight systems, in your browser</dt><dd id="fig-evaluate">…</dd></div>
+    </dl>
+    <p id="audit-status" class="status" role="status">Loading the Datalog module…</p>
+    <div class="audit-layout">
+      <div><h3 class="subhead">Who can reach it</h3><table id="categories" class="audit-table" aria-label="Accounts by kind"></table>
+        <p class="status">On-call engineers also count in their department; an account is allowed when any of its kinds is.</p></div>
+      <div><h3 class="subhead" id="violators-heading">Violations</h3><div id="violators" class="violators" aria-labelledby="violators-heading"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" aria-labelledby="why-heading">
+    <h2 id="why-heading">How does a violator get in?</h2>
+    <p>The certificate records, for every access right, the rule and the facts that derive it. Following those premises gives the route from the account through each nested group to the role that grants the system; the page checks each step against the membership, nesting and grant lists. Select a violation above.</p>
+    <div id="route" class="chain" aria-live="polite"></div>
+  </section>
+
+  <section class="demo" aria-labelledby="check-heading">
+    <h2 id="check-heading">Check the certificate</h2>
+    <p>The checker in <code>ergodis-verify</code> shares no code with the evaluator. It admits the program again, follows every derivation in the certificate, and then joins all four rules over the claimed relations and requires every result to be in them. Acceptance proves that the access lists are exact for all eight systems: an account missing from a list would be a rule result outside it. The check issues a record naming the program, the certificate and the checking code, so the audit can be confirmed again later from the saved files.</p>
+    <div class="primary-actions"><button id="check" class="primary" type="button" disabled>Check the certificate</button></div>
+    <div id="verdict" class="verdict-panel" aria-live="polite"></div>
+  </section>
+
+  <section class="demo" aria-labelledby="fix-heading">
+    <h2 id="fix-heading">Fix it with the smallest change</h2>
+    <p>Eight candidate edits could close the production-database violations: take a group out of another, take a role from a group or an account, or stop a role granting the database. A fix must remove every violation and keep every access right the company needs: on-call responders reach the database and its logs, the SRE and database teams reach the database, contractors reach source code and staging, and the reporting account reaches the warehouse. Evolve proposes edit sets from the scores of those already tried. Each one is evaluated with a fifth rule that collects the required rights still held, its certificate is checked, and a rejection names what the certificate shows.</p>
+    <pre class="rules" aria-label="The fifth rule"><code>kept(U, X) :- required(U, X), can_access(U, X).</code></pre>
+    <dl class="figures" aria-live="polite">
+      <div><dt>edit sets evaluated and checked</dt><dd id="fix-trials">…</dd></div>
+      <div><dt>single edits that fix it</dt><dd id="fix-singles" class="bad">…</dd></div>
+      <div><dt>edits in the proved fix</dt><dd id="fix-edits" class="accent">…</dd></div>
+      <div><dt>to search, in your browser</dt><dd id="fix-ms">…</dd></div>
+    </dl>
+    <p id="fix-status" class="status" role="status">Waiting for the audit…</p>
+    <div class="fix-layout">
+      <ol id="fix-trials-list" class="trials" aria-label="Edit sets tried"></ol>
+      <div><div id="fix-best" class="fix-best" aria-live="polite"></div>
+        <div id="minimal-repair" class="fix-best" aria-live="polite">Waiting for the checked minimum…</div></div>
+    </div>
+  </section>
+
+  <section class="demo" aria-labelledby="route-heading">
+    <h2 id="route-heading">The cheapest route, defined recursively</h2>
+    <p>Reaching a system is one question; how cheaply an attacker can reach it is another. Estimate the hours each step takes, from a phished laptop through the network, and the cheapest effort to every system is a minimum defined in terms of itself. The graph has cycles: hosts that reach each other. Ergodis evaluates the rule with the public <code>RecursiveSession</code>, checks the values with an independent verifier before it commits them, and keeps them current as the graph changes.</p>
+    <pre class="rules" aria-label="The recursive rule"><code>cost(laptop) = 0.
+cost(Y) = min over X of cost(X) + step(X, Y).</code></pre>
+    <div class="primary-actions"><button id="cut" type="button" disabled>Rotate the deploy key pasted in the wiki</button></div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>hours to the production database</dt><dd id="esc-target" class="accent">…</dd></div>
+      <div><dt>update, checked before commit</dt><dd id="esc-update">…</dd></div>
+      <div><dt>products examined</dt><dd id="esc-work">…</dd></div>
+    </dl>
+    <p id="esc-status" class="status" role="status">Evaluating…</p>
+    <div id="costs" class="costs" aria-label="Cheapest attacker hours to each system"></div>
+    <div id="esc-route" class="chain"></div>
+  </section>
+
+  <section class="demo" aria-labelledby="hardening-heading">
+    <h2 id="hardening-heading">Hardening plans under declared synthetic gates</h2>
+    <p><strong>The edit-to-link gates are a declared synthetic causal model, not consequences of the access rules.</strong> In this model, selected access facts control five links in a generated 2,048-node attack graph. Hardening plans and any minimum claimed here are conditional on those gates.</p>
+    <p>Search 93 plans of zero through three unit-cost deletions from eight named facts. Each plan gets fresh re-evaluation of access and attack costs. Both target systems must require at least 12 estimated attacker hours, or be unreachable, while all 13,808 required rights survive.</p>
+    <div class="primary-actions"><button id="hardening-run" class="primary" type="button">Search and check the 93 plans</button><button id="hardening-check" type="button" disabled>Check retained coverage</button><button id="hardening-tamper" type="button" disabled>Check altered evidence</button></div>
+    <p id="hardening-status" class="status" role="status">Ready. This section runs on request; no hardening minimum has been established.</p>
+    <div id="hardening-result" class="fix-best" aria-live="polite"></div>
+    <p id="hardening-tamper-result" class="status" role="status"></p>
+    <p class="status" id="hardening-limits">The gates are a declared synthetic causal model, independent of the access rules. A successful independent check establishes the displayed plans' access and cost claims under this model. A minimum additionally requires complete checked coverage of every cheaper size in this eight-edit list. A refusal is unknown and leaves its size incomplete. This claims neither minimality over all base facts, a collateral optimum, an incremental update engine nor a result for another graph.</p>
+  </section>
+
+  <section class="demo scaling" aria-labelledby="ladder-heading">
+    <h2 id="ladder-heading">How the audit scales in your browser</h2>
+    <p>The same audit on organisations of growing size, each generated, evaluated and certified in a separate worker while this page stays usable. Every line is a time measured here, on one logarithmic scale against the input facts: memberships, nestings, role assignments and grants. The ladder goes past the organisation above, because the audit alone needs less workspace than the fix search with its extra relation.</p>
+    <div class="ladder-controls"><button id="ladder-stop" type="button" disabled>Stop</button><p id="ladder-status" class="status" role="status">Waiting for the fix search…</p></div>
+    <div id="ladder"></div>
+    <p id="ladder-summary" class="status"></p>
+    <details><summary>Table view</summary><div class="table-scroll"><table id="ladder-table" class="methods"></table></div></details>
+  </section>
+
+  <section class="demo" aria-labelledby="edge-heading">
+    <h2 id="edge-heading">Why Ergodis wins here</h2>
+    <div class="edge">
+      <div><h3>An access analyzer, a graph query or Soufflé</h3>
+        <p>Returns who can reach the system, and some explain one path you ask about. Nothing proves the list is complete: an account missing from it looks exactly like an account that cannot get in.</p>
+        <ul><li>Trusting "cannot reach" means trusting the tool, its version and its configuration.</li><li>An audit saved last quarter cannot be confirmed without running the tool again.</li><li>A suggested change is a guess until someone reruns the audit and checks what else it broke.</li><li>A minimum defined through itself, such as the cheapest route above, is refused by Soufflé 2.5 as aggregation inside a recursive cycle.</li></ul></div>
+      <div class="ours"><h3>Ergodis</h3>
+        <p>Returns the least model, every membership and every access right, with a certificate for all of it. An independent checker accepts it only if every right has a route and the relations are closed under all four rules, so "cannot reach" is proved too.</p>
+        <ul><li>The verification record names the program, the certificate and the checking code; replaying it later confirms the same audit.</li><li>A certificate that hides one violator is rejected, as the check above shows.</li><li>The search for a fix can be heuristic, because every fix it proposes is proved before it is shown, and every single edit is checked so "no single edit suffices" is proved too.</li><li>The recursive minimum is checked before each update commits, including a retraction through a cycle.</li></ul></div>
+    </div>
+    <p class="bench-note">These comparisons ran outside the browser: Ergodis and the other engines were each built as an ordinary program for the computer’s own processor and run on the same machine, one fresh process per measurement, timed from process start to exit. The live examples on this page instead run Ergodis compiled to WebAssembly inside your browser, which is typically slower.</p>
+    <div class="bench"><strong>Refused</strong><p>Soufflé 2.5 refuses the recursive cheapest-route rule as "cyclic aggregation", interpreted or compiled. In the historical native cohort, on a 4,096-node graph, Ergodis evaluates the same rule in 1.5 ms and an independent checker verifies the costs in 3.4 ms; they match two separate Dijkstra computations.</p></div>
+    <p class="limit"><b>Limit</b><span>The program reaches the evaluator as a prepared binary source of at most 8 MiB, the rules beside each relation's facts as packed integers; this one is <span id="limit-bytes">a few hundred KiB</span>. Each derived relation is sized before evaluation starts, and one bound serves them all: this page asks for <span id="limit-rows">one row per possible membership</span>, the larger of every account reaching every system and each direct membership counted with every group above it. The module allows up to 16,777,216 rows per relation, but one instance's evaluation workspace stays within 64 MiB; with the fix search's extra relation sized by the same bound, that budget, not the source size, is what limits the organisation on this page. The rules are positive: a policy that says "not" is applied on the page to the certified lists, not inside Datalog. Evolve searches the eight listed edits. The separate repair check must cover all 66,094 original facts of this frozen organisation, at unit deletion cost and with the policy and required rights fixed, before it can establish a minimum. A refused check establishes no minimum. Unequal costs, rule changes, other organisations and least collateral loss are outside that check. Its complete support families and certificates use additional bounded storage; exhausting a bound refuses the minimum claim. The recursive minimum admits at most 32 systems.</span></p>
+  </section>
+
+  <section class="demo scaling" id="engines" aria-labelledby="engines-heading" hidden>
+    <h2 id="engines-heading">Historical comparison against other engines at scale</h2>
+    <p>The same audit query across organisation sizes, measured outside the browser. The left panel uses one thread each; the right uses each engine’s best measured thread count at each size. Solid Ergodis curves time access answers, as the other engines do. Dashed Ergodis + proofs curves also pay complete proof construction and export; independent checking is separate. Relative compares measured medians; Time shows absolute times.</p>
+    <p class="status">These comparison values were measured in October 2026. The evaluator has changed since: selective static triangle-index sizing and first-phase worker parking, then size-aware join planning with worst-case-optimal joins, a corrected hash mix, parallel bucket sorting and worker hand-off without hot-path locks. The values have not been refreshed.</p>
+    <div id="engines-chart"></div>
+    <p id="engines-summary"></p>
+    <p id="engines-source" class="status"></p>
+    <details><summary>Table view</summary><div class="table-scroll"><table id="engines-table" class="methods"></table></div></details>
+  </section>
+</main><script type="module" src="access.js"></script></body>
+</html>

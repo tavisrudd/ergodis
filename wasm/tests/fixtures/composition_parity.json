@@ -1,0 +1,10 @@
+[
+  {"blocks":1,"query":0,"cost":0,"local_labels":[[0]],"transitions":2},
+  {"blocks":1,"query":1,"cost":1,"local_labels":[[1]],"transitions":2},
+  {"blocks":2,"query":0,"cost":0,"local_labels":[[0],[0]],"transitions":6},
+  {"blocks":2,"query":1,"cost":1,"local_labels":[[0],[1]],"transitions":6},
+  {"blocks":3,"query":0,"cost":0,"local_labels":[[0],[0],[0]],"transitions":10},
+  {"blocks":3,"query":1,"cost":1,"local_labels":[[0],[0],[1]],"transitions":10},
+  {"blocks":4,"query":0,"cost":0,"local_labels":[[0],[0],[0],[0]],"transitions":14},
+  {"blocks":4,"query":1,"cost":1,"local_labels":[[0],[0],[0],[1]],"transitions":14}
+]

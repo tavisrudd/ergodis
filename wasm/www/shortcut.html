@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergodis · Prove or refute a shortcut</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body><main class="page">
+  <nav class="walk-nav" aria-label="What Ergodis does"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="repair.html">Rebuild a lost block</a></li><li><a href="budgets.html">Every budget at once</a></li><li><span aria-current="page">Prove or refute a shortcut</span></li><li><a href="blast.html">Blast radius</a></li><li><a href="access.html">Who can reach production</a></li></ol></nav>
+  <header class="show-intro">
+    <h1>A sensible shortcut can quietly cost you.<br>Ergodis checks it before trusting it.</h1>
+    <p class="timing-scope">Live composition timing includes dense result output; JSON conversion follows.</p>
+    <p class="lede">Every fast search leans on shortcuts: rules that skip choices which "can't matter". When a rule is wrong, the search still returns an answer, just not the best one, and nothing warns you. Ergodis lets a shortcut shrink an exact search only after a check proves it keeps every valid answer. When the check fails, it shows you an answer the shortcut would have thrown away.</p>
+  </header>
+
+  <section class="demo" aria-labelledby="stripe-heading">
+    <h2 id="stripe-heading">The stripe</h2>
+    <p>A block is lost from a stripe spread over four racks. Each rack holds four fragments: two local parities, a global parity and a parity that belongs to a neighbouring stripe. Each fragment is drawn as the bits it contributes: eight bits of the lost block, a bit of the neighbouring stripe, and a global check bit. A repair is a set of fragments whose XOR is the lost block with every other bit cancelled. Each rack has 16 ways to choose its reads, so there are <strong>65,536 read plans</strong>.</p>
+    <div id="stripe" class="racks" aria-label="Fragments by rack"></div>
+    <div class="bit-legend"><span><i class="k-block"></i>Lost block bits</span><span><i class="k-neighbour"></i>Neighbour-stripe bits, one per rack</span><span><i class="k-global"></i>Global check bit</span></div>
+  </section>
+
+  <section class="demo" aria-labelledby="checks-heading">
+    <h2 id="checks-heading">Three shortcuts, checked</h2>
+    <p id="check-status" class="status" role="status">Checking each shortcut against all 65,536 plans in your browser…</p>
+    <div id="checks" class="checks"></div>
+  </section>
+
+  <section class="demo" aria-labelledby="edge-heading">
+    <h2 id="edge-heading">Why Ergodis wins here</h2>
+    <div class="edge">
+      <div><h3>Everyone else</h3>
+        <p>A repair planner with a built-in rule, a learned heuristic, or a general solver given the rule as an extra constraint: all of them trust the shortcut. With "never read global parity" each returns a valid repair of 5 reads and reports nothing wrong.</p>
+        <ul><li>General solvers do prove their own internal reductions, but you cannot hand them yours and get a verdict back.</li></ul></div>
+      <div class="ours"><h3>Ergodis</h3>
+        <p>Treats every shortcut, whether from a person, a heuristic or its own automated search, as a claim to check. A refusal comes with the valid repair it would lose. An admission covers exactly this problem and can be replayed from its record.</p>
+        <ul><li>Only checked shortcuts shrink an exact search, so the speed-up never costs correctness.</li></ul></div>
+    </div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>search steps for the full problem</dt><dd id="edge-full">…</dd></div>
+      <div><dt>with the admitted shortcut, same answer</dt><dd id="edge-restricted" class="accent">…</dd></div>
+      <div><dt>to check all three shortcuts</dt><dd id="edge-check">…</dd></div>
+    </dl>
+    <p class="limit"><b>Limit</b><span>This check lists every complete plan, so it stops at 65,536 of them, and here it costs more than the solve it shortens. Ergodis measures both instead of assuming that a valid shortcut pays. An admission covers only this stripe and this lost block; a different block needs a new check.</span></p>
+    <p class="status">The <a href="campaign.html">campaign controls</a> drive the same propose, check and solve steps by hand.</p>
+  </section>
+</main><script type="module" src="shortcut.js"></script></body>
+</html>

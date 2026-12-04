@@ -1,0 +1,7 @@
+// Same generation, the same two rules the Ergodis driver evaluates.
+.decl par(x:number, y:number)
+.input par
+.decl sg(x:number, y:number)
+.output sg
+sg(x, y) :- par(x, p), par(y, p).
+sg(x, y) :- par(x, p), sg(p, q), par(y, q).

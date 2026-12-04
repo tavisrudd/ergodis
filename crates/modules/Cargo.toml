@@ -1,0 +1,29 @@
+[package]
+autotests = false
+name = "ergodis-modules"
+version = "0.0.0"
+edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+publish = false
+description = "Experimental coarse executable-provider boundary"
+license = "AGPL-3.0-only"
+repository = "https://github.com/tavisrudd/ergodis"
+
+[features]
+default = []
+native = ["dep:libloading", "dep:sha2", "dep:serde", "dep:serde_json", "dep:ergodis-diagnostic"]
+
+[dependencies]
+libloading = { version = "0.8", optional = true }
+sha2 = { version = "0.10", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+ergodis-diagnostic = { path = "../diagnostic", optional = true }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

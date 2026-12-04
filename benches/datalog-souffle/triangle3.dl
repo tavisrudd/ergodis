@@ -1,0 +1,7 @@
+// Every directed triangle as a triple, the same rule the Ergodis driver
+// evaluates.
+.decl edge(x:number, y:number)
+.input edge
+.decl tri3(x:number, y:number, z:number)
+.output tri3
+tri3(x, y, z) :- edge(x, y), edge(y, z), edge(z, x).

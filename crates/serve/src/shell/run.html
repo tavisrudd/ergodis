@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run · Ergodis</title>
+</head>
+<body class="eg-page">
+<main class="eg-main">
+  <h1 id="problem">Run</h1>
+  <p class="eg-facts" id="facts"><span class="eg-live"><span class="eg-dot"></span>connecting…</span></p>
+  <div class="eg-actions" id="views"></div>
+  <section class="eg-section" aria-labelledby="status-h" style="margin-top:30px">
+    <header><h2 id="status-h">Controller status</h2><p>Read-only <code>status</code> requests, refreshed while the controller answers.</p></header>
+    <div><dl class="eg-readouts" id="tiles"></dl>
+      <details><summary>Full status response</summary><pre id="raw">No live controller.</pre></details></div>
+  </section>
+  <section class="eg-section" aria-labelledby="ledger-h">
+    <header><h2 id="ledger-h">Ledger</h2><p>Every controller event, newest first. New events arrive as they are written.</p></header>
+    <div class="eg-scroll"><table class="eg-table"><thead><tr><th>#</th><th>Epoch</th><th>Kind</th><th>Synopsis</th><th>Plan</th></tr></thead><tbody id="ledger"></tbody></table>
+      <p id="ledger-empty" class="eg-empty">No ledger events yet.</p></div>
+  </section>
+</main>
+<script type="module">
+const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const id = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop());
+const MAX_ROWS = 500;
+document.title = `${id} · Ergodis`;
+let summary = null, status = null;
+
+function facts() {
+  const live = Boolean(status);
+  const parts = [`<span class="eg-live"><span class="eg-dot${live ? ' live' : ''}"></span>${live ? `live · epoch ${status.epoch}` : 'stopped'}</span>`];
+  if (summary) parts.push(`${(summary.ledger_bytes / 1024).toFixed(1)} KiB ledger`, `pid ${summary.pid}`, `run ${escape(summary.run_id.slice(0, 8))}`);
+  if (summary?.code_commit && summary.code_commit !== 'unknown') parts.push(`code ${escape(summary.code_commit.slice(0, 8))}`);
+  document.getElementById('facts').innerHTML = parts.join('<span class="eg-sep">·</span>');
+}
+
+function tile(label, value) { return `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`; }
+function showStatus(next) {
+  status = next; facts();
+  const result = status?.result, tiles = document.getElementById('tiles');
+  if (!result) {
+    tiles.innerHTML = '<p class="eg-empty" style="grid-column:1/-1">The controller is not answering. The ledger below is read from the run directory.</p>';
+    document.getElementById('raw').textContent = 'No live controller.';
+    return;
+  }
+  const entries = [['Rows', result.rows], ['Fields', result.fields?.length ?? result.fields], ['Plans', result.plans], ['Outcome classes', result.outcome_classes], ['Health', result.health]];
+  const progress = result.evolution?.progress;
+  if (progress && typeof progress === 'object') for (const [key, value] of Object.entries(progress)) if (typeof value !== 'object') entries.push([`Evolve ${key.replaceAll('_', ' ')}`, value]);
+  tiles.innerHTML = entries.filter(([, v]) => v !== undefined && v !== null && typeof v !== 'object').map(([k, v]) => tile(k, typeof v === 'number' ? v.toLocaleString('en-US') : v)).join('');
+  document.getElementById('raw').textContent = JSON.stringify(status, null, 2);
+}
+
+function addLedger(lines) {
+  const body = document.getElementById('ledger');
+  body.insertAdjacentHTML('afterbegin', lines.map(l => `<tr><td class="eg-num">${escape(l.seq)}</td><td class="eg-num">${escape(l.epoch)}</td><td>${escape(l.kind ?? '')}</td><td>${escape(l.synopsis ?? l.unparsed ?? JSON.stringify(l))}</td><td class="eg-num">${escape(l.plan ?? '')}</td></tr>`).reverse().join(''));
+  while (body.rows.length > MAX_ROWS) body.deleteRow(-1);
+  document.getElementById('ledger-empty').hidden = body.rows.length > 0;
+}
+
+const nav = await (await fetch('/api/nav', {cache: 'no-store'})).json();
+document.getElementById('views').innerHTML = nav.run_views.map((v, i) =>
+  `<a class="eg-button${i ? '' : ' primary'}" href="${escape(v.route.replace('{run}', encodeURIComponent(id)))}"><strong>${escape(v.title)}${i ? '' : ' →'}</strong><span>${escape(v.summary)}</span></a>`).join('');
+
+const events = new EventSource(`/api/runs/${encodeURIComponent(id)}/events`);
+events.addEventListener('snapshot', event => {
+  const data = JSON.parse(event.data);
+  summary = data.run;
+  document.getElementById('problem').textContent = data.run.problem;
+  document.getElementById('ledger').innerHTML = '';
+  showStatus(data.status);
+  addLedger(data.ledger);
+});
+events.addEventListener('status', event => showStatus(JSON.parse(event.data).status));
+events.addEventListener('ledger', event => addLedger(JSON.parse(event.data).lines));
+</script>
+</body>
+</html>

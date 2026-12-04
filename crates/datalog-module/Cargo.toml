@@ -1,0 +1,35 @@
+[package]
+autotests = false
+name = "ergodis-datalog-module"
+version = "0.1.0"
+edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+publish = false
+description = "Coarse executable-provider ABI for finite Boolean Datalog"
+license = "AGPL-3.0-only"
+repository = "https://github.com/tavisrudd/ergodis"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ergodis-residual-hitting = { path = "../residual-hitting" }
+ergodis-contract = { path = "../contract" }
+ergodis-diagnostic = { path = "../diagnostic" }
+ergodis-modules = { path = "../modules" }
+ergodis-rules = { path = "../rules" }
+ergodis-verify = { path = "../verify" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+ergodis-modules = { path = "../modules", features = ["native"] }
+sha2 = "0.10"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

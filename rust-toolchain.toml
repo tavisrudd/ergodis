@@ -1,0 +1,13 @@
+# The toolchain the validation gate runs under. `cargo fmt --check` is only a
+# gate when everyone formats with the same rustfmt: a tree that was clean under
+# one release was not clean under the next, and the difference was found by
+# the following task rather than by the check.
+#
+# rustup honours this file and selects (installing on first use) exactly this
+# release; the Nix toolchain ignores it, so `nix shell nixpkgs#cargo ...` has to
+# resolve to the same version. `tests/toolchain_pin.rs` fails when it does not,
+# which is the signal to bump this pin and reformat in one commit.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

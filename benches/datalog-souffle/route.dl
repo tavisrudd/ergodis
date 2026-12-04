@@ -1,0 +1,12 @@
+// Cheapest route cost from a source, written as a directly recursive minimum:
+// cost(y) is the least cost(x) + w over every link(x, y, w). This is the rule
+// the Ergodis min-plus evaluator admits; the probe records whether this
+// engine admits it.
+.decl link(x:number, y:number, w:number)
+.input link
+.decl source(x:number)
+.input source
+.decl cost(y:number, c:number)
+.output cost
+cost(s, 0) :- source(s).
+cost(y, c) :- link(_, y, _), c = min c0 + w : { cost(x, c0), link(x, y, w) }.

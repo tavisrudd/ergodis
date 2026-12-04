@@ -1,0 +1,52 @@
+{
+  "schema": "finite-boolean-datalog-rules.v1",
+  "semiring": "boolean",
+  "stability": 0,
+  "domain": 6,
+  "relations": [
+    {"name": "edge", "arity": 2, "input": true},
+    {"name": "odd", "arity": 2, "input": false},
+    {"name": "even", "arity": 2, "input": false},
+    {"name": "reach", "arity": 2, "input": false}
+  ],
+  "facts": [
+    {"relation": "edge", "tuple": [0, 1], "cost": 1},
+    {"relation": "edge", "tuple": [1, 2], "cost": 1},
+    {"relation": "edge", "tuple": [2, 3], "cost": 1},
+    {"relation": "edge", "tuple": [2, 5], "cost": 1},
+    {"relation": "edge", "tuple": [3, 4], "cost": 1},
+    {"relation": "edge", "tuple": [4, 0], "cost": 1}
+  ],
+  "rules": [
+    {
+      "head": {"relation": "odd", "terms": [{"variable": "x"}, {"variable": "y"}]},
+      "body": [{"relation": "edge", "terms": [{"variable": "x"}, {"variable": "y"}]}]
+    },
+    {
+      "head": {"relation": "even", "terms": [{"variable": "x"}, {"variable": "z"}]},
+      "body": [
+        {"relation": "odd", "terms": [{"variable": "x"}, {"variable": "y"}]},
+        {"relation": "edge", "terms": [{"variable": "y"}, {"variable": "z"}]}
+      ]
+    },
+    {
+      "head": {"relation": "odd", "terms": [{"variable": "x"}, {"variable": "z"}]},
+      "body": [
+        {"relation": "even", "terms": [{"variable": "x"}, {"variable": "y"}]},
+        {"relation": "edge", "terms": [{"variable": "y"}, {"variable": "z"}]}
+      ]
+    },
+    {
+      "head": {"relation": "reach", "terms": [{"variable": "x"}, {"variable": "y"}]},
+      "body": [{"relation": "edge", "terms": [{"variable": "x"}, {"variable": "y"}]}]
+    },
+    {
+      "head": {"relation": "reach", "terms": [{"variable": "x"}, {"variable": "z"}]},
+      "body": [
+        {"relation": "reach", "terms": [{"variable": "x"}, {"variable": "y"}]},
+        {"relation": "reach", "terms": [{"variable": "y"}, {"variable": "z"}]}
+      ]
+    }
+  ],
+  "symmetries": []
+}

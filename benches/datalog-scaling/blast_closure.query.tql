@@ -1,0 +1,2 @@
+match let $p, $q in reaches(); $p has nid $a; $q has nid $b;
+fetch { "a": $a, "b": $b };

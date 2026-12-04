@@ -1,0 +1,42 @@
+[package]
+autotests = false
+autobins = false
+default-run = "ergodis-serve"
+name = "ergodis-serve"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+license = "AGPL-3.0-only"
+description = "Single-port local server for the Ergodis browser workspace and site extensions"
+
+[dependencies]
+ergodis-plan = { path = "../plan", features = ["native"] }
+anyhow = "1"
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[[bin]]
+name = "ergodis-serve"
+path = "src/main.rs"
+
+[[bin]]
+name = "ergodisctl"
+path = "src/bin/ergodisctl.rs"
+
+[[bin]]
+name = "ergodis-campaign"
+path = "src/bin/ergodis_campaign.rs"
+test = false

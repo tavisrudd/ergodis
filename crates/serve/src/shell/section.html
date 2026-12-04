@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ergodis</title>
+<style>
+  /* Hierarchy: group heading, then indented page rows, then a muted summary. */
+  .eg-group { font: 650 var(--eg-fs-h2)/1.25 var(--eg-font); color: var(--eg-text); margin: 40px 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--eg-border); }
+  .eg-pages { list-style: none; margin: 0 0 0 18px; padding: 0; }
+  .eg-pages a { display: grid; grid-template-columns: minmax(0, 17em) minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--eg-border); color: var(--eg-text) !important; text-decoration: none !important; }
+  .eg-pages a:hover strong { color: var(--eg-accent); }
+  .eg-pages strong { font: 600 var(--eg-fs-body)/1.35 var(--eg-font); }
+  .eg-pages span { color: var(--eg-muted); font-size: var(--eg-fs-small); line-height: 1.45; }
+  .eg-pages em { font-style: normal; color: var(--eg-muted); }
+  .eg-group + .eg-pages, .eg-lede + .eg-pages { margin-top: 0; }
+  /* The group named in the address (#anchor) is highlighted. */
+  .eg-group { scroll-margin-top: 72px; }
+  .eg-group.is-target { color: var(--eg-accent); border-bottom-color: var(--eg-accent); }
+  .eg-group.is-target + .eg-pages { margin-left: 6px; padding-left: 12px; border-left: 3px solid var(--eg-accent); background: color-mix(in srgb, var(--eg-accent) 6%, transparent); border-radius: 0 6px 6px 0; }
+  @media (max-width: 700px) { .eg-pages { margin-left: 10px; } .eg-pages a { grid-template-columns: 1fr; gap: 2px; } .eg-pages em { display: none; } }
+</style>
+</head>
+<body class="eg-page">
+<main class="eg-main" id="main"><p class="eg-empty">Loading…</p></main>
+<script type="module">
+const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const ABOUT = {
+  campaigns: 'Native campaign runs you start and follow, live or after the fact.',
+  demos: 'Live examples you can run in your browser. Start at the top and read in order: each chapter poses one problem, solves it in front of you, and shows how the answer was found and checked.',
+  examples: 'Worked examples you can run in the browser, from a first exact solve to full application workloads and races.',
+  library: 'Saved work you can open, check and continue: run bundles and campaign sessions.',
+};
+/** Consecutive pages sharing a group, in navigation order. */
+const groups = pages => pages.reduce((out, p) => { const g = p.group ?? ''; if (out.at(-1)?.[0] === g) out.at(-1)[1].push(p); else out.push([g, [p]]); return out; }, []);
+const id = location.pathname.split('/').filter(Boolean).pop();
+const main = document.getElementById('main');
+const nav = await (await fetch('/api/nav', {cache: 'no-store'})).json();
+const section = nav.sections.find(s => s.id === id);
+const title = section?.title ?? id.replace(/^./, c => c.toUpperCase());
+document.title = `${title} · Ergodis`;
+let html = `<h1>${escape(title)}</h1><p class="eg-lede">${escape(ABOUT[id] ?? '')}</p>`;
+html += section
+  ? groups(section.pages).map(([group, pages]) => `${group ? `<h2 class="eg-group" id="${escape(group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))}">${escape(group)}</h2>` : ''}<ul class="eg-pages">${pages.map(p => `<li><a href="${p.route}"><strong>${escape(p.title)}</strong><span>${escape(p.summary)}</span><em aria-hidden="true">→</em></a></li>`).join('')}</ul>`).join('')
+  : '<p class="eg-empty">Nothing is installed in this section yet.</p>';
+if (id === 'campaigns') {
+  const {runs} = await (await fetch('/api/runs', {cache: 'no-store'})).json().catch(() => ({runs: []}));
+  const view = nav.run_views[0];
+  const href = r => view ? view.route.replace('{run}', encodeURIComponent(r.id)) : `/runs/${encodeURIComponent(r.id)}`;
+  const recent = [...runs].sort((a, b) => Number(b.live) - Number(a.live) || b.id.localeCompare(a.id)).slice(0, 6);
+  if (recent.length) html += `<section class="eg-section" style="margin-top:28px"><header><h2>Recent runs</h2><p>Live runs first.</p></header><div class="eg-scroll">
+    <table class="eg-table"><thead><tr><th>Run</th><th>Problem</th><th>State</th></tr></thead><tbody>${recent.map(r => `<tr><td><a class="eg-mono" href="${href(r)}">${escape(r.id)}</a></td><td>${escape(r.problem)}</td><td><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span></td></tr>`).join('')}</tbody></table>
+    <p style="margin:12px 0 0"><a href="/runs/">All ${runs.length} runs →</a></p></div></section>`;
+}
+main.innerHTML = html;
+// Headings are rendered here, so mark and jump to the group named in the
+// address once they exist, and again whenever the anchor changes.
+const markTarget = () => {
+  const id = decodeURIComponent(location.hash.slice(1));
+  for (const h of main.querySelectorAll('.eg-group')) h.classList.toggle('is-target', h.id === id);
+  if (id) document.getElementById(id)?.scrollIntoView();
+};
+markTarget();
+window.addEventListener('hashchange', markTarget);
+</script>
+</body>
+</html>

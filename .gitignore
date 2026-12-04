@@ -1,0 +1,24 @@
+/target/
+
+# Tool caches and build output. The publication lint refuses any of these as a
+# tracked path, on every branch; these entries keep them from being staged in
+# the first place.
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.tox/
+.nox/
+.venv/
+venv/
+.direnv/
+node_modules/
+*.orig
+*.rej
+*.swp
+*~
+.DS_Store

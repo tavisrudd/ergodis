@@ -1,0 +1,19 @@
+// Access audit over nested groups, the same four rules the Ergodis driver
+// evaluates.
+.decl in_group(u:number, g:number)
+.input in_group
+.decl subgroup(h:number, g:number)
+.input subgroup
+.decl role_of(g:number, r:number)
+.input role_of
+.decl user_role(u:number, r:number)
+.input user_role
+.decl grants(r:number, x:number)
+.input grants
+.decl member(u:number, g:number)
+.decl can_access(u:number, x:number)
+.output can_access
+member(u, g) :- in_group(u, g).
+member(u, g) :- member(u, h), subgroup(h, g).
+can_access(u, x) :- member(u, g), role_of(g, r), grants(r, x).
+can_access(u, x) :- user_role(u, r), grants(r, x).

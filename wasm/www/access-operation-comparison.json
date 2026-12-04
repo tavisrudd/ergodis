@@ -1,0 +1,841 @@
+{
+  "evidence": "2026-10-16-access-scaling-operation.json",
+  "host": {
+    "host_id": "f461a508-9aa5-42b4-b445-770aa2f14576",
+    "system": "Linux",
+    "release": "7.2.4",
+    "version": "#1-NixOS SMP PREEMPT_DYNAMIC Mon Sep  7 15:37:28 UTC 2026",
+    "machine": "x86_64",
+    "processor": "",
+    "cpu_model": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
+    "logical_cpus": 24,
+    "physical_cores": 12,
+    "total_memory_bytes": 28871450624
+  },
+  "clock": "after runtime/import and typed-input loading; model construction, evaluation and all output paid",
+  "proof_note": "Timings start after runtime and input loading and include fresh model construction, evaluation and all access answers. Ergodis + proofs also includes complete proof construction, source export and both original relations; independent checking is separate. The answer-only Ergodis sweep and the proof/peer sweep each use seven rotated rounds, with identical inputs and outputs. Souffl\u00e9 is compiled ahead of timing. Souffl\u00e9 and DuckDB ran at every count from one to twelve threads; Souffl\u00e9 at more than one thread uses an executable generated with souffle -j 12, and at one thread a serial build. Ergodis ran at one to twelve threads (plus fast-core SMT placements, recorded but not chosen, since the peers ran on physical cores only). Each engine's fastest measured count is shown. Z3 at 1,000,000 and 1,500,000 accounts comes from an earlier cohort on the same inputs and outputs, because this host lacked the memory it needs for this run; no paired ratio against it is inferred.",
+  "queries": {
+    "access": {
+      "label": "Access audit scaling, current operation timings",
+      "rows": [
+        {
+          "proof_verified": true,
+          "facts": 1420,
+          "nodes": 1280,
+          "derived": 2383,
+          "input_sha256": {
+            "grants.facts": "19ab07d1ddde3c5e7cd5419a195b2a49cba7b637d8e5b6d56f29b8f14cba96a6",
+            "in_group.facts": "98990430475f4b10fafea755434272a049ccda74dfefe5af1192429f0c6df094",
+            "role_of.facts": "b70009d9d11ce234f655ffff8681879cb0914ee232281e73c030968c4b35d7cd",
+            "subgroup.facts": "f38f66711751ae95f1405b88c40a01ab5d254f3d1074c32b8988ea83832e01a3",
+            "user_role.facts": "38d214f63f465715955db202f65483a5c991a602d38f30fec8a8d66f0794bd45"
+          },
+          "output_sha256": "0f8e8db12c149760f81eea89051801079a41143c8b2d37112e438b2c71cf1b1f",
+          "engines": {
+            "ergodis": {
+              "ms": 0.423418,
+              "range_lo": 0.409082,
+              "range_hi": 0.600589,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_n": {
+              "ms": 0.423418,
+              "range_lo": 0.409082,
+              "range_hi": 0.600589,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "souffle_1": {
+              "ms": 0.723286,
+              "range_lo": 0.711895,
+              "range_hi": 1.103444,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "souffle_n": {
+              "ms": 0.723286,
+              "range_lo": 0.711895,
+              "range_hi": 1.103444,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_1": {
+              "ms": 6.813331,
+              "range_lo": 6.640931,
+              "range_hi": 20.730826,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_n": {
+              "ms": 6.813331,
+              "range_lo": 6.640931,
+              "range_hi": 20.730826,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "ergodis_proof": {
+              "ms": 0.852358,
+              "range_lo": 0.838121,
+              "range_hi": 0.947034,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_proof_n": {
+              "ms": 0.852358,
+              "range_lo": 0.838121,
+              "range_hi": 0.947034,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "z3": {
+              "ms": 8.096531,
+              "range_lo": 7.590678,
+              "range_hi": 38.393742,
+              "threads": 1
+            }
+          },
+          "thread_medians_ms": {
+            "ergodis": {
+              "1": 0.423418,
+              "2": 0.580882,
+              "4": 0.661772
+            },
+            "souffle": {
+              "1": 0.723286,
+              "2": 1.041078,
+              "3": 1.319085,
+              "4": 1.59027,
+              "5": 2.693253,
+              "6": 3.170551,
+              "7": 3.641117,
+              "8": 5.771983,
+              "9": 4.616934,
+              "10": 5.123286,
+              "11": 5.263868,
+              "12": 5.429666
+            },
+            "duckdb": {
+              "1": 6.813331,
+              "2": 7.924249,
+              "3": 7.859298,
+              "4": 12.434424,
+              "5": 10.340106,
+              "6": 9.241892,
+              "7": 12.449282,
+              "8": 9.661292,
+              "9": 15.90841,
+              "10": 15.583285,
+              "11": 39.814235,
+              "12": 18.632861
+            }
+          }
+        },
+        {
+          "proof_verified": true,
+          "facts": 13313,
+          "nodes": 12199,
+          "derived": 23713,
+          "input_sha256": {
+            "grants.facts": "0a1bdaf52d703c4f82f5e0b82076047fe075cc8e146954272214e85b94eef176",
+            "in_group.facts": "6e2d0e37cfc5227c41bfed2808503e8b0e532d07c3c341adaef2e28425153fc1",
+            "role_of.facts": "a219d4c7137c889acea4508c25084bf8c7f33dfc20b66d0af1867f2cc420aff1",
+            "subgroup.facts": "b4576f5f2413fe9baa6cf9d26ff4c1010ede54e9e3b94924afedd5850aafab5a",
+            "user_role.facts": "5a9a383c4f4b2e34daf5b7382ae7e74b3db61e1e74ac94b9680a350b2a49e929"
+          },
+          "output_sha256": "2c9d2b750c3c38f1e978697bdfe3b6e571bb6056a84485599ac8de778a230832",
+          "engines": {
+            "ergodis": {
+              "ms": 2.126791,
+              "range_lo": 2.079503,
+              "range_hi": 2.347212,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_n": {
+              "ms": 2.126791,
+              "range_lo": 2.079503,
+              "range_hi": 2.347212,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "souffle_1": {
+              "ms": 6.055451,
+              "range_lo": 5.950236,
+              "range_hi": 6.745696,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "souffle_n": {
+              "ms": 6.055451,
+              "range_lo": 5.950236,
+              "range_hi": 6.745696,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_1": {
+              "ms": 11.754579,
+              "range_lo": 11.480959,
+              "range_hi": 33.399406,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_n": {
+              "ms": 10.226484,
+              "range_lo": 9.666032,
+              "range_hi": 18.830489,
+              "threads": 3,
+              "placement": null,
+              "cpus": null
+            },
+            "ergodis_proof": {
+              "ms": 5.163457,
+              "range_lo": 5.056999,
+              "range_hi": 5.582298,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_proof_n": {
+              "ms": 5.163457,
+              "range_lo": 5.056999,
+              "range_hi": 5.582298,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "z3": {
+              "ms": 45.835745,
+              "range_lo": 45.28505,
+              "range_hi": 47.059743,
+              "threads": 1
+            }
+          },
+          "thread_medians_ms": {
+            "ergodis": {
+              "1": 2.126791,
+              "4": 3.588063
+            },
+            "souffle": {
+              "1": 6.055451,
+              "2": 7.864839,
+              "3": 8.443135,
+              "4": 8.619684,
+              "5": 12.251393,
+              "6": 13.735015,
+              "7": 14.88218,
+              "8": 15.518705,
+              "9": 18.595542,
+              "10": 18.8359,
+              "11": 19.133413,
+              "12": 19.119317
+            },
+            "duckdb": {
+              "1": 11.754579,
+              "2": 10.522636,
+              "3": 10.226484,
+              "4": 15.766827,
+              "5": 12.559016,
+              "6": 12.012349,
+              "7": 14.787023,
+              "8": 21.392267,
+              "9": 19.567442,
+              "10": 19.166495,
+              "11": 54.880971,
+              "12": 21.591308
+            }
+          }
+        },
+        {
+          "proof_verified": true,
+          "facts": 66094,
+          "nodes": 60648,
+          "derived": 118564,
+          "input_sha256": {
+            "grants.facts": "100b07fba5c528f1d5691e91de91510e1a5685c29071fdabec87fe07734ed0db",
+            "in_group.facts": "0b004c13575e44f952c2a4806589753f1b96daf4f9ed61a4bc00c0f633579489",
+            "role_of.facts": "e8e9fba94b29823ab41b94e32c19e9bbe0f334d14b2fb290093d4c2ff1d60bc0",
+            "subgroup.facts": "bc44271f80a2aafd1cbf4b36337ad06242f39ece4b650d451f83f020e451f647",
+            "user_role.facts": "98ea612a7854fccb7e3b0c1e79f5226124f9bae9cc633aabf399645128e75f27"
+          },
+          "output_sha256": "05306376b5493f193164fa350b2704838d119f3c667084f69a782baf1e0f91f3",
+          "engines": {
+            "ergodis": {
+              "ms": 11.451779,
+              "range_lo": 11.419368,
+              "range_hi": 11.761285,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_n": {
+              "ms": 8.995615,
+              "range_lo": 8.286925,
+              "range_hi": 10.93155,
+              "threads": 4,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3
+              ]
+            },
+            "souffle_1": {
+              "ms": 30.420333,
+              "range_lo": 30.226522,
+              "range_hi": 31.121367,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "souffle_n": {
+              "ms": 27.808991,
+              "range_lo": 26.995167,
+              "range_hi": 41.590534,
+              "threads": 4,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_1": {
+              "ms": 31.944259,
+              "range_lo": 30.306731,
+              "range_hi": 118.113187,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_n": {
+              "ms": 25.972994,
+              "range_lo": 23.970768,
+              "range_hi": 77.192051,
+              "threads": 4,
+              "placement": null,
+              "cpus": null
+            },
+            "ergodis_proof": {
+              "ms": 26.8455,
+              "range_lo": 26.223291,
+              "range_hi": 27.399171,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_proof_n": {
+              "ms": 22.153231,
+              "range_lo": 21.537143,
+              "range_hi": 22.822317,
+              "threads": 4,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3
+              ]
+            },
+            "z3": {
+              "ms": 298.209806,
+              "range_lo": 289.900216,
+              "range_hi": 299.969393,
+              "threads": 1
+            }
+          },
+          "thread_medians_ms": {
+            "ergodis": {
+              "4": 8.995615,
+              "6:fast-smt": 8.745638,
+              "1": 11.451779
+            },
+            "souffle": {
+              "1": 30.420333,
+              "2": 30.818223,
+              "3": 29.332639,
+              "4": 27.808991,
+              "5": 32.756802,
+              "6": 36.465474,
+              "7": 38.217956,
+              "8": 39.956212,
+              "9": 40.793871,
+              "10": 41.759207,
+              "11": 43.039701,
+              "12": 43.060119
+            },
+            "duckdb": {
+              "1": 31.944259,
+              "2": 26.063933,
+              "3": 29.992877,
+              "4": 25.972994,
+              "5": 26.154993,
+              "6": 27.648984,
+              "7": 31.833482,
+              "8": 37.333891,
+              "9": 41.51845,
+              "10": 46.960719,
+              "11": 51.499918,
+              "12": 42.403647
+            }
+          }
+        },
+        {
+          "proof_verified": true,
+          "facts": 395969,
+          "nodes": 363447,
+          "derived": 711377,
+          "input_sha256": {
+            "grants.facts": "17163014795a93c03b04abf726aa7d629092fc8e097cbfad9a0a8b54bfc22c95",
+            "in_group.facts": "56342fa5a7c86c30ce329a6119f8d4bfac78a03788f1a22740411deffcba8980",
+            "role_of.facts": "beaa3115f4af297440e37d413b03185d8ffe864f892716a201e7906e759413a9",
+            "subgroup.facts": "eb69b30c619b8deaa02ec9d171f7ed7255ba57eb813c907cb12025e38543de15",
+            "user_role.facts": "8ffe7f4b176169c0684333457919489ee1299a1b4250188f4ce2f7cc6ccb50fe"
+          },
+          "output_sha256": "2caf480e16b36aab2f155cfb662aa1da7443b32f5b42db393ec74bef816e5ab8",
+          "engines": {
+            "ergodis": {
+              "ms": 198.443029,
+              "range_lo": 182.741124,
+              "range_hi": 203.180212,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_n": {
+              "ms": 52.388484,
+              "range_lo": 48.542219,
+              "range_hi": 62.112775,
+              "threads": 4,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3
+              ]
+            },
+            "souffle_1": {
+              "ms": 196.825041,
+              "range_lo": 191.248809,
+              "range_hi": 246.678056,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "souffle_n": {
+              "ms": 140.584863,
+              "range_lo": 132.312152,
+              "range_hi": 237.791074,
+              "threads": 4,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_1": {
+              "ms": 226.938047,
+              "range_lo": 196.600194,
+              "range_hi": 421.185938,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_n": {
+              "ms": 138.8665,
+              "range_lo": 124.790954,
+              "range_hi": 343.413204,
+              "threads": 4,
+              "placement": null,
+              "cpus": null
+            },
+            "ergodis_proof": {
+              "ms": 279.750354,
+              "range_lo": 267.622466,
+              "range_hi": 293.834665,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_proof_n": {
+              "ms": 135.585607,
+              "range_lo": 129.536741,
+              "range_hi": 140.412267,
+              "threads": 4,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3
+              ]
+            },
+            "z3": {
+              "ms": 2299.598556,
+              "range_lo": 2126.505271,
+              "range_hi": 2782.119266,
+              "threads": 1
+            }
+          },
+          "thread_medians_ms": {
+            "ergodis": {
+              "12:fast-smt": 55.787704,
+              "8:fast-smt": 50.79189,
+              "4": 52.388484,
+              "1": 198.443029
+            },
+            "souffle": {
+              "1": 196.825041,
+              "2": 165.52447,
+              "3": 151.903165,
+              "4": 140.584863,
+              "5": 171.294547,
+              "6": 179.350068,
+              "7": 192.133378,
+              "8": 188.300406,
+              "9": 201.530363,
+              "10": 202.747013,
+              "11": 191.179956,
+              "12": 171.664235
+            },
+            "duckdb": {
+              "1": 226.938047,
+              "2": 170.687284,
+              "3": 159.167561,
+              "4": 138.8665,
+              "5": 178.817353,
+              "6": 148.107671,
+              "7": 144.946357,
+              "8": 182.240062,
+              "9": 234.856865,
+              "10": 197.197702,
+              "11": 212.209643,
+              "12": 225.199399
+            }
+          }
+        },
+        {
+          "proof_verified": true,
+          "facts": 1319610,
+          "nodes": 1211276,
+          "derived": 2371240,
+          "input_sha256": {
+            "grants.facts": "4d9aa9902247a877d48e123865e1ad1ad350ef464d84ca3f6f33a374d250e7eb",
+            "in_group.facts": "86dcad0dcc7f9cd7d83eaa5616baff318dbc8b05b373696a3ce32fbfb3357980",
+            "role_of.facts": "9402dab9ddd9134d379314688109d8c256cc6cc1bebefb97e63e417a6a70eb6e",
+            "subgroup.facts": "1e9a2b3e8e9bf9d4c7fb6e1684684fb76c8e7b0ea9a84376f050162442b94d29",
+            "user_role.facts": "77a24c6d9cc1cd316c63d43d804f532aebf2a33f6778d5a8b6ee303382a8b7d8"
+          },
+          "output_sha256": "bf4e554ae6d95ae9fda0a5d69ae92f647e86ff2be0482c3698a0648f68eb9e92",
+          "engines": {
+            "ergodis": {
+              "ms": 804.845213,
+              "range_lo": 790.072257,
+              "range_hi": 874.756372,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_n": {
+              "ms": 184.857255,
+              "range_lo": 153.256498,
+              "range_hi": 237.002582,
+              "threads": 4,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3
+              ]
+            },
+            "souffle_1": {
+              "ms": 679.456952,
+              "range_lo": 652.536806,
+              "range_hi": 821.854843,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "souffle_n": {
+              "ms": 452.060553,
+              "range_lo": 445.497857,
+              "range_hi": 507.748536,
+              "threads": 12,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_1": {
+              "ms": 911.881426,
+              "range_lo": 789.045352,
+              "range_hi": 1679.638297,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_n": {
+              "ms": 504.533158,
+              "range_lo": 461.28953,
+              "range_hi": 697.623545,
+              "threads": 5,
+              "placement": null,
+              "cpus": null
+            },
+            "ergodis_proof": {
+              "ms": 1195.683518,
+              "range_lo": 1074.321788,
+              "range_hi": 1301.592827,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_proof_n": {
+              "ms": 580.066124,
+              "range_lo": 430.10691,
+              "range_hi": 683.43669,
+              "threads": 4,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3
+              ]
+            },
+            "z3": {
+              "ms": 8789.535433,
+              "range_lo": 8671.747675,
+              "range_hi": 9093.318357,
+              "threads": 1,
+              "cohort": "separate earlier cohort (access-scaling-operation.json), same input and output digests"
+            }
+          },
+          "thread_medians_ms": {
+            "ergodis": {
+              "8:fast-smt": 553.140294,
+              "12:fast-smt": 199.49284,
+              "4": 184.857255,
+              "1": 804.845213
+            },
+            "souffle": {
+              "1": 679.456952,
+              "2": 525.634116,
+              "3": 490.341508,
+              "4": 471.387476,
+              "5": 481.91946,
+              "6": 482.489451,
+              "7": 470.840954,
+              "8": 476.630905,
+              "9": 496.356127,
+              "10": 461.722689,
+              "11": 484.966155,
+              "12": 452.060553
+            },
+            "duckdb": {
+              "1": 911.881426,
+              "2": 687.675921,
+              "3": 523.710343,
+              "4": 505.465537,
+              "5": 504.533158,
+              "6": 516.824444,
+              "7": 529.372354,
+              "8": 540.658258,
+              "9": 628.932046,
+              "10": 661.82679,
+              "11": 686.495136,
+              "12": 623.018309
+            }
+          }
+        },
+        {
+          "proof_verified": true,
+          "facts": 1979353,
+          "nodes": 1816869,
+          "derived": 3556858,
+          "input_sha256": {
+            "grants.facts": "9c6526218b1b9628d059eb7a03f1f5e47b28d481e0da0babf9e3a09cb444f92e",
+            "in_group.facts": "5871d34dc90739b3f59adf3da7798944ebd9fbcaf3e17f60473991c822bf1941",
+            "role_of.facts": "3bd8f29cbfbe5a21d539dd4f608b6d7049f5ab55ef54dc937b3c33c030132533",
+            "subgroup.facts": "7d39438ecd5f0676b024840ca9a04cc4428469de105c000bdad2b92dff9935e9",
+            "user_role.facts": "8fd1f8adfb42570abf8e9e632a52fb7c057614bffa3e6618b7870cf7a741fb97"
+          },
+          "output_sha256": "b084596eb46ec8c259d5f23d36e45a5a6a1871b011d95c501d555f048eb6d03d",
+          "engines": {
+            "ergodis": {
+              "ms": 1367.431375,
+              "range_lo": 1232.266774,
+              "range_hi": 1447.141852,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_n": {
+              "ms": 230.869491,
+              "range_lo": 185.680915,
+              "range_hi": 352.400866,
+              "threads": 11,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10
+              ]
+            },
+            "souffle_1": {
+              "ms": 1103.473848,
+              "range_lo": 1008.372178,
+              "range_hi": 1689.594431,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "souffle_n": {
+              "ms": 642.907494,
+              "range_lo": 629.542661,
+              "range_hi": 816.923262,
+              "threads": 12,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_1": {
+              "ms": 1529.41264,
+              "range_lo": 1460.765838,
+              "range_hi": 2003.593382,
+              "threads": 1,
+              "placement": null,
+              "cpus": null
+            },
+            "duckdb_n": {
+              "ms": 863.449109,
+              "range_lo": 785.609274,
+              "range_hi": 1229.074296,
+              "threads": 7,
+              "placement": null,
+              "cpus": null
+            },
+            "ergodis_proof": {
+              "ms": 1797.247338,
+              "range_lo": 1737.452621,
+              "range_hi": 1907.054794,
+              "threads": 1,
+              "placement": "physical cores",
+              "cpus": [
+                3
+              ]
+            },
+            "ergodis_proof_n": {
+              "ms": 680.777994,
+              "range_lo": 613.059483,
+              "range_hi": 790.305273,
+              "threads": 12,
+              "placement": "physical cores",
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11
+              ]
+            },
+            "z3": {
+              "ms": 12773.602376,
+              "range_lo": 12609.410706,
+              "range_hi": 13161.746909,
+              "threads": 1,
+              "cohort": "separate earlier cohort (access-scaling-operation.json), same input and output digests"
+            }
+          },
+          "thread_medians_ms": {
+            "ergodis": {
+              "11": 230.869491,
+              "8": 259.746881,
+              "4": 270.304012,
+              "1": 1367.431375
+            },
+            "souffle": {
+              "1": 1103.473848,
+              "2": 823.590209,
+              "3": 750.945614,
+              "4": 673.189306,
+              "5": 674.225384,
+              "6": 668.890784,
+              "7": 670.292956,
+              "8": 684.820399,
+              "9": 709.085238,
+              "10": 735.08183,
+              "11": 664.451295,
+              "12": 642.907494
+            },
+            "duckdb": {
+              "1": 1529.41264,
+              "2": 1255.903137,
+              "3": 899.354599,
+              "4": 890.792064,
+              "5": 909.1083,
+              "6": 872.784154,
+              "7": 863.449109,
+              "8": 891.680195,
+              "9": 932.449987,
+              "10": 1055.216114,
+              "11": 1151.286699,
+              "12": 1072.086755
+            }
+          }
+        }
+      ]
+    }
+  }
+}

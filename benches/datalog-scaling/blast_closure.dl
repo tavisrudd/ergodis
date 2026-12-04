@@ -1,0 +1,8 @@
+// Every package's transitive dependencies, the same two rules the Ergodis
+// driver evaluates.
+.decl depends(p:number, q:number)
+.input depends
+.decl reaches(p:number, q:number)
+.output reaches
+reaches(p, q) :- depends(p, q).
+reaches(p, r) :- depends(p, q), reaches(q, r).

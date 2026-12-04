@@ -1,0 +1,126 @@
+{
+  "schema": "finite-min-plus-rules.v1",
+  "semiring": "boolean",
+  "stability": 0,
+  "domain": 5,
+  "relations": [
+    {
+      "name": "edge",
+      "arity": 2,
+      "input": true
+    },
+    {
+      "name": "path",
+      "arity": 2,
+      "input": false
+    }
+  ],
+  "facts": [
+    {
+      "relation": "edge",
+      "tuple": [
+        0,
+        1
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "edge",
+      "tuple": [
+        1,
+        2
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "edge",
+      "tuple": [
+        2,
+        3
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "edge",
+      "tuple": [
+        3,
+        1
+      ],
+      "cost": 1
+    },
+    {
+      "relation": "edge",
+      "tuple": [
+        4,
+        4
+      ],
+      "cost": 0
+    }
+  ],
+  "rules": [
+    {
+      "head": {
+        "relation": "path",
+        "terms": [
+          {
+            "variable": "x"
+          },
+          {
+            "variable": "y"
+          }
+        ]
+      },
+      "body": [
+        {
+          "relation": "edge",
+          "terms": [
+            {
+              "variable": "x"
+            },
+            {
+              "variable": "y"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "head": {
+        "relation": "path",
+        "terms": [
+          {
+            "variable": "x"
+          },
+          {
+            "variable": "z"
+          }
+        ]
+      },
+      "body": [
+        {
+          "relation": "path",
+          "terms": [
+            {
+              "variable": "x"
+            },
+            {
+              "variable": "y"
+            }
+          ]
+        },
+        {
+          "relation": "edge",
+          "terms": [
+            {
+              "variable": "y"
+            },
+            {
+              "variable": "z"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "symmetries": []
+}

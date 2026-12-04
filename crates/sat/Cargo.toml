@@ -1,0 +1,21 @@
+[package]
+name = "ergodis-sat"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+license = "AGPL-3.0-only"
+description = "Bounded CNF parsing, storage and SAT vocabulary"
+
+[dependencies]
+multiversion = "0.8"
+sha2 = "0.10"
+thiserror = "2"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }
+proptest = "1"
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,168 @@
+[workspace]
+members = ["crates/sat-test-support", "crates/sat", "crates/test-alloc", "crates/certificate-codec", "crates/contract", "crates/verify", "crates/residual-hitting", "crates/diagnostic", "crates/runtime", "crates/session", "crates/repository-native", "crates/modules", "crates/rules", "crates/rules-module", "crates/datalog-module", "crates/rel-frontend", "crates/rel-driver", "crates/rel-module", "crates/serve", "crates/plan", "crates/native-kernel", "crates/root-control-tests"]
+default-members = [".", "crates/sat-test-support", "crates/sat", "crates/test-alloc", "crates/certificate-codec", "crates/contract", "crates/verify", "crates/residual-hitting", "crates/diagnostic", "crates/runtime", "crates/session", "crates/repository-native", "crates/modules", "crates/rules", "crates/rules-module", "crates/datalog-module", "crates/rel-frontend", "crates/rel-driver", "crates/rel-module", "crates/serve", "crates/plan", "crates/native-kernel", "crates/root-control-tests"]
+exclude = ["wasm"]
+resolver = "2"
+
+[package]
+autotests = false
+name = "ergodis"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+publish = false
+description = "Structure compiler and exact solver for finite algebraic optimization"
+license = "AGPL-3.0-only"
+readme = "README.md"
+repository = "https://github.com/tavisrudd/ergodis"
+keywords = ["coding-theory", "optimization", "storage", "recovery"]
+categories = ["algorithms", "mathematics", "science"]
+exclude = [".cargo/", "AGENTS.md", "CLAUDE.md", "PERFORMANCE.md", "evidence/", "proptest-regressions/"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+parallel = ["dep:libc", "dep:rayon"]
+large-css = []
+control-plane = []
+
+[dependencies]
+ergodis-sat = { path = "crates/sat" }
+ergodis-certificate-codec = { path = "crates/certificate-codec" }
+ergodis-contract = { path = "crates/contract" }
+ergodis-residual-hitting = { path = "crates/residual-hitting" }
+ergodis-verify = { path = "crates/verify" }
+anyhow = "1"
+blake3 = "1"
+bytemuck = "1"
+clap = { version = "4.5", features = ["derive"], optional = true }
+libc = { version = "0.2", optional = true }
+multiversion = "0.8"
+num-bigint = "0.4"
+num-traits = "0.2"
+rayon = { version = "1.12", optional = true }
+rustc-hash = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+num-integer = "0.1"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "crates/test-alloc" }
+ergodis-datalog-module = { path = "crates/datalog-module" }
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+proptest = "1"
+tempfile = "3"
+
+[profile.campaign]
+inherits = "release"
+overflow-checks = true
+
+[[bin]]
+name = "ergodis"
+path = "src/bin/ergodis.rs"
+required-features = ["cli"]
+
+[[bin]]
+name = "ergodis-rpc"
+path = "src/bin/ergodis_rpc.rs"
+test = false
+
+[[bench]]
+name = "scheduler_locality"
+harness = false
+
+[[bench]]
+name = "defect_augmentation"
+harness = false
+
+[[bench]]
+name = "balanced_frontend"
+harness = false
+
+[[bench]]
+name = "parallel_kernels"
+harness = false
+required-features = ["parallel"]
+
+[[bench]]
+name = "balanced_parallel"
+harness = false
+required-features = ["parallel"]
+
+[[bench]]
+name = "contextual_state"
+harness = false
+
+[[bench]]
+name = "observational_compiler"
+harness = false
+
+[[bench]]
+name = "ordered_resource"
+harness = false
+
+[[bench]]
+name = "gl_probe"
+harness = false
+
+[[bench]]
+name = "steering_gate"
+harness = false
+
+[[bench]]
+name = "character_sum"
+harness = false
+
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+
+[profile.profiling]
+inherits = "release"
+debug = true
+
+[profile.bench]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "scheduling"
+path = "tests/scheduling/main.rs"
+
+[[test]]
+name = "codes"
+path = "tests/codes/main.rs"
+
+[[test]]
+name = "formats"
+path = "tests/formats/main.rs"
+
+[[test]]
+name = "semantics"
+path = "tests/semantics/main.rs"
+
+[[test]]
+name = "perf"
+path = "tests/perf/main.rs"
+
+[[test]]
+name = "allocation_parallel_contract"
+path = "tests/allocation_parallel_contract/main.rs"
+required-features = ["parallel"]

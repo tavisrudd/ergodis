@@ -1,0 +1,1 @@
+dist(y) :- dist(x), edge(x,y).

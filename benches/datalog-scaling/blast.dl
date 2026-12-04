@@ -1,0 +1,11 @@
+// Blast radius: every package that transitively depends on a vulnerable one,
+// the same two rules the Ergodis driver evaluates. depends(p, q) means p
+// depends on q.
+.decl depends(p:number, q:number)
+.input depends
+.decl vulnerable(p:number)
+.input vulnerable
+.decl affected(p:number)
+.output affected
+affected(p) :- vulnerable(p).
+affected(p) :- depends(p, q), affected(q).

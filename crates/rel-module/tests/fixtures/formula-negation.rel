@@ -1,0 +1,3 @@
+def d = {1; 2}
+def e = {(1, 2)}
+def p(x) = d(x) and not exists(y: e(x, y) and not (e(y, x) or e(y, y)))

@@ -1,0 +1,420 @@
+{
+  "schema": "finite-positive-aggregate-bodies-original-v1",
+  "status": "implemented_accepted",
+  "cases": [
+    {
+      "name": "two-sum",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "5ed679b2a6cc272cbfd9c71e041c6b78919a1471645beef32d85b3e7f5caec78",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "name": "three-sum",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef C = {(1,3); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v) and B(k,v) and C(k,v)]\n",
+      "source_sha256": "843a605716a75d50cbfe7bafeed5edbce0d0496c450b007c6576621c678d36ee",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "two-count",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = count[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "d7544f3c9d07edcbd30daaa3c1be8aeeecd1ff156323b0825aede1180bcd51d2",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "three-count",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef C = {(1,3); (2,4)}\ndef p(k,s) = s = count[v: A(k,v) and B(k,v) and C(k,v)]\n",
+      "source_sha256": "e1c158046e3b50bde506cd3276ca6a542953027edeffe8da7df3f9af840867d3",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "two-min",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = min[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "ce9efdf966ca4a2079d9b8e9145f55be82c5dbe4f26bacb6022a453668670acb",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "name": "three-min",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef C = {(1,3); (2,4)}\ndef p(k,s) = s = min[v: A(k,v) and B(k,v) and C(k,v)]\n",
+      "source_sha256": "3da166327e9e2c801680c439c0d8ca72dbfe6493c19f524c3b15ba29bcc4be49",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "two-max",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = max[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "29e8e506a62ded8db7061fa169a2775c21e6bd0872b1ca1e0ea1f21aca5edbf3",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "name": "three-max",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef C = {(1,3); (2,4)}\ndef p(k,s) = s = max[v: A(k,v) and B(k,v) and C(k,v)]\n",
+      "source_sha256": "f75604307e63d352df43012c4a032df146933af9def48730663487ef1184da33",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "two-group-keys",
+      "source_utf8": "def A = {(1,7,2); (1,7,3); (1,8,4)}\ndef B = {(1,7,2); (1,7,3); (1,8,4)}\ndef p(k,j,s) = s = sum[v: A(k,j,v) and B(k,j,v)]\n",
+      "source_sha256": "015c06001a01bc4c8f3161d22b1b8b2cb60db3da0d110073521f40e1bf45d896",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          7,
+          5
+        ],
+        [
+          1,
+          8,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "three-group-keys",
+      "source_utf8": "def A = {(1,7,9,2); (1,7,9,3)}\ndef B = {(1,7,9,3)}\ndef p(k,j,h,s) = s = sum[v: A(k,j,h,v) and B(k,j,h,v)]\n",
+      "source_sha256": "d2542e081070ceb0f47b627a002a1605b33dd2cf9b2d4010c542a96d67ef889b",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          7,
+          9,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "constant-filter",
+      "source_utf8": "def A = {(1,2,1); (1,3,2); (2,4,1)}\ndef B = {(1,2); (1,3); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v,1) and B(k,v)]\n",
+      "source_sha256": "8864be064729711fd908c99bb1ff35d8f430b19f206eac8cb466775685aed127",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "repeated-binder",
+      "source_utf8": "def A = {(1,2,2); (1,3,4)}\ndef B = {(1,2); (1,3)}\ndef p(k,s) = s = sum[v: A(k,v,v) and B(k,v)]\n",
+      "source_sha256": "34dcc860218dc8017206bc26c7afe0100467d6ccae850dffb94e13f7b97c2ec5",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    {
+      "name": "same-application",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = count[v: A(k,v) and A(k,v)]\n",
+      "source_sha256": "bd03881d82a3105524f27a5093418ea55dade672c6353a58242580ce0b5f7ab0",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "duplicate-input",
+      "source_utf8": "def A = {(1,1); (1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = count[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "939464a143ff39e0dfc3fb25c61c1c8c2c4c6d5c1079a2850d30a017c3f9da50",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "constant-only-group",
+      "source_utf8": "def A = {1; 2; 3}\ndef B = {2; 3}\ndef p(s) = s = sum[v: A(v) and B(v)]\n",
+      "source_sha256": "ff9abec80ed234df92fd3daddbe6f9322858606425f298ea54c120d3c1062c72",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          5
+        ]
+      ]
+    },
+    {
+      "name": "empty-input",
+      "source_utf8": "def A = {1; 2}\ndef B(v) = A(v) and v < 0\ndef p(s) = s = count[v: A(v) and B(v)]\n",
+      "source_sha256": "8e4b2f3a46870bef96dd0f7c343c99b8438797aadc2da5b67519ef3961989f31",
+      "relation": "p",
+      "expected_tuples": []
+    },
+    {
+      "name": "empty-group",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef key = {1; 2; 3}\ndef p(k,s) = key(k) and s = count[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "830d36ca9d1b50b75940d22bfa8a7427f13788a6b81e83c726ffbbb48f2bece7",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "outer-projection",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(s) = exists(k: s = sum[v: A(k,v) and B(k,v)])\n",
+      "source_sha256": "f999fa329a5611417a69e4464268c69041cfba732ac4abda750226b0b5cbd08e",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          4
+        ],
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "name": "outside-disjunction",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v) and B(k,v)] or s = min[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "a347da521d48fbb7a2b2ba459f4bf03557753739a6bd9517efde723599a962e5",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "qualified-module",
+      "source_utf8": "def src = {(1,2); (1,3); (2,4)}\nmodule M[c]\n def A(v) = src(c,v)\nend\ndef B = {2; 4}\ndef p(s) = s = sum[v: M[1]:A(v) and B(v)]\n",
+      "source_sha256": "7b536c7cc5ec0f364ab99800af35dc0129db2bc7603967e9c6e585a04dda222c",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "name": "unicode",
+      "source_utf8": "def Å = {(1,1); (1,2); (1,3); (2,2)}\ndef Ø = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: Å(k,v) and Ø(k,v)]\n",
+      "source_sha256": "8248545e9c865073188543f4df705dc87582a746349732b3d1d0da50c28af0dc",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "name": "negative-values",
+      "source_utf8": "def A = {(1,-2); (1,3)}\ndef B = {(1,-2); (1,3)}\ndef p(k,s) = s = sum[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "5fbd8839cdc0899db9477a5db97cca8f1f34961dd8c283aa0f4153a86c990f34",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "noninteger-count",
+      "source_utf8": "def A = {(1,\"a\"); (1,\"b\")}\ndef B = {(1,\"b\")}\ndef p(k,s) = s = count[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "6446b8cdcfe30c352f67e7f84034e75ac7e52194f3d8115063a0fda43fc48af3",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "noninteger-sum",
+      "source_utf8": "def A = {(1,\"a\")}\ndef B = {(1,\"a\")}\ndef p(k,s) = s = sum[v: A(k,v) and B(k,v)]\n",
+      "source_sha256": "9e7e0828a89ab6f0ca2827d16a8c706d089981e3e99909b6816ae6cd50cadd42",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "sum-overflow",
+      "source_utf8": "def A = {9223372036854775807; 1}\ndef B = {9223372036854775807; 1}\ndef p(s) = s = sum[v: A(v) and B(v)]\n",
+      "source_sha256": "0cfad84918aabf1a77e00d7f0934c5d0ccf47c8f614dc70a2d526d7126dec4e2",
+      "relation": "p",
+      "expected_refusal": "REL0503",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "body-disjunction",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v) or B(k,v)]\n",
+      "source_sha256": "1dacd5fd84bb059179fcc9a343b7a395b68ad066ef48fd892fd19bfa426bf3b1",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "negative-application",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v) and not B(k,v)]\n",
+      "source_sha256": "034cdabeefe802c8d9a8b34a4b1853ed4f995420f871ce25e90836c8ff2b856e",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "comparison-body",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(k,v) and v > 0]\n",
+      "source_sha256": "00055ce99d63f47fb01166417743e058c1ba7e4b7f7f72b68d0bf83a11e3cfe5",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "anonymous-argument",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(_,v) and B(k,v)]\n",
+      "source_sha256": "08c842a1d63fe8aa6d02f0ad4678d0076a232ec2a76782a6f4055ed6e0b9035d",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "nested-existential",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: exists(k: A(k,v) and B(k,v))]\n",
+      "source_sha256": "f0c6d6fffbd91d98345f43607773055f2b71b47aa447cf66ec237c75f89f0522",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "missing-binder",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = s = sum[v: A(k,k) and B(k,k)]\n",
+      "source_sha256": "d75dfad705f6197d6cc876eec3e2b8411d076117d4d23b0c13bd65f21d47b39c",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "recursive",
+      "source_utf8": "def A = {(1,1); (1,2); (1,3); (2,2)}\ndef B = {(1,1); (1,3); (2,2); (2,4)}\ndef p(k,s) = A(k,s) or s = sum[v: p(k,v) and B(k,v)]\n",
+      "source_sha256": "b95fd0214b8e690206e899b98ec7b6912cea22726d38fe5c938322bba51c860e",
+      "relation": "p",
+      "expected_refusal": "REL0502",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "four-applications",
+      "source_utf8": "def A = {1; 2}\ndef B = {2}\ndef C = {1; 2}\ndef D = {2; 3}\ndef p(s) = s = sum[v: A(v) and B(v) and C(v) and D(v)]\n",
+      "source_sha256": "4a1365b95ef1ca8586c7f3ac741e401d6c46f83c1ee679c98f3c804a0f6d2062",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "name": "too-many-group-keys",
+      "source_utf8": "def A = {(1,2,7)}\ndef B = {(3,4,7)}\ndef p(s) = exists(k,j,h,l: s = sum[v: A(k,j,v) and B(h,l,v)])\n",
+      "source_sha256": "8a720332f09d0242e869e70a0a8ca68d2b1ed4168514fa65fac61ded16bbfe9f",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    }
+  ]
+}

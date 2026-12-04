@@ -1,0 +1,274 @@
+{
+  "schema": "lexical-singletons-original-v1",
+  "status": "implemented_accepted",
+  "cases": [
+    {
+      "name": "original-0",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(D, x in D) = seed(D)\n",
+      "source_sha256": "3bab4b4f11ee9961190041faf0ee7ebcb3e533175f2de0892c122fc9775de629",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-1",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(x in D, D) = seed(D)\n",
+      "source_sha256": "ee8b465a43781a2483e355b226e534354dfe811aa24767e8deb1c1d876622abe",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-2",
+      "source_utf8": "def D = {1}\ndef p(D in D) = true\n",
+      "source_sha256": "2ac6ef9371971903187223d2b73c37d26359d042fbf42702a61b08c1895d333d",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "name": "original-3",
+      "source_utf8": "def seed = {7}\ndef p(D, x in D) = seed(D)\n",
+      "source_sha256": "06643fb1aa8813fbe37ff071bc9586067b9d2935a2b932d92901d8923b7b0230",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-4",
+      "source_utf8": "def D = {1}\ndef seed = {7}\nmodule M[D]\n def p(x in D) = seed(D)\nend\n",
+      "source_sha256": "8f1713be0409b4b06a89c85cee718eddacd02879b3d46d05aac091e117e3ba4a",
+      "relation": "M:p",
+      "expected_tuples": [
+        [
+          7,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-5",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(D) = seed(D) and exists(x in D: true)\n",
+      "source_sha256": "520965ea1ededc777c7710db5477beda0c3a0f80d5435bd84b23113aed3f1100",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-6",
+      "source_utf8": "def D = {1}\ndef p() = exists(D in D: true)\n",
+      "source_sha256": "8f1526ffdec59ac7635f0e612213ac3ec14127b8fbc7645fced73f7104dbcf29",
+      "relation": "p",
+      "expected_refusal": "REL0504"
+    },
+    {
+      "name": "original-7",
+      "source_utf8": "def D = {1}\ndef good = {1}\ndef seed = {7}\ndef p(D) = seed(D) and forall(x in D: good(x))\n",
+      "source_sha256": "86555bf9bf40bad477d2da2cc6ff2e031c018080ba510ec0a7c2185e6c563191",
+      "relation": "p",
+      "expected_tuples": []
+    },
+    {
+      "name": "original-8",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(a) = seed(a) and exists(D: seed(D) and exists(x in D: true))\n",
+      "source_sha256": "5bf6f8c5bf51970b9edcd16fc739faa80669f0d8863a316c41973e99a4ddf03f",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-9",
+      "source_utf8": "def D\u00f8 = {1}\ndef seed = {7}\ndef p(D\u00f8, x in D\u00f8) = seed(D\u00f8)\n",
+      "source_sha256": "f12072a005a7282537b72ea24dc6f0c21a92070729c1783d85313342357a33e9",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "original-10",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(Q, x in D) = seed(Q)\n",
+      "source_sha256": "5869c6bb53cfb4e0f14e56150acb8a9d17717440867daae1a4540b8551138eed",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "original-11",
+      "source_utf8": "def D\u00f8 = {1}\ndef seed = {7}\ndef p(D\u00f8x, x in D\u00f8) = seed(D\u00f8x)\n",
+      "source_sha256": "425785a43e70ce6a53461283908a8d6e6bc98b7a6897bc458ff309dd05401965",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "original-12",
+      "source_utf8": "module M\n def D = {1}\nend\ndef seed = {7}\ndef p(D, x in M:D) = seed(D)\n",
+      "source_sha256": "56db2289d61d749d33441807e4c575bd9545bbff51ac9214a9d015253f997856",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "original-13",
+      "source_utf8": "def raw = {(7,1)}\nmodule M[k]\n def D(x) = raw(k,x)\nend\ndef seed = {9}\ndef p(D,x in M[7]:D) = seed(D)\n",
+      "source_sha256": "ac9cd673f2552b9541c6849f84a3e508c54d30800894b0a3c48f1e7103745e23",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          9,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "outer-self",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(D) = seed(D) and exists(D in D: D = 7)\n",
+      "source_sha256": "7c6ab1beab5bd04deba0cb15863da763779a62e917e7344d3b8a40cb795d542f",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "singleton-forall-true",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef good = {7}\ndef p(D) = seed(D) and forall(x in D: good(x))\n",
+      "source_sha256": "dad2f7d8702d599f4b31acc692df2cb02f5ca78dc846cb16423a2d2ccb47918f",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "existential-guard-or",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef good = {1}\ndef p(D) = seed(D) and exists(x in D: good(x) or x = 7)\n",
+      "source_sha256": "e1c8d363337fd08d35954651721c3d40bbfd3e6126032d03502c10758808fa25",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "later-exists-global",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(a) = seed(a) and exists(x in D, D: seed(D) and x = 1)\n",
+      "source_sha256": "ec460f0ac9613dffd52e4d192534d73c10a0f2aa0f078327515dda4317b8d4ce",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "chain-alias",
+      "source_utf8": "def seed = {7}\ndef p(D,x in D,y in x) = seed(D)\n",
+      "source_sha256": "d4bd7cb835785f8c45c5b7d48dce2bffc1e7c10fe98e5dc2aaf0f85b7942bea8",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7,
+          7,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "text-singleton",
+      "source_utf8": "def D = {1}\ndef seed = {\"value\"}\ndef p(D,x in D) = seed(D)\n",
+      "source_sha256": "41795a1aa7a5b390c6f0a946e10dcf5874a485b43a04b53c0f7e2b787ad1699a",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          "\"value\"",
+          "\"value\""
+        ]
+      ]
+    },
+    {
+      "name": "fresh-self-exists",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(a) = seed(a) and exists(D in D: true)\n",
+      "source_sha256": "a7b19f55c3256ccbc9d7681a7f7d60bcf60624705e269b2373c02f15da8a18c7",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "sibling-self",
+      "source_utf8": "def D = {1}\ndef seed = {7}\ndef p(a) = seed(a) and exists(D in D: D = 1) and exists(D in D: D = 1)\n",
+      "source_sha256": "a729082361e0ce13f62d91de05143b5e8230a1bcfc4296789a0d3ee5243da0d0",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "singleton-forall-or",
+      "source_utf8": "def seed = {7}\ndef good = {1}\ndef p(D) = seed(D) and forall(x in D: good(x) or x = 7)\n",
+      "source_sha256": "85429871d02a8e3228201ee0990a19d2c5c79ef2a96e1d369a7e5208b63eff3e",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "name": "negated-singleton",
+      "source_utf8": "def seed = {7}\ndef good = {1}\ndef p(D) = seed(D) and not exists(x in D: good(x))\n",
+      "source_sha256": "30f1248039b3017ec03e2942d1221b585a8d8fea71f9a18191e81fed7a605f3c",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          7
+        ]
+      ]
+    }
+  ]
+}

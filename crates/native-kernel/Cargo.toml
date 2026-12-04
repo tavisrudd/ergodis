@@ -1,0 +1,17 @@
+[package]
+name = "ergodis-native-kernel"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+license = "AGPL-3.0-only"
+description = "Validated virtual vector programs compiled to guarded x86-64 kernels"
+
+[target.'cfg(all(target_arch = "x86_64", target_os = "linux"))'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }
+
+[lints]
+workspace = true

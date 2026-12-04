@@ -1,0 +1,397 @@
+{
+  "schema": "signed-integer-arithmetic-original-v1",
+  "status": "implemented_accepted",
+  "cases": [
+    {
+      "name": "add",
+      "source_utf8": "def src = {(1,2); (-3,4)}\ndef p(x,y,z) = src(x,y) and z = x + y\n",
+      "source_sha256": "a8dbeebc76f739c7db910bb08a7d8ed855420fb5e6fcdf56326ab701fe42d289",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          -3,
+          4,
+          1
+        ]
+      ]
+    },
+    {
+      "name": "subtract",
+      "source_utf8": "def src = {(1,2); (-3,4)}\ndef p(x,y,z) = src(x,y) and z = x - y\n",
+      "source_sha256": "1ef6fb833cf3d9adace67951aa70c14520b59509fa4f3072a82f6ed26573a369",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2,
+          -1
+        ],
+        [
+          -3,
+          4,
+          -7
+        ]
+      ]
+    },
+    {
+      "name": "multiply",
+      "source_utf8": "def src = {(1,2); (-3,4)}\ndef p(x,y,z) = src(x,y) and z = x * y\n",
+      "source_sha256": "df17ac74173bcacf5b2872a449f468dc603740f41ee13c02be5ed4ab87542af0",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2,
+          2
+        ],
+        [
+          -3,
+          4,
+          -12
+        ]
+      ]
+    },
+    {
+      "name": "zero-multiply",
+      "source_utf8": "def src = {0; -7; 7}\ndef p(x,z) = src(x) and z = x * 0\n",
+      "source_sha256": "c7fa1255a621be16064d6e62ed3854c650e97e33e48aba2ee1c5dc8a05dc2254",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          0,
+          0
+        ],
+        [
+          -7,
+          0
+        ],
+        [
+          7,
+          0
+        ]
+      ]
+    },
+    {
+      "name": "repeated-operand",
+      "source_utf8": "def src = {-2; 0; 3}\ndef p(x,z) = src(x) and z = x + x\n",
+      "source_sha256": "3cefde42f43169b974cc453d9fd5168aaac04d1a236dff61600ba75130e40acc",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          -2,
+          -4
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          3,
+          6
+        ]
+      ]
+    },
+    {
+      "name": "constant-left",
+      "source_utf8": "def src = {2; 7}\ndef p(x,z) = src(x) and z = 5 - x\n",
+      "source_sha256": "66ba84568bc4c66d141b9e82d16c91bb1e3fd78a6a7e45f96084adcdb04c9e4d",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          2,
+          3
+        ],
+        [
+          7,
+          -2
+        ]
+      ]
+    },
+    {
+      "name": "reversed-equality",
+      "source_utf8": "def src = {2; 7}\ndef p(x,z) = src(x) and (x * 2) = z\n",
+      "source_sha256": "faa7bb84f0b687651fd5e62d0b9a93235aa75be45e1a19b3449e8df8a50290f1",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          2,
+          4
+        ],
+        [
+          7,
+          14
+        ]
+      ]
+    },
+    {
+      "name": "constant-only",
+      "source_utf8": "def p(z) = z = 2 + 3\n",
+      "source_sha256": "09c24d2afd3c5001db4062301cab6b3fcf04206b02490cd1d99df8627602f9bb",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          5
+        ]
+      ]
+    },
+    {
+      "name": "existential-operands",
+      "source_utf8": "def src = {(1,2); (-3,4)}\ndef p(z) = exists(x,y: src(x,y) and z = x + y)\n",
+      "source_sha256": "fbe46a23574ef0156dd48383cdb4823cd2c4061d10ea818d40282928c6ef69e2",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          3
+        ],
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "name": "cross-product",
+      "source_utf8": "def A = {1; 2}\ndef B = {3; 4}\ndef p(x,y,z) = A(x) and B(y) and z = x * y\n",
+      "source_sha256": "0684a380e67ee079d3c1dbbd2c653e7c681c843a38dac50e81d4c137bbfe2baf",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          3,
+          3
+        ],
+        [
+          1,
+          4,
+          4
+        ],
+        [
+          2,
+          3,
+          6
+        ],
+        [
+          2,
+          4,
+          8
+        ]
+      ]
+    },
+    {
+      "name": "duplicate-output",
+      "source_utf8": "def src = {(1,2); (2,1)}\ndef p(z) = exists(x,y: src(x,y) and z = x + y)\n",
+      "source_sha256": "a11774d4d13920936b03f472deaa0655173638fefc7669cf968d049b7dff5b5c",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          3
+        ]
+      ]
+    },
+    {
+      "name": "disjunction",
+      "source_utf8": "def src = {(1,2)}\ndef p(x,y,z) = src(x,y) and z = x + y or src(x,y) and z = x - y\n",
+      "source_sha256": "b35b958d6982c3b798f73b48e911d396b258cd0fc7fff85b79bf48e1db4308d2",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          1,
+          2,
+          -1
+        ]
+      ]
+    },
+    {
+      "name": "empty-input",
+      "source_utf8": "def seed = {1}\ndef src(x) = seed(x) and x < 0\ndef p(x,z) = src(x) and z = x + 1\n",
+      "source_sha256": "ff0df4acfccba1ff09a1e96b6a14b547ac83147b3c21c1fd44c0e8fa82e5ce43",
+      "relation": "p",
+      "expected_tuples": []
+    },
+    {
+      "name": "max-preserved",
+      "source_utf8": "def src = {9223372036854775807}\ndef p(x,z) = src(x) and z = x + 0\n",
+      "source_sha256": "05c57b6a9307b4998805285164e987f7e58c2e2ea2b1502d008e1d9f32b1cd60",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          9223372036854775807,
+          9223372036854775807
+        ]
+      ]
+    },
+    {
+      "name": "min-preserved",
+      "source_utf8": "def src = {-9223372036854775808}\ndef p(x,z) = src(x) and z = x * 1\n",
+      "source_sha256": "97cd580b9f400180b931023ac23f1068dfb80c1fa1c3d53713f869b7b3f28901",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          -9223372036854775808,
+          -9223372036854775808
+        ]
+      ]
+    },
+    {
+      "name": "min-created",
+      "source_utf8": "def src = {-9223372036854775807}\ndef p(x,z) = src(x) and z = x - 1\n",
+      "source_sha256": "6a88cf542a681ba2d8df05e3173a39dac2539d8949fd692b4143692567ffb0cb",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          -9223372036854775807,
+          -9223372036854775808
+        ]
+      ]
+    },
+    {
+      "name": "add-overflow",
+      "source_utf8": "def src = {9223372036854775807}\ndef p(x,z) = src(x) and z = x + (1)\n",
+      "source_sha256": "10b107890d0f05a8bdb77cc37984af4c1e7e25aafdc0efb847c02a0debbfef8e",
+      "relation": "p",
+      "expected_refusal": "REL0503",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "subtract-underflow",
+      "source_utf8": "def src = {-9223372036854775808}\ndef p(x,z) = src(x) and z = x - (1)\n",
+      "source_sha256": "7f36c54c41a67c61fb0df9221f4e9e44dbe25aeb22855248882d5e0510ff48e5",
+      "relation": "p",
+      "expected_refusal": "REL0503",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "multiply-overflow",
+      "source_utf8": "def src = {9223372036854775807}\ndef p(x,z) = src(x) and z = x * (2)\n",
+      "source_sha256": "c6a2b5bbe0f99e36095fbc9fe0d3109a986ab2b9c554e18b2c1aeca72e8b09e1",
+      "relation": "p",
+      "expected_refusal": "REL0503",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "min-negation-overflow",
+      "source_utf8": "def src = {-9223372036854775808}\ndef p(x,z) = src(x) and z = x * (-1)\n",
+      "source_sha256": "2e0f987b65d0b8b3ab62f94723d7d9da001debc7d396fea96d3071e134380f73",
+      "relation": "p",
+      "expected_refusal": "REL0503",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "noninteger-input",
+      "source_utf8": "def src = {\"text\"}\ndef p(x,z) = src(x) and z = x + 1\n",
+      "source_sha256": "857aaacf5e1fa134dee08943482eda180172392a2a3149544a6c5701ae30c593",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "evaluate"
+    },
+    {
+      "name": "ungrounded-operand",
+      "source_utf8": "def p(x,z) = z = x + 1\n",
+      "source_sha256": "98e195bc03902015ded59953b5308cb7ea62ab4552d8ab436474e3568b60fd41",
+      "relation": "p",
+      "expected_refusal": "REL0501",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "recursive-arithmetic",
+      "source_utf8": "def seed = {0}\ndef p(z) = seed(z) or exists(x: p(x) and z = x + 1)\n",
+      "source_sha256": "c74b9b4695c9781e8b4e3d9f03d7022ac2ab358d9bfda41018c4c580c392097d",
+      "relation": "p",
+      "expected_refusal": "REL0502",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "nested-expression",
+      "source_utf8": "def src = {2}\ndef p(x,z) = src(x) and z = (x + 1) * 2\n",
+      "source_sha256": "083da653fc9a680ab9e746d27f7d4cfe395e111de29e0aa15c442e0cf3ef54a7",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "division-excluded",
+      "source_utf8": "def src = {2}\ndef p(x,z) = src(x) and z = x / 2\n",
+      "source_sha256": "42dcda0226008ba66f43c90766b33131864954d656d4140dfb81e0f12b4f918b",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "inverse-excluded",
+      "source_utf8": "def src = {7}\ndef p(x,y) = src(y) and y = x + 1\n",
+      "source_sha256": "be00522cc21849e969500f522d72a4c18cd67e8fa62c1d26db3be62f893748d1",
+      "relation": "p",
+      "expected_refusal": "REL0501",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "independent-applications",
+      "source_utf8": "def src = {2}\ndef p(x,a,b) = src(x) and a = x + 1 and b = x * 2\n",
+      "source_sha256": "4104fa7daacf45b991e284068e9d442dea819e3869513e88608334d35964be05",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          2,
+          3,
+          4
+        ]
+      ]
+    },
+    {
+      "name": "constant-negative",
+      "source_utf8": "def p(z) = z = (-3) * (-4)\n",
+      "source_sha256": "1df163569acaddc3f5f2bcb6d28588a7cd72b90461d7ebfc25be931ab153e3e1",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "name": "constant-result-filter",
+      "source_utf8": "def src = {(1,2); (2,2)}\ndef p(x,y) = src(x,y) and x + y = 3\n",
+      "source_sha256": "878e31318bc7f41f0003d3cc5035d65799283b0fba0793dd2195e86788779165",
+      "relation": "p",
+      "expected_tuples": [
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    {
+      "name": "negated-arithmetic-excluded",
+      "source_utf8": "def src = {1}\ndef p(x) = src(x) and not exists(z: z = x + 1)\n",
+      "source_sha256": "9449c33f50e3c1dcd2ed8cecc5804ba8a9f09704b78fa453553c87aefd7eb9d4",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "universal-arithmetic-excluded",
+      "source_utf8": "def src = {1}\ndef p(x) = src(x) and forall(y in src: y = x + 1)\n",
+      "source_sha256": "09432442fbf3fd84388415da0b5e8fd0f02e7981f7a504ae02ef75b5eaea3f87",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    },
+    {
+      "name": "wide-literal-excluded",
+      "source_utf8": "def p(z) = z = 9223372036854775808 + 0\n",
+      "source_sha256": "3e16735af34855768305ed7236d55deb3d802078d57835d749d7327d1c5c8340",
+      "relation": "p",
+      "expected_refusal": "REL0504",
+      "expected_stage": "lower"
+    }
+  ]
+}

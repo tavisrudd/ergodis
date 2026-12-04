@@ -1,0 +1,12 @@
+# Transitive dependencies for TypeDB 3, the TypeQL form of
+#   reaches(p, q) :- depends(p, q).
+#   reaches(p, r) :- depends(p, q), reaches(q, r).
+# A package is a `node` entity keyed by its integer id.
+define
+attribute nid, value integer;
+entity node, owns nid @key, plays depends:a, plays depends:b;
+relation depends, relates a, relates b;
+fun reaches() -> { node, node }:
+  match
+    { depends(a: $p, b: $q); } or { depends(a: $p, b: $m); let $m, $q in reaches(); };
+  return { $p, $q };

@@ -1,0 +1,532 @@
+{
+  "cases": [
+    {
+      "name": "valid",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "name": "legacy",
+      "accepted": true
+    },
+    {
+      "name": "version",
+      "contract": {
+        "version": 2,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "selector",
+      "contract": {
+        "version": 1,
+        "selector": "json",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "empty",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": []
+      },
+      "accepted": false
+    },
+    {
+      "name": "null",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": null
+      },
+      "accepted": false
+    },
+    {
+      "name": "unknown",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ],
+        "extra": true
+      },
+      "accepted": false
+    },
+    {
+      "name": "fractional-id",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 1.5,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "negative-id",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": -1,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "overflow-id",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 4294967296,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "empty-name",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "markup-name",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "<b>",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "unicode-format",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "\u03b1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "zero-stride",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 0
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "huge-stride",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 33554433
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "fractional-stride",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 1.5
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "duplicate-id",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          },
+          {
+            "id": 0,
+            "name": "other",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "duplicate-name",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          },
+          {
+            "id": 1,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "null-contract",
+      "contract": null,
+      "accepted": false
+    },
+    {
+      "name": "bounded-output",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_max_bytes": 65536
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "name": "bounded-zero",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_max_bytes": 0
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "bounded-fraction",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_max_bytes": 1.5
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "bounded-oversize",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_max_bytes": 33554433
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "ambiguous-output",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8,
+            "output_max_bytes": 65536
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "missing-output",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1"
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "nullable-fixed-alternative",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": null,
+            "output_max_bytes": 65536
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "name": "effect-advance",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8,
+            "effect": "advance"
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "name": "effect-admit",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8,
+            "effect": "admit"
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "name": "effect-verify",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8,
+            "effect": "verify"
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "effect-",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8,
+            "effect": ""
+          }
+        ]
+      },
+      "accepted": false
+    },
+    {
+      "name": "effect-None",
+      "contract": {
+        "version": 1,
+        "selector": "u32-le-prefix",
+        "readouts": [
+          {
+            "id": 0,
+            "name": "count",
+            "input_format": "budget-batch.v1",
+            "output_format": "u64-le-batch.v1",
+            "output_stride": 8,
+            "effect": null
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "name": "diagnostic-v1",
+      "contract": {"version": 1, "selector": "u32-le-prefix", "readouts": [
+        {"id": 9, "name": "last-diagnostic", "input_format": "empty.v1", "output_format": "ergodis-diagnostic.v1", "output_max_bytes": 4096, "effect": "readout"}
+      ]},
+      "accepted": true
+    },
+    {
+      "name": "diagnostic-oversize",
+      "contract": {"version": 1, "selector": "u32-le-prefix", "readouts": [
+        {"id": 9, "name": "last-diagnostic", "input_format": "empty.v1", "output_format": "ergodis-diagnostic.v1", "output_max_bytes": 8192, "effect": "readout"}
+      ]},
+      "accepted": false
+    },
+    {
+      "name": "diagnostic-spoofed-format",
+      "contract": {"version": 1, "selector": "u32-le-prefix", "readouts": [
+        {"id": 9, "name": "other", "input_format": "empty.v1", "output_format": "ergodis-diagnostic.v1", "output_max_bytes": 4096, "effect": "readout"}
+      ]},
+      "accepted": false
+    }
+  ]
+}

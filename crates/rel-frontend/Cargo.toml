@@ -1,0 +1,25 @@
+[package]
+autotests = false
+name = "ergodis-rel-frontend"
+version = "0.1.0"
+edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+publish = false
+description = "Parser, semantic admission, and lowering IR for Rel programs"
+license = "AGPL-3.0-only"
+repository = "https://github.com/tavisrudd/ergodis"
+
+[features]
+default = []
+measurement = []
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }

@@ -1,0 +1,27 @@
+# Access audit over nested groups for TypeDB 3, the TypeQL form of
+#   member(u, g) :- in_group(u, g).
+#   member(u, g) :- member(u, h), subgroup(h, g).
+#   can_access(u, x) :- member(u, g), role_of(g, r), grants(r, x).
+#   can_access(u, x) :- user_role(u, r), grants(r, x).
+# Every account, group, role and system is a `node` entity keyed by its
+# integer id.
+define
+attribute nid, value integer;
+entity node, owns nid @key,
+  plays in_group:a, plays in_group:b, plays subgroup:a, plays subgroup:b,
+  plays role_of:a, plays role_of:b, plays user_role:a, plays user_role:b,
+  plays grants:a, plays grants:b;
+relation in_group, relates a, relates b;
+relation subgroup, relates a, relates b;
+relation role_of, relates a, relates b;
+relation user_role, relates a, relates b;
+relation grants, relates a, relates b;
+fun member() -> { node, node }:
+  match
+    { in_group(a: $u, b: $g); } or { let $u, $h in member(); subgroup(a: $h, b: $g); };
+  return { $u, $g };
+fun can_access() -> { node, node }:
+  match
+    { let $u, $g in member(); role_of(a: $g, b: $r); grants(a: $r, b: $x); } or
+    { user_role(a: $u, b: $r); grants(a: $r, b: $x); };
+  return { $u, $x };

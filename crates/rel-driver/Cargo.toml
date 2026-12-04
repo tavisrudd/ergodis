@@ -1,0 +1,37 @@
+[package]
+name = "ergodis-rel-driver"
+version = "0.1.0"
+edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+publish = false
+description = "Stratified and weighted Rel execution driver and detached evidence verifier"
+license = "AGPL-3.0-only"
+repository = "https://github.com/tavisrudd/ergodis"
+
+[features]
+default = []
+test-support = []
+instrument = ["ergodis-rules/instrument"]
+
+[dependencies]
+ergodis-contract = { path = "../contract" }
+ergodis-diagnostic = { path = "../diagnostic" }
+ergodis-verify = { path = "../verify" }
+ergodis-rel-frontend = { path = "../rel-frontend" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.10", features = ["compress"] }
+thiserror = "2"
+
+[lints]
+workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ergodis-rules = { path = "../rules", features = ["instrument", "parallel"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ergodis-rules = { path = "../rules" }
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }

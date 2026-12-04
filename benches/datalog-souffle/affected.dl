@@ -1,0 +1,10 @@
+// Everything that transitively depends on a changed package, the same two
+// rules the Ergodis driver evaluates. dep(x, y) means x depends on y.
+.decl dep(x:number, y:number)
+.input dep
+.decl changed(x:number)
+.input changed
+.decl affected(x:number)
+.output affected
+affected(x) :- changed(x).
+affected(x) :- dep(x, y), affected(y).

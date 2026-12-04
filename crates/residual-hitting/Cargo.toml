@@ -1,0 +1,19 @@
+[package]
+autotests = false
+name = "ergodis-residual-hitting"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+description = "Exact bounded residual hitting set with streamed refutations"
+license = "AGPL-3.0-only"
+
+[dependencies]
+thiserror = "2"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }
+proptest = "1"
+
+[lints]
+workspace = true

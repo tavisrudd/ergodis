@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ergodis workspace</title>
+</head>
+<body class="eg-page">
+<main class="eg-main" id="main">
+  <p class="eg-empty">Loading the workspace…</p>
+</main>
+<script type="module">
+const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const code = text => escape(text).replace(/`([^`]+)`/g, '<code>$1</code>');
+const kib = bytes => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KiB`;
+const json = async url => { const r = await fetch(url, {cache: 'no-store'}); if (!r.ok) throw Error(`${url}: HTTP ${r.status}`); return r.json(); };
+
+const [nav, {roots, runs}] = await Promise.all([json('/api/nav'), json('/api/runs').catch(() => ({roots: [], runs: []}))]);
+const ordered = [...runs].sort((a, b) => Number(b.live) - Number(a.live) || b.id.localeCompare(a.id));
+const lead = ordered[0];
+// Sites may title problem identifiers; the raw identifier stays visible as a fact.
+const problemTitle = run => nav.problems?.[run.problem]?.title;
+const views = run => [...nav.run_views.map(v => ({href: v.route.replace('{run}', encodeURIComponent(run.id)), title: v.title, summary: v.summary})),
+  {href: `/runs/${encodeURIComponent(run.id)}`, title: 'Status and ledger', summary: 'Controller status and every ledger event, live.'}];
+
+let html = '';
+if (nav.warnings.length) html += `<aside class="eg-notice" role="status"><div><strong>Setup needs attention</strong><ul>${nav.warnings.map(w => `<li>${code(w)}</li>`).join('')}</ul></div></aside>`;
+if (lead) {
+  const [first, ...rest] = views(lead);
+  html += `<section class="eg-lead">
+    <div>
+      <h1>${escape(problemTitle(lead) ?? 'Native campaign run')}</h1>
+      <p class="eg-facts"><span class="eg-live"><span class="eg-dot${lead.live ? ' live' : ''}"></span>${lead.live ? 'live now' : 'most recent run, stopped'}</span><span class="eg-sep">·</span><span class="eg-mono">${escape(lead.problem)}</span><span class="eg-sep">·</span>${escape(lead.id)}<span class="eg-sep">·</span>${kib(lead.ledger_bytes)} ledger<span class="eg-sep">·</span>run ${escape(lead.run_id.slice(0, 8))}</p>
+      <p class="eg-lede">${nav.problems?.[lead.problem]?.summary ? `${escape(nav.problems[lead.problem].summary)} ` : ''}A native campaign run. Open its views to see what it found and how; runs started under the configured run directories appear here automatically.</p>
+    </div>
+    <div class="eg-actions">
+      <a class="eg-button primary" href="${first.href}"><strong>${escape(first.title)} →</strong><span>${escape(first.summary)}</span></a>
+      ${rest.map(v => `<a class="eg-button" href="${v.href}"><strong>${escape(v.title)}</strong><span>${escape(v.summary)}</span></a>`).join('')}
+    </div>
+  </section>`;
+  const others = ordered.slice(1, 7);
+  if (others.length) html += `<section aria-label="Other runs"><div class="eg-index">${others.map(r => `
+    <a href="${views(r)[0].href}"><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span><strong class="eg-mono" style="font-size:14px">${escape(r.id)}</strong><span>${escape(problemTitle(r) ?? r.problem)} · ${kib(r.ledger_bytes)} ledger</span></a>`).join('')}</div>
+    ${ordered.length > 7 ? `<p style="margin:12px 0 0"><a href="/runs/">All ${ordered.length} runs →</a></p>` : ''}</section>`;
+} else {
+  html += `<section class="eg-lead"><div><h1>No native runs yet</h1>
+    <p class="eg-lede">${roots.length ? `Nothing found under ${roots.map(r => `<code>${escape(r)}</code>`).join(', ')}. Start a campaign there, or open a browser workload below.` : 'Start the server with <code>--runs DIR</code> or set <code>ERGODIS_RUN_ROOT</code> to follow native campaigns. Browser workloads below need no setup.'}</p></div></section>`;
+}
+// Every page by section; demos and examples, the largest sections, spread across columns by group.
+const cols = [];
+for (const section of nav.sections) {
+  if (section.id !== 'examples' && section.id !== 'demos') { cols.push({title: section.title, href: `/sections/${section.id}`, pages: section.pages}); continue; }
+  for (const page of section.pages) {
+    const title = `${section.title} · ${page.group ?? 'Other'}`;
+    let col = cols.find(c => c.title === title);
+    if (!col) cols.push(col = {title, href: `/sections/${section.id}`, pages: []});
+    col.pages.push(page);
+  }
+}
+html += `<nav class="eg-toc" aria-label="All pages">${cols.map(c => `<div><h2><a href="${c.href}" style="color:inherit">${escape(c.title)}</a></h2>${c.pages.map(p => `<a href="${p.route}"><strong>${escape(p.title)}</strong><span>${escape(p.summary)}</span></a>`).join('')}</div>`).join('')}</nav>`;
+document.getElementById('main').innerHTML = html;
+</script>
+</body>
+</html>
