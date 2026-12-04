@@ -12,7 +12,8 @@ architecture, design philosophy, and solver-free trust boundary, see
 [architecture diagram](architecture.svg)). The
 [browser guide](../wasm/README.md) covers local WebAssembly builds, and the
 [Python guide](../python/README.md) shows how to call the Rust solver from
-Python.
+Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
+`ergodis_solution` elaborators.
 
 ## Choose a representation and solver
 

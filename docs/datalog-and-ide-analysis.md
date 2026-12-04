@@ -91,8 +91,12 @@ Current limits and planned exploration:
 
 - **No TLA+ / PlusCal / Veil frontend:** Transition systems are written in
   Datalog, bounded Rel, JSON, or Rust.
-- **Finite bounded domains:** Like TLC or Alloy/Forge, Ergodis checks finite
-  instantiations; pair with Lean 4 or SMT induction for unbounded proofs.
+- **Finite bounded domains (plus Lean 4 backend):** Like TLC or Alloy/Forge,
+  Ergodis checks finite instantiations. For Lean 4 workflows, the included
+  [WeightedRules Lean 4 package](../lean/README.md) exposes `ergodis_solution`,
+  `ergodis_improvement`, and `ergodis_support_solution` term elaborators that
+  invoke `ergodis-rules-module` during elaboration and check certificates by
+  Lean kernel reduction with zero added axioms.
 - **Planned exploration:** We plan to explore adding **temporal logic,
   liveness, and fairness** (`<>`, `[]<>`, `~>`, lasso/Büchi cycle checking) and
   broader **stratified negation and universal quantifiers** beyond positive

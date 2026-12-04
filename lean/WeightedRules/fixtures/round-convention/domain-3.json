@@ -1,0 +1,4648 @@
+{
+  "cases": {
+    "case0": {
+      "certificate": {
+        "rounds": 3,
+        "values": [
+          8,
+          4294967295,
+          1,
+          4294967295,
+          5,
+          4294967295,
+          11,
+          11,
+          4294967295,
+          0,
+          12,
+          1,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          8,
+          4294967295,
+          1,
+          4294967295,
+          5,
+          4294967295,
+          11,
+          11,
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            6,
+            4294967295,
+            1,
+            4294967295,
+            5,
+            4294967295,
+            11,
+            11,
+            4294967295,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 6,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 1,
+              "relation": "edge",
+              "tuple": [
+                0,
+                2
+              ]
+            },
+            {
+              "cost": 5,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 11,
+              "relation": "edge",
+              "tuple": [
+                2,
+                0
+              ]
+            },
+            {
+              "cost": 11,
+              "relation": "edge",
+              "tuple": [
+                2,
+                1
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            1,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            3,
+            0
+          ]
+        },
+        "sweeps": 1,
+        "values": [
+          6,
+          4294967295,
+          1,
+          4294967295,
+          5,
+          4294967295,
+          11,
+          11,
+          4294967295,
+          0,
+          12,
+          1,
+          0
+        ]
+      },
+      "index": 0,
+      "rejected": {
+        "drop": [
+          8,
+          4294967295,
+          1,
+          4294967295,
+          5,
+          4294967295,
+          11,
+          11,
+          4294967295,
+          0,
+          12,
+          1
+        ],
+        "perturb": [
+          8,
+          4294967295,
+          1,
+          4294967295,
+          5,
+          4294967295,
+          11,
+          10,
+          4294967295,
+          0,
+          12,
+          1,
+          0
+        ],
+        "swap": [
+          8,
+          4294967295,
+          1,
+          4294967295,
+          5,
+          4294967295,
+          11,
+          11,
+          0,
+          0,
+          12,
+          1,
+          4294967295
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 8,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 1,
+            "relation": "edge",
+            "tuple": [
+              0,
+              2
+            ]
+          },
+          {
+            "cost": 5,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 11,
+            "relation": "edge",
+            "tuple": [
+              2,
+              0
+            ]
+          },
+          {
+            "cost": 11,
+            "relation": "edge",
+            "tuple": [
+              2,
+              1
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          3,
+          0
+        ]
+      }
+    },
+    "case1": {
+      "certificate": {
+        "rounds": 1,
+        "values": [
+          14,
+          4294967295,
+          4294967295,
+          18,
+          12,
+          5,
+          17,
+          18,
+          13,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          14,
+          4294967295,
+          4294967295,
+          18,
+          12,
+          5,
+          17,
+          18,
+          13,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            14,
+            4294967295,
+            4294967295,
+            0,
+            12,
+            3,
+            17,
+            18,
+            10,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 14,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "edge",
+              "tuple": [
+                1,
+                0
+              ]
+            },
+            {
+              "cost": 12,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 3,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 17,
+              "relation": "edge",
+              "tuple": [
+                2,
+                0
+              ]
+            },
+            {
+              "cost": 18,
+              "relation": "edge",
+              "tuple": [
+                2,
+                1
+              ]
+            },
+            {
+              "cost": 10,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "sweeps": 1,
+        "values": [
+          14,
+          4294967295,
+          4294967295,
+          0,
+          12,
+          3,
+          17,
+          18,
+          10,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ]
+      },
+      "index": 1,
+      "rejected": {
+        "drop": [
+          14,
+          4294967295,
+          4294967295,
+          18,
+          12,
+          5,
+          17,
+          18,
+          13,
+          0,
+          4294967295,
+          4294967295
+        ],
+        "perturb": [
+          14,
+          4294967295,
+          4294967295,
+          17,
+          12,
+          5,
+          17,
+          18,
+          13,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "swap": [
+          14,
+          4294967295,
+          4294967295,
+          18,
+          12,
+          5,
+          17,
+          13,
+          18,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 14,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 18,
+            "relation": "edge",
+            "tuple": [
+              1,
+              0
+            ]
+          },
+          {
+            "cost": 12,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 5,
+            "relation": "edge",
+            "tuple": [
+              1,
+              2
+            ]
+          },
+          {
+            "cost": 17,
+            "relation": "edge",
+            "tuple": [
+              2,
+              0
+            ]
+          },
+          {
+            "cost": 18,
+            "relation": "edge",
+            "tuple": [
+              2,
+              1
+            ]
+          },
+          {
+            "cost": 13,
+            "relation": "edge",
+            "tuple": [
+              2,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "case2": {
+      "certificate": {
+        "rounds": 2,
+        "values": [
+          1,
+          12,
+          4294967295,
+          4294967295,
+          1,
+          4294967295,
+          3,
+          15,
+          11,
+          0,
+          12,
+          4294967295,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          1,
+          12,
+          4294967295,
+          4294967295,
+          1,
+          4294967295,
+          3,
+          15,
+          11,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            1,
+            12,
+            4294967295,
+            4294967295,
+            0,
+            4294967295,
+            3,
+            15,
+            11,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 1,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 12,
+              "relation": "edge",
+              "tuple": [
+                0,
+                1
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 3,
+              "relation": "edge",
+              "tuple": [
+                2,
+                0
+              ]
+            },
+            {
+              "cost": 15,
+              "relation": "edge",
+              "tuple": [
+                2,
+                1
+              ]
+            },
+            {
+              "cost": 11,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ]
+        },
+        "sweeps": 1,
+        "values": [
+          1,
+          12,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          3,
+          15,
+          11,
+          0,
+          12,
+          4294967295,
+          0
+        ]
+      },
+      "index": 2,
+      "rejected": {
+        "drop": [
+          1,
+          12,
+          4294967295,
+          4294967295,
+          1,
+          4294967295,
+          3,
+          15,
+          11,
+          0,
+          12,
+          4294967295
+        ],
+        "perturb": [
+          1,
+          12,
+          4294967295,
+          4294967295,
+          1,
+          4294967295,
+          3,
+          15,
+          11,
+          0,
+          11,
+          4294967295,
+          0
+        ],
+        "swap": [
+          1,
+          12,
+          4294967295,
+          4294967295,
+          1,
+          4294967295,
+          12,
+          15,
+          11,
+          0,
+          3,
+          4294967295,
+          0
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 1,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 12,
+            "relation": "edge",
+            "tuple": [
+              0,
+              1
+            ]
+          },
+          {
+            "cost": 1,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 3,
+            "relation": "edge",
+            "tuple": [
+              2,
+              0
+            ]
+          },
+          {
+            "cost": 15,
+            "relation": "edge",
+            "tuple": [
+              2,
+              1
+            ]
+          },
+          {
+            "cost": 11,
+            "relation": "edge",
+            "tuple": [
+              2,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0
+        ]
+      }
+    },
+    "case3": {
+      "certificate": {
+        "rounds": 2,
+        "values": [
+          5,
+          11,
+          6,
+          18,
+          14,
+          4294967295,
+          4294967295,
+          4294967295,
+          1,
+          0,
+          11,
+          6,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          5,
+          11,
+          6,
+          18,
+          14,
+          4294967295,
+          4294967295,
+          4294967295,
+          1,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            2,
+            11,
+            6,
+            18,
+            14,
+            0,
+            4294967295,
+            4294967295,
+            0,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 2,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 11,
+              "relation": "edge",
+              "tuple": [
+                0,
+                1
+              ]
+            },
+            {
+              "cost": 6,
+              "relation": "edge",
+              "tuple": [
+                0,
+                2
+              ]
+            },
+            {
+              "cost": 18,
+              "relation": "edge",
+              "tuple": [
+                1,
+                0
+              ]
+            },
+            {
+              "cost": 14,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            3,
+            0
+          ]
+        },
+        "sweeps": 1,
+        "values": [
+          2,
+          11,
+          6,
+          18,
+          14,
+          0,
+          4294967295,
+          4294967295,
+          0,
+          0,
+          11,
+          6,
+          0
+        ]
+      },
+      "index": 3,
+      "rejected": {
+        "drop": [
+          5,
+          11,
+          6,
+          18,
+          14,
+          4294967295,
+          4294967295,
+          4294967295,
+          1,
+          0,
+          11,
+          6
+        ],
+        "perturb": [
+          5,
+          11,
+          6,
+          17,
+          14,
+          4294967295,
+          4294967295,
+          4294967295,
+          1,
+          0,
+          11,
+          6,
+          0
+        ],
+        "swap": [
+          5,
+          11,
+          0,
+          18,
+          14,
+          4294967295,
+          4294967295,
+          4294967295,
+          1,
+          0,
+          11,
+          6,
+          6
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 5,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 11,
+            "relation": "edge",
+            "tuple": [
+              0,
+              1
+            ]
+          },
+          {
+            "cost": 6,
+            "relation": "edge",
+            "tuple": [
+              0,
+              2
+            ]
+          },
+          {
+            "cost": 18,
+            "relation": "edge",
+            "tuple": [
+              1,
+              0
+            ]
+          },
+          {
+            "cost": 14,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 1,
+            "relation": "edge",
+            "tuple": [
+              2,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          3,
+          0
+        ]
+      }
+    },
+    "case4": {
+      "certificate": {
+        "rounds": 2,
+        "values": [
+          9,
+          14,
+          6,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          0,
+          14,
+          6,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          9,
+          14,
+          6,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            9,
+            8,
+            6,
+            4294967295,
+            15,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 9,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 8,
+              "relation": "edge",
+              "tuple": [
+                0,
+                1
+              ]
+            },
+            {
+              "cost": 6,
+              "relation": "edge",
+              "tuple": [
+                0,
+                2
+              ]
+            },
+            {
+              "cost": 15,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            3,
+            0
+          ]
+        },
+        "sweeps": 2,
+        "values": [
+          9,
+          8,
+          6,
+          4294967295,
+          15,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          0,
+          8,
+          6,
+          0
+        ]
+      },
+      "index": 4,
+      "rejected": {
+        "drop": [
+          9,
+          14,
+          6,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          0,
+          14,
+          6
+        ],
+        "perturb": [
+          9,
+          13,
+          6,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          0,
+          14,
+          6,
+          0
+        ],
+        "swap": [
+          9,
+          14,
+          6,
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          4294967295,
+          14,
+          6,
+          0
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 9,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 14,
+            "relation": "edge",
+            "tuple": [
+              0,
+              1
+            ]
+          },
+          {
+            "cost": 6,
+            "relation": "edge",
+            "tuple": [
+              0,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          3,
+          0
+        ]
+      }
+    },
+    "case5": {
+      "certificate": {
+        "rounds": 3,
+        "values": [
+          9,
+          4294967295,
+          2,
+          6,
+          8,
+          4294967295,
+          7,
+          16,
+          4294967295,
+          0,
+          18,
+          2,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          9,
+          4294967295,
+          2,
+          6,
+          8,
+          4294967295,
+          7,
+          16,
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            9,
+            4294967295,
+            0,
+            6,
+            4,
+            13,
+            7,
+            16,
+            4294967295,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 9,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "edge",
+              "tuple": [
+                0,
+                2
+              ]
+            },
+            {
+              "cost": 6,
+              "relation": "edge",
+              "tuple": [
+                1,
+                0
+              ]
+            },
+            {
+              "cost": 4,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 13,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 7,
+              "relation": "edge",
+              "tuple": [
+                2,
+                0
+              ]
+            },
+            {
+              "cost": 16,
+              "relation": "edge",
+              "tuple": [
+                2,
+                1
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            1,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            3,
+            0
+          ]
+        },
+        "sweeps": 3,
+        "values": [
+          9,
+          4294967295,
+          0,
+          6,
+          4,
+          13,
+          7,
+          16,
+          4294967295,
+          0,
+          16,
+          0,
+          0
+        ]
+      },
+      "index": 5,
+      "rejected": {
+        "drop": [
+          9,
+          4294967295,
+          2,
+          6,
+          8,
+          4294967295,
+          7,
+          16,
+          4294967295,
+          0,
+          18,
+          2
+        ],
+        "perturb": [
+          9,
+          4294967295,
+          2,
+          6,
+          7,
+          4294967295,
+          7,
+          16,
+          4294967295,
+          0,
+          18,
+          2,
+          0
+        ],
+        "swap": [
+          9,
+          4294967295,
+          2,
+          0,
+          8,
+          4294967295,
+          7,
+          16,
+          4294967295,
+          0,
+          18,
+          2,
+          6
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 9,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 2,
+            "relation": "edge",
+            "tuple": [
+              0,
+              2
+            ]
+          },
+          {
+            "cost": 6,
+            "relation": "edge",
+            "tuple": [
+              1,
+              0
+            ]
+          },
+          {
+            "cost": 8,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 7,
+            "relation": "edge",
+            "tuple": [
+              2,
+              0
+            ]
+          },
+          {
+            "cost": 16,
+            "relation": "edge",
+            "tuple": [
+              2,
+              1
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          3,
+          0
+        ]
+      }
+    },
+    "case6": {
+      "certificate": {
+        "rounds": 2,
+        "values": [
+          6,
+          2,
+          4294967295,
+          15,
+          12,
+          4294967295,
+          4294967295,
+          8,
+          10,
+          0,
+          2,
+          4294967295,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          6,
+          2,
+          4294967295,
+          15,
+          12,
+          4294967295,
+          4294967295,
+          8,
+          10,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            6,
+            2,
+            4294967295,
+            15,
+            12,
+            13,
+            4294967295,
+            8,
+            1,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 6,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 2,
+              "relation": "edge",
+              "tuple": [
+                0,
+                1
+              ]
+            },
+            {
+              "cost": 15,
+              "relation": "edge",
+              "tuple": [
+                1,
+                0
+              ]
+            },
+            {
+              "cost": 12,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 13,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 8,
+              "relation": "edge",
+              "tuple": [
+                2,
+                1
+              ]
+            },
+            {
+              "cost": 1,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            6,
+            0
+          ]
+        },
+        "sweeps": 2,
+        "values": [
+          6,
+          2,
+          4294967295,
+          15,
+          12,
+          13,
+          4294967295,
+          8,
+          1,
+          0,
+          2,
+          15,
+          0
+        ]
+      },
+      "index": 6,
+      "rejected": {
+        "drop": [
+          6,
+          2,
+          4294967295,
+          15,
+          12,
+          4294967295,
+          4294967295,
+          8,
+          10,
+          0,
+          2,
+          4294967295
+        ],
+        "perturb": [
+          6,
+          2,
+          4294967295,
+          15,
+          12,
+          4294967295,
+          4294967295,
+          8,
+          10,
+          0,
+          2,
+          4294967295,
+          1
+        ],
+        "swap": [
+          6,
+          2,
+          4294967295,
+          15,
+          12,
+          4294967295,
+          4294967295,
+          8,
+          0,
+          0,
+          2,
+          4294967295,
+          10
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 6,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 2,
+            "relation": "edge",
+            "tuple": [
+              0,
+              1
+            ]
+          },
+          {
+            "cost": 15,
+            "relation": "edge",
+            "tuple": [
+              1,
+              0
+            ]
+          },
+          {
+            "cost": 12,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 8,
+            "relation": "edge",
+            "tuple": [
+              2,
+              1
+            ]
+          },
+          {
+            "cost": 10,
+            "relation": "edge",
+            "tuple": [
+              2,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0
+        ]
+      }
+    },
+    "case7": {
+      "certificate": {
+        "rounds": 3,
+        "values": [
+          4,
+          18,
+          4294967295,
+          17,
+          11,
+          10,
+          13,
+          4294967295,
+          4294967295,
+          0,
+          18,
+          28,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          4,
+          18,
+          4294967295,
+          17,
+          11,
+          10,
+          13,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            4,
+            18,
+            4294967295,
+            17,
+            11,
+            9,
+            13,
+            4294967295,
+            20,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 4,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 18,
+              "relation": "edge",
+              "tuple": [
+                0,
+                1
+              ]
+            },
+            {
+              "cost": 17,
+              "relation": "edge",
+              "tuple": [
+                1,
+                0
+              ]
+            },
+            {
+              "cost": 11,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 9,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 13,
+              "relation": "edge",
+              "tuple": [
+                2,
+                0
+              ]
+            },
+            {
+              "cost": 20,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            2,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            6,
+            0
+          ]
+        },
+        "sweeps": 2,
+        "values": [
+          4,
+          18,
+          4294967295,
+          17,
+          11,
+          9,
+          13,
+          4294967295,
+          20,
+          0,
+          18,
+          27,
+          0
+        ]
+      },
+      "index": 7,
+      "rejected": {
+        "drop": [
+          4,
+          18,
+          4294967295,
+          17,
+          11,
+          10,
+          13,
+          4294967295,
+          4294967295,
+          0,
+          18,
+          28
+        ],
+        "perturb": [
+          4,
+          18,
+          4294967295,
+          17,
+          10,
+          10,
+          13,
+          4294967295,
+          4294967295,
+          0,
+          18,
+          28,
+          0
+        ],
+        "swap": [
+          4,
+          18,
+          4294967295,
+          10,
+          11,
+          17,
+          13,
+          4294967295,
+          4294967295,
+          0,
+          18,
+          28,
+          0
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 4,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 18,
+            "relation": "edge",
+            "tuple": [
+              0,
+              1
+            ]
+          },
+          {
+            "cost": 17,
+            "relation": "edge",
+            "tuple": [
+              1,
+              0
+            ]
+          },
+          {
+            "cost": 11,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 10,
+            "relation": "edge",
+            "tuple": [
+              1,
+              2
+            ]
+          },
+          {
+            "cost": 13,
+            "relation": "edge",
+            "tuple": [
+              2,
+              0
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          2,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          6,
+          0
+        ]
+      }
+    },
+    "case8": {
+      "certificate": {
+        "rounds": 3,
+        "values": [
+          13,
+          4294967295,
+          10,
+          12,
+          2,
+          8,
+          4294967295,
+          16,
+          6,
+          0,
+          26,
+          10,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          13,
+          4294967295,
+          10,
+          12,
+          2,
+          8,
+          4294967295,
+          16,
+          6,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            13,
+            4294967295,
+            3,
+            12,
+            2,
+            5,
+            4294967295,
+            16,
+            6,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 13,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 3,
+              "relation": "edge",
+              "tuple": [
+                0,
+                2
+              ]
+            },
+            {
+              "cost": 12,
+              "relation": "edge",
+              "tuple": [
+                1,
+                0
+              ]
+            },
+            {
+              "cost": 2,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 5,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 16,
+              "relation": "edge",
+              "tuple": [
+                2,
+                1
+              ]
+            },
+            {
+              "cost": 6,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            1,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            3,
+            0
+          ]
+        },
+        "sweeps": 3,
+        "values": [
+          13,
+          4294967295,
+          3,
+          12,
+          2,
+          5,
+          4294967295,
+          16,
+          6,
+          0,
+          19,
+          3,
+          0
+        ]
+      },
+      "index": 8,
+      "rejected": {
+        "drop": [
+          13,
+          4294967295,
+          10,
+          12,
+          2,
+          8,
+          4294967295,
+          16,
+          6,
+          0,
+          26,
+          10
+        ],
+        "perturb": [
+          13,
+          4294967295,
+          10,
+          12,
+          2,
+          8,
+          4294967295,
+          16,
+          6,
+          1,
+          26,
+          10,
+          0
+        ],
+        "swap": [
+          16,
+          4294967295,
+          10,
+          12,
+          2,
+          8,
+          4294967295,
+          13,
+          6,
+          0,
+          26,
+          10,
+          0
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 13,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 10,
+            "relation": "edge",
+            "tuple": [
+              0,
+              2
+            ]
+          },
+          {
+            "cost": 12,
+            "relation": "edge",
+            "tuple": [
+              1,
+              0
+            ]
+          },
+          {
+            "cost": 2,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 8,
+            "relation": "edge",
+            "tuple": [
+              1,
+              2
+            ]
+          },
+          {
+            "cost": 16,
+            "relation": "edge",
+            "tuple": [
+              2,
+              1
+            ]
+          },
+          {
+            "cost": 6,
+            "relation": "edge",
+            "tuple": [
+              2,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          3,
+          0
+        ]
+      }
+    },
+    "case9": {
+      "certificate": {
+        "rounds": 1,
+        "values": [
+          13,
+          4294967295,
+          4294967295,
+          4294967295,
+          14,
+          4294967295,
+          12,
+          4294967295,
+          9,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ]
+      },
+      "grounding": {
+        "distinct_outputs": 3,
+        "inputs": [
+          13,
+          4294967295,
+          4294967295,
+          4294967295,
+          14,
+          4294967295,
+          12,
+          4294967295,
+          9,
+          0,
+          4294967295,
+          4294967295,
+          0
+        ],
+        "product_count": 9,
+        "products": [
+          9,
+          9,
+          0,
+          10,
+          9,
+          1,
+          11,
+          9,
+          2,
+          9,
+          10,
+          3,
+          10,
+          10,
+          4,
+          11,
+          10,
+          5,
+          9,
+          11,
+          6,
+          10,
+          11,
+          7,
+          11,
+          11,
+          8
+        ],
+        "scalar_count": 13
+      },
+      "improvement": {
+        "grounding": {
+          "distinct_outputs": 3,
+          "inputs": [
+            13,
+            4294967295,
+            5,
+            4294967295,
+            14,
+            9,
+            12,
+            4294967295,
+            9,
+            0,
+            4294967295,
+            4294967295,
+            0
+          ],
+          "product_count": 9,
+          "products": [
+            9,
+            9,
+            0,
+            10,
+            9,
+            1,
+            11,
+            9,
+            2,
+            9,
+            10,
+            3,
+            10,
+            10,
+            4,
+            11,
+            10,
+            5,
+            9,
+            11,
+            6,
+            10,
+            11,
+            7,
+            11,
+            11,
+            8
+          ],
+          "scalar_count": 13
+        },
+        "source": {
+          "domain": 3,
+          "facts": [
+            {
+              "cost": 13,
+              "relation": "edge",
+              "tuple": [
+                0,
+                0
+              ]
+            },
+            {
+              "cost": 5,
+              "relation": "edge",
+              "tuple": [
+                0,
+                2
+              ]
+            },
+            {
+              "cost": 14,
+              "relation": "edge",
+              "tuple": [
+                1,
+                1
+              ]
+            },
+            {
+              "cost": 9,
+              "relation": "edge",
+              "tuple": [
+                1,
+                2
+              ]
+            },
+            {
+              "cost": 12,
+              "relation": "edge",
+              "tuple": [
+                2,
+                0
+              ]
+            },
+            {
+              "cost": 9,
+              "relation": "edge",
+              "tuple": [
+                2,
+                2
+              ]
+            },
+            {
+              "cost": 0,
+              "relation": "dist",
+              "tuple": [
+                0
+              ]
+            }
+          ],
+          "relations": [
+            {
+              "arity": 2,
+              "input": true,
+              "name": "edge"
+            },
+            {
+              "arity": 1,
+              "input": false,
+              "name": "dist"
+            }
+          ],
+          "rules": [
+            {
+              "body": [
+                {
+                  "relation": "dist",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    }
+                  ]
+                },
+                {
+                  "relation": "edge",
+                  "terms": [
+                    {
+                      "variable": "x"
+                    },
+                    {
+                      "variable": "y"
+                    }
+                  ]
+                }
+              ],
+              "head": {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            }
+          ],
+          "schema": "finite-min-plus-rules.v1",
+          "semiring": "bounded-min-plus-u32",
+          "stability": 0,
+          "symmetries": []
+        },
+        "support": {
+          "ranks": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "witnesses": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3,
+            0
+          ]
+        },
+        "sweeps": 2,
+        "values": [
+          13,
+          4294967295,
+          5,
+          4294967295,
+          14,
+          9,
+          12,
+          4294967295,
+          9,
+          0,
+          4294967295,
+          5,
+          0
+        ]
+      },
+      "index": 9,
+      "rejected": {
+        "drop": [
+          13,
+          4294967295,
+          4294967295,
+          4294967295,
+          14,
+          4294967295,
+          12,
+          4294967295,
+          9,
+          0,
+          4294967295,
+          4294967295
+        ],
+        "perturb": [
+          13,
+          4294967295,
+          4294967295,
+          4294967295,
+          14,
+          4294967295,
+          12,
+          4294967295,
+          9,
+          0,
+          4294967295,
+          4294967295,
+          1
+        ],
+        "swap": [
+          13,
+          4294967295,
+          0,
+          4294967295,
+          14,
+          4294967295,
+          12,
+          4294967295,
+          9,
+          4294967295,
+          4294967295,
+          4294967295,
+          0
+        ]
+      },
+      "source": {
+        "domain": 3,
+        "facts": [
+          {
+            "cost": 13,
+            "relation": "edge",
+            "tuple": [
+              0,
+              0
+            ]
+          },
+          {
+            "cost": 14,
+            "relation": "edge",
+            "tuple": [
+              1,
+              1
+            ]
+          },
+          {
+            "cost": 12,
+            "relation": "edge",
+            "tuple": [
+              2,
+              0
+            ]
+          },
+          {
+            "cost": 9,
+            "relation": "edge",
+            "tuple": [
+              2,
+              2
+            ]
+          },
+          {
+            "cost": 0,
+            "relation": "dist",
+            "tuple": [
+              0
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "arity": 2,
+            "input": true,
+            "name": "edge"
+          },
+          {
+            "arity": 1,
+            "input": false,
+            "name": "dist"
+          }
+        ],
+        "rules": [
+          {
+            "body": [
+              {
+                "relation": "dist",
+                "terms": [
+                  {
+                    "variable": "x"
+                  }
+                ]
+              },
+              {
+                "relation": "edge",
+                "terms": [
+                  {
+                    "variable": "x"
+                  },
+                  {
+                    "variable": "y"
+                  }
+                ]
+              }
+            ],
+            "head": {
+              "relation": "dist",
+              "terms": [
+                {
+                  "variable": "y"
+                }
+              ]
+            }
+          }
+        ],
+        "schema": "finite-min-plus-rules.v1",
+        "semiring": "bounded-min-plus-u32",
+        "stability": 0,
+        "symmetries": []
+      },
+      "support": {
+        "ranks": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "witnesses": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "domain": 3,
+  "schema": "lean-boundary-fixtures.v1"
+}

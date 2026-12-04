@@ -113,7 +113,7 @@ be driven from several environments:
 | **CLI (`ergodis`)** | Scripting, CI pipelines, and language-agnostic JSON stdin/stdout integration | [CLI](#cli-json-stdinstdout) |
 | **Python & Jupyter** | Persistent `ergodis-rpc` worker, notebooks, campaign proposer loops, and differential oracles | [python/README.md](python/README.md) |
 | **DuckDB & graph analytics** | SQL/Parquet/SBOM ingestion paired with certified Ergodis Datalog reachability | [Live SBOM demo](https://tavisrudd.github.io/ergodis/demos/real-dependencies) · [Datalog certificates](docs/datalog-certificates.md) |
-| **Lean 4 proof replay** | Kernel-reduced Lean replay of checked weighted-rule boundary certificates | `crates/rules/examples/lean_boundary_fixtures.rs` |
+| **Lean 4 backend (`WeightedRules`)** | Term elaborators (`ergodis_solution`, `ergodis_improvement`, `ergodis_support_solution`) with kernel-checked certificates | [lean/README.md](lean/README.md) · `crates/rules/examples/lean_boundary_fixtures.rs` |
 | **Dense binary certificates** | High-throughput native/WASM binary framing with zero JSON on the hot path | [Dense certificate formats](#dense-binary-certificate-formats) |
 
 ### Rust library
@@ -214,10 +214,13 @@ for pure-Cargo vs. Nix setup and feature flags.
   weighted min-plus rules (`ergodis-rules` / `ergodis-datalog-module`) for
   certified transitive reachability — proving both which nodes are affected and
   that every omitted node is unreachable.
-- **Lean 4 proof replay:** `crates/rules/examples/lean_boundary_fixtures.rs`
-  emits deterministic seeded weighted-rule programs, from-zero and incremental
-  certificates, and single-mutation rejected certificates for kernel-reduced
-  Lean replay.
+- **Lean 4 backend (`lean/`):** The standalone `WeightedRules` Lake package
+  provides `ergodis_solution`, `ergodis_improvement`, and
+  `ergodis_support_solution` term elaborators that call `ergodis-rules-module`
+  over C ABI v1 and check returned certificates by Lean kernel reduction (zero
+  added axioms; see [lean/README.md](lean/README.md)).
+  `crates/rules/examples/lean_boundary_fixtures.rs` generates deterministic
+  boundary fixtures for Lean replay.
 
 ### Dense binary certificate formats
 
