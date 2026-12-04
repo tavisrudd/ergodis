@@ -69,8 +69,10 @@ WASM):
      `pauseStack` JS FFI module calling Ergodis Datalog and min-plus WASM
      workers.
    - [Liquid refinement types](https://tavisrudd.github.io/ergodis/demos/liquid) —
-     browser-native `QF_UFLIA` refinement-type checker with editable VCs and
-     solver-free Farkas / negative-cycle / counterexample verification.
+     browser-native `QF_UFLIA` refinement-type checker with break-it/fix-it
+     code verification, live Houdini type inference, tamper-lab certificate
+     checks, and an interactive incremental SMT-LIB2 (`push`/`pop`) & CDCL(T)
+     playground.
    - [Check a shortcut](https://tavisrudd.github.io/ergodis/demos/shortcut) —
      how an independent checker proves a proposed reduction safe or refutes it
      with a concrete counterexample.
@@ -115,9 +117,9 @@ Current limits and planned exploration:
 For Liquid-style refinement type systems (such as `liquid-shplait` or
 `liquid-fixpoint`), `crates/ufidl` (`ergodis-ufidl`) provides a self-contained,
 proof-producing `QF_UFLIA` solver and independent solver-free verifier compiled
-to both native Rust and browser WebAssembly (`checkUfidlJson` and
-`verifyUfidlJson` in `ergodis_wasm`, adding ~85 KiB gzipped to the WASM
-bundle):
+to both native Rust (`ergodis smt` CLI and Rust library) and browser WebAssembly
+(`checkUfidlJson`, `verifyUfidlJson`, and `runSmtLib` in `ergodis_wasm`, adding
+~85 KiB gzipped to the WASM bundle):
 
 - **Zero-allocation `QF_UFIDL` fast path:** Pure difference-logic obligations
   (`0 <= i`, `i < len(xs)`, `j == i + 1`, `x != 0`) run through a
@@ -129,13 +131,18 @@ bundle):
   Bland's rule, a two-tier exact rational carrier (`i64/u64` inline fast path
   with automatic `BigInt` promotion), exact integer GCD tightening, and
   integer branch-and-bound (`IntegerBranch`).
+- **CDCL(T) Boolean learning & incremental SMT-LIB2:** `check_vc_cdcl` layers
+  1-UIP Boolean clause learning and theory-lemma backjumping over the `QF_UFLIA`
+  theory solver, and `SmtSession` (`ergodis smt` / WASM `runSmtLib`) accepts
+  incremental SMT-LIB2 scripts (`declare-const`, `declare-fun`, `assert`,
+  `push`/`pop`, `check-sat`, `get-model`).
 - **Independent solver-free verification (`ergodis_ufidl::verify`):** Depends
   only on the wire contract — never imports Simplex or the solver. Every
   `Valid` verdict carries a checkable proof tree of negative cycles, Farkas
   multipliers (verifying exact rational cancellation to `0` and strictly
-  negative RHS), congruence steps, and case splits; every `Invalid` verdict
-  carries a concrete congruent integer counterexample model.
-- **Try it live:** [Liquid refinement types demo](https://tavisrudd.github.io/ergodis/demos/liquid).
+  negative RHS), congruence steps, case splits, or `CdclTheory` lemmas; every
+  `Invalid` verdict carries a concrete congruent integer counterexample model.
+- **Try it live:** [Liquid refinement types & SMT-LIB2 demo](https://tavisrudd.github.io/ergodis/demos/liquid).
 
 ## Pairing Ergodis with Z3 in a type system
 
@@ -214,7 +221,9 @@ See [Browser / WebAssembly guide](../wasm/README.md),
   nonnegative weighted min-plus rules. General stratified negation is not yet
   exposed in the core WASM Datalog module (bounded scoped negation is under
   active development in `ergodis-rel-frontend` / `ergodis-rel-driver`).
-- **No built-in SMT-LIB2 parser:** Pair with Z3 when you need arbitrary SMT
-  theories.
+- **Scoped SMT-LIB2 (`QF_UFLIA` only):** `ergodis smt` and WASM `runSmtLib`
+  support incremental `QF_UFLIA` (`declare-const`, `declare-fun`, `assert`,
+  `push`/`pop`, `check-sat`, `get-model`); pair with Z3 when you need arrays,
+  bitvectors, strings, nonlinear arithmetic, or quantifiers.
 - **License and toolchain:** Public core is `AGPL-3.0` (commercial licensing
   available) and pins Rust `1.95.0` via `rust-toolchain.toml` and `nix/`.
