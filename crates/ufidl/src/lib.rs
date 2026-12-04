@@ -10,12 +10,14 @@
 //! The [`verify`] module depends only on [`contract`] and never imports [`solver`].
 
 pub mod contract;
+pub mod rat;
+pub mod simplex;
 pub mod solver;
 pub mod verify;
 
 pub use contract::{
-    Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, Formula, ModelCertificate,
-    RefinementVc, SplitKind, TermDef, UfidlError, UnsatProof,
+    Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, FarkasTerm, Formula,
+    ModelCertificate, RefinementVc, SplitKind, TermDef, UfidlError, UnsatProof,
 };
 pub use solver::{check_vc, SolveLimits};
 pub use verify::verify_result;

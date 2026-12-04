@@ -5,9 +5,11 @@
 //! exact `i128` arithmetic.
 
 use crate::contract::{
-    to_nnf, Atom, CheckResult, CongruenceStep, CycleEdge, Formula, ModelCertificate, RefinementVc,
-    SplitKind, TermDef, UfidlError, UnsatProof,
+    canonicalize_linear, gcd_tighten_linear, to_nnf, Atom, CheckResult, CongruenceStep, CycleEdge,
+    FarkasTerm, Formula, ModelCertificate, RefinementVc, SplitKind, TermDef, UfidlError,
+    UnsatProof,
 };
+use crate::rat::ExactRat;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Independently verify a [`CheckResult`] against its [`RefinementVc`].
@@ -85,12 +87,19 @@ fn eval_formula(f: &Formula, vals: &[i64]) -> bool {
 }
 
 fn eval_atom(atom: &Atom, vals: &[i64]) -> bool {
-    match *atom {
+    match atom {
         Atom::DiffLe { lhs, rhs, bound } => {
-            i128::from(vals[lhs as usize]) - i128::from(vals[rhs as usize]) <= i128::from(bound)
+            i128::from(vals[*lhs as usize]) - i128::from(vals[*rhs as usize]) <= i128::from(*bound)
         }
-        Atom::Eq { lhs, rhs } => vals[lhs as usize] == vals[rhs as usize],
-        Atom::Neq { lhs, rhs } => vals[lhs as usize] != vals[rhs as usize],
+        Atom::LinearLe { terms, bound } => {
+            let mut sum: i128 = 0;
+            for &(term, coeff) in terms {
+                sum += i128::from(coeff) * i128::from(vals[term as usize]);
+            }
+            sum <= i128::from(*bound)
+        }
+        Atom::Eq { lhs, rhs } => vals[*lhs as usize] == vals[*rhs as usize],
+        Atom::Neq { lhs, rhs } => vals[*lhs as usize] != vals[*rhs as usize],
     }
 }
 
@@ -100,6 +109,8 @@ struct BranchContext {
     has_false: bool,
     /// Tightest active upper bound `bound` for `lhs - rhs <= bound`.
     diffs: BTreeMap<(u32, u32), i64>,
+    /// Tightest active upper bound for canonical (and GCD-tightened) linear constraints.
+    linears: BTreeMap<Vec<(u32, i64)>, i64>,
     /// Active `Eq` pairs (symmetric).
     eqs: BTreeSet<(u32, u32)>,
     /// Active `Neq` pairs (symmetric).
@@ -109,36 +120,55 @@ struct BranchContext {
 }
 
 impl BranchContext {
+    fn record_linear(&mut self, terms: &[(u32, i64)], bound: i64) {
+        let canon = canonicalize_linear(terms);
+        self.linears
+            .entry(canon)
+            .and_modify(|b| *b = (*b).min(bound))
+            .or_insert(bound);
+        let (tight_terms, tight_bound) = gcd_tighten_linear(terms, bound);
+        self.linears
+            .entry(tight_terms)
+            .and_modify(|b| *b = (*b).min(tight_bound))
+            .or_insert(tight_bound);
+    }
+
     fn add_nnf(&mut self, f: &Formula) {
         match f {
             Formula::True => {}
             Formula::False => self.has_false = true,
-            Formula::Atom { atom } => match *atom {
+            Formula::Atom { atom } => match atom {
                 Atom::DiffLe { lhs, rhs, bound } => {
                     self.diffs
-                        .entry((lhs, rhs))
+                        .entry((*lhs, *rhs))
                         .and_modify(|b| {
-                            if bound < *b {
-                                *b = bound;
+                            if *bound < *b {
+                                *b = *bound;
                             }
                         })
-                        .or_insert(bound);
+                        .or_insert(*bound);
+                    self.record_linear(&[(*lhs, 1), (*rhs, -1)], *bound);
+                }
+                Atom::LinearLe { terms, bound } => {
+                    self.record_linear(terms, *bound);
                 }
                 Atom::Eq { lhs, rhs } => {
-                    self.eqs.insert((lhs, rhs));
-                    self.eqs.insert((rhs, lhs));
+                    self.eqs.insert((*lhs, *rhs));
+                    self.eqs.insert((*rhs, *lhs));
                     self.diffs
-                        .entry((lhs, rhs))
+                        .entry((*lhs, *rhs))
                         .and_modify(|b| *b = (*b).min(0))
                         .or_insert(0);
                     self.diffs
-                        .entry((rhs, lhs))
+                        .entry((*rhs, *lhs))
                         .and_modify(|b| *b = (*b).min(0))
                         .or_insert(0);
+                    self.record_linear(&[(*lhs, 1), (*rhs, -1)], 0);
+                    self.record_linear(&[(*rhs, 1), (*lhs, -1)], 0);
                 }
                 Atom::Neq { lhs, rhs } => {
-                    self.neqs.insert((lhs, rhs));
-                    self.neqs.insert((rhs, lhs));
+                    self.neqs.insert((*lhs, *rhs));
+                    self.neqs.insert((*rhs, *lhs));
                 }
             },
             Formula::And { items } => {
@@ -197,6 +227,7 @@ fn verify_branch(
         UnsatProof::NegativeCycle { congruences, edges } => {
             verify_negative_cycle(vc, ctx, congruences, edges)
         }
+        UnsatProof::Farkas { congruences, terms } => verify_farkas(vc, ctx, congruences, terms),
         UnsatProof::CaseSplit { split, branches } => {
             let branch_formulas: Vec<Formula> = match split {
                 SplitKind::Disjunction { disjuncts } => {
@@ -256,6 +287,34 @@ fn verify_branch(
                             atom: Atom::Eq {
                                 lhs: *lhs,
                                 rhs: *rhs,
+                            },
+                        },
+                    ]
+                }
+                SplitKind::IntegerBranch { term, floor } => {
+                    let n = vc.terms.len() as u32;
+                    if *term >= n {
+                        return Err(UfidlError(format!(
+                            "IntegerBranch term out of range ({term} >= {n})"
+                        )));
+                    }
+                    let ceil_neg = floor
+                        .checked_add(1)
+                        .and_then(i64::checked_neg)
+                        .ok_or_else(|| UfidlError("IntegerBranch floor overflow".into()))?;
+                    vec![
+                        Formula::Atom {
+                            atom: Atom::DiffLe {
+                                lhs: *term,
+                                rhs: 0,
+                                bound: *floor,
+                            },
+                        },
+                        Formula::Atom {
+                            atom: Atom::DiffLe {
+                                lhs: 0,
+                                rhs: *term,
+                                bound: ceil_neg,
                             },
                         },
                     ]
@@ -412,6 +471,137 @@ fn verify_negative_cycle(
     if sum >= 0 {
         return Err(UfidlError(format!(
             "Cycle weight sum {sum} is not negative"
+        )));
+    }
+    Ok(())
+}
+
+fn replay_congruences(
+    vc: &RefinementVc,
+    ctx: &BranchContext,
+    congruences: &[CongruenceStep],
+) -> Result<VerifyUf, UfidlError> {
+    let n = vc.terms.len();
+    let mut uf = VerifyUf::new(n);
+    for &(a, b) in &ctx.eqs {
+        uf.union(a, b);
+    }
+    for (&(a, b), &bound) in &ctx.diffs {
+        if bound == 0 && ctx.diffs.get(&(b, a)) == Some(&0) {
+            uf.union(a, b);
+        }
+    }
+    for step in congruences {
+        let (a, b) = (step.lhs as usize, step.rhs as usize);
+        if a >= n || b >= n {
+            return Err(UfidlError(format!(
+                "CongruenceStep term out of range ({a}, {b})"
+            )));
+        }
+        match (&vc.terms[a], &vc.terms[b]) {
+            (
+                TermDef::App {
+                    func: fa,
+                    args: args_a,
+                    ..
+                },
+                TermDef::App {
+                    func: fb,
+                    args: args_b,
+                    ..
+                },
+            ) if fa == fb && args_a.len() == args_b.len() => {
+                for (&xa, &xb) in args_a.iter().zip(args_b.iter()) {
+                    if !uf.same(xa, xb) {
+                        return Err(UfidlError(format!(
+                            "CongruenceStep ({a} == {b}) unjustified: args {xa} and {xb} are not proven equal"
+                        )));
+                    }
+                }
+                uf.union(step.lhs, step.rhs);
+            }
+            _ => {
+                return Err(UfidlError(format!(
+                    "CongruenceStep ({a} == {b}) does not match two compatible App terms"
+                )));
+            }
+        }
+    }
+    Ok(uf)
+}
+
+fn verify_farkas(
+    vc: &RefinementVc,
+    ctx: &BranchContext,
+    congruences: &[CongruenceStep],
+    terms: &[FarkasTerm],
+) -> Result<(), UfidlError> {
+    if terms.is_empty() {
+        return Err(UfidlError(
+            "Farkas proof has no weighted constraints".into(),
+        ));
+    }
+    let n = vc.terms.len() as u32;
+    let mut uf = replay_congruences(vc, ctx, congruences)?;
+
+    let mut var_sums: BTreeMap<u32, ExactRat> = BTreeMap::new();
+    let mut rhs_sum = ExactRat::ZERO;
+
+    for (idx, ft) in terms.iter().enumerate() {
+        let lambda = ExactRat::parse_pair(&ft.num, &ft.den)
+            .map_err(|e| UfidlError(format!("FarkasTerm {idx} invalid multiplier: {e}")))?;
+        if !lambda.is_positive() {
+            return Err(UfidlError(format!(
+                "FarkasTerm {idx} multiplier must be strictly positive"
+            )));
+        }
+        for &(t, _) in &ft.terms {
+            if t >= n {
+                return Err(UfidlError(format!(
+                    "FarkasTerm {idx} term index {t} out of range (>= {n})"
+                )));
+            }
+        }
+        let canon = canonicalize_linear(&ft.terms);
+        let justified = match ctx.linears.get(&canon) {
+            Some(&active_bound) if active_bound <= ft.bound => true,
+            _ => {
+                // Also accept `a - b <= 0` / `b - a <= 0` for any proven equality `uf.same(a, b)`.
+                ft.bound >= 0
+                    && match canon.as_slice() {
+                        [(a, 1), (b, -1)] | [(a, -1), (b, 1)] => uf.same(*a, *b),
+                        [(a, 1)] | [(a, -1)] => uf.same(*a, 0),
+                        [] => true,
+                        _ => false,
+                    }
+            }
+        };
+        if !justified {
+            return Err(UfidlError(format!(
+                "FarkasTerm {idx} ({canon:?} <= {}) is not justified by active constraints or proven equalities",
+                ft.bound
+            )));
+        }
+
+        for &(t, c) in &canon {
+            let addend = &lambda * &ExactRat::from_i64(c);
+            let entry = var_sums.entry(t).or_insert(ExactRat::ZERO);
+            *entry = &*entry + &addend;
+        }
+        let rhs_add = &lambda * &ExactRat::from_i64(ft.bound);
+        rhs_sum = &rhs_sum + &rhs_add;
+    }
+
+    for (term, sum) in &var_sums {
+        if !sum.is_zero() {
+            return Err(UfidlError(format!(
+                "Farkas proof failed to cancel variable {term}: residual coefficient {sum}"
+            )));
+        }
+    }
+    if !rhs_sum.is_negative() {
+        return Err(UfidlError(format!(
+            "Farkas proof RHS sum {rhs_sum} is not strictly negative"
         )));
     }
     Ok(())

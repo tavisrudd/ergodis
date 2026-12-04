@@ -33,6 +33,19 @@ fn neq(lhs: u32, rhs: u32) -> Formula {
     }
 }
 
+fn lin(terms: Vec<(u32, i64)>, bound: i64) -> Formula {
+    Formula::Atom {
+        atom: Atom::LinearLe { terms, bound },
+    }
+}
+
+fn lin_eq(terms: Vec<(u32, i64)>, rhs: i64) -> Formula {
+    let neg: Vec<(u32, i64)> = terms.iter().map(|&(t, c)| (t, -c)).collect();
+    Formula::And {
+        items: vec![lin(terms, rhs), lin(neg, -rhs)],
+    }
+}
+
 #[test]
 fn array_bounds_with_congruent_len_is_valid_and_verified() {
     // 0: ZERO, 1: i, 2: xs, 3: ys, 4: len(xs), 5: len(ys)
@@ -215,4 +228,204 @@ fn idl_workspace_hot_loop_is_allocation_free() {
         ergodis_test_alloc::AllocationEvents::default(),
         "IdlWorkspace::solve_idl must not allocate"
     );
+}
+
+#[test]
+fn uflia_append_length_preservation_is_valid_and_verified() {
+    // 0: ZERO, 1: xs, 2: ys, 3: append(xs, ys), 4: len(xs), 5: len(ys), 6: len(append(xs, ys))
+    let vc = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("xs"),
+            var("ys"),
+            app("append(xs, ys)", "append", vec![1, 2]),
+            app("len(xs)", "len", vec![1]),
+            app("len(ys)", "len", vec![2]),
+            app("len(append(xs, ys))", "len", vec![3]),
+        ],
+        assumptions: vec![
+            diff(0, 4, -1),                            // len(xs) >= 1
+            diff(0, 5, -1),                            // len(ys) >= 1
+            lin_eq(vec![(6, 1), (4, -1), (5, -1)], 0), // len(append) == len(xs) + len(ys)
+        ],
+        goal: diff(0, 6, -2), // len(append) >= 2
+    };
+    let res = check_vc(&vc, SolveLimits::default()).expect("check succeeds");
+    assert!(matches!(res, CheckResult::Valid { .. }), "got {res:?}");
+    verify_result(&vc, &res).expect("independent verifier accepts Farkas proof");
+}
+
+#[test]
+fn uflia_binary_search_midpoint_bounds_are_valid_and_verified() {
+    // 0: ZERO, 1: lo, 2: hi, 3: mid
+    // lo <= hi, 2*mid <= lo + hi, lo + hi <= 2*mid + 1 => lo <= mid && mid <= hi
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("lo"), var("hi"), var("mid")],
+        assumptions: vec![
+            diff(0, 1, 0),                          // 0 <= lo
+            diff(1, 2, 0),                          // lo <= hi
+            lin(vec![(3, 2), (1, -1), (2, -1)], 0), // 2*mid - lo - hi <= 0
+            lin(vec![(1, 1), (2, 1), (3, -2)], 1),  // lo + hi - 2*mid <= 1
+        ],
+        goal: Formula::And {
+            items: vec![diff(1, 3, 0), diff(3, 2, 0)],
+        },
+    };
+    let res = check_vc(&vc, SolveLimits::default()).expect("check succeeds");
+    assert!(matches!(res, CheckResult::Valid { .. }), "got {res:?}");
+    verify_result(&vc, &res).expect("independent verifier accepts midpoint proof");
+}
+
+#[test]
+fn uflia_integer_parity_infeasibility_is_valid_and_verified() {
+    // 2*x - 2*y == 1 => False (solved immediately via GCD tightening + Farkas)
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y")],
+        assumptions: vec![lin_eq(vec![(1, 2), (2, -2)], 1)],
+        goal: Formula::False,
+    };
+    let res = check_vc(&vc, SolveLimits::default()).expect("check succeeds");
+    assert!(matches!(res, CheckResult::Valid { .. }), "got {res:?}");
+    verify_result(&vc, &res).expect("independent verifier accepts GCD-tightened Farkas proof");
+}
+
+#[test]
+fn uflia_branch_and_bound_forces_unique_integer_point() {
+    // 2*x + 3*y == 5, 0 <= x <= 1, 0 <= y <= 1 => x == 1 && y == 1
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y")],
+        assumptions: vec![
+            lin_eq(vec![(1, 2), (2, 3)], 5),
+            diff(0, 1, 0),
+            diff(1, 0, 1),
+            diff(0, 2, 0),
+            diff(2, 0, 1),
+        ],
+        goal: Formula::And {
+            items: vec![eq(1, 1), diff(0, 1, -1), diff(0, 2, -1)],
+        },
+    };
+    let res = check_vc(&vc, SolveLimits::default()).expect("check succeeds");
+    assert!(matches!(res, CheckResult::Valid { .. }), "got {res:?}");
+    verify_result(&vc, &res).expect("independent verifier accepts B&B proof");
+}
+
+#[test]
+fn uflia_invalid_linear_vc_yields_verified_integer_counterexample() {
+    // 2*x + y <= 10, x >= 0, y >= 0 => x <= 4 (FALSE: x=5, y=0)
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y")],
+        assumptions: vec![lin(vec![(1, 2), (2, 1)], 10), diff(0, 1, 0), diff(0, 2, 0)],
+        goal: diff(1, 0, 4),
+    };
+    let res = check_vc(&vc, SolveLimits::default()).expect("check succeeds");
+    match &res {
+        CheckResult::Invalid { model, .. } => {
+            assert_eq!(model.values[1], 5);
+            assert_eq!(model.values[2], 0);
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    verify_result(&vc, &res).expect("independent verifier accepts counterexample");
+}
+
+#[test]
+fn verifier_rejects_tampered_farkas_proof() {
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x")],
+        assumptions: vec![lin(vec![(1, 1)], 0)],
+        goal: lin(vec![(1, 1)], 1),
+    };
+    // Non-canceling variable in Farkas proof must be rejected.
+    let bad = CheckResult::Valid {
+        proof: UnsatProof::Farkas {
+            congruences: vec![],
+            terms: vec![FarkasTerm {
+                terms: vec![(1, 1)],
+                bound: 0,
+                num: "1".into(),
+                den: "1".into(),
+            }],
+        },
+        stats: CheckStats::default(),
+    };
+    assert!(verify_result(&vc, &bad).is_err());
+}
+
+#[test]
+fn differential_fuzz_200_random_uflia_vcs_all_independently_verified() {
+    // Deterministic xorshift64 PRNG (zero external crate needed).
+    let mut seed: u64 = 0x5EED_CAFE_1602_BEEF;
+    let mut next_u64 = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+
+    let mut valid_count = 0usize;
+    let mut invalid_count = 0usize;
+
+    for _ in 0..200 {
+        // 3 integer vars (1, 2, 3) plus 1 measure f(x1) at 4 and f(x2) at 5.
+        let terms = vec![
+            TermDef::Zero,
+            var("x"),
+            var("y"),
+            var("z"),
+            app("f(x)", "f", vec![1]),
+            app("f(y)", "f", vec![2]),
+        ];
+        // Bound variables to [-4, 4] so every random VC is bounded and decidable quickly,
+        // and add 3-5 random linear constraints + occasional EUF equality.
+        let mut assumptions = vec![
+            diff(0, 1, 4),
+            diff(1, 0, 4),
+            diff(0, 2, 4),
+            diff(2, 0, 4),
+            diff(0, 3, 4),
+            diff(3, 0, 4),
+        ];
+        let n_extra = 2 + (next_u64() % 4) as usize;
+        for _ in 0..n_extra {
+            if next_u64() % 5 == 0 {
+                assumptions.push(eq(1, 2));
+            } else {
+                let c1 = (next_u64() % 7) as i64 - 3;
+                let c2 = (next_u64() % 7) as i64 - 3;
+                let c3 = (next_u64() % 5) as i64 - 2;
+                let rhs = (next_u64() % 17) as i64 - 8;
+                assumptions.push(lin(vec![(1, c1), (2, c2), (3, c3)], rhs));
+            }
+        }
+        let g1 = (next_u64() % 5) as i64 - 2;
+        let g2 = (next_u64() % 5) as i64 - 2;
+        let grhs = (next_u64() % 11) as i64 - 5;
+        let goal = if next_u64() % 4 == 0 {
+            eq(4, 5)
+        } else {
+            lin(vec![(1, g1), (2, g2)], grhs)
+        };
+
+        let vc = RefinementVc {
+            terms,
+            assumptions,
+            goal,
+        };
+        let res = check_vc(&vc, SolveLimits::default()).expect("valid VC");
+        match &res {
+            CheckResult::Valid { .. } => {
+                valid_count += 1;
+                verify_result(&vc, &res).expect("Farkas/B&B proof must verify");
+            }
+            CheckResult::Invalid { .. } => {
+                invalid_count += 1;
+                verify_result(&vc, &res).expect("counterexample model must verify");
+            }
+            CheckResult::BudgetExceeded { .. } => {
+                panic!("Bounded 3-var VC should not exceed default budget");
+            }
+        }
+    }
+    assert!(valid_count > 20 && invalid_count > 20);
 }

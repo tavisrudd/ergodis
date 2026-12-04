@@ -11,6 +11,10 @@ pub const MAX_FORMULA_NODES: usize = 8192;
 pub const MAX_APP_ARITY: usize = 16;
 /// Maximum magnitude allowed on a difference bound `|c|` to prevent `i64` overflow.
 pub const MAX_BOUND_ABS: i64 = 1_000_000_000_000;
+/// Maximum number of terms in a single `LinearLe` constraint.
+pub const MAX_LINEAR_TERMS: usize = 128;
+/// Maximum coefficient magnitude in a `LinearLe` constraint.
+pub const MAX_COEFF_ABS: i64 = 1_000_000_000;
 
 /// Definition of a term in a `QF_UFIDL` verification condition.
 ///
@@ -30,12 +34,14 @@ pub enum TermDef {
     },
 }
 
-/// Atomic predicate in `QF_UFIDL`.
+/// Atomic predicate in `QF_UFLIA` (with `QF_UFIDL` fast path).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Atom {
     /// Integer difference constraint: `lhs - rhs <= bound`.
     DiffLe { lhs: u32, rhs: u32, bound: i64 },
+    /// General linear integer inequality: `sum (coeff * term) <= bound`.
+    LinearLe { terms: Vec<(u32, i64)>, bound: i64 },
     /// Equality: `lhs == rhs` (both EUF congruence and `lhs - rhs == 0`).
     Eq { lhs: u32, rhs: u32 },
     /// Disequality: `lhs != rhs`.
@@ -99,6 +105,16 @@ pub struct CycleEdge {
     pub bound: i64,
 }
 
+/// One linear inequality weighted by a positive exact rational multiplier `num / den`
+/// in a Farkas-lemma UNSAT proof.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FarkasTerm {
+    pub terms: Vec<(u32, i64)>,
+    pub bound: i64,
+    pub num: String,
+    pub den: String,
+}
+
 /// Justifies a case split in an [`UnsatProof`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -109,6 +125,8 @@ pub enum SplitKind {
     Disequality { lhs: u32, rhs: u32 },
     /// Valid integer trichotomy tautology: `lhs - rhs <= -1`, `rhs - lhs <= -1`, or `Eq(lhs, rhs)`.
     Trichotomy { lhs: u32, rhs: u32 },
+    /// Valid integer branch-and-bound split: `term <= floor` or `term >= floor + 1`.
+    IntegerBranch { term: u32, floor: i64 },
 }
 
 /// Independently checkable proof that `assumptions /\ !goal` is unsatisfiable.
@@ -123,6 +141,12 @@ pub enum UnsatProof {
         congruences: Vec<CongruenceStep>,
         edges: Vec<CycleEdge>,
     },
+    /// Farkas-lemma linear combination proving `0 <= -c` (`c > 0`) after applying
+    /// zero or more congruence steps.
+    Farkas {
+        congruences: Vec<CongruenceStep>,
+        terms: Vec<FarkasTerm>,
+    },
     /// Exhaustive case split whose every branch is refuted.
     CaseSplit {
         split: SplitKind,
@@ -135,6 +159,7 @@ pub enum UnsatProof {
 pub struct CheckStats {
     pub branches_explored: u32,
     pub idl_runs: u32,
+    pub simplex_pivots: u32,
     pub congruence_steps: u32,
 }
 
@@ -245,9 +270,9 @@ fn validate_formula(f: &Formula, n_terms: u32, nodes: &mut usize) -> Result<(), 
 }
 
 pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError> {
-    match *atom {
+    match atom {
         Atom::DiffLe { lhs, rhs, bound } => {
-            if lhs >= n_terms || rhs >= n_terms {
+            if *lhs >= n_terms || *rhs >= n_terms {
                 return Err(UfidlError(format!(
                     "DiffLe term index out of range ({lhs}, {rhs} >= {n_terms})"
                 )));
@@ -259,8 +284,34 @@ pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError>
             }
             Ok(())
         }
+        Atom::LinearLe { terms, bound } => {
+            if terms.len() > MAX_LINEAR_TERMS {
+                return Err(UfidlError(format!(
+                    "LinearLe term count {} exceeds maximum {MAX_LINEAR_TERMS}",
+                    terms.len()
+                )));
+            }
+            if bound.abs() > MAX_BOUND_ABS {
+                return Err(UfidlError(format!(
+                    "LinearLe bound {bound} exceeds maximum magnitude {MAX_BOUND_ABS}"
+                )));
+            }
+            for &(term, coeff) in terms {
+                if term >= n_terms {
+                    return Err(UfidlError(format!(
+                        "LinearLe term index {term} out of range (>= {n_terms})"
+                    )));
+                }
+                if coeff.abs() > MAX_COEFF_ABS {
+                    return Err(UfidlError(format!(
+                        "LinearLe coefficient {coeff} exceeds maximum magnitude {MAX_COEFF_ABS}"
+                    )));
+                }
+            }
+            Ok(())
+        }
         Atom::Eq { lhs, rhs } | Atom::Neq { lhs, rhs } => {
-            if lhs >= n_terms || rhs >= n_terms {
+            if *lhs >= n_terms || *rhs >= n_terms {
                 return Err(UfidlError(format!(
                     "Equality term index out of range ({lhs}, {rhs} >= {n_terms})"
                 )));
@@ -268,6 +319,48 @@ pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError>
             Ok(())
         }
     }
+}
+
+/// Canonicalize a linear combination by dropping `term == 0`, summing duplicate
+/// variable coefficients, dropping zero sums, and sorting ascending by term index.
+pub fn canonicalize_linear(terms: &[(u32, i64)]) -> Vec<(u32, i64)> {
+    let mut map = std::collections::BTreeMap::<u32, i64>::new();
+    for &(term, coeff) in terms {
+        if term == 0 || coeff == 0 {
+            continue;
+        }
+        *map.entry(term).or_insert(0) += coeff;
+    }
+    map.into_iter().filter(|&(_, c)| c != 0).collect()
+}
+
+/// Exact integer GCD tightening: if all coefficients share `g >= 2`, divide
+/// coefficients by `g` and tighten `bound` to `floor(bound / g)`.
+pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> (Vec<(u32, i64)>, i64) {
+    let canon = canonicalize_linear(terms);
+    if canon.is_empty() {
+        return (canon, bound);
+    }
+    let mut g: u64 = 0;
+    for &(_, c) in &canon {
+        let a = c.unsigned_abs();
+        g = if g == 0 { a } else { gcd_u64(g, a) };
+    }
+    if g <= 1 {
+        return (canon, bound);
+    }
+    let gi = g as i64;
+    let tightened: Vec<(u32, i64)> = canon.into_iter().map(|(t, c)| (t, c / gi)).collect();
+    (tightened, bound.div_euclid(gi))
+}
+
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
 }
 
 /// Convert a [`Formula`] to negation normal form over `True`, `False`, `Atom`, `And`, `Or`.
@@ -329,15 +422,25 @@ pub fn to_nnf(formula: &Formula, negated: bool) -> Formula {
     }
 }
 
-/// Exact integer negation of a `QF_UFIDL` atom.
+/// Exact integer negation of a `QF_UFLIA` atom.
 pub fn negate_atom(atom: &Atom) -> Atom {
-    match *atom {
+    match atom {
         Atom::DiffLe { lhs, rhs, bound } => Atom::DiffLe {
-            lhs: rhs,
-            rhs: lhs,
-            bound: -bound - 1,
+            lhs: *rhs,
+            rhs: *lhs,
+            bound: -*bound - 1,
         },
-        Atom::Eq { lhs, rhs } => Atom::Neq { lhs, rhs },
-        Atom::Neq { lhs, rhs } => Atom::Eq { lhs, rhs },
+        Atom::LinearLe { terms, bound } => Atom::LinearLe {
+            terms: terms.iter().map(|&(t, c)| (t, -c)).collect(),
+            bound: -*bound - 1,
+        },
+        Atom::Eq { lhs, rhs } => Atom::Neq {
+            lhs: *lhs,
+            rhs: *rhs,
+        },
+        Atom::Neq { lhs, rhs } => Atom::Eq {
+            lhs: *lhs,
+            rhs: *rhs,
+        },
     }
 }

@@ -2,9 +2,11 @@
 //! logic (IDL) negative-cycle kernel.
 
 use crate::contract::{
-    to_nnf, Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, Formula, ModelCertificate,
-    RefinementVc, SplitKind, TermDef, UfidlError, UnsatProof,
+    canonicalize_linear, gcd_tighten_linear, to_nnf, Atom, CheckResult, CheckStats, CongruenceStep,
+    CycleEdge, FarkasTerm, Formula, ModelCertificate, RefinementVc, SplitKind, TermDef, UfidlError,
+    UnsatProof,
 };
+use crate::simplex::{solve_dual_simplex, LinearRow, SimplexOutcome};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit execution limits for [`check_vc`].
@@ -14,6 +16,8 @@ pub struct SolveLimits {
     pub max_branches: u32,
     /// Maximum number of IDL relaxations per call.
     pub max_idl_runs: u32,
+    /// Maximum number of Dual Simplex pivots per call.
+    pub max_simplex_pivots: u32,
 }
 
 impl Default for SolveLimits {
@@ -21,6 +25,7 @@ impl Default for SolveLimits {
         Self {
             max_branches: 4096,
             max_idl_runs: 8192,
+            max_simplex_pivots: 8192,
         }
     }
 }
@@ -224,6 +229,7 @@ impl IdlWorkspace {
 struct BranchState {
     has_false: bool,
     diffs: BTreeMap<(u32, u32), i64>,
+    linears: BTreeMap<Vec<(u32, i64)>, i64>,
     eqs: BTreeSet<(u32, u32)>,
     neqs: Vec<(u32, u32)>,
     disjunctions: Vec<Vec<Formula>>,
@@ -234,31 +240,42 @@ impl BranchState {
         match f {
             Formula::True => {}
             Formula::False => self.has_false = true,
-            Formula::Atom { atom } => match *atom {
+            Formula::Atom { atom } => match atom {
                 Atom::DiffLe { lhs, rhs, bound } => {
                     self.diffs
-                        .entry((lhs, rhs))
+                        .entry((*lhs, *rhs))
                         .and_modify(|b| {
-                            if bound < *b {
-                                *b = bound;
+                            if *bound < *b {
+                                *b = *bound;
                             }
                         })
-                        .or_insert(bound);
+                        .or_insert(*bound);
+                }
+                Atom::LinearLe { terms, bound } => {
+                    let (tight, tb) = gcd_tighten_linear(terms, *bound);
+                    self.linears
+                        .entry(tight)
+                        .and_modify(|b| *b = (*b).min(tb))
+                        .or_insert(tb);
                 }
                 Atom::Eq { lhs, rhs } => {
-                    self.eqs.insert((lhs, rhs));
-                    self.eqs.insert((rhs, lhs));
+                    self.eqs.insert((*lhs, *rhs));
+                    self.eqs.insert((*rhs, *lhs));
                     self.diffs
-                        .entry((lhs, rhs))
+                        .entry((*lhs, *rhs))
                         .and_modify(|b| *b = (*b).min(0))
                         .or_insert(0);
                     self.diffs
-                        .entry((rhs, lhs))
+                        .entry((*rhs, *lhs))
                         .and_modify(|b| *b = (*b).min(0))
                         .or_insert(0);
                 }
                 Atom::Neq { lhs, rhs } => {
-                    let pair = if lhs <= rhs { (lhs, rhs) } else { (rhs, lhs) };
+                    let pair = if *lhs <= *rhs {
+                        (*lhs, *rhs)
+                    } else {
+                        (*rhs, *lhs)
+                    };
                     if !self.neqs.contains(&pair) {
                         self.neqs.push(pair);
                     }
@@ -322,12 +339,20 @@ fn eval_nnf(f: &Formula, vals: &[i64]) -> bool {
     match f {
         Formula::True => true,
         Formula::False => false,
-        Formula::Atom { atom } => match *atom {
+        Formula::Atom { atom } => match atom {
             Atom::DiffLe { lhs, rhs, bound } => {
-                i128::from(vals[lhs as usize]) - i128::from(vals[rhs as usize]) <= i128::from(bound)
+                i128::from(vals[*lhs as usize]) - i128::from(vals[*rhs as usize])
+                    <= i128::from(*bound)
             }
-            Atom::Eq { lhs, rhs } => vals[lhs as usize] == vals[rhs as usize],
-            Atom::Neq { lhs, rhs } => vals[lhs as usize] != vals[rhs as usize],
+            Atom::LinearLe { terms, bound } => {
+                let mut sum: i128 = 0;
+                for &(term, coeff) in terms {
+                    sum += i128::from(coeff) * i128::from(vals[term as usize]);
+                }
+                sum <= i128::from(*bound)
+            }
+            Atom::Eq { lhs, rhs } => vals[*lhs as usize] == vals[*rhs as usize],
+            Atom::Neq { lhs, rhs } => vals[*lhs as usize] != vals[*rhs as usize],
         },
         Formula::And { items } => items.iter().all(|i| eval_nnf(i, vals)),
         Formula::Or { items } => items.iter().any(|i| eval_nnf(i, vals)),
@@ -449,47 +474,142 @@ fn search_branch(
         }
     }
 
-    // 2. Build difference graph from active diffs + congruence equalities.
-    edge_buf.clear();
-    for (&(lhs, rhs), &weight) in &state.diffs {
-        edge_buf.push(DiffEdge { weight, lhs, rhs });
-    }
-    for step in &congruences {
-        edge_buf.push(DiffEdge {
-            weight: 0,
-            lhs: step.lhs,
-            rhs: step.rhs,
-        });
-        edge_buf.push(DiffEdge {
-            weight: 0,
-            lhs: step.rhs,
-            rhs: step.lhs,
-        });
-    }
+    // 2. Solve arithmetic relaxation:
+    //    - Stage 0 fast path (QF_UFIDL): zero-alloc SPFA when no general `LinearLe` is active.
+    //    - Stage 1+2 (QF_UFLIA): exact-rational Dual Simplex + integer branch-and-bound.
+    let vals: Vec<i64> = if state.linears.is_empty() {
+        edge_buf.clear();
+        for (&(lhs, rhs), &weight) in &state.diffs {
+            edge_buf.push(DiffEdge { weight, lhs, rhs });
+        }
+        for step in &congruences {
+            edge_buf.push(DiffEdge {
+                weight: 0,
+                lhs: step.lhs,
+                rhs: step.rhs,
+            });
+            edge_buf.push(DiffEdge {
+                weight: 0,
+                lhs: step.rhs,
+                rhs: step.lhs,
+            });
+        }
 
-    stats.idl_runs += 1;
-    if stats.idl_runs > limits.max_idl_runs {
-        return BranchOutcome::BudgetExceeded;
-    }
-    workspace.reserve_edges(edge_buf.len());
-    if workspace.solve_idl(edge_buf) == IdlOutcome::NegativeCycle {
-        let edges = workspace
-            .cycle_edge_indices()
-            .iter()
-            .map(|&idx| {
-                let e = edge_buf[idx as usize];
-                CycleEdge {
-                    lhs: e.lhs,
-                    rhs: e.rhs,
-                    bound: e.weight,
+        stats.idl_runs += 1;
+        if stats.idl_runs > limits.max_idl_runs {
+            return BranchOutcome::BudgetExceeded;
+        }
+        workspace.reserve_edges(edge_buf.len());
+        if workspace.solve_idl(edge_buf) == IdlOutcome::NegativeCycle {
+            let edges = workspace
+                .cycle_edge_indices()
+                .iter()
+                .map(|&idx| {
+                    let e = edge_buf[idx as usize];
+                    CycleEdge {
+                        lhs: e.lhs,
+                        rhs: e.rhs,
+                        bound: e.weight,
+                    }
+                })
+                .collect();
+            return BranchOutcome::Unsat(UnsatProof::NegativeCycle { congruences, edges });
+        }
+        workspace.potentials().to_vec()
+    } else {
+        let mut rows: Vec<LinearRow> =
+            Vec::with_capacity(state.diffs.len() + state.linears.len() + congruences.len() * 2);
+        for (&(lhs, rhs), &bound) in &state.diffs {
+            rows.push(LinearRow {
+                terms: canonicalize_linear(&[(lhs, 1), (rhs, -1)]),
+                bound,
+            });
+        }
+        for (terms, &bound) in &state.linears {
+            rows.push(LinearRow {
+                terms: terms.clone(),
+                bound,
+            });
+        }
+        for step in &congruences {
+            rows.push(LinearRow {
+                terms: canonicalize_linear(&[(step.lhs, 1), (step.rhs, -1)]),
+                bound: 0,
+            });
+            rows.push(LinearRow {
+                terms: canonicalize_linear(&[(step.rhs, 1), (step.lhs, -1)]),
+                bound: 0,
+            });
+        }
+
+        match solve_dual_simplex(
+            vc.terms.len(),
+            &rows,
+            limits.max_simplex_pivots,
+            &mut stats.simplex_pivots,
+        ) {
+            SimplexOutcome::BudgetExceeded => return BranchOutcome::BudgetExceeded,
+            SimplexOutcome::Unsat(farkas) => {
+                let terms = farkas
+                    .into_iter()
+                    .map(|(row_idx, lambda)| {
+                        let (num, den) = lambda.to_string_pair();
+                        FarkasTerm {
+                            terms: rows[row_idx].terms.clone(),
+                            bound: rows[row_idx].bound,
+                            num,
+                            den,
+                        }
+                    })
+                    .collect();
+                return BranchOutcome::Unsat(UnsatProof::Farkas { congruences, terms });
+            }
+            SimplexOutcome::Feasible(rat_vals) => {
+                // Check integrality: if any term `t >= 1` is fractional, branch `t <= floor` vs `t >= floor + 1`.
+                let mut int_vals = Vec::with_capacity(rat_vals.len());
+                for (t_idx, rv) in rat_vals.iter().enumerate() {
+                    if let Some(iv) = rv.to_i64_exact() {
+                        int_vals.push(iv);
+                    } else {
+                        let Some(floor) = rv.floor_i64() else {
+                            return BranchOutcome::BudgetExceeded;
+                        };
+                        let Some(ceil_neg) = floor.checked_add(1).and_then(i64::checked_neg) else {
+                            return BranchOutcome::BudgetExceeded;
+                        };
+                        let term = t_idx as u32;
+                        return run_split(
+                            vc,
+                            app_indices,
+                            state,
+                            SplitKind::IntegerBranch { term, floor },
+                            vec![
+                                Formula::Atom {
+                                    atom: Atom::DiffLe {
+                                        lhs: term,
+                                        rhs: 0,
+                                        bound: floor,
+                                    },
+                                },
+                                Formula::Atom {
+                                    atom: Atom::DiffLe {
+                                        lhs: 0,
+                                        rhs: term,
+                                        bound: ceil_neg,
+                                    },
+                                },
+                            ],
+                            workspace,
+                            edge_buf,
+                            limits,
+                            stats,
+                        );
+                    }
                 }
-            })
-            .collect();
-        return BranchOutcome::Unsat(UnsatProof::NegativeCycle { congruences, edges });
-    }
-
-    // Feasible integer model for the current conjunction of diffs & congruences.
-    let vals: Vec<i64> = workspace.potentials().to_vec();
+                int_vals
+            }
+        }
+    };
 
     // 3. Check if any active Neq is violated by `vals` (split into `<` vs `>`).
     for &(lhs, rhs) in &state.neqs {
