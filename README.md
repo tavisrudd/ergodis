@@ -98,15 +98,8 @@ reusable multi-budget structure (e.g., a 36-task contended DAG, 111.6 ms vs.
 CP-SAT's 48.1 ms), general CP-SAT wins; on several Datalog queries, Ergodis
 uses more peak resident memory than Soufflé because it retains witness columns
 for completeness certificates. See [BENCHMARKS.md](BENCHMARKS.md#where-it-loses)
-for all comparison tables (including Datalog vs. Soufflé and Z3, peak RSS,
-protocols, and exact replay commands). Raw samples live in the companion
-evidence repository:
-[application-readme-ab.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/application-readme-ab.json),
-[application-readme-ab.raw.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/application-readme-ab.raw.jsonl),
-[application-long-cold.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/application-long-cold.json),
-[application-long-cold.raw.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/application-long-cold.raw.jsonl),
-[application-long-warm.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/application-long-warm.json), and
-[application-long-warm.raw.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/application-long-warm.raw.jsonl).
+for all comparison tables (including Datalog vs. Soufflé and Z3), peak RSS,
+protocols, raw evidence links, and exact replay commands.
 
 ## Modes of use
 
