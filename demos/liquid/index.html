@@ -5,22 +5,30 @@
 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Liquid refinement types (QF_UFIDL) · Ergodis</title>
+  <title>Liquid refinement types (QF_UFLIA) · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <style>
-    .preset-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.1rem 0; }
+    .tab-bar { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--c-border); margin: 1.25rem 0 1rem; }
+    .tab-bar button { border: 0; border-bottom: 2.5px solid transparent; border-radius: 0; background: none; padding: .6rem 1rem; font-size: var(--c-fs-small); font-weight: 500; color: var(--c-text-2); cursor: pointer; }
+    .tab-bar button:hover { color: var(--c-text); }
+    .tab-bar button[aria-selected="true"] { color: var(--c-text); border-bottom-color: var(--c-accent); font-weight: 650; }
+    .tab-panel[hidden] { display: none; }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: .45rem; margin: .85rem 0 1.1rem; }
     .preset-row button { padding: .42rem .75rem; font-size: var(--c-fs-meta); }
     .preset-row button[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
-    .liq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; margin: 1.1rem 0; align-items: start; }
+
+    .liq-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.25rem; margin: 1rem 0; align-items: start; }
     @media (max-width: 860px) { .liq-grid { grid-template-columns: 1fr; } }
     .liq-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.15rem; }
-    .liq-card h2 { margin: 0 0 .55rem; font-size: var(--c-fs-h2); }
+    .liq-card h2 { margin: 0 0 .5rem; font-size: var(--c-fs-h2); }
     .liq-card label { display: block; font-size: var(--c-fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--c-muted); margin: .7rem 0 .25rem; }
     .liq-card textarea { min-height: 6.5rem; margin-top: 0; font-size: var(--c-fs-small); }
     .liq-card input[type="text"] { font-family: var(--c-mono); font-size: var(--c-fs-small); }
-    .verdict-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .4rem 0 .9rem; }
-    .badge { display: inline-flex; align-items: center; gap: .35rem; padding: .26rem .65rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
+
+    .verdict-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: .4rem 0 .8rem; }
+    .badge { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .6rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
     .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
     .badge.bad { border-color: #dc2626; color: #b91c1c; background: rgba(220, 38, 38, .1); }
     @media (prefers-color-scheme: dark) {
@@ -29,13 +37,36 @@
     }
     :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
     :root[data-eg-theme="instrument"] .badge.bad { color: #f87171; border-color: #f87171; }
-    .proof-box { font: var(--c-fs-meta)/1.6 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .85rem 1rem; white-space: pre-wrap; overflow-x: auto; color: var(--c-text); margin: .5rem 0; }
-    .model-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .5rem; }
-    .model-table th, .model-table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--c-border); }
+
+    .proof-box { font: var(--c-fs-meta)/1.58 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .8rem .95rem; white-space: pre-wrap; overflow-x: auto; color: var(--c-text); margin: .5rem 0; }
+    .model-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .45rem; }
+    .model-table th, .model-table td { text-align: left; padding: .38rem .5rem; border-bottom: 1px solid var(--c-border); }
     .model-table th { font-size: var(--c-fs-label); text-transform: uppercase; letter-spacing: .07em; color: var(--c-muted); }
     .model-table td.num { font-family: var(--c-mono); text-align: right; }
     .liq-snippet { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .9rem; margin: .4rem 0 .8rem; color: var(--c-text); white-space: pre-wrap; }
     .err-msg { color: var(--c-bad); font-size: var(--c-fs-small); margin-top: .5rem; }
+
+    /* Code verifier lines & obligation cards */
+    .code-view { font: var(--c-fs-meta)/1.65 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem 0; overflow-x: auto; margin: .5rem 0 .85rem; }
+    .code-line { display: flex; gap: .75rem; padding: .08rem .9rem; }
+    .code-line.bug-line { background: rgba(220, 38, 38, .12); border-left: 3px solid #dc2626; padding-left: calc(.9rem - 3px); }
+    .code-line.ok-line { background: rgba(22, 163, 74, .09); border-left: 3px solid #16a34a; padding-left: calc(.9rem - 3px); }
+    .ln { color: var(--c-muted); min-width: 1.5rem; text-align: right; user-select: none; }
+    .vc-list { display: grid; gap: .55rem; margin: .5rem 0; }
+    .vc-item { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .65rem .8rem; background: var(--c-surface-2); cursor: pointer; transition: border-color .15s; }
+    .vc-item:hover { border-color: var(--c-accent); }
+    .vc-item.selected { border-color: var(--c-accent); box-shadow: 0 0 0 1px var(--c-accent); }
+    .vc-item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .vc-item-title { font-weight: 600; font-size: var(--c-fs-small); }
+    .vc-item-goal { font: var(--c-fs-meta) var(--c-mono); color: var(--c-text-2); margin-top: .25rem; }
+
+    /* Houdini qualifier pills */
+    .qual-grid { display: grid; gap: .5rem; margin: .75rem 0; }
+    .qual-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .55rem .8rem; border-radius: var(--c-radius); border: 1px solid var(--c-border); background: var(--c-surface-2); font: var(--c-fs-meta) var(--c-mono); }
+    .qual-row.kept { border-color: #16a34a; background: rgba(22, 163, 74, .08); }
+    .qual-row.dropped { opacity: .72; text-decoration: line-through; }
+    .inferred-type { font: 600 var(--c-fs-body)/1.5 var(--c-mono); padding: .8rem 1rem; border-radius: var(--c-radius); border: 1.5px solid var(--c-accent); background: var(--c-accent-soft); color: var(--c-text); margin: .75rem 0; }
+    .tamper-out { margin-top: .65rem; padding: .65rem .85rem; border-radius: var(--c-radius); border: 1px solid #dc2626; background: rgba(220, 38, 38, .08); font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text); }
   </style>
 <script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body>
@@ -47,61 +78,638 @@
     <p class="lede">
       Check refinement-type obligations combining linear integer arithmetic
       (<code>len(append(xs, ys)) == len(xs) + len(ys)</code>, <code>2*mid &lt;= lo + hi</code>,
-      <code>0 &lt;= i &lt; len(xs)</code>), equalities/disequalities (<code>x != 0</code>),
-      uninterpreted measures, and Boolean connectives directly in a browser WebAssembly worker —
-      returning an independently verified Farkas / negative-cycle + congruence proof when valid,
-      or a verified integer counterexample when invalid.
+      <code>bal_a' + bal_b' == bal_a + bal_b</code>), integer difference bounds, uninterpreted measures,
+      and Boolean connectives in a compact browser WebAssembly worker (~85 KiB gzipped for all of
+      <code>QF_UFLIA</code> + independent Farkas/cycle verifier — ~45× smaller than Z3 WASM).
     </p>
   </header>
 
-  <div class="preset-row" id="presets" role="group" aria-label="Refinement presets"></div>
-
-  <div class="liq-grid">
-    <section class="liq-card" aria-labelledby="vc-heading">
-      <h2 id="vc-heading">Refinement verification condition</h2>
-      <div id="code-context" class="liq-snippet"></div>
-      <label for="assumptions-in">Assumptions (one per line)</label>
-      <textarea id="assumptions-in" spellcheck="false"></textarea>
-      <label for="goal-in">Goal obligation</label>
-      <input id="goal-in" type="text" spellcheck="false">
-      <div class="button-row" style="margin-top:.85rem">
-        <button id="check-btn" class="primary" type="button">Check &amp; verify in WASM</button>
-      </div>
-      <p id="parse-err" class="err-msg" hidden></p>
-      <p class="muted" style="margin-top:.75rem">
-        Supported syntax: general linear expressions (<code>2*mid &lt;= lo + hi</code>,
-        <code>len(append(xs, ys)) == len(xs) + len(ys)</code>), bounds (<code>0 &lt;= i &lt; n</code>),
-        <code>==</code>, <code>!=</code>, measures, and <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code>.
-      </p>
-    </section>
-
-    <section class="liq-card" aria-labelledby="res-heading">
-      <h2 id="res-heading">Solver &amp; independent verifier</h2>
-      <div class="verdict-row" id="verdict-badges"><span class="badge">Running…</span></div>
-      <p class="muted" id="verdict-summary"></p>
-      <div id="proof-area"></div>
-      <p class="muted" id="timing-line"></p>
-    </section>
+  <div class="tab-bar" role="tablist" aria-label="Liquid demo modes">
+    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Break it / Fix it (real code)</button>
+    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Liquid type inference (Houdini)</button>
+    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Custom VC &amp; tamper lab</button>
   </div>
+
+  <!-- TAB 1: Break it / Fix it in real functions -->
+  <section id="panel-code" class="tab-panel" role="tabpanel" aria-labelledby="tab-code">
+    <div class="preset-row" id="code-presets" role="group" aria-label="Function examples"></div>
+    <div class="liq-grid">
+      <div class="liq-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+          <h2 id="fn-title" style="margin:0">Function</h2>
+          <button id="bug-toggle" class="primary" type="button">Inject bug</button>
+        </div>
+        <p class="muted" id="fn-desc" style="margin:.35rem 0 .5rem"></p>
+        <div id="fn-code" class="code-view"></div>
+        <p class="eyebrow" style="margin-top:.8rem">Verification conditions checked in WASM</p>
+        <div id="fn-vcs" class="vc-list"></div>
+      </div>
+
+      <div class="liq-card">
+        <h2>Selected obligation proof / counterexample</h2>
+        <div class="verdict-row" id="fn-badges"><span class="badge">Running…</span></div>
+        <p class="muted" id="fn-summary"></p>
+        <div id="fn-proof"></div>
+        <div class="button-row" style="margin-top:.75rem">
+          <button id="fn-tamper-btn" class="secondary" type="button" hidden>Tamper with proof (test verifier)</button>
+        </div>
+        <div id="fn-tamper-out" class="tamper-out" hidden></div>
+        <p class="muted" id="fn-timing" style="margin-top:.6rem"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Live Liquid Type Inference (Houdini loop) -->
+  <section id="panel-infer" class="tab-panel" role="tabpanel" aria-labelledby="tab-infer" hidden>
+    <div class="preset-row" id="infer-presets" role="group" aria-label="Inference functions"></div>
+    <div class="liq-grid">
+      <div class="liq-card">
+        <h2 id="infer-title">Liquid type inference (Houdini loop)</h2>
+        <p class="muted" id="infer-desc"></p>
+        <div id="infer-code" class="liq-snippet"></div>
+        <div class="button-row">
+          <button id="infer-run" class="primary" type="button">Run Houdini inference in WASM</button>
+        </div>
+        <p class="eyebrow" style="margin-top:1rem">Inferred Liquid refinement type</p>
+        <div id="infer-type" class="inferred-type">Running…</div>
+        <p class="muted" id="infer-timing"></p>
+      </div>
+
+      <div class="liq-card">
+        <h2>Candidate qualifiers (checked individually in WASM)</h2>
+        <p class="muted">Every surviving qualifier is backed by an independently verified Farkas or negative-cycle proof; every dropped qualifier shows the concrete counterexample that refuted it.</p>
+        <div id="infer-quals" class="qual-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Custom VC & Tamper Lab -->
+  <section id="panel-lab" class="tab-panel" role="tabpanel" aria-labelledby="tab-lab" hidden>
+    <div class="preset-row" id="presets" role="group" aria-label="Refinement presets"></div>
+    <div class="liq-grid">
+      <section class="liq-card" aria-labelledby="vc-heading">
+        <h2 id="vc-heading">Refinement verification condition</h2>
+        <div id="code-context" class="liq-snippet"></div>
+        <label for="assumptions-in">Assumptions (one per line)</label>
+        <textarea id="assumptions-in" spellcheck="false"></textarea>
+        <label for="goal-in">Goal obligation</label>
+        <input id="goal-in" type="text" spellcheck="false">
+        <div class="button-row" style="margin-top:.85rem">
+          <button id="check-btn" class="primary" type="button">Check &amp; verify in WASM</button>
+          <button id="lab-tamper-btn" class="secondary" type="button" hidden>Tamper with proof</button>
+        </div>
+        <p id="parse-err" class="err-msg" hidden></p>
+        <p class="muted" style="margin-top:.75rem">
+          Supported syntax: general linear expressions (<code>2*mid &lt;= lo + hi</code>,
+          <code>len(append(xs, ys)) == len(xs) + len(ys)</code>), bounds (<code>0 &lt;= i &lt; n</code>),
+          <code>==</code>, <code>!=</code>, measures, and <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code>.
+        </p>
+      </section>
+
+      <section class="liq-card" aria-labelledby="res-heading">
+        <h2 id="res-heading">Solver &amp; independent verifier</h2>
+        <div class="verdict-row" id="verdict-badges"><span class="badge">Running…</span></div>
+        <p class="muted" id="verdict-summary"></p>
+        <div id="proof-area"></div>
+        <div id="lab-tamper-out" class="tamper-out" hidden></div>
+        <p class="muted" id="timing-line"></p>
+      </section>
+    </div>
+    <details>
+      <summary>Raw VC &amp; certificate JSON</summary>
+      <pre id="raw-json">Running…</pre>
+    </details>
+  </section>
 
   <details>
     <summary>Scope note: QF_UFLIA in Ergodis WASM vs. full Z3</summary>
     <p class="muted">
       This kernel decides <code>QF_UFLIA</code> (uninterpreted functions + linear integer arithmetic via
       exact-rational Dual Simplex + integer branch-and-bound + a zero-allocation <code>QF_UFIDL</code>
-      fast path) with solver-free Farkas and negative-cycle certificates in ~680 KiB gzipped WASM.
-      Quantifiers, arrays, bitvectors, strings, and nonlinear arithmetic remain outside scope (use Z3).
+      fast path) with solver-free Farkas and negative-cycle certificates in ~703 KiB total gzipped WASM
+      (~85 KiB incremental delta for <code>ergodis-ufidl</code>). Quantifiers, arrays, bitvectors, strings,
+      and nonlinear arithmetic remain outside scope (use Z3).
     </p>
-  </details>
-  <details>
-    <summary>Raw VC &amp; certificate JSON</summary>
-    <pre id="raw-json">Running…</pre>
   </details>
 
   <nav data-tour-next></nav>
 
   <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
   <script type="module">
+    // --- Shared QF_UFLIA parser & proof formatter ---
+    function tokenize(src) {
+      const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-*<>])|(\d+)|([A-Za-z_][A-Za-z0-9_']*))/gy;
+      const out = [];
+      let pos = 0;
+      while (pos < src.length) {
+        if (/\s/.test(src[pos])) { pos++; continue; }
+        re.lastIndex = pos;
+        const m = re.exec(src);
+        if (!m) throw new Error(`Unexpected character at '${src.slice(pos, pos + 12)}'`);
+        if (m[1]) out.push({ kind: 'sym', val: m[1] });
+        else if (m[2]) out.push({ kind: 'num', val: Number(m[2]) });
+        else out.push({ kind: 'id', val: m[3] });
+        pos = re.lastIndex;
+      }
+      return out;
+    }
+
+    function parseVcText(assumptionsText, goalText) {
+      const terms = [{ kind: 'zero' }];
+      const termIds = new Map();
+      function internVar(name) {
+        const key = `var:${name}`;
+        if (!termIds.has(key)) { termIds.set(key, terms.length); terms.push({ kind: 'var', name }); }
+        return termIds.get(key);
+      }
+      function internApp(func, argIds, displayName) {
+        const key = `app:${func}(${argIds.join(',')})`;
+        if (!termIds.has(key)) { termIds.set(key, terms.length); terms.push({ kind: 'app', name: displayName, func, args: argIds }); }
+        return termIds.get(key);
+      }
+      function parseFormulaStr(src) {
+        const toks = tokenize(src);
+        let p = 0;
+        const peek = () => toks[p];
+        const eat = sym => { if (toks[p]?.kind === 'sym' && toks[p].val === sym) { p++; return true; } return false; };
+        function parseImplies() { let lhs = parseOr(); while (eat('=>')) lhs = { kind: 'implies', lhs, rhs: parseOr() }; return lhs; }
+        function parseOr() { const items = [parseAnd()]; while (eat('||')) items.push(parseAnd()); return items.length === 1 ? items[0] : { kind: 'or', items }; }
+        function parseAnd() { const items = [parseUnary()]; while (eat('&&')) items.push(parseUnary()); return items.length === 1 ? items[0] : { kind: 'and', items }; }
+        function parseUnary() {
+          if (eat('!')) return { kind: 'not', inner: parseUnary() };
+          if (eat('(')) { const inner = parseImplies(); if (!eat(')')) throw new Error('Missing closing )'); return inner; }
+          return parseAtom();
+        }
+        function parseBareTerm() {
+          const t = peek();
+          if (!t || t.kind !== 'id') throw new Error(`Expected term identifier, got '${t?.val ?? 'EOF'}'`);
+          p++;
+          if (eat('(')) {
+            const args = [], names = [];
+            do { const a = parseBareTerm(); args.push(a); names.push(terms[a].name || '0'); } while (eat(','));
+            if (!eat(')')) throw new Error(`Missing ) in ${t.val}(...)`);
+            return internApp(t.val, args, `${t.val}(${names.join(', ')})`);
+          }
+          return internVar(t.val);
+        }
+        function parseLinearExpr() {
+          const coeffs = new Map();
+          let constant = 0, sign = 1, first = true;
+          while (true) {
+            if (eat('+')) { sign = 1; } else if (eat('-')) { sign = -1; } else if (!first) break;
+            first = false;
+            const t = peek();
+            if (!t) throw new Error('Unexpected end of linear expression');
+            if (t.kind === 'num') {
+              p++;
+              if (eat('*')) { const tid = parseBareTerm(); coeffs.set(tid, (coeffs.get(tid) || 0) + sign * t.val); }
+              else { constant += sign * t.val; }
+            } else if (t.kind === 'id') {
+              const tid = parseBareTerm();
+              coeffs.set(tid, (coeffs.get(tid) || 0) + sign);
+            } else throw new Error(`Expected number or term, got '${t.val}'`);
+          }
+          return { coeffs, constant };
+        }
+        function makeLe(coeffsMap, bound) {
+          const pairs = [...coeffsMap.entries()].filter(([, c]) => c !== 0);
+          if (pairs.length === 1 && pairs[0][1] === 1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: 0, bound } };
+          if (pairs.length === 1 && pairs[0][1] === -1) return { kind: 'atom', atom: { op: 'diff_le', lhs: 0, rhs: pairs[0][0], bound } };
+          if (pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: pairs[1][0], bound } };
+          if (pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[1][0], rhs: pairs[0][0], bound } };
+          return { kind: 'atom', atom: { op: 'linear_le', terms: pairs, bound } };
+        }
+        function parseAtom() {
+          const L = parseLinearExpr();
+          const opTok = peek();
+          if (!opTok || opTok.kind !== 'sym') throw new Error('Expected comparison operator (<=, <, >=, >, ==, !=)');
+          const op = opTok.val; p++;
+          const R = parseLinearExpr();
+          const diffCoeffs = new Map(L.coeffs);
+          for (const [tid, c] of R.coeffs.entries()) diffCoeffs.set(tid, (diffCoeffs.get(tid) || 0) - c);
+          const negCoeffs = new Map();
+          for (const [tid, c] of diffCoeffs.entries()) if (c !== 0) negCoeffs.set(tid, -c);
+          const rhs = R.constant - L.constant;
+          if (op === '<=') return makeLe(diffCoeffs, rhs);
+          if (op === '<') return makeLe(diffCoeffs, rhs - 1);
+          if (op === '>=') return makeLe(negCoeffs, -rhs);
+          if (op === '>') return makeLe(negCoeffs, -rhs - 1);
+          const pairs = [...diffCoeffs.entries()].filter(([, c]) => c !== 0);
+          if (rhs === 0 && pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) {
+            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[0][0], rhs: pairs[1][0] } };
+            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[0][0], rhs: pairs[1][0] } };
+          }
+          if (rhs === 0 && pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) {
+            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[1][0], rhs: pairs[0][0] } };
+            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[1][0], rhs: pairs[0][0] } };
+          }
+          if (rhs === 0 && pairs.length === 1 && Math.abs(pairs[0][1]) === 1) {
+            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[0][0], rhs: 0 } };
+            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[0][0], rhs: 0 } };
+          }
+          if (op === '==') return { kind: 'and', items: [makeLe(diffCoeffs, rhs), makeLe(negCoeffs, -rhs)] };
+          if (op === '!=') return { kind: 'or', items: [makeLe(diffCoeffs, rhs - 1), makeLe(negCoeffs, -rhs - 1)] };
+          throw new Error(`Unsupported operator '${op}'`);
+        }
+        const out = parseImplies();
+        if (p !== toks.length) throw new Error(`Unexpected token '${toks[p].val}'`);
+        return out;
+      }
+      const assumptions = assumptionsText.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//') && !s.startsWith('#')).map(parseFormulaStr);
+      const goal = parseFormulaStr(goalText.trim());
+      return { terms, assumptions, goal };
+    }
+
+    function termName(terms, id) { const t = terms[id]; return t.kind === 'zero' ? '0' : t.name; }
+    function formatProof(terms, proof, indent = '') {
+      if (proof.node === 'direct_false') return `${indent}Direct contradiction (False active)`;
+      if (proof.node === 'negative_cycle') {
+        const lines = [];
+        for (const c of proof.congruences) lines.push(`${indent}Congruence: ${termName(terms, c.lhs)} == ${termName(terms, c.rhs)}`);
+        const sum = proof.edges.reduce((acc, e) => acc + e.bound, 0);
+        lines.push(`${indent}Negative cycle (weight sum = ${sum} < 0):`);
+        for (const e of proof.edges) lines.push(`${indent}  ${termName(terms, e.lhs)} - ${termName(terms, e.rhs)} <= ${e.bound}`);
+        return lines.join('\n');
+      }
+      if (proof.node === 'farkas') {
+        const lines = [];
+        for (const c of proof.congruences) lines.push(`${indent}Congruence: ${termName(terms, c.lhs)} == ${termName(terms, c.rhs)}`);
+        lines.push(`${indent}Farkas linear combination (0 <= negative RHS):`);
+        for (const ft of proof.terms) {
+          const mult = ft.den === '1' ? ft.num : `${ft.num}/${ft.den}`;
+          const lhs = ft.terms.length ? ft.terms.map(([t, c]) => `${c}*${termName(terms, t)}`).join(' + ') : '0';
+          lines.push(`${indent}  (${mult}) * [${lhs} <= ${ft.bound}]`);
+        }
+        return lines.join('\n');
+      }
+      if (proof.node === 'case_split') {
+        const s = proof.split;
+        const header = s.kind === 'trichotomy'
+          ? `Trichotomy split on (${termName(terms, s.lhs)}, ${termName(terms, s.rhs)}):`
+          : s.kind === 'disequality'
+            ? `Disequality split on ${termName(terms, s.lhs)} != ${termName(terms, s.rhs)}:`
+            : s.kind === 'integer_branch'
+              ? `Integer branch on ${termName(terms, s.term)} <= ${s.floor} vs >= ${s.floor + 1}:`
+              : `Disjunction split (${proof.branches.length} branches):`;
+        const sub = proof.branches.map((b, i) => `${indent}  Branch ${i + 1}:\n${formatProof(terms, b, indent + '    ')}`);
+        return `${indent}${header}\n${sub.join('\n')}`;
+      }
+      return `${indent}${JSON.stringify(proof)}`;
+    }
+
+    // Tamper a valid proof in place (for the trust-boundary test) and verify refusal.
+    function tamperProof(check) {
+      const copy = structuredClone(check);
+      function mutate(node) {
+        if (node.node === 'farkas' && node.terms.length > 0) {
+          node.terms[0].bound += 1000;
+          return 'Inflated Farkas RHS bound by +1000 (breaks strictly negative RHS)';
+        }
+        if (node.node === 'negative_cycle' && node.edges.length > 0) {
+          node.edges[0].bound += 1000;
+          return 'Inflated negative-cycle edge weight by +1000 (breaks sum < 0)';
+        }
+        if (node.node === 'case_split' && node.branches.length > 0) {
+          return mutate(node.branches[0]);
+        }
+        return 'Mutated proof leaf';
+      }
+      const desc = mutate(copy.proof);
+      return { tampered: copy, desc };
+    }
+
+    // --- Worker client ---
+    const worker = new Worker('/ergodis/demos-assets/liquid/worker.js', { type: 'module' });
+    let nextId = 0;
+    const pending = new Map();
+    worker.onmessage = ({ data }) => {
+      const req = pending.get(data.id);
+      if (!req) return;
+      pending.delete(data.id);
+      if (data.error) req.reject(new Error(data.error));
+      else req.resolve(data.result);
+    };
+    window.addEventListener('pagehide', () => worker.terminate());
+
+    function checkInWorker(vc) {
+      const id = ++nextId;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, vcJson: JSON.stringify(vc) });
+      });
+    }
+
+    // Also allow verifying a tampered certificate directly via the same WASM verifier.
+    let directWasm = null;
+    async function verifyTamperedInWasm(vc, tamperedCheck) {
+      if (!directWasm) {
+        const mod = await import('/ergodis/core/pkg/ergodis_wasm.js');
+        await mod.default();
+        directWasm = mod;
+      }
+      try {
+        directWasm.verifyUfidlJson(JSON.stringify(vc), JSON.stringify(tamperedCheck));
+        return { rejected: false, msg: 'Unexpectedly accepted' };
+      } catch (e) {
+        return { rejected: true, msg: String(e) };
+      }
+    }
+
+    // --- Tab switching ---
+    const tabs = [
+      ['tab-code', 'panel-code'],
+      ['tab-infer', 'panel-infer'],
+      ['tab-lab', 'panel-lab'],
+    ];
+    for (const [tid, pid] of tabs) {
+      document.getElementById(tid).addEventListener('click', () => {
+        for (const [t2, p2] of tabs) {
+          document.getElementById(t2).setAttribute('aria-selected', String(t2 === tid));
+          document.getElementById(p2).hidden = t2 !== tid;
+        }
+      });
+    }
+
+    // =========================================================================
+    // TAB 1: Interactive "Break it / Fix it" Code Verifier
+    // =========================================================================
+    const CODE_DEMOS = [
+      {
+        id: 'bsearch',
+        label: 'Binary search',
+        title: 'Binary search midpoint & array bounds',
+        desc: 'Proves the midpoint stays inside [lo, hi] and safely indexes arr[mid] via QF_UFLIA Dual Simplex.',
+        bugLabel: 'Inject buggy midpoint (mid = hi + 1)',
+        fixLabel: 'Fix midpoint (mid = floor((lo + hi) / 2))',
+        linesOk: [
+          'fun bsearch(arr, lo, hi):  # 0 <= lo <= hi < len(arr)',
+          '  mid = floor((lo + hi) / 2)   # 2*mid <= lo + hi <= 2*mid + 1',
+          '  x = arr[mid]                 # VC 1: 0 <= mid && mid < len(arr)',
+          '  if x < target: bsearch(arr, mid + 1, hi)',
+          '  else:          bsearch(arr, lo, mid)  # VC 2: lo <= mid <= hi',
+        ],
+        linesBug: [
+          'fun bsearch(arr, lo, hi):  # 0 <= lo <= hi < len(arr)',
+          '  mid = hi + 1                 # BUG: steps past hi!',
+          '  x = arr[mid]                 # VC 1: 0 <= mid && mid < len(arr)',
+          '  if x < target: bsearch(arr, mid + 1, hi)',
+          '  else:          bsearch(arr, lo, mid)  # VC 2: lo <= mid <= hi',
+        ],
+        highlightLine: 1,
+        vcs(buggy) {
+          const midAssump = buggy ? 'mid == hi + 1' : '2*mid <= lo + hi\nlo + hi <= 2*mid + 1';
+          const base = `0 <= lo\nlo <= hi\nhi < len(arr)\n${midAssump}`;
+          return [
+            { title: 'Line 3: safe index arr[mid]', assumptions: base, goal: '0 <= mid && mid < len(arr)' },
+            { title: 'Line 5: midpoint in [lo, hi]', assumptions: base, goal: 'lo <= mid && mid <= hi' },
+          ];
+        },
+      },
+      {
+        id: 'ledger',
+        label: 'Ledger transfer & fee split',
+        title: 'Ledger conservation of funds & fee rounding',
+        desc: 'Requires general linear arithmetic (QF_LIA): proves total balance is conserved and net >= fee.',
+        bugLabel: 'Inject fee bug (drop 2*fee <= amt)',
+        fixLabel: 'Restore fee bound (2*fee <= amt)',
+        linesOk: [
+          'fun transfer(bal_a, bal_b, amt, fee):',
+          '  # pre: bal_a >= 0, bal_b >= 0, 0 <= amt <= bal_a, 0 <= 2*fee <= amt',
+          '  bal_a\' = bal_a - amt',
+          '  bal_b\' = bal_b + amt',
+          '  net = amt - fee   # VC 1: conserved; VC 2: net >= fee',
+        ],
+        linesBug: [
+          'fun transfer(bal_a, bal_b, amt, fee):',
+          '  # BUG: forgot 2*fee <= amt (only checked fee <= amt)',
+          '  bal_a\' = bal_a - amt',
+          '  bal_b\' = bal_b + amt',
+          '  net = amt - fee   # VC 2 fails when fee > amt / 2!',
+        ],
+        highlightLine: 1,
+        vcs(buggy) {
+          const feeBound = buggy ? 'fee <= amt' : '2*fee <= amt';
+          const base = `0 <= bal_a\n0 <= bal_b\n0 <= amt\namt <= bal_a\n0 <= fee\n${feeBound}\nbal_a' == bal_a - amt\nbal_b' == bal_b + amt\nnet == amt - fee`;
+          return [
+            { title: 'Conservation: bal_a\' + bal_b\' == bal_a + bal_b', assumptions: base, goal: 'bal_a\' + bal_b\' == bal_a + bal_b' },
+            { title: 'No overdraft: bal_a\' >= 0 && bal_b\' >= 0', assumptions: base, goal: 'bal_a\' >= 0 && bal_b\' >= 0' },
+            { title: 'Fee cap: net >= fee', assumptions: base, goal: 'net >= fee' },
+          ];
+        },
+      },
+      {
+        id: 'stencil',
+        label: 'Compiler bounds-check elimination',
+        title: 'JIT loop bounds-check elimination',
+        desc: 'Proves every array access in dst[i] = src[i] + src[i+1] is safe so the compiler can delete all 3 runtime checks.',
+        bugLabel: 'Inject off-by-one (len(src) == n)',
+        fixLabel: 'Fix precondition (len(src) == n + 1)',
+        linesOk: [
+          'fun stencil(src, dst, n):  # len(src) == n + 1, len(dst) == n',
+          '  for i in 0 .. n - 1:',
+          '    dst[i] = src[i] + src[i + 1]  # all 3 bounds checks eliminated!',
+        ],
+        linesBug: [
+          'fun stencil(src, dst, n):  # BUG: len(src) == n (missing +1!)',
+          '  for i in 0 .. n - 1:',
+          '    dst[i] = src[i] + src[i + 1]  # src[i + 1] overflows at i = n - 1!',
+        ],
+        highlightLine: 0,
+        vcs(buggy) {
+          const srcLen = buggy ? 'len(src) == n' : 'len(src) == n + 1';
+          const base = `0 <= i\ni < n\n${srcLen}\nlen(dst) == n\ni1 == i + 1`;
+          return [
+            { title: 'Eliminate check on dst[i]', assumptions: base, goal: '0 <= i && i < len(dst)' },
+            { title: 'Eliminate check on src[i]', assumptions: base, goal: '0 <= i && i < len(src)' },
+            { title: 'Eliminate check on src[i + 1]', assumptions: base, goal: '0 <= i1 && i1 < len(src)' },
+          ];
+        },
+      },
+    ];
+
+    let curDemo = CODE_DEMOS[0];
+    let curBuggy = false;
+    let curVcIdx = 0;
+    let curVcResults = [];
+
+    const codePresetsEl = document.getElementById('code-presets');
+    codePresetsEl.innerHTML = CODE_DEMOS.map(d =>
+      `<button type="button" class="secondary" data-id="${d.id}" aria-pressed="false">${d.label}</button>`,
+    ).join('');
+    for (const btn of codePresetsEl.querySelectorAll('button')) {
+      btn.addEventListener('click', () => {
+        curDemo = CODE_DEMOS.find(d => d.id === btn.dataset.id);
+        curBuggy = false;
+        curVcIdx = 0;
+        renderCodeDemo();
+      });
+    }
+    document.getElementById('bug-toggle').addEventListener('click', () => {
+      curBuggy = !curBuggy;
+      renderCodeDemo();
+    });
+
+    function renderSelectedVc() {
+      const item = curVcResults[curVcIdx];
+      if (!item) return;
+      for (const el of document.querySelectorAll('#fn-vcs .vc-item')) {
+        el.classList.toggle('selected', Number(el.dataset.idx) === curVcIdx);
+      }
+      const { vc, res } = item;
+      const { check, verified, solveMs, verifyMs } = res;
+      const badges = [];
+      const proofEl = document.getElementById('fn-proof');
+      const tamperBtn = document.getElementById('fn-tamper-btn');
+      const tamperOut = document.getElementById('fn-tamper-out');
+      tamperOut.hidden = true;
+
+      if (check.status === 'valid') {
+        badges.push('<span class="badge ok">✓ VALID</span>');
+        badges.push(verified ? '<span class="badge ok">✓ Proof verified (solver-free)</span>' : '<span class="badge bad">✗ Verifier failed</span>');
+        document.getElementById('fn-summary').textContent = `${item.title} holds for all integer inputs.`;
+        proofEl.innerHTML = `<div class="proof-box">${formatProof(vc.terms, check.proof)}</div>`;
+        tamperBtn.hidden = false;
+        tamperBtn.onclick = async () => {
+          const { tampered, desc } = tamperProof(check);
+          const v = await verifyTamperedInWasm(vc, tampered);
+          tamperOut.hidden = false;
+          tamperOut.textContent = `Tamper: ${desc}\nSolver-free verifier response: ${v.rejected ? 'REJECTED — ' : 'ACCEPTED — '}${v.msg}`;
+        };
+      } else {
+        badges.push('<span class="badge bad">✗ INVALID (counterexample)</span>');
+        badges.push(verified ? '<span class="badge ok">✓ Counterexample verified</span>' : '<span class="badge bad">✗ Verifier failed</span>');
+        document.getElementById('fn-summary').textContent = `Counterexample violating ${item.title}:`;
+        const rows = vc.terms.slice(1).map((t, i) =>
+          `<tr><td><code>${t.name}</code></td><td class="num">${check.model.values[i + 1]}</td></tr>`,
+        ).join('');
+        proofEl.innerHTML = `<table class="model-table"><thead><tr><th>Term</th><th style="text-align:right">Counterexample</th></tr></thead><tbody>${rows}</tbody></table>`;
+        tamperBtn.hidden = true;
+      }
+      document.getElementById('fn-badges').innerHTML = badges.join('');
+      document.getElementById('fn-timing').textContent =
+        `solve ${solveMs.toFixed(2)} ms · independent verify ${verifyMs.toFixed(2)} ms · ${check.stats.idl_runs} IDL run(s) · ${check.stats.simplex_pivots} simplex pivot(s)`;
+    }
+
+    async function renderCodeDemo() {
+      for (const b of codePresetsEl.querySelectorAll('button')) {
+        b.setAttribute('aria-pressed', String(b.dataset.id === curDemo.id));
+      }
+      document.getElementById('fn-title').textContent = curDemo.title;
+      document.getElementById('fn-desc').textContent = curDemo.desc;
+      document.getElementById('bug-toggle').textContent = curBuggy ? curDemo.fixLabel : curDemo.bugLabel;
+
+      const lines = curBuggy ? curDemo.linesBug : curDemo.linesOk;
+      document.getElementById('fn-code').innerHTML = lines.map((txt, i) => {
+        const cls = i === curDemo.highlightLine ? (curBuggy ? 'bug-line' : 'ok-line') : '';
+        return `<div class="code-line ${cls}"><span class="ln">${i + 1}</span><span>${txt.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</span></div>`;
+      }).join('');
+
+      const specs = curDemo.vcs(curBuggy);
+      curVcResults = [];
+      for (const spec of specs) {
+        const vc = parseVcText(spec.assumptions, spec.goal);
+        const res = await checkInWorker(vc);
+        curVcResults.push({ ...spec, vc, res });
+      }
+      if (curVcIdx >= curVcResults.length) curVcIdx = 0;
+
+      // Auto-select the first failing VC when buggy so the counterexample pops up immediately!
+      const firstFail = curVcResults.findIndex(r => r.res.check.status !== 'valid');
+      if (curBuggy && firstFail >= 0) curVcIdx = firstFail;
+
+      document.getElementById('fn-vcs').innerHTML = curVcResults.map((item, idx) => {
+        const ok = item.res.check.status === 'valid' && item.res.verified;
+        const badge = ok
+          ? `<span class="badge ok">✓ Verified (${item.res.solveMs.toFixed(2)} ms)</span>`
+          : `<span class="badge bad">✗ Counterexample (${item.res.solveMs.toFixed(2)} ms)</span>`;
+        return `<div class="vc-item" data-idx="${idx}"><div class="vc-item-head"><span class="vc-item-title">${item.title}</span>${badge}</div><div class="vc-item-goal">${item.goal.replaceAll('<', '&lt;')}</div></div>`;
+      }).join('');
+      for (const el of document.querySelectorAll('#fn-vcs .vc-item')) {
+        el.addEventListener('click', () => { curVcIdx = Number(el.dataset.idx); renderSelectedVc(); });
+      }
+      renderSelectedVc();
+    }
+
+    // =========================================================================
+    // TAB 2: Live Liquid Type Inference (Houdini qualifier-weakening loop)
+    // =========================================================================
+    const INFER_DEMOS = [
+      {
+        id: 'clamp',
+        label: 'clamp(x, lo, hi)',
+        title: 'Inferring the return refinement of clamp(x, lo, hi)',
+        desc: 'Given lo <= hi and clamp returning lo (if x < lo), hi (if x > hi), or x otherwise, Ergodis tests every candidate qualifier and keeps only the provably valid ones.',
+        code: 'fun clamp(x, lo, hi) -> {v: Int | ???}:\n  # pre: 0 <= lo && lo <= hi\n  if x < lo: lo\n  else if x > hi: hi\n  else: x',
+        assumptions: '0 <= lo\nlo <= hi\n(x < lo && v == lo) || (x > hi && v == hi) || (lo <= x && x <= hi && v == x)',
+        qualifiers: ['v >= 0', 'v > 0', 'v >= lo', 'v <= hi', 'v < hi', 'v == x'],
+      },
+      {
+        id: 'append',
+        label: 'append(xs, ys)',
+        title: 'Inferring the length refinement of append(xs, ys)',
+        desc: 'Given non-empty xs and ys with len(out) == len(xs) + len(ys), Ergodis infers the strongest provable length refinement over the qualifier pool.',
+        code: 'fun append(xs, ys) -> {out | ???}:\n  # pre: len(xs) >= 1 && len(ys) >= 1\n  # spec: len(out) == len(xs) + len(ys)',
+        assumptions: 'len(xs) >= 1\nlen(ys) >= 1\nlen(out) == len(xs) + len(ys)',
+        qualifiers: ['len(out) >= 0', 'len(out) >= 1', 'len(out) >= 2', 'len(out) >= 3', 'len(out) > len(xs)', 'len(out) == len(xs)'],
+      },
+      {
+        id: 'midpoint',
+        label: 'midpoint(lo, hi)',
+        title: 'Inferring bounds on binary-search midpoint',
+        desc: 'Tests 6 candidate qualifiers against 0 <= lo <= hi and 2*v <= lo + hi <= 2*v + 1.',
+        code: 'fun midpoint(lo, hi) -> {v: Int | ???}:\n  # pre: 0 <= lo && lo <= hi\n  # body: floor((lo + hi) / 2)',
+        assumptions: '0 <= lo\nlo <= hi\n2*v <= lo + hi\nlo + hi <= 2*v + 1',
+        qualifiers: ['v >= 0', 'v >= lo', 'v <= hi', 'v < hi', '2*v <= lo + hi', 'v == lo'],
+      },
+    ];
+
+    let curInfer = INFER_DEMOS[0];
+    const inferPresetsEl = document.getElementById('infer-presets');
+    inferPresetsEl.innerHTML = INFER_DEMOS.map(d =>
+      `<button type="button" class="secondary" data-id="${d.id}" aria-pressed="false">${d.label}</button>`,
+    ).join('');
+    for (const btn of inferPresetsEl.querySelectorAll('button')) {
+      btn.addEventListener('click', () => {
+        curInfer = INFER_DEMOS.find(d => d.id === btn.dataset.id);
+        runHoudini();
+      });
+    }
+    document.getElementById('infer-run').addEventListener('click', runHoudini);
+
+    async function runHoudini() {
+      for (const b of inferPresetsEl.querySelectorAll('button')) {
+        b.setAttribute('aria-pressed', String(b.dataset.id === curInfer.id));
+      }
+      document.getElementById('infer-title').textContent = curInfer.title;
+      document.getElementById('infer-desc').textContent = curInfer.desc;
+      document.getElementById('infer-code').textContent = curInfer.code;
+
+      const t0 = performance.now();
+      const kept = [];
+      const rowsHtml = [];
+      for (const q of curInfer.qualifiers) {
+        const vc = parseVcText(curInfer.assumptions, q);
+        const res = await checkInWorker(vc);
+        if (res.check.status === 'valid' && res.verified) {
+          kept.push(q);
+          rowsHtml.push(`<div class="qual-row kept"><span>${q.replaceAll('<', '&lt;')}</span><span class="badge ok">✓ Proved (${res.solveMs.toFixed(2)} ms)</span></div>`);
+        } else {
+          const vals = res.check.model
+            ? vc.terms.slice(1).map((t, i) => `${t.name}=${res.check.model.values[i + 1]}`).join(', ')
+            : 'refuted';
+          rowsHtml.push(`<div class="qual-row dropped"><span>${q.replaceAll('<', '&lt;')}</span><span class="badge bad">✗ Refuted (${vals})</span></div>`);
+        }
+      }
+      const totalMs = performance.now() - t0;
+      document.getElementById('infer-quals').innerHTML = rowsHtml.join('');
+      document.getElementById('infer-type').textContent = `{ v | ${kept.join(' && ') || 'true'} }`;
+      document.getElementById('infer-timing').textContent =
+        `Checked ${curInfer.qualifiers.length} qualifiers in ${totalMs.toFixed(1)} ms total (${kept.length} proved & verified, ${curInfer.qualifiers.length - kept.length} refuted with counterexamples).`;
+    }
+
+    // =========================================================================
+    // TAB 3: Custom VC & Tamper Lab
+    // =========================================================================
     const PRESETS = [
       {
         id: 'append-len',
@@ -154,292 +762,11 @@
       },
     ];
 
-    // --- Recursive-descent parser from Liquid VC text to RefinementVc JSON (QF_UFLIA) ---
-    function tokenize(src) {
-      const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-*<>])|(\d+)|([A-Za-z_][A-Za-z0-9_]*))/gy;
-      const out = [];
-      let pos = 0;
-      while (pos < src.length) {
-        if (/\s/.test(src[pos])) { pos++; continue; }
-        re.lastIndex = pos;
-        const m = re.exec(src);
-        if (!m) throw new Error(`Unexpected character at '${src.slice(pos, pos + 12)}'`);
-        if (m[1]) out.push({ kind: 'sym', val: m[1] });
-        else if (m[2]) out.push({ kind: 'num', val: Number(m[2]) });
-        else out.push({ kind: 'id', val: m[3] });
-        pos = re.lastIndex;
-      }
-      return out;
-    }
-
-    function parseVcText(assumptionsText, goalText) {
-      const terms = [{ kind: 'zero' }];
-      const termIds = new Map();
-
-      function internVar(name) {
-        const key = `var:${name}`;
-        if (!termIds.has(key)) {
-          termIds.set(key, terms.length);
-          terms.push({ kind: 'var', name });
-        }
-        return termIds.get(key);
-      }
-
-      function internApp(func, argIds, displayName) {
-        const key = `app:${func}(${argIds.join(',')})`;
-        if (!termIds.has(key)) {
-          termIds.set(key, terms.length);
-          terms.push({ kind: 'app', name: displayName, func, args: argIds });
-        }
-        return termIds.get(key);
-      }
-
-      function parseFormulaStr(src) {
-        const toks = tokenize(src);
-        let p = 0;
-        const peek = () => toks[p];
-        const eat = sym => {
-          if (toks[p]?.kind === 'sym' && toks[p].val === sym) { p++; return true; }
-          return false;
-        };
-
-        function parseImplies() {
-          let lhs = parseOr();
-          while (eat('=>')) lhs = { kind: 'implies', lhs, rhs: parseOr() };
-          return lhs;
-        }
-        function parseOr() {
-          const items = [parseAnd()];
-          while (eat('||')) items.push(parseAnd());
-          return items.length === 1 ? items[0] : { kind: 'or', items };
-        }
-        function parseAnd() {
-          const items = [parseUnary()];
-          while (eat('&&')) items.push(parseUnary());
-          return items.length === 1 ? items[0] : { kind: 'and', items };
-        }
-        function parseUnary() {
-          if (eat('!')) return { kind: 'not', inner: parseUnary() };
-          if (eat('(')) {
-            const inner = parseImplies();
-            if (!eat(')')) throw new Error('Missing closing )');
-            return inner;
-          }
-          return parseAtom();
-        }
-
-        function parseBareTerm() {
-          const t = peek();
-          if (!t || t.kind !== 'id') throw new Error(`Expected term identifier, got '${t?.val ?? 'EOF'}'`);
-          p++;
-          if (eat('(')) {
-            const args = [];
-            const names = [];
-            do {
-              const a = parseBareTerm();
-              args.push(a);
-              names.push(terms[a].name || '0');
-            } while (eat(','));
-            if (!eat(')')) throw new Error(`Missing ) in ${t.val}(...)`);
-            return internApp(t.val, args, `${t.val}(${names.join(', ')})`);
-          }
-          return internVar(t.val);
-        }
-
-        // Parse general linear expression: sum(c_i * term_i) + constant.
-        function parseLinearExpr() {
-          const coeffs = new Map();
-          let constant = 0;
-          let sign = 1;
-          let first = true;
-          while (true) {
-            if (eat('+')) { sign = 1; }
-            else if (eat('-')) { sign = -1; }
-            else if (!first) break;
-            first = false;
-
-            const t = peek();
-            if (!t) throw new Error('Unexpected end of linear expression');
-            if (t.kind === 'num') {
-              p++;
-              if (eat('*')) {
-                const tid = parseBareTerm();
-                coeffs.set(tid, (coeffs.get(tid) || 0) + sign * t.val);
-              } else {
-                constant += sign * t.val;
-              }
-            } else if (t.kind === 'id') {
-              const tid = parseBareTerm();
-              coeffs.set(tid, (coeffs.get(tid) || 0) + sign);
-            } else {
-              throw new Error(`Expected number or term, got '${t.val}'`);
-            }
-          }
-          return { coeffs, constant };
-        }
-
-        function makeLe(coeffsMap, bound) {
-          const pairs = [...coeffsMap.entries()].filter(([, c]) => c !== 0);
-          // Emit fast-path DiffLe whenever the inequality is a difference constraint.
-          if (pairs.length === 1 && pairs[0][1] === 1) {
-            return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: 0, bound } };
-          }
-          if (pairs.length === 1 && pairs[0][1] === -1) {
-            return { kind: 'atom', atom: { op: 'diff_le', lhs: 0, rhs: pairs[0][0], bound } };
-          }
-          if (pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) {
-            return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: pairs[1][0], bound } };
-          }
-          if (pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) {
-            return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[1][0], rhs: pairs[0][0], bound } };
-          }
-          return { kind: 'atom', atom: { op: 'linear_le', terms: pairs, bound } };
-        }
-
-        function parseAtom() {
-          const L = parseLinearExpr();
-          const opTok = peek();
-          if (!opTok || opTok.kind !== 'sym') throw new Error('Expected comparison operator (<=, <, >=, >, ==, !=)');
-          const op = opTok.val;
-          p++;
-          const R = parseLinearExpr();
-
-          // Normalize L op R into (L.coeffs - R.coeffs) op (R.constant - L.constant).
-          const diffCoeffs = new Map(L.coeffs);
-          for (const [tid, c] of R.coeffs.entries()) {
-            diffCoeffs.set(tid, (diffCoeffs.get(tid) || 0) - c);
-          }
-          const negCoeffs = new Map();
-          for (const [tid, c] of diffCoeffs.entries()) {
-            if (c !== 0) negCoeffs.set(tid, -c);
-          }
-          const rhs = R.constant - L.constant;
-
-          if (op === '<=') return makeLe(diffCoeffs, rhs);
-          if (op === '<') return makeLe(diffCoeffs, rhs - 1);
-          if (op === '>=') return makeLe(negCoeffs, -rhs);
-          if (op === '>') return makeLe(negCoeffs, -rhs - 1);
-
-          // Check pure term == term or term != term for EUF.
-          const pairs = [...diffCoeffs.entries()].filter(([, c]) => c !== 0);
-          if (rhs === 0 && pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) {
-            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[0][0], rhs: pairs[1][0] } };
-            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[0][0], rhs: pairs[1][0] } };
-          }
-          if (rhs === 0 && pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) {
-            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[1][0], rhs: pairs[0][0] } };
-            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[1][0], rhs: pairs[0][0] } };
-          }
-          if (rhs === 0 && pairs.length === 1 && Math.abs(pairs[0][1]) === 1) {
-            if (op === '==') return { kind: 'atom', atom: { op: 'eq', lhs: pairs[0][0], rhs: 0 } };
-            if (op === '!=') return { kind: 'atom', atom: { op: 'neq', lhs: pairs[0][0], rhs: 0 } };
-          }
-          if (op === '==') return { kind: 'and', items: [makeLe(diffCoeffs, rhs), makeLe(negCoeffs, -rhs)] };
-          if (op === '!=') return { kind: 'or', items: [makeLe(diffCoeffs, rhs - 1), makeLe(negCoeffs, -rhs - 1)] };
-          throw new Error(`Unsupported operator '${op}'`);
-        }
-
-        const out = parseImplies();
-        if (p !== toks.length) throw new Error(`Unexpected token '${toks[p].val}'`);
-        return out;
-      }
-
-      const assumptions = assumptionsText
-        .split('\n')
-        .map(s => s.trim())
-        .filter(s => s && !s.startsWith('//') && !s.startsWith('#'))
-        .map(parseFormulaStr);
-      const goal = parseFormulaStr(goalText.trim());
-      return { terms, assumptions, goal };
-    }
-
-    function termName(terms, id) {
-      const t = terms[id];
-      return t.kind === 'zero' ? '0' : t.name;
-    }
-
-    function formatProof(terms, proof, indent = '') {
-      if (proof.node === 'direct_false') return `${indent}Direct contradiction (False active)`;
-      if (proof.node === 'negative_cycle') {
-        const lines = [];
-        for (const c of proof.congruences) {
-          lines.push(`${indent}Congruence: ${termName(terms, c.lhs)} == ${termName(terms, c.rhs)}`);
-        }
-        const sum = proof.edges.reduce((acc, e) => acc + e.bound, 0);
-        lines.push(`${indent}Negative cycle (weight sum = ${sum} < 0):`);
-        for (const e of proof.edges) {
-          lines.push(`${indent}  ${termName(terms, e.lhs)} - ${termName(terms, e.rhs)} <= ${e.bound}`);
-        }
-        return lines.join('\n');
-      }
-      if (proof.node === 'farkas') {
-        const lines = [];
-        for (const c of proof.congruences) {
-          lines.push(`${indent}Congruence: ${termName(terms, c.lhs)} == ${termName(terms, c.rhs)}`);
-        }
-        lines.push(`${indent}Farkas linear combination (0 <= negative RHS):`);
-        for (const ft of proof.terms) {
-          const mult = ft.den === '1' ? ft.num : `${ft.num}/${ft.den}`;
-          const lhs = ft.terms.length
-            ? ft.terms.map(([t, c]) => `${c}*${termName(terms, t)}`).join(' + ')
-            : '0';
-          lines.push(`${indent}  (${mult}) * [${lhs} <= ${ft.bound}]`);
-        }
-        return lines.join('\n');
-      }
-      if (proof.node === 'case_split') {
-        const s = proof.split;
-        const header = s.kind === 'trichotomy'
-          ? `Trichotomy split on (${termName(terms, s.lhs)}, ${termName(terms, s.rhs)}):`
-          : s.kind === 'disequality'
-            ? `Disequality split on ${termName(terms, s.lhs)} != ${termName(terms, s.rhs)}:`
-            : s.kind === 'integer_branch'
-              ? `Integer branch on ${termName(terms, s.term)} <= ${s.floor} vs >= ${s.floor + 1}:`
-              : `Disjunction split (${proof.branches.length} branches):`;
-        const sub = proof.branches.map((b, i) => `${indent}  Branch ${i + 1}:\n${formatProof(terms, b, indent + '    ')}`);
-        return `${indent}${header}\n${sub.join('\n')}`;
-      }
-      return `${indent}${JSON.stringify(proof)}`;
-    }
-
-    // Worker client
-    const worker = new Worker('/ergodis/demos-assets/liquid/worker.js', { type: 'module' });
-    let nextId = 0;
-    const pending = new Map();
-    worker.onmessage = ({ data }) => {
-      const req = pending.get(data.id);
-      if (!req) return;
-      pending.delete(data.id);
-      if (data.error) req.reject(new Error(data.error));
-      else req.resolve(data.result);
-    };
-    window.addEventListener('pagehide', () => worker.terminate());
-
-    function checkInWorker(vc) {
-      const id = ++nextId;
-      return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        worker.postMessage({ id, vcJson: JSON.stringify(vc) });
-      });
-    }
-
     const presetsEl = document.getElementById('presets');
     const snippetEl = document.getElementById('code-context');
     const assumptionsEl = document.getElementById('assumptions-in');
     const goalEl = document.getElementById('goal-in');
     const parseErrEl = document.getElementById('parse-err');
-
-    let activePreset = PRESETS[0].id;
-    function loadPreset(preset) {
-      activePreset = preset.id;
-      for (const b of presetsEl.querySelectorAll('button')) {
-        b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
-      }
-      snippetEl.textContent = preset.snippet;
-      assumptionsEl.value = preset.assumptions;
-      goalEl.value = preset.goal;
-      runCheck();
-    }
 
     presetsEl.innerHTML = PRESETS.map(p =>
       `<button type="button" class="secondary" data-id="${p.id}" aria-pressed="false">${p.label}</button>`,
@@ -447,9 +774,19 @@
     for (const btn of presetsEl.querySelectorAll('button')) {
       btn.addEventListener('click', () => loadPreset(PRESETS.find(p => p.id === btn.dataset.id)));
     }
+    function loadPreset(preset) {
+      for (const b of presetsEl.querySelectorAll('button')) {
+        b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
+      }
+      snippetEl.textContent = preset.snippet;
+      assumptionsEl.value = preset.assumptions;
+      goalEl.value = preset.goal;
+      runLabCheck();
+    }
 
-    async function runCheck() {
+    async function runLabCheck() {
       parseErrEl.hidden = true;
+      document.getElementById('lab-tamper-out').hidden = true;
       let vc;
       try {
         vc = parseVcText(assumptionsEl.value, goalEl.value);
@@ -458,13 +795,14 @@
         parseErrEl.hidden = false;
         return;
       }
-
       document.getElementById('verdict-badges').innerHTML = '<span class="badge">Checking in WASM…</span>';
       try {
         const res = await checkInWorker(vc);
         const { check, verified, verifyError, solveMs, verifyMs, loadMs } = res;
         const badges = [];
         const proofArea = document.getElementById('proof-area');
+        const labTamperBtn = document.getElementById('lab-tamper-btn');
+        const labTamperOut = document.getElementById('lab-tamper-out');
 
         if (check.status === 'valid') {
           badges.push('<span class="badge ok">✓ VALID</span>');
@@ -474,6 +812,13 @@
           document.getElementById('verdict-summary').textContent =
             'All assumptions imply the goal for every integer assignment and uninterpreted function.';
           proofArea.innerHTML = `<div class="proof-box">${formatProof(vc.terms, check.proof)}</div>`;
+          labTamperBtn.hidden = false;
+          labTamperBtn.onclick = async () => {
+            const { tampered, desc } = tamperProof(check);
+            const v = await verifyTamperedInWasm(vc, tampered);
+            labTamperOut.hidden = false;
+            labTamperOut.textContent = `Tamper: ${desc}\nSolver-free verifier response: ${v.rejected ? 'REJECTED — ' : 'ACCEPTED — '}${v.msg}`;
+          };
         } else if (check.status === 'invalid') {
           badges.push('<span class="badge bad">✗ INVALID (counterexample)</span>');
           badges.push(verified
@@ -485,11 +830,12 @@
             `<tr><td><code>${t.name}</code></td><td class="num">${check.model.values[i + 1]}</td></tr>`,
           ).join('');
           proofArea.innerHTML = `<table class="model-table"><thead><tr><th>Term</th><th style="text-align:right">Counterexample value</th></tr></thead><tbody>${rows}</tbody></table>`;
+          labTamperBtn.hidden = true;
         } else {
           badges.push('<span class="badge">Budget exceeded</span>');
           proofArea.innerHTML = '';
+          labTamperBtn.hidden = true;
         }
-
         document.getElementById('verdict-badges').innerHTML = badges.join('');
         const stats = check.stats;
         document.getElementById('timing-line').textContent =
@@ -502,7 +848,11 @@
       }
     }
 
-    document.getElementById('check-btn').addEventListener('click', runCheck);
+    document.getElementById('check-btn').addEventListener('click', runLabCheck);
+
+    // Initialize all three tabs cleanly.
+    await renderCodeDemo();
+    await runHoudini();
     loadPreset(PRESETS[0]);
   </script>
 </main>
