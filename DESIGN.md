@@ -66,6 +66,7 @@ implemented finite family.
 | `ergodis-verify` | Independent finite checkers and scoped verification records. Depends on `ergodis-contract` and on neither the solver nor a host. |
 | `ergodis-residual-hitting` | Reusable exact residual-hitting-set kernels used by search and verification backends. |
 | `ergodis-sat` | Public conjunctive normal form (CNF) parsing and core Boolean satisfiability (SAT) types. |
+| `ergodis-ufidl` | Proof-producing `QF_UFLIA` / `QF_UFIDL` (linear integer arithmetic, difference logic, and EUF) refinement-type solver and independent solver-free Farkas / negative-cycle verifier. |
 | `ergodis-rules` | Finite weighted-rule and Boolean Datalog evaluation with checkable closure certificates. |
 | `ergodis-rel-frontend`, `ergodis-rel-driver` | Bounded Rel source frontend, lowering, and layered demand-driven evaluation driver. |
 | `ergodis-modules`, `ergodis-diagnostic` | Versioned executable-provider ABI, manifests, optional native dynamic loader, and shared structured failure envelopes. |

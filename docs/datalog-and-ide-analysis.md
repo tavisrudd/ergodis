@@ -22,11 +22,12 @@ on native servers and inside browser Web Workers.
 | Recursive shortest-path / min-cost blame (min-plus) | ◐ | — | ◐ | ✓ |
 | Exact discrete optimization & multi-budget grids | — | — | ◐ | ✓ |
 | Completeness certificate (proves *non*-reachability) | — | — | — | ✓ (`ergodis-verify`) |
-| Concrete counterexamples for bad shortcuts/rewrites | — | — | ✓ (models) | ✓ |
-| Rich SMT theories (bitvectors, reals, arrays, UF) | — | — | ✓ | — (pair with Z3) |
+| Concrete counterexamples for bad shortcuts/rewrites | – | – | ✓ (models) | ✓ |
+| Liquid refinement types (`QF_UFLIA`: LIA + EUF + diff logic) | – | – | ✓ | ✓ (`ergodis-ufidl`, verified) |
+| Other SMT theories (arrays, bitvectors, strings, quantifiers) | – | – | ✓ | – (pair with Z3) |
 | Stratified negation / general non-monotonic rules | ✓ | ✓ | ✓ | ◐ (bounded Rel; positive core Datalog) |
 
-Legend: `✓` strong native support · `◐` partial / heavy encoding · `—` outside scope.
+Legend: `✓` strong native support · `◐` partial / heavy encoding · `–` outside scope.
 
 ## Worked example: program slicing and shortest blame paths
 
@@ -63,6 +64,13 @@ WASM):
    - [Who can get in](https://tavisrudd.github.io/ergodis/demos/access) —
      recursive Datalog policy audit, completeness proof, minimal fix proposals,
      and recursive minimum-cost path (`RecursiveSession`).
+   - [Pyret → Ergodis WASM](https://tavisrudd.github.io/ergodis/demos/pyret-wasm) —
+     interactive AST dataflow graph driven through a Pyret `runtime-anf`
+     `pauseStack` JS FFI module calling Ergodis Datalog and min-plus WASM
+     workers.
+   - [Liquid refinement types](https://tavisrudd.github.io/ergodis/demos/liquid) —
+     browser-native `QF_UFLIA` refinement-type checker with editable VCs and
+     solver-free Farkas / negative-cycle / counterexample verification.
    - [Check a shortcut](https://tavisrudd.github.io/ergodis/demos/shortcut) —
      how an independent checker proves a proposed reduction safe or refutes it
      with a concrete counterexample.
@@ -102,19 +110,48 @@ Current limits and planned exploration:
   broader **stratified negation and universal quantifiers** beyond positive
   Datalog and bounded Rel.
 
+## Liquid refinement types in browser WASM (`QF_UFLIA`)
+
+For Liquid-style refinement type systems (such as `liquid-shplait` or
+`liquid-fixpoint`), `crates/ufidl` (`ergodis-ufidl`) provides a self-contained,
+proof-producing `QF_UFLIA` solver and independent solver-free verifier compiled
+to both native Rust and browser WebAssembly (`checkUfidlJson` and
+`verifyUfidlJson` in `ergodis_wasm`, adding ~85 KiB gzipped to the WASM
+bundle):
+
+- **Zero-allocation `QF_UFIDL` fast path:** Pure difference-logic obligations
+  (`0 <= i`, `i < len(xs)`, `j == i + 1`, `x != 0`) run through a
+  pre-allocated SPFA negative-cycle kernel (`IdlWorkspace`) with EUF congruence
+  closure and Nelson–Oppen trichotomy splits.
+- **Full `QF_UFLIA` via exact-rational Dual Simplex + branch-and-bound:**
+  General linear integer obligations (`len(append(xs, ys)) == len(xs) + len(ys)`,
+  `2*mid <= lo + hi`, `2*x + 3*y == 5`) run Dutertre–de Moura Dual Simplex with
+  Bland's rule, a two-tier exact rational carrier (`i64/u64` inline fast path
+  with automatic `BigInt` promotion), exact integer GCD tightening, and
+  integer branch-and-bound (`IntegerBranch`).
+- **Independent solver-free verification (`ergodis_ufidl::verify`):** Depends
+  only on the wire contract — never imports Simplex or the solver. Every
+  `Valid` verdict carries a checkable proof tree of negative cycles, Farkas
+  multipliers (verifying exact rational cancellation to `0` and strictly
+  negative RHS), congruence steps, and case splits; every `Invalid` verdict
+  carries a concrete congruent integer counterexample model.
+- **Try it live:** [Liquid refinement types demo](https://tavisrudd.github.io/ergodis/demos/liquid).
+
 ## Pairing Ergodis with Z3 in a type system
 
-Ergodis does **not** try to replace Z3's full SMT-LIB2 theory stack (linear real
-arithmetic, bitvectors, uninterpreted functions, quantifiers). Instead, the two
-complement each other cleanly in an IDE or gradual/refinement type checker:
+Ergodis does **not** try to replace Z3's full SMT-LIB2 theory stack (arrays,
+bitvectors, strings, nonlinear arithmetic, or quantifiers / E-matching).
+Instead, the two complement each other cleanly in an IDE or gradual/refinement
+type checker:
 
 - **Ergodis (in-browser WASM, sub-ms to ms):** Handles the high-frequency
-  structural layer — control-flow/data-flow reachability, program slicing,
-  set-based value flow, shortest blame paths, and finite discrete optimization —
-  with independently checkable certificates and zero server round-trips.
-- **Z3 (SMT backend):** Handles deep theory obligations (refinement predicates,
-  arithmetic invariants, array/bitvector constraints) only on the residual slice
-  that Ergodis's flow analysis identifies as relevant.
+  structural and linear-refinement layer — control-flow/data-flow reachability,
+  program slicing, shortest blame paths, finite discrete optimization, and
+  `QF_UFLIA` refinement obligations — with independently checkable certificates
+  and zero server round-trips.
+- **Z3 (SMT backend):** Handles non-`QF_UFLIA` theory obligations (arrays,
+  bitvectors, strings, nonlinear invariants, quantifiers) only on the residual
+  slice that Ergodis identifies as relevant.
 
 ## Calling the browser WASM engine from JavaScript / TypeScript
 
