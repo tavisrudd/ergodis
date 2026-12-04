@@ -24,6 +24,10 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
 - [Datalog & optimization for IDEs and formal methods](datalog-and-ide-analysis.md):
   browser-native Datalog, shortest min-plus blame paths, completeness
   certificates, pairing with Z3, and student/research project ideas.
+- [Computational mathematics research](computational-mathematics.md):
+  producer/verifier supplements, independent `F_2` rank replays alongside
+  PARI/GP and SageMath, and Lean 4 proof export from recent algebraic-geometry
+  papers.
 - [Optimization guide](../OPTIMIZATION.md): examples and the mathematical model.
 - [Allocation specializations](allocation-specializations.md): choosing an exact
   algorithm for resource-load families.

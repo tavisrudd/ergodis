@@ -75,6 +75,7 @@ and losses) against these tools.
 | Evaluate recursive rules, Datalog, and Rel | [Rule contracts](docs/rule-contract.md) and [Datalog certificates](docs/datalog-certificates.md) | Graph reachability, policy audits, or weighted min-plus queries with independent completeness certificates |
 | Use Ergodis from AI agents or RLVR loops | [AI agent cheatsheet](docs/agent-guide.md) | Routing table, proposer-verifier loops, counterexample feedback, and language-agnostic CLI templates |
 | Build interactive IDEs, model checkers, or formal-methods tools | [IDEs & formal methods guide](docs/datalog-and-ide-analysis.md) | Browser-native Datalog slicing, finite-state safety checking, shortest blame paths, and pairing with Z3 |
+| Use Ergodis in computational mathematics research | [Computational math guide](docs/computational-mathematics.md) | Producer/verifier supplements, independent `F_2` rank replays with PARI/GP, and Lean 4 proof export |
 | Specialized algebraic & domain case studies | [Tailoring Ergodis to domains](docs/domain-case-studies.md) and [CSS distance](docs/css-distance.md) | Storage repair, GPU recovery, supply-chain audits, and exact quantum LDPC code distance |
 
 ## Performance highlights
