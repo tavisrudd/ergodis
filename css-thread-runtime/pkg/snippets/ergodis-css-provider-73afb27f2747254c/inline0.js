@@ -1,0 +1,1 @@
+export function css_monotonic_ms() { return performance.now(); }

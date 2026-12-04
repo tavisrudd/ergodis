@@ -1,0 +1,34 @@
+/* Player vs SRE bot on the Demos page shape. The game's own layout comes from
+   /recovery-game-assets/style.css; this file widens the page for the arena,
+   swaps the game's green and orange for the Demos palette, and tidies the
+   toolbar. */
+
+.demo-page.recovery-game { width: min(80rem, calc(100% - 2rem)); max-width: none; }
+
+/* Healthy and ready states use the accent; reload and parity use umber. */
+.demo-page.recovery-game { --game-green: var(--c-accent); --game-orange: #7a5f45; }
+@media (prefers-color-scheme: dark) { :root:not([data-eg-theme="paper"]) .demo-page.recovery-game { --game-orange: #c2a385; --game-red: #f59680; } }
+:root[data-eg-theme="instrument"] .demo-page.recovery-game { --game-orange: #c2a385; }
+
+.game-hint { max-width: 46rem; margin: 0 0 1rem; padding: .55rem .8rem; border-left: 3px solid var(--c-accent); background: var(--c-surface); color: var(--c-text); font-size: var(--c-fs-small); }
+
+/* Controls on one row; the preparation status gets its own full-width line. */
+.recovery-game .game-toolbar { gap: 10px 12px; margin: 0 0 1rem; }
+.recovery-game .game-toolbar > label { display: flex; align-items: center; gap: 8px; }
+.recovery-game .game-toolbar > span { flex: 1 0 100%; order: 10; font-size: var(--c-fs-small); }
+
+/* The measured time and the game-time wait read as two different things. */
+.recovery-game .latencies .measured strong { color: var(--c-accent); }
+.recovery-game .latencies .game-time { border-left: 1px dashed var(--c-border-2); padding-left: 10px; }
+
+.panel-link { margin: .75rem 0 0; font-size: var(--c-fs-small); color: var(--c-text-2); }
+
+.recovery-game .rule-source code { white-space: nowrap; overflow-x: auto; }
+
+/* The damage meter's native colours include green; use the page palette. */
+.recovery-game .hud meter { appearance: none; background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: 4px; }
+.recovery-game .hud meter::-webkit-meter-bar { background: var(--c-surface-2); border: 0; border-radius: 4px; }
+.recovery-game .hud meter::-webkit-meter-optimum-value { background: var(--c-accent); }
+.recovery-game .hud meter::-webkit-meter-suboptimum-value { background: var(--game-orange); }
+.recovery-game .hud meter::-webkit-meter-even-less-good-value { background: var(--game-red); }
+.recovery-game .hud meter::-moz-meter-bar { background: var(--game-red); }

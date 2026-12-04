@@ -1,0 +1,5 @@
+Ergodis finite Boolean Datalog provider module.
+Copyright (C) 2026 Tavis Rudd <tavis@damnsimple.com>.
+Distributed under the GNU Affero General Public License, version 3 only
+(AGPL-3.0-only); see LICENSE in the Ergodis repository. Third-party
+components retain their respective licenses.

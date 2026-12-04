@@ -1,0 +1,34 @@
+{
+  "abi": 1,
+  "capability": "private.hadamard-construction",
+  "schema": "hadamard-williamson.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "ergodis_hadamard_provider_bg.wasm",
+  "sha256": "aa072b3bfbaec6f3a8894f89a3835119e9663dbd44f43ec5eb5dec5455e210af",
+  "imports": [
+    "wasm-bindgen-rayon-runtime"
+  ],
+  "runtime": "hadamard-rayon.v1",
+  "assets": [
+    {
+      "path": "pkg/ergodis_hadamard_provider.d.ts",
+      "sha256": "102404f73755ec310580a4977fc829a780dcb7401524498611fe847029fdf455"
+    },
+    {
+      "path": "pkg/ergodis_hadamard_provider.js",
+      "sha256": "eb23232a9ed6419603987a633fe44ad6ca1612f4009e2885a69c95fd7857bfd2"
+    },
+    {
+      "path": "pkg/ergodis_hadamard_provider_bg.wasm",
+      "sha256": "aa072b3bfbaec6f3a8894f89a3835119e9663dbd44f43ec5eb5dec5455e210af"
+    },
+    {
+      "path": "pkg/ergodis_hadamard_provider_bg.wasm.d.ts",
+      "sha256": "083b1d7bd9ff4fb65c8fd4f5a26d87fc53c38baf41ab19342f271cd2f09c4014"
+    },
+    {
+      "path": "pkg/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js",
+      "sha256": "9b275d1e8a5081d884c299b7e1fa952b6ce1fab749f5c9f46f77a35956f19b19"
+    }
+  ]
+}

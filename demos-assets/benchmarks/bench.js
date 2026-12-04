@@ -1,0 +1,394 @@
+// Benchmarks: every comparison from the maintained comparison data, grouped
+// by problem family. Wins, losses and the summary are computed by the same
+// functions the claim blocks use (kit/claims.js), from the rows each chart
+// draws, so a verdict cannot disagree with the chart beside it.
+import { BENCHMARK_ORDER as ORDER, FAMILIES, loadComparisons, compareRow, summariseGroup, groupVerdict, incompleteLine, solverFamily, measured, formatMs, formatRatio } from '/ergodis/demos-assets/kit/claims.js';
+import { drawChart } from '/ergodis/core/scaling-chart.js';
+import { bindChartTooltips } from '/ergodis/core/chart-tooltip.js';
+
+const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const spell = n => WORDS[n] ?? n.toLocaleString('en-US');
+
+// Groups shown, in reading order within each family. The process-clock access
+// scaling is superseded here by the operation-clock measurement of the same
+// inputs; claim blocks can still cite it.
+
+// Method notes in visitor words, one short paragraph per group.
+const METHOD = {
+  'matched:datalog-threads': 'Same thirteen inputs, fact files and output digests as the one-thread panel. Ergodis runs at 1, 2, 4, 8 and 12 threads on physical cores; Soufflé 2.5 is compiled with -j so its executable has parallel regions, and runs at the same counts. Each engine shows its fastest count; the other counts are in the data. Z3 4.16 Datalog runs on one thread. Nine rotated rounds, fresh process per sample, timed from process start to exit; geometric means with 95% confidence intervals.',
+  'matched:application-operations': 'Seven fresh-process rounds on the same machine, one worker each. Competitors run through their Python interfaces. Checking the returned answer is timed separately for both sides; every answer was checked. Medians, with the observed minimum and maximum.',
+  'z3:applications-cold': 'Z3 4.16 on one thread with direct integer or XOR constraints, one question per process and a 10 s process limit. Seven rounds; geometric means with 95% confidence intervals.',
+  'z3:applications-batch': 'As above, but each process answers eight questions, so preparation is shared across them. Z3 4.16 on one thread, 10 s process limit.',
+  'matched:root-certified-scheduling': 'Ergodis time includes building and replaying its optimality certificate. CP-SAT 9.14 and Z3 4.16 run through their Python interfaces; Z3 thread counts are configured settings. Seven completed rounds; runs without an answer were repeated three times with a 5 s limit.',
+  'matched:integer-gap-scheduling': 'Ergodis time includes compiling the model and building and checking its proof. CP-SAT and Z3 run through their Python interfaces. Seven completed rounds; runs without an answer were repeated three times with a 5 s limit.',
+  'matched:subset-feasibility': 'Ergodis replays the chosen items against the original input inside the timed region. CP-SAT 9.14 and Z3 4.16 run through their Python interfaces. The Z3 bit-vector encoding covers the full range of signed sums.',
+  'z3:weighted-choices': 'One thread per engine, Z3 solve limit 5 s. Z3 runs with both a pseudo-Boolean and an integer encoding of the loads; Ergodis has one time per input. Geometric means with 95% confidence intervals.',
+  'matched:precedence-budget-grid': 'Each solver must give the shortest schedule for all 16 runner and deploy-slot budgets of each graph. Ergodis prepares once on one worker; CP-SAT 9.14 uses eight workers, either solving each budget separately or seeding each solve with the previous schedule, and the faster mode is compared. Every schedule is replayed against the original precedences and capacities outside the timed region. A grid that is not fully proved gets no speed ratio.',
+  'matched:datalog-z3': 'Same rules and fact files for every engine, and identical answers. Soufflé 2.5 is compiled ahead of time; Z3 4.16 uses its Datalog engine. Nine rounds; geometric means with 95% confidence intervals. Certificate work is excluded.',
+  'datalog:blast': 'Generated dependency registries of increasing size. Soufflé 2.5 is compiled ahead of time; DuckDB answers with recursive SQL. Ergodis, Soufflé and DuckDB run at 1, 2, 4, 8 and 12 threads; Soufflé uses a serial build on one thread and a build compiled with -j above that. The threaded panel keeps the fastest count for each engine and size. The hand-written C search answers only this one query and is drawn for reference, never ranked. Geometric means with 95% confidence intervals. TypeDB is not shown because its client timing includes Python startup.',
+  'datalog:blast_mid': 'As for the core library, with a mid-level framework marked vulnerable, so fewer packages are affected.',
+  'datalog:closure': 'Every package paired with everything it depends on, directly or indirectly. Soufflé 2.5 compiled ahead of time; DuckDB recursive SQL. Thread counts as for the core library. Geometric means with 95% confidence intervals.',
+  'matched:access-complete-proofs': 'Seven rounds after loading. Ergodis time includes building a complete proof of every answer; the other engines return the answers only. Soufflé is compiled ahead of time. Independent checking is separate.',
+  'access:access': 'Ergodis is drawn twice: answers only, and with a complete proof of every answer. The fastest measured thread count is kept for each engine: Ergodis, Soufflé and DuckDB each tried 1 to 12 threads, with Soufflé as a serial build on one thread and a build compiled with -j above that. Medians with observed ranges.',
+};
+// Groups whose clock is not the page's boundary.
+const CLOCK = {
+  process: 'Timed from process start to exit, including reading the input and writing the answer.',
+};
+const FAMILY_INTRO = {
+  datalog: 'Positive Datalog: recursive rules without negation or aggregation, evaluated over generated graphs. Every engine returns the same answer. Only Ergodis also returns a certificate for the whole answer, which an independent checker accepts at every size; the other engines return the answer alone.',
+  access: 'Only Ergodis can also return a complete proof of who can reach each system; where its time includes that proof, the group says so.',
+  budgets: 'One preparation answers all 16 budgets of a schedule; a solver without it solves each budget in turn.',
+};
+// Groups whose Ergodis time includes work the other solvers do not do: what
+// Ergodis also does inside the timed region.
+const PROOF = {
+  'matched:root-certified-scheduling': 'builds and replays a certificate that its schedule is optimal',
+  'matched:integer-gap-scheduling': 'builds and checks a proof of its answer',
+  'matched:access-complete-proofs': 'builds a complete proof of every answer',
+  'matched:subset-feasibility': 'replays its chosen items against the original input',
+  'z3:weighted-choices': 'replays its answer and the records showing no better choice was missed',
+};
+// A row with the "with complete proofs" Ergodis arm standing in for Ergodis.
+const withProofs = row => {
+  const proof = row.arms.find(a => a.key?.startsWith('ergodis_proof'));
+  return proof && {...row, arms: row.arms.filter(a => a.id !== 'ergodis' && a !== proof).concat({...proof, id: 'ergodis', self: false})};
+};
+// A one-thread Datalog row with the certificate's construction added to Ergodis's time.
+const withCertificate = row => {
+  const extra = row.check?.certificate_ms;
+  if (typeof extra !== 'number') return null;
+  return {...row, arms: row.arms.map(a => a.id === 'ergodis' && measured(a) ? {...a, ms: a.ms + extra, interval: a.interval?.map(v => v + extra)} : a)};
+};
+
+/** The highlight above the tally: what Ergodis returns that the others do
+ * not, and how it fares where that work is timed. */
+function proofSummary(panels) {
+  const timed = {win: 0, only: 0, level: 0, loss: 0, behind: 0, none: 0};
+  for (const g of panels) {
+    const rows = PROOF[g.key] ? g.rows : g.rows.map(withProofs).filter(Boolean);
+    for (const row of rows) timed[compareRow(row).outcome]++;
+  }
+  const built = {win: 0, all: 0};
+  for (const g of panels.filter(g => g.source === 'datalog' && g.panel === 'one')) {
+    for (const row of g.rows.map(withCertificate).filter(Boolean)) { built.all++; if (compareRow(row).outcome === 'win') built.win++; }
+  }
+  const total = Object.values(timed).reduce((a, b) => a + b, 0);
+  const parts = [`faster on ${timed.win}`, timed.only && `the only solver to finish on ${timed.only}`, timed.level && `level on ${timed.level}`, `slower on ${timed.loss}`].filter(Boolean);
+  return `<div class="bench-proof-summary"><h3>Ergodis does more work, and still wins most comparisons</h3>
+    <p>The solvers compared here return an answer. Ergodis can also return a certificate with it: a record of how each answer was derived, or why no better one exists, that an independent checker accepts without trusting Ergodis. Without one, a missing row or a claimed optimum has to be taken on trust.</p>
+    ${total ? `<p>In ${total} comparisons, Ergodis’s timed work includes building a proof or checking its own answer. Even so, it is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.</p>` : ''}
+    ${built.all ? `<p>In the positive Datalog scaling charts, the certificate is built outside the timed region. With its construction time added, one-thread Ergodis is still faster than the fastest one-thread competitor at ${built.win === built.all ? `all ${built.all}` : `${built.win} of ${built.all}`} sizes.</p>` : ''}
+    <p>Checking a certificate is the reader’s cost, not the solver’s, so it is reported separately under each group.</p></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Marks: Ergodis in blue, the group's main competitor in magenta, others in
+// grey; each solver family has its own shape, multi-thread variants are hollow.
+
+const SHAPES = ['square', 'triangle', 'diamond', 'cross'];
+const multi = arm => /\b(four|eight|[2-9]|1[0-9]) (threads|workers)\b/.test(arm.label);
+function mark(shape, x, y, colour, hollow, r = 4.5) {
+  const fill = hollow ? 'var(--c-surface)' : colour, s = `fill="${fill}" stroke="${colour}" stroke-width="${hollow ? 1.6 : 1}"`;
+  switch (shape) {
+    case 'square': return `<rect x="${x - r * .85}" y="${y - r * .85}" width="${r * 1.7}" height="${r * 1.7}" rx="1" ${s}/>`;
+    case 'triangle': return `<path d="M${x},${y - r * 1.05}L${x + r},${y + r * .8}L${x - r},${y + r * .8}Z" ${s}/>`;
+    case 'diamond': return `<path d="M${x},${y - r * 1.1}L${x + r * 1.1},${y}L${x},${y + r * 1.1}L${x - r * 1.1},${y}Z" ${s}/>`;
+    case 'cross': return `<path d="M${x - r},${y - r}L${x + r},${y + r}M${x + r},${y - r}L${x - r},${y + r}" stroke="${colour}" stroke-width="2"/>`;
+    default: return `<circle cx="${x}" cy="${y}" r="${r}" ${s}/>`;
+  }
+}
+const markSvg = (style) => `<svg class="mark-key" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">${mark(style.shape, 7, 7, style.colour, style.hollow, 4.5)}</svg>`;
+
+function styles(group) {
+  const families = [];
+  const bestCount = new Map();
+  for (const row of group.rows) {
+    for (const arm of row.arms) if (arm.id !== 'ergodis' && !arm.self && !families.includes(solverFamily(arm))) families.push(solverFamily(arm));
+    const best = compareRow(row).best;
+    if (best) bestCount.set(solverFamily(best), (bestCount.get(solverFamily(best)) ?? 0) + 1);
+  }
+  const rival = group.rival ?? [...bestCount].sort((a, b) => b[1] - a[1])[0]?.[0] ?? families[0];
+  // Within a family the first completed variant is filled, later ones hollow.
+  const variants = new Map();
+  for (const row of group.rows) for (const arm of row.arms) if (measured(arm) && arm.id !== 'ergodis') {
+    const f = solverFamily(arm), list = variants.get(f) ?? [];
+    if (!list.includes(arm.label)) variants.set(f, [...list, arm.label].sort((a, b) => multi({label: a}) - multi({label: b})));
+  }
+  const of = arm => arm.id === 'ergodis'
+    ? {shape: 'circle', colour: 'var(--bx-ergodis)', hollow: false}
+    : {shape: SHAPES[families.indexOf(solverFamily(arm)) % SHAPES.length], colour: solverFamily(arm) === rival ? 'var(--bx-rival)' : 'var(--bx-other)', hollow: (variants.get(solverFamily(arm)) ?? []).indexOf(arm.label) > 0};
+  return of;
+}
+
+// ---------------------------------------------------------------------------
+// The dot chart: one row per input, competitor time divided by Ergodis time
+// on a log axis, so a mark right of the Ergodis line is a solver slower than
+// Ergodis and a mark left of it is faster.
+
+function annotation(c) {
+  const vs = c.best ? escape(solverFamily(c.best)) : '';
+  switch (c.outcome) {
+    case 'win': return [`${formatRatio(c.ratio)} faster`, `than ${vs}`];
+    case 'loss': return [`${formatRatio(c.ratio)} slower`, `than ${vs}`];
+    case 'level': return ['level', `with ${vs}`];
+    case 'only': return ['only Ergodis', 'finished'];
+    case 'behind': return ['Ergodis', 'did not finish'];
+    default: return ['no solver', 'completed'];
+  }
+}
+
+function dotChart(group, width, mode = 'relative') {
+  const time = mode === 'time';
+  const style = styles(group);
+  const W = Math.max(300, Math.min(900, width)), narrow = W < 600;
+  const arms = [...new Map(group.rows.flatMap(r => r.arms).filter(a => !a.self && measured(a)).map(a => [a.label, a])).values()]
+    .sort((a, b) => (b.id === 'ergodis') - (a.id === 'ergodis'));
+  // Relative: each time divided by Ergodis's on the same input. Time: measured times.
+  const values = time ? [] : [1];
+  for (const row of group.rows) {
+    const ours = row.arms.find(a => a.id === 'ergodis');
+    if (!time && !measured(ours)) continue;
+    const scale = time ? 1 : ours.ms;
+    for (const a of row.arms) if (measured(a) && !a.self) values.push(a.ms / scale, ...(a.interval ?? []).map(v => v / scale));
+  }
+  if (!values.length) values.push(1);
+  let lo = Math.floor(Math.log10(Math.min(...values))), hi = Math.ceil(Math.log10(Math.max(...values)));
+  if (!time) { lo = Math.min(-1, lo); hi = Math.max(1, hi); } else if (hi <= lo) hi = lo + 1;
+  const longest = Math.max(...group.rows.map(r => r.human.length));
+  const L = narrow ? 18 : Math.min(W * .42, Math.max(150, longest * 6.3 + 16)), A = narrow ? 104 : 150, R = W - A - 12;
+  const x = v => L + (Math.log10(v) - lo) / (hi - lo) * (R - L);
+  const perRow = narrow ? 50 : 34, top = 10, H = top + group.rows.length * perRow + 50;
+  const ticks = Array.from({length: hi - lo + 1}, (_, i) => 10 ** (lo + i));
+  const tick = v => time ? formatMs(v) : v === 1 ? '1×' : v > 1 ? formatRatio(v) : `1/${formatRatio(1 / v).replace('×', '')}`;
+  const every = Math.max(1, Math.ceil(46 / ((R - L) / (hi - lo))));
+  const grid = ticks.map((v, i) => `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 4}" y2="${H - 46}" class="${!time && v === 1 ? 'one' : ''}"/>${(i + lo) % every === 0 ? `<text x="${x(v)}" y="${H - 30}" text-anchor="middle">${tick(v)}</text>` : ''}`).join('');
+  const rows = group.rows.map((row, i) => {
+    const c = compareRow(row), y = top + i * perRow + (narrow ? 32 : 17);
+    const [a1, a2] = annotation(c);
+    const room = Math.floor((narrow ? W - 24 : L - 18) / 6.1);
+    const text = row.human.length > room ? `${row.human.slice(0, room - 1)}…` : row.human;
+    const label = `<text class="row-label" ${narrow ? `x="${L}" y="${y - 15}"` : `x="${L - 12}" y="${y + 4}" text-anchor="end"`}><title>${escape(row.human)}</title>${escape(text)}</text>`;
+    const ann = `<text class="ann" x="${R + 18}" y="${y - 1}">${a1}</text><text class="ann-sub" x="${R + 18}" y="${y + 12}">${a2}</text>`;
+    const ours = c.ours;
+    if (!time && !measured(ours)) return label + ann;
+    const scale = time ? 1 : ours.ms;
+    const marks = row.arms.filter(a => measured(a) && !a.self).sort((a, b) => (a.id === 'ergodis') - (b.id === 'ergodis')).map(a => {
+      const v = a.ms / scale, st = style(a), cx = x(v);
+      const whisker = a.interval && (time || a.id !== 'ergodis') ? `<line class="whisker" x1="${x(a.interval[0] / scale)}" x2="${x(a.interval[1] / scale)}" y1="${y}" y2="${y}" stroke="${st.colour}"/>` : '';
+      const ratio = a.id === 'ergodis' || !measured(ours) ? '' : a.ms > ours.ms ? `Ergodis ${formatRatio(a.ms / ours.ms)} faster` : `${formatRatio(ours.ms / a.ms)} faster than Ergodis`;
+      const range = a.interval ? `${group.interval === 'observed range' ? 'Observed range' : '95% interval'} ${formatMs(a.interval[0])}–${formatMs(a.interval[1])}` : '';
+      return `${whisker}${mark(st.shape, cx, y, st.colour, st.hollow)}<circle class="chart-hit" cx="${cx}" cy="${y}" r="12" fill="transparent" tabindex="0" role="img" data-solver="${escape(a.label)}" data-time="${escape(formatMs(a.ms))}" data-stat="${group.statistic}" data-ratio="${escape(ratio)}" data-input="${escape(row.human)}" data-range="${escape(range)}" aria-label="${escape(`${row.human}: ${a.label} ${formatMs(a.ms)}${ratio ? `, ${ratio}` : ''}`)}"/>`;
+    }).join('');
+    return label + ann + marks;
+  }).join('');
+  let legendItems;
+  if (arms.length <= 6) {
+    legendItems = arms.map(a => `<span>${markSvg(style(a))}${escape(a.label)}</span>`);
+  } else {
+    const byFamily = new Map();
+    for (const a of arms) {
+      const f = a.id === 'ergodis' ? 'Ergodis' : solverFamily(a);
+      const entry = byFamily.get(f) ?? {arm: a, count: 0};
+      entry.count++;
+      byFamily.set(f, entry);
+    }
+    legendItems = [...byFamily].map(([family, {arm, count}]) => {
+      const st = {...style(arm), hollow: false};
+      const suffix = count > 1 ? ` (${count} settings)` : '';
+      return `<span>${markSvg(st)}${escape(family)}${suffix}</span>`;
+    });
+    legendItems.push(`<span class="legend-hint">hover any mark for encoding &amp; budget</span>`);
+  }
+  const legend = `<div class="legend bench-legend">${legendItems.join('')}</div>`;
+  return `${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escape(group.title)}: ${time ? "each solver's measured time" : "each solver's time relative to Ergodis"} on a log scale">${`<g class="grid">${grid}</g>`}${rows}<text class="axis-caption" x="${R}" y="${H - 6}" text-anchor="end">${time ? 'measured time, log scale' : 'time relative to Ergodis, log scale'} · left is faster</text></svg><div class="comparison-tooltip" role="tooltip" hidden></div>`;
+}
+
+function renderTip(el, t) {
+  const d = t.dataset;
+  el.innerHTML = `<strong class="tooltip-solver">${escape(d.solver)}</strong><div class="tooltip-value"><b>${escape(d.time)}</b><span>${escape(d.stat)}</span></div>${d.ratio ? `<p class="tooltip-ratio">${escape(d.ratio)}</p>` : ''}<div class="tooltip-input">${escape(d.input)}</div>${d.range ? `<small>${escape(d.range)}</small>` : ''}`;
+}
+
+function table(group) {
+  const nameOf = a => a.id === 'ergodis' ? 'Ergodis' : group.scaling ? a.label.replace(/, (one|two|four|eight|\w+) threads?$/, '') : a.label;
+  const arms = [...new Set(group.rows.flatMap(r => r.arms.map(nameOf)))].sort((a, b) => (b === 'Ergodis') - (a === 'Ergodis'));
+  const cell = (row, name) => {
+    const a = row.arms.find(arm => nameOf(arm) === name);
+    if (!a) return '<td>–</td>';
+    if (measured(a)) return `<td class="num">${formatMs(a.ms)}${a.interval ? `<small>${formatMs(a.interval[0])}–${formatMs(a.interval[1])}</small>` : ''}${group.scaling && a.threads > 1 ? `<small>${spell(a.threads)} threads</small>` : ''}</td>`;
+    return `<td class="status">${escape(a.budgets ? `${a.budgets[1]} of 16 budgets proved` : a.status === 'bounded' ? 'no optimum within limit' : a.status === 'timeout' ? 'time limit' : a.status === 'oom' ? 'out of memory' : String(a.status).startsWith('not run') ? 'not run' : a.status)}</td>`;
+  };
+  const verdict = c => annotation(c).join(' ');
+  return `<div class="table-scroll"><table class="bench-table"><thead><tr><th>Input</th>${arms.map(n => `<th class="num">${escape(n)}</th>`).join('')}<th>Result</th></tr></thead><tbody>${group.rows.map(r => `<tr><td>${escape(r.human)}</td>${arms.map(n => cell(r, n)).join('')}<td>${escape(verdict(compareRow(r)))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Scaling groups: time against input size for each engine, one panel per
+// thread setting, drawn by the shared scaling chart.
+
+const SERIES = {
+  one: [
+    {key: 'ergodis', label: 'Ergodis', slot: 'x-erg'},
+    {key: 'ergodis_proof', label: 'Ergodis with complete proofs', slot: 'x-erg', dash: 'dashdot', short: 'Ergodis + proofs'},
+    {key: 'souffle_1', label: 'Soufflé 2.5', slot: 'x-rival'},
+    {key: 'duckdb_1', label: 'DuckDB', slot: 'x-other'},
+    {key: 'z3', label: 'Z3 Datalog', slot: 'x-other', dash: 'dot'},
+    {key: 'lower_bound', label: 'Hand-written C search, for reference', short: 'C search', muted: true, dash: 'dot'},
+  ],
+  best: [
+    {key: 'ergodis_n', label: 'Ergodis', slot: 'x-erg'},
+    {key: 'ergodis_proof_n', label: 'Ergodis with complete proofs', slot: 'x-erg', dash: 'dashdot', short: 'Ergodis + proofs'},
+    {key: 'souffle_n', label: 'Soufflé 2.5', slot: 'x-rival'},
+    {key: 'duckdb_n', label: 'DuckDB', slot: 'x-other'},
+  ],
+};
+
+function drawScaling(el, group, mode = 'relative') {
+  // The y-axis label sits in a caption above the plot, where it cannot be clipped.
+  const caption = el.previousElementSibling?.classList.contains('axis-y') ? el.previousElementSibling : el.insertAdjacentElement('beforebegin', Object.assign(document.createElement('p'), {className: 'axis-y'}));
+  caption.textContent = mode === 'relative' ? 'Time relative to the fastest engine, log scale · lower is better' : 'Time, log scale · lower is better';
+  const series = SERIES[group.panel].filter(s => group.rows.some(r => r.arms.some(a => a.key === s.key)));
+  const relative = mode === 'relative';
+  // Relative: each engine's time divided by the fastest engine's at that input.
+  // Reference lines (a hand-written C search) are drawn but never the baseline.
+  const fastest = r => Math.min(...r.arms.filter(a => series.some(s => s.key === a.key) && measured(a) && !a.reference).map(a => a.ms));
+  const rows = group.rows.map(r => ({x: r.x, ...Object.fromEntries(series.map(s => {
+    const a = r.arms.find(arm => arm.key === s.key);
+    return [s.key, !a ? undefined : measured(a) ? (relative ? a.ms / fastest(r) : a.ms) : a.status === 'oom' ? 'out of memory' : 'time limit'];
+  }))}));
+  const ratioTick = v => v === 1 ? '1×' : v < 1 ? `1/${formatRatio(1 / v).replace('×', '')}` : formatRatio(v);
+  drawChart(el, {
+    rows, series, directLabels: true,
+    ...(relative ? {yFormat: ratioTick, baseline: 1} : {}),
+    label: `${group.title}, ${group.panelTitle.toLowerCase()}: time against input facts for ${series.map(s => s.label).join(', ')}`,
+    valueFormat: (v, row, s) => {
+      if (typeof v !== 'number') return String(v);
+      const r = group.rows.find(gr => gr.x === row.x), a = r.arms.find(arm => arm.key === s.key);
+      return `${relative ? `${formatRatio(v)} the fastest · ${formatMs(a.ms)}` : formatMs(v)}${a?.threads > 1 ? ` · ${spell(a.threads)} threads` : ''}`;
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+
+function groupSection(group, twin) {
+  const clock = group.clock === 'process' ? `<p class="bench-clock">${CLOCK.process}</p>` : '';
+  const proof = PROOF[group.key] ? `<p class="bench-proof">More work, timed: Ergodis also ${escape(PROOF[group.key])}. The other solvers return the answer alone.</p>` : '';
+  const method = `<details class="more"><summary>Method and every time</summary><p>${escape(METHOD[group.key] ?? '')}</p>${[group, twin].filter(Boolean).map(g => `${twin ? `<h4>${escape(g.panelTitle)}</h4>` : ''}${table(g)}`).join('')}</details>`;
+  if (group.scaling) {
+    const panels = [group, twin].filter(Boolean);
+    const lines = panels.map(g => {
+      const fails = incompleteLine(g.rows, g);
+      return `<section class="bench-panel" data-panel="${escape(g.key)}"><h4>${escape(g.panelTitle)}</h4><p class="bench-verdict">${groupVerdict(g)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}<div class="scaling"><div class="bench-plot"></div></div></section>`;
+    }).join('');
+    // More than four lines in a panel need the full width for their end labels.
+    const crowded = Math.max(...panels.map(g => new Set(g.rows.flatMap(r => r.arms.map(arm => arm.key ?? arm.id))).size)) > 4;
+    const last = group.rows.at(-1);
+    const certified = group.rows.map(withCertificate).filter(Boolean);
+    const stillWins = certified.filter(r => compareRow(r).outcome === 'win').length;
+    const cert = last.check?.ms ? `<p class="bench-proof">Only Ergodis returns a certificate. At ${last.human} it is built in ${formatMs(last.check.certificate_ms)} and checked in ${formatMs(last.check.ms)}, outside the times charted${certified.length ? `; with construction added, one-thread Ergodis is still faster ${stillWins === certified.length ? 'at every size' : `at ${stillWins} of ${certified.length} sizes`}` : ''}.</p>` : '';
+    const proofs = group.rows.map(withProofs).filter(Boolean);
+    const proofWins = rows => { const w = rows.filter(r => compareRow(r).outcome === 'win').length; return w === rows.length ? 'at every size' : `at ${w} of ${rows.length} sizes`; };
+    const twinProofs = (twin?.rows ?? []).map(withProofs).filter(Boolean);
+    const proofLine = proofs.length ? `<p class="bench-proof">Only Ergodis can return a complete proof of every answer; its dashed line includes building it. With proofs included, Ergodis is faster than every other engine ${proofWins(proofs)} with one thread each${twinProofs.length ? `, and ${proofWins(twinProofs)} with each engine at its fastest thread count` : ''}.</p>` : '';
+    return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${cert}${proofLine}${scaleToggle()}<div class="bench-panels${crowded ? ' stacked' : ''}" data-mode="relative">${lines}</div>${method}</article>`;
+  }
+  const fails = incompleteLine(group.rows, group);
+  return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${proof}<p class="bench-verdict">${groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${method}</article>`;
+}
+
+function summary(shown) {
+  const panels = shown.flatMap(([g, t]) => [g, t].filter(Boolean));
+  const tally = {win: 0, loss: 0, level: 0, only: 0, behind: 0, none: 0};
+  // Families measured both ways get a row per thread setting.
+  const SPLIT = new Set(['datalog', 'access']);
+  const threaded = g => g.key.endsWith('@threads') || g.key === 'matched:datalog-threads';
+  const rowKey = g => SPLIT.has(g.family) ? `${g.family}:${threaded(g) ? 'threads' : 'one'}` : g.family;
+  const rowOrder = FAMILIES.flatMap(f => SPLIT.has(f.id) ? [{id: f.id, f, title: f.title, parent: true}, {id: `${f.id}:one`, f, title: 'One thread', child: true}, {id: `${f.id}:threads`, f, title: 'With threads', child: true}] : [{id: f.id, f, title: f.title}]);
+  const byFamily = new Map(rowOrder.map(r => [r.id, {...tally}]));
+  const losses = [], levels = [];
+  const twins = new Map(shown.filter(([, t]) => t).map(([g, t]) => [g, t]));
+  // The one-thread Datalog panel's threaded counterpart is its own group, matched by row label.
+  const datalogOne = shown.find(([g]) => g.key === 'matched:datalog-z3')?.[0], datalogThreads = shown.find(([g]) => g.key === 'matched:datalog-threads')?.[0];
+  if (datalogOne && datalogThreads) twins.set(datalogOne, {rows: datalogThreads.rows.map(r => ({...r, x: r.label}))});
+  // How a one-thread loss fares with each engine at its fastest thread count.
+  const withThreads = (g, row) => {
+    if (threaded(g)) return '';
+    const t = twins.get(g);
+    if (!t) return g.family === 'datalog' ? ' Not yet measured with threads.' : '';
+    const twinRow = t.rows.find(r => r.x === (g.scaling ? row.x : row.label));
+    if (!twinRow) return '';
+    const c = compareRow(twinRow);
+    return c.outcome === 'win' ? ` With each engine at its fastest thread count, Ergodis is ${formatRatio(c.ratio)} faster.` : c.outcome === 'loss' ? ` With threads, ${escape(c.best.label)} is still ${formatRatio(c.ratio)} faster.` : c.outcome === 'level' ? ' With threads, the two are level.' : '';
+  };
+  for (const g of panels) for (const r of summariseGroup(g).results) {
+    tally[r.outcome]++; byFamily.get(rowKey(g))[r.outcome]++; if (SPLIT.has(g.family)) byFamily.get(g.family)[r.outcome]++;
+    const where = `${g.title}${g.scaling ? `, ${g.panelTitle.toLowerCase()}` : ''}`;
+    if (r.outcome === 'loss') losses.push({g, r, where});
+    if (r.outcome === 'level') levels.push({g, r, where});
+  }
+  const total = Object.values(tally).reduce((a, b) => a + b, 0);
+  const parts = [`faster on ${tally.win}`, tally.only && `the only solver to finish on ${tally.only}`, tally.level && `level on ${tally.level}`, `slower on ${tally.loss}`].filter(Boolean);
+  const lead = `<p class="bench-lead">Across ${total} measured comparisons, Ergodis is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.${tally.none ? ` On ${spell(tally.none)}, no solver proved every budget.` : ''} Each input counts once per thread setting.</p>`;
+  const rows = rowOrder.map(r => ({...r, t: byFamily.get(r.id)})).filter(({t}) => Object.values(t).some(Boolean));
+  // Faster in green, only finisher in big bold green, level in blue, slower in red; zeros muted.
+  const cell = (n, kind) => `<td class="num${n ? ` tally-${kind}` : ' tally-zero'}">${n}</td>`;
+  const tbl = `<div class="table-scroll"><table class="bench-table bench-tally"><thead><tr><th>Problem family</th><th class="num">Faster</th><th class="num">Only finisher</th><th class="num">Level</th><th class="num">Slower</th></tr></thead><tbody>${rows.map(({f, t, title, child}) => `<tr${child ? ' class="tally-child"' : ''}><td>${child ? escape(title) : `<a href="#family-${f.id}">${escape(title)}</a>`}</td>${cell(t.win, 'win')}${cell(t.only, 'only')}${cell(t.level, 'level')}${cell(t.loss, 'loss')}</tr>`).join('')}</tbody></table></div>`;
+  const item = ({g, r, where}, text, follow = '') => `<li>${text} ${g.scaling ? 'at' : 'on'} ${escape(r.row.human.charAt(0).toLowerCase() + r.row.human.slice(1))} <a href="#${escape(g.anchor)}">(${escape(where)})</a>.${follow}</li>`;
+  const lossList = losses.length ? `<h3>Where it loses</h3><ul class="bench-losses">${losses.map(x => item(x, `${escape(x.r.best.label)}${x.r.best.label.includes(',') ? ',' : ''} is ${formatRatio(x.r.ratio)} faster`, withThreads(x.g, x.r.row))).join('')}</ul>` : '';
+  const levelList = levels.length ? `<h3>Level within the measured spread</h3><ul class="bench-losses">${levels.map(x => item(x, `Ergodis and ${escape(x.r.best.label)}: ${formatMs(x.r.ours.ms)} against ${formatMs(x.r.best.ms)}`)).join('')}</ul>` : '';
+  return `<h2>Where Ergodis wins and where it loses</h2>${lead}${proofSummary(panels)}${tbl}${lossList}${levelList}`;
+}
+
+const modeToggle = () => `<div class="engine-mode chart-mode" role="radiogroup" aria-label="Chart scale"><button type="button" role="radio" data-mode="relative" aria-checked="true">Relative</button><button type="button" role="radio" data-mode="time" aria-checked="false">Time</button></div>`;
+const scaleToggle = () => `<div class="engine-mode chart-mode" role="radiogroup" aria-label="Chart scale"><button type="button" role="radio" data-mode="relative" aria-checked="true">Relative to the fastest</button><button type="button" role="radio" data-mode="time" aria-checked="false">Time</button></div>`;
+
+async function main() {
+  const all = await loadComparisons();
+  const byKey = new Map(all.map(g => [g.key, g]));
+  const shown = ORDER.filter(k => byKey.has(k)).map(k => [byKey.get(k), byKey.get(`${k}@threads`) ?? null]);
+  const missing = ORDER.filter(k => !byKey.has(k));
+  if (missing.length) console.warn('Benchmarks: comparison groups unavailable', missing);
+  document.getElementById('summary').innerHTML = shown.length ? summary(shown) : '<h2>Where Ergodis wins and where it loses</h2><p class="bench-loading">Comparison data is unavailable.</p>';
+  const families = FAMILIES.filter(f => shown.some(([g]) => g.family === f.id));
+  document.getElementById('toc').innerHTML = families.map(f => `<a href="#family-${f.id}">${escape(f.title)}</a>`).join('');
+  document.getElementById('families').innerHTML = families.map(f => `<section class="part bench-family" id="family-${f.id}"><h2>${escape(f.title)}</h2>${FAMILY_INTRO[f.id] ? `<p class="bench-intro">${FAMILY_INTRO[f.id]}</p>` : ''}${shown.filter(([g]) => g.family === f.id).map(([g, t]) => groupSection(g, t)).join('')}</section>`).join('');
+
+  const charts = [...document.querySelectorAll('.bench-chart')];
+  const draw = () => {
+    for (const el of charts) {
+      const g = byKey.get(el.dataset.key);
+      el.innerHTML = dotChart(g, el.clientWidth, el.dataset.mode);
+      bindChartTooltips(el, {tooltipFor: () => el.querySelector('.comparison-tooltip'), render: renderTip});
+    }
+    for (const el of document.querySelectorAll('.bench-panel')) drawScaling(el.querySelector('.bench-plot'), byKey.get(el.dataset.panel), el.closest('.bench-panels')?.dataset.mode);
+  };
+  draw();
+  // Relative / Time: each toggle switches the chart right after it.
+  document.addEventListener('click', event => {
+    const b = event.target.closest('.chart-mode [data-mode]');
+    if (!b) return;
+    const toggle = b.parentElement, chart = toggle.nextElementSibling;
+    for (const x of toggle.children) x.setAttribute('aria-checked', String(x === b));
+    chart.dataset.mode = b.dataset.mode;
+    if (chart.classList.contains('bench-panels')) {
+      for (const el of chart.querySelectorAll('.bench-panel')) drawScaling(el.querySelector('.bench-plot'), byKey.get(el.dataset.panel), chart.dataset.mode);
+      return;
+    }
+    if (chart.chartRedraw) { chart.chartRedraw(); return; }
+    const g = byKey.get(chart.dataset.key);
+    chart.innerHTML = dotChart(g, chart.clientWidth, chart.dataset.mode);
+    bindChartTooltips(chart, {tooltipFor: () => chart.querySelector('.comparison-tooltip'), render: renderTip});
+  });
+  let width = document.getElementById('families').clientWidth, timer;
+  new ResizeObserver(() => {
+    const w = document.getElementById('families').clientWidth;
+    if (w === width) return;
+    width = w; clearTimeout(timer); timer = setTimeout(draw, 80);
+  }).observe(document.getElementById('families'));
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  document.body.dataset.ready = 'true';
+}
+
+main().catch(error => { console.error('Benchmarks failed to render', error); document.body.dataset.ready = 'error'; });

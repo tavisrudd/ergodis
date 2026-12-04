@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "finite.datalog",
+  "schema": "finite-boolean-datalog-rules.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "50626211d545fd5704e70ad790293e64fbc8ea5c9cec2f7c1d925462b7eb910a.wasm",
+  "sha256": "50626211d545fd5704e70ad790293e64fbc8ea5c9cec2f7c1d925462b7eb910a",
+  "imports": []
+}

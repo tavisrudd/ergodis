@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Before the advisory · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/real-dependencies/page.css">
+  <style>
+    .policy { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: .5rem 0 1rem; border: 0; padding: 0; }
+    .policy label { display: inline-flex; gap: .4rem; align-items: center; font-weight: 600; }
+  </style>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page real-deps">
+  <p class="note"><a href="/ergodis/demos/real-dependencies">On real dependency data</a> · prototype, not part of the tour</p>
+  <header class="question">
+    <h1>What beneath our projects should worry us before any advisory does?</h1>
+    <p>A vulnerability scanner sees flaws someone has already reported. Deprecated versions, abandoned packages and releases published days before a lockfile was committed are risks you can see sooner. Real npm lockfiles load into DuckDB in your browser. Ergodis checks a risk policy across every dependency chain and proves the answer complete, then chooses which projects to upgrade within any budget, exactly.</p>
+  </header>
+
+  <div class="lead">
+    <p id="lead" class="answer lead-answer" role="status">Loading the npm dependency graphs and their publish dates into DuckDB…</p>
+    <dl id="figures" class="figures"></dl>
+  </div>
+
+  <details class="more glossary">
+    <summary>Words used here</summary>
+    <dl>
+      <div><dt>Project version</dt><dd>One release of a project, with the dependency graph from its committed lockfile.</dd></div>
+      <div><dt>Snapshot date</dt><dd>When the release commit was made. If that time is unknown or earlier than a locked version's publication, the newest publish date among the lockfile's versions is used instead: a lockfile cannot pin a version published after it was committed.</dd></div>
+      <div><dt>Deprecated</dt><dd>The registry marks the version deprecated today. The flag is current, not as of the snapshot date.</dd></div>
+      <div><dt>Stale</dt><dd>Two or more years between the pinned version's publication and the newest stable version available on the snapshot date.</dd></div>
+      <div><dt>Dormant</dt><dd>The package had published no version for two years before the snapshot date.</dd></div>
+      <div><dt>Fresh</dt><dd>Published less than seven days before the snapshot date: inside the window in which hijacked releases are usually caught and pulled.</dd></div>
+      <div><dt>Budget</dt><dd>Two limits shared by all upgrades: package-version changes and major-version upgrades.</dd></div>
+    </dl>
+  </details>
+
+  <section class="part stage">
+    <h2><span class="n">1</span>Which signals deserve attention?</h2>
+    <p>Before writing a policy, test the signals against what is known. DuckDB counts, for each signal, the flagged package version entries and how many match a known advisory.</p>
+    <p id="rates-answer" class="step-answer">Waiting for the data.</p>
+    <div id="rates" class="table-wrap"></div>
+  </section>
+
+  <section class="part stage">
+    <h2><span class="n">2</span>Write the policy as rules</h2>
+    <p>Choose what counts as a concern. Ergodis applies the rules until nothing changes: a flagged package version is a concern, and so is anything that depends on one. The certificate proves that every other entry has no path to a concern.</p>
+    <fieldset class="policy" id="policy">
+      <legend class="note">Concerns</legend>
+      <label><input type="checkbox" value="deprecated" checked> Deprecated</label>
+      <label><input type="checkbox" value="stale"> Stale</label>
+      <label><input type="checkbox" value="dormant"> Dormant</label>
+      <label><input type="checkbox" value="fresh"> Fresh</label>
+    </fieldset>
+    <pre class="rules"><code id="rules"></code></pre>
+    <p id="carry-answer" class="step-answer">Waiting for the data.</p>
+    <dl id="carry-figures" class="figures"></dl>
+  </section>
+
+  <section class="part stage" id="attribution" hidden>
+    <h2><span class="n">3</span>Where does it enter a project?</h2>
+    <p>A project controls only its direct dependencies, so the useful question is which of them bring the concerns in. One concern can sit under several direct dependencies.</p>
+    <div class="picker compact">
+      <label for="root-search">Find a project version</label>
+      <input id="root-search" type="search" placeholder="Project name or version" autocomplete="off">
+      <p id="root-count" class="picker-count"></p>
+      <ul id="root-suggestions" class="suggestions" aria-label="Project versions"></ul>
+    </div>
+    <p id="carrier-caption" class="chain-note"></p>
+    <div id="carriers" class="table-wrap"></div>
+    <p id="path-caption" class="chain-note"></p>
+    <ol id="path" class="steps" aria-label="Checked dependency chain"></ol>
+  </section>
+
+  <section class="part stage" id="decision" hidden>
+    <h2><span class="n">4</span>Which projects should we upgrade first?</h2>
+    <p>Each project starts at its earliest recorded version and may move to one later release that at least halves its concerns under this policy. Upgrades cost package-version changes and, when they cross one, a major version. Ergodis builds one table that answers every budget, so trading one resource against the other is a lookup rather than a new solve. Cheapest-first takes the cheapest upgrades in order; the exact table keeps competing partial choices.</p>
+    <p id="plan-answer" class="step-answer"></p>
+    <dl id="plan-figures" class="figures"></dl>
+    <div id="plan" hidden>
+      <div class="budget-layout">
+        <div class="budget-map-wrap">
+          <h3>Projects upgraded, for each budget</h3>
+          <div class="map-frame">
+            <span class="axis-y">Major-version upgrades ↑</span>
+            <div id="map" class="budget-map" role="group" aria-label="Projects upgraded by budget"></div>
+          </div>
+          <p class="axis-x">Package-version changes →</p>
+          <p id="map-note" class="note"></p>
+        </div>
+        <div class="selection">
+          <h3 id="selected-title"></h3>
+          <p id="selected-summary"></p>
+          <div id="usage" class="usage"></div>
+          <div id="upgrades" class="table-wrap"></div>
+        </div>
+      </div>
+      <p class="note">In what order should the chosen upgrades ship? A project's new release must wait for another only when its lockfile pins that project's new release. Few of these releases do, so almost any order is already the fastest. <a href="/ergodis/demos/budgets">Every budget at once</a> shows a rollout where order decides the outcome.</p>
+    </div>
+  </section>
+
+  <section class="part">
+    <h2>What was checked</h2>
+    <ul class="checklist" id="checks"><li class="pending">Checks appear when the first answer is ready.</li></ul>
+  </section>
+
+  <section class="part">
+    <h2>Limits</h2>
+    <ul class="limits">
+      <li>A concern is not exposure. Stale or dormant code can be finished and safe; fresh code is usually an ordinary release.</li>
+      <li>An ordinary graph traversal finds the same set of concerns; Ergodis adds the certificate that it is complete.</li>
+      <li>Upgrades maximize the number of projects that halve their concerns; they do not weigh one concern against another or test compatibility.</li>
+      <li>Publish dates and deprecation flags come from deps.dev as the registry stands today: unpublished versions are missing, and a version deprecated after the snapshot date still shows as deprecated.</li>
+      <li>Snapshot dates are committer times, which a rebase can rewrite.</li>
+      <li>The graphs are historical build inventories from committed lockfiles, including development dependencies, not what is deployed today.</li>
+    </ul>
+  </section>
+</main>
+<script type="module" src="/ergodis/demos-assets/recency/app.js"></script>
+</body></html>

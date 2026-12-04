@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.fault-distance",
+  "schema": "sparse-fault-source.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "3e6e5debad65cca2985c19f9e61d872f46c2bb4e7e5b1ebb9d982b0ae8f2f31f.wasm",
+  "sha256": "3e6e5debad65cca2985c19f9e61d872f46c2bb4e7e5b1ebb9d982b0ae8f2f31f",
+  "imports": []
+}

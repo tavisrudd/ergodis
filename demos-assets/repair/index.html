@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rebuild a lost block · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/repair/repair.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>Which fragments should you read to rebuild a lost block?</h1>
+    <p class="timing-scope">Live composition timing: clock includes JSON.</p>
+    <p>A disk failed. Each surviving disk holds two parity fragments, and the lost block is the XOR of some set of them. The read plans multiply with every disk; the exact search for the cheapest one grows only linearly.</p>
+  </header>
+
+  <section class="demo" aria-labelledby="stripe-heading">
+    <h2 id="stripe-heading">Grow the stripe</h2>
+    <div class="control-row">
+      <label for="disks">Surviving disks <input id="disks" type="range" min="0" max="7" step="1" value="3"></label>
+      <output id="disks-value" for="disks">64</output>
+    </div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>possible read plans</dt><dd id="fig-plans">…</dd></div>
+      <div><dt>search steps Ergodis took</dt><dd id="fig-steps" class="accent">…</dd></div>
+      <div><dt>to find the cheapest plan, in your browser</dt><dd id="fig-time">…</dd></div>
+      <div><dt>fragments to read, at minimum</dt><dd id="fig-cost">…</dd></div>
+    </dl>
+    <p id="repair-status" class="status" role="status">Loading the solver…</p>
+
+    <div class="disk-legend" aria-hidden="true">
+      <span><span class="disk"><span class="fragment"><i data-on="1"></i><i></i><i data-on="1"></i><i></i><i></i><i data-on="1"></i><i></i><i></i></span><span class="fragment"><i></i><i data-on="1"></i><i></i><i></i><i data-on="1"></i><i></i><i></i><i></i></span></span>One disk: two fragments, each eight parity bits (filled squares are 1s)</span>
+      <span><span class="disk" data-read="true"><span class="fragment" data-read="true"><i data-on="1"></i><i></i><i data-on="1"></i><i></i><i></i><i data-on="1"></i><i></i><i></i></span><span class="fragment"><i></i><i data-on="1"></i><i></i><i></i><i data-on="1"></i><i></i><i></i><i></i></span></span>Outlined disk: read in the cheapest plan; the coloured fragment is the one read</span>
+    </div>
+    <div id="disk-map" class="disks" role="img" aria-label="Surviving disks; outlined disks are read"></div>
+
+    <div id="proof" class="xor proof" hidden></div>
+    <p id="proof-note" class="status"></p>
+  </section>
+
+  <section class="part" aria-labelledby="scaling-heading">
+    <h2 id="scaling-heading">How fast do plans and steps grow?</h2>
+    <p>Both lines count on the same logarithmic scale; each step up the axis is ten times more. Read plans multiply by four with every disk added. Ergodis never lists them: it tracks the eight-bit XOR a partial plan has built so far, so its steps grow with the number of disks times 256 patterns.</p>
+    <div class="legend"><span><span class="swatch" style="background:var(--c-muted)"></span>Possible read plans</span><span><span class="swatch" style="background:var(--c-accent)"></span>Search steps Ergodis took</span></div>
+    <div id="scaling" class="chart"><p class="status">Solving every stripe size…</p></div>
+    <details class="more"><summary>Table view</summary><table id="scaling-table" class="methods"></table></details>
+  </section>
+
+  <details class="how" data-how="composition"><summary>How it is solved</summary></details>
+
+  <section class="part" aria-labelledby="check-heading">
+    <h2 id="check-heading">What was checked</h2>
+    <p class="check-line"><span class="ok-tag">Replayed</span><span>Every plan on this page is replayed before it is shown: the page recomputes the XOR of the read fragments and compares it with the lost block. The chart's eight stripe sizes are replayed the same way.</span></p>
+    <p>The minimum itself needs no separate search: the finished table of cheapest costs for each of the 256 XOR patterns is the proof that no cheaper plan exists.</p>
+  </section>
+
+  <section class="part" aria-labelledby="compare-heading">
+    <h2 id="compare-heading">Compared with other solvers</h2>
+    <div class="edge">
+      <div><h3>A general solver</h3>
+        <p>Models each fragment as a yes-or-no variable with eight XOR constraints, then searches: it branches on fragments, prunes, and must rule out every cheaper combination before it can call an answer the minimum.</p>
+        <ul><li>Its work depends on how well branching and pruning go, so it can vary sharply between instances.</li><li>Proving the minimum is often the expensive part.</li></ul></div>
+      <div class="ours"><h3>Ergodis</h3>
+        <p>Notices that every partial plan leaves only one of 256 possible XOR patterns. It folds the disks in one at a time, keeping the cheapest way to reach each pattern, so it never branches.</p>
+        <ul><li>Work is a fixed product: <span id="edge-disks">64</span> disks × 256 patterns × 4 read choices. You can predict it before running.</li><li>The finished table is the proof of the minimum, and it hands back the plan that attains it.</li></ul></div>
+    </div>
+    <div class="claim" data-claim="application-operations" data-row="Graph-code search, lift 50,000" data-relation="related" data-note="Both solvers prove that a large graph code has no nonzero error of weight four, an XOR problem of the same kind as this stripe."></div>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>The work grows with the number of XOR patterns, 2<sup>8</sup> here. A lost block of 64 independent bits would have 2<sup>64</sup> patterns, and a SAT or integer solver would be the better tool.</li>
+      <li>Every fragment costs one read in this model; real reads differ in cost by disk, rack and network.</li>
+      <li>Times on this page are one run of WebAssembly in your browser and vary by device; solver comparisons live on the Benchmarks page.</li>
+    </ul>
+  </section>
+
+  <p class="bridge">Here every fragment touches only the eight bits of the lost block. The next chapter uses a richer four-rack stripe, where some fragments also touch bits that must cancel, to show how a shortcut is checked before Ergodis trusts it.</p>
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/repair/app.js"></script>
+</body></html>

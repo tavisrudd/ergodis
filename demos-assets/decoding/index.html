@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What happened? · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/decoding/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>What happened?</h1>
+    <p>A quantum memory cannot be read without destroying it, so it is watched by detectors that fire when something nearby goes wrong. Given which detectors fired, which faults most likely happened, and did they flip the stored bit? The next two chapters ask how many faults the code, and then the full circuit, can take before such a flip goes unseen.</p>
+  </header>
+
+  <section class="answer-part" aria-label="Decode the detector events">
+    <p class="model-note">A distance-5 surface code holds one logical bit for five rounds of measurement, simulated with a 0.1% chance of error per operation. One recorded run fired the detectors shown below.</p>
+    <dl class="figures" aria-live="polite">
+      <div><dt>detectors fired, of <span id="fig-total">120</span></dt><dd id="fig-fired">…</dd></div>
+      <div><dt>stored bit flipped by the likeliest faults</dt><dd id="fig-flip" class="accent">…</dd></div>
+      <div><dt>weight of the likeliest faults, lower is likelier</dt><dd id="fig-weight">…</dd></div>
+      <div><dt>likelier than the best explanation with the other outcome</dt><dd id="fig-margin">…</dd></div>
+      <div><dt>to decode, in your browser</dt><dd id="fig-time">…</dd></div>
+    </dl>
+    <p id="status" class="status" role="status">Loading the decoder…</p>
+
+    <div class="rounds" id="rounds" role="tablist" aria-label="Measurement rounds"></div>
+    <div class="detector-layout">
+      <div class="graph-panel">
+        <div class="dot-legend"><span><i class="fired"></i>Fired detector</span><span><i></i>Quiet detector</span><span><i class="edge"></i>Faults linking the selected detector</span></div>
+        <div id="graph" class="graph" aria-label="Detectors in the selected round. Hover to preview, click to pin, double-click to toggle."></div>
+        <p class="status">Each line is a possible single fault that would fire the two detectors it joins in this round. Faults that link rounds or touch the code's edge are counted in the panel.</p>
+      </div>
+      <aside class="inspector" aria-live="polite">
+        <p id="pin-state" class="status">Pinned. Hover another detector to preview it.</p>
+        <div id="inspect"></div>
+        <div class="primary-actions"><button id="toggle" type="button" disabled>Toggle this detector</button><button id="reset" type="button" disabled>Back to the recorded run</button></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="meaning-heading">
+    <h2 id="meaning-heading">What the answer means</h2>
+    <p id="meaning-weight">Every possible fault has a weight of 32 × ln((1 − p) / p), where p is its probability, so a likely fault is light and a rare one heavy. A set of faults weighs the sum of its members, and a set that is lighter by 32 is e ≈ 2.7 times likelier.</p>
+    <p id="meaning-result">The decoder finds the lightest set of faults that would fire exactly the observed detectors and reports whether that set flips the stored bit. It also finds the lightest set with the opposite effect on the bit; the gap between the two says how confident the decision is.</p>
+    <details class="more"><summary>How the decoder works</summary><p>Each fault fires at most two detectors, so the faults form a graph on the detectors. Ergodis compiles that graph once, then answers each run with an exact minimum-weight perfect matching: it pairs up the fired detectors, or pairs one with the code's edge, along the lightest paths. The answer is the true minimum for the weights as given, not an estimate.</p></details>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>Matching finds the single likeliest set of faults. The most likely logical outcome sums over every set, so in rare cases it can differ.</li>
+      <li>Weights are rounded to whole units of 1/32 so the matcher can use integers.</li>
+      <li>The detector events are simulated, from one sampled run of a generated circuit.</li>
+      <li>No certificate is produced for a decoding: the page shows the exact answer, not a proof of it.</li>
+      <li>One logical bit and at most 4,096 detectors fit the browser decoder.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/decoding/app.js"></script>
+</body></html>

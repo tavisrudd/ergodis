@@ -1,0 +1,55 @@
+/* Every budget at once: the shared budget map and the selected-plan panel. */
+
+.scene-intro { max-width: 46rem; color: var(--c-text-2); }
+.solves-line { margin: .6rem 0 0; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.solves-line strong { color: var(--c-text); font-variant-numeric: tabular-nums; }
+.budget-result { margin-top: 1.5rem; }
+.budget-result > p { max-width: 46rem; font-size: var(--c-fs-small); color: var(--c-text-2); margin: 0 0 .8rem; }
+
+/* Budget map: y title, y ticks, plot; ticks and titles below. */
+.bmap { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: .35rem; max-width: 30rem; }
+.bmap-y-title { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; color: var(--c-muted); font-size: var(--c-fs-meta); }
+.bmap-y-ticks, .bmap-x-ticks { position: relative; color: var(--c-muted); font: var(--c-fs-label)/1 var(--c-font); font-variant-numeric: tabular-nums; }
+.bmap-y-ticks { min-width: 1.6rem; }
+.bmap-y-ticks span { position: absolute; right: 0; transform: translateY(50%); }
+.bmap-x-ticks { height: 1.2rem; margin-top: .3rem; }
+.bmap-x-ticks span { position: absolute; top: 0; transform: translateX(-50%); }
+.bmap-x-title { text-align: center; color: var(--c-muted); font-size: var(--c-fs-meta); }
+.bmap-plot { position: relative; width: 100%; cursor: crosshair; touch-action: manipulation; border-radius: 3px; overflow: hidden; }
+.bmap-plot:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 3px; }
+.bmap-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+.bmap-level { fill: none; stroke: var(--c-text); stroke-opacity: .6; stroke-width: 1.5; vector-effect: non-scaling-stroke; shape-rendering: geometricPrecision; }
+.bmap-gap { fill: none; stroke: var(--c-text-2); stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.bmap-mark { fill: none; stroke: var(--c-text); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.bmap-level-label, .bmap-cell-text { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bmap-level-label { padding: 0 .3rem; border-radius: 3px; background: color-mix(in oklab, var(--c-surface) 85%, transparent); color: var(--c-text); font: 600 var(--c-fs-label)/1.5 var(--c-font); }
+.bmap-cell-text { color: var(--c-text); font: 600 var(--c-fs-small)/1 var(--c-font); }
+.bmap-cell-text[data-dark] { color: var(--c-accent-ink); }
+.bmap-legend { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; color: var(--c-muted); font-size: var(--c-fs-meta); }
+.bmap-legend i { flex: 0 1 8rem; height: 8px; border-radius: 2px; background: linear-gradient(to right, color-mix(in oklab, var(--c-accent) 6%, var(--c-surface-2)), var(--c-accent)); }
+.map-note { margin: .6rem 0 0; font-size: var(--c-fs-meta); color: var(--c-muted); max-width: 30rem; }
+
+/* Selected plan. */
+.selection .whatif { display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0 .3rem; }
+.selection .whatif button { padding: .4rem .75rem; }
+.selection .effect { min-height: 2.6em; }
+.methods td.na { color: var(--c-muted); font-style: italic; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--c-surface-2) 4px 6px); }
+.selection .footnote { font-size: var(--c-fs-meta); color: var(--c-muted); }
+
+/* Rollout schedules: rebuilds in the first series, redeploys in the third. */
+.task-legend [data-kind=deploy], .rounds .task[data-kind=deploy] { --s: var(--c-s3); }
+.schedule-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-top: .4rem; }
+.schedules { margin-top: 1.25rem; }
+.schedules > h3 { margin: 0 0 .2rem; }
+.schedules .rounds .task { overflow-wrap: normal; white-space: nowrap; }
+.schedule-pair h4 { margin: .4rem 0 0; font-size: var(--c-fs-small); }
+.rollout-controls { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; margin: .8rem 0 1rem; }
+.rollout-controls label { display: flex; align-items: center; gap: .5rem; }
+.rollout-controls output { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 1.5rem; }
+
+@media (max-width: 860px) {
+  .bmap { max-width: none; }
+}
+@media (max-width: 560px) {
+  .schedule-pair { grid-template-columns: 1fr; }
+}

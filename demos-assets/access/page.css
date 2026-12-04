@@ -1,0 +1,19 @@
+/* Who can get in: layout touches on top of showcase.css and the kit. */
+.answer-part { margin-top: .5rem; }
+.answer-part .figures { margin: .25rem 0 .5rem; }
+.part.demo { margin-top: 2.25rem; padding-top: 1.25rem; }
+/* The ladder's second series would be amber; use the teal series instead. */
+.ladder-wrap { --c-s2: var(--c-s4); }
+.primary-actions { margin: .75rem 0; }
+/* The trial list shows its first entries until the visitor asks for all. */
+.trials { max-height: none; }
+.show-all { margin-top: .5rem; }
+.claim-follow { color: var(--c-text-2); font-size: var(--c-fs-small); }
+/* Going further: a collapsed coda after the limits. */
+details.coda > summary { cursor: pointer; list-style-position: inside; }
+details.coda > summary h2 { display: inline; font-size: var(--c-fs-h2); margin: 0; color: var(--c-text); }
+details.coda > summary::marker { color: var(--c-muted); }
+details.coda[open] > summary { margin-bottom: .5rem; }
+details.coda > p { max-width: 46rem; color: var(--c-text-2); }
+/* Rules keep one rule per line and scroll sideways on narrow screens. */
+.rules { white-space: pre; }

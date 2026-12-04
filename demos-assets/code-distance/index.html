@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How strong is the code? · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/code-distance/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>How strong is the code?</h1>
+    <p>Decoding explains the faults in one run; code distance asks how many qubit errors it takes to fool the code at all: the smallest set that no parity check notices but that still changes the stored data. The next chapter asks the same of the full circuit that runs the code.</p>
+  </header>
+
+  <section class="answer-part" aria-label="Find the code distance">
+    <div class="chips" role="group" aria-label="Example code" id="examples">
+      <button type="button" data-example="css-qdist-72" aria-pressed="true"><strong>72 qubits</strong><span>the example on How it is solved</span></button>
+      <button type="button" data-example="css-qdist-144" aria-pressed="false"><strong>144 qubits</strong><span>against published solvers</span></button>
+    </div>
+    <p id="source-label" class="model-note">Loading the code…</p>
+    <div class="primary-actions"><button id="run" class="primary" type="button" disabled>Find the distance</button><button id="stop" type="button" hidden>Stop</button></div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>distance: fewest errors that go unnoticed and change the data</dt><dd id="fig-distance" class="accent">…</dd></div>
+      <div><dt>to find and prove it, in your browser</dt><dd id="fig-time">…</dd></div>
+      <div><dt>starting qubits left to search after checked symmetries</dt><dd id="fig-roots">…</dd></div>
+      <div><dt>same search without symmetries</dt><dd id="fig-plain">…</dd></div>
+    </dl>
+    <p id="status" class="status" role="status">Preparing…</p>
+
+    <div class="witness-layout">
+      <div>
+        <h2 class="chart-title">The smallest undetected logical error</h2>
+        <div class="dot-legend"><span><i class="w"></i>Qubit in the error</span><span><i class="left"></i>Qubit, first half</span><span><i class="right"></i>Qubit, second half</span><span><i class="near"></i>Shares a check with the selected qubit</span></div>
+        <div id="layout" class="layout" aria-label="Qubits on the code's layout. Hover to inspect, click to pin."></div>
+        <p id="layout-note" class="status"></p>
+      </div>
+      <aside class="inspector" aria-live="polite"><p id="pin-state" class="status">Hover a qubit to inspect it.</p><div id="inspect"></div></aside>
+    </div>
+
+    <h2 class="chart-title">Starting qubits still to search</h2>
+    <p class="legend"><span class="race-key">With checked symmetries</span><span class="race-key control">Without symmetries</span></p>
+    <div id="chart" class="race-chart"></div>
+    <p class="status">The search grows candidate error sets from one starting qubit at a time. A symmetry of the code maps qubits onto qubits and checks onto checks, so starting qubits that a proved symmetry maps onto each other need searching only once. Ergodis looks for symmetries during the search, checks each against the parity checks, then uses it.</p>
+
+    <details class="more" id="advanced"><summary>Advanced: other codes and your own parity checks</summary>
+      <div class="control-row">
+        <label>Generated toric code <select id="toric"><option value="">Choose…</option><option value="5">50 qubits</option><option value="8">128 qubits</option></select></label>
+        <label>Largest error size to search <input id="radius" type="number" min="1" max="128" value="12"></label>
+      </div>
+      <label>Parity checks as JSON (<code>{"physical": [[0,1,…],…], "logical": [[…],…]}</code>, rows of 0 and 1) <input id="model-file" type="file" accept=".json,application/json"></label>
+    </details>
+  </section>
+
+  <details class="how" data-how="css"><summary>How it is solved</summary></details>
+
+  <section class="part" aria-labelledby="check-heading">
+    <h2 id="check-heading">What was checked</h2>
+    <p>A distance has two halves, and they are proved differently.</p>
+    <ul class="proof-halves">
+      <li><strong>At most <span class="d">d</span>.</strong> The highlighted error is the witness: anyone can confirm with two matrix products that no parity check notices it and that it changes a logical value. Checking it here proves the distance is at most its size.</li>
+      <li><strong>At least <span class="d">d</span>.</strong> The search tried every smaller set of errors and found none that goes unnoticed. That half rests on the exhaustive search in this run; symmetries it used are each checked again below, but the page does not issue a separate certificate for the search itself.</li>
+    </ul>
+    <div class="primary-actions"><button id="verify" type="button" disabled>Check the witness and symmetries</button><button id="download" type="button" disabled>Download the evidence</button></div>
+    <p id="verification" class="status" role="status">Find the distance first.</p>
+  </section>
+
+  <section class="part" aria-labelledby="compare-heading">
+    <h2 id="compare-heading">Compared with other solvers</h2>
+    <p id="published" class="verdict">Published solver results for this code appear after the search.</p>
+    <p id="published-source" class="status"></p>
+    <div class="claim" data-claim="application-operations" data-row="Graph-code search, lift 50,000" data-relation="related"></div>
+    <p class="status">More comparisons are on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>The search covers one error type, bit flips, for the selected code; the other type is a separate search.</li>
+      <li>Only the witness and the symmetries carry certificates. The lower half of the distance rests on the search in this run.</li>
+      <li>Published solver times were measured on other hardware with a 7,200-second limit and a scan to distance 20, so no speed ratio is drawn.</li>
+      <li>Searches stop at the chosen error size or after 90 seconds; a stopped search proves only the bound it reached.</li>
+      <li>Distance counts errors, not their likelihood; it says how many faults the code can absorb, not how often it fails.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/code-distance/app.js"></script>
+</body></html>

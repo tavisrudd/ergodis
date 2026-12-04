@@ -1,0 +1,41 @@
+/* How strong is the circuit: race rows, charts and the certificate summary. */
+.answer-part .control-row label { display: grid; gap: .3rem; font-weight: 500; color: var(--c-text-2); }
+.answer-part .control-row input[type=number] { width: 7rem; }
+.answer-part .control-row .primary-actions { align-self: end; }
+.answer-part .figures { margin: 1rem 0 .5rem; }
+.answer-part .figures dd.open { color: var(--c-text-2); }
+
+.race-rows { margin-top: 1rem; border-top: 1px solid var(--c-border); }
+.race-result { display: grid; grid-template-columns: minmax(12rem, 1.1fr) minmax(10rem, 1fr) minmax(10rem, 1fr); gap: .3rem 1rem; align-items: baseline; padding: .6rem 0; border-bottom: 1px solid var(--c-border); font-size: var(--c-fs-small); }
+.race-result strong { font-weight: 600; color: var(--c-text); }
+.race-result .muted { color: var(--c-muted); }
+.race-key { display: inline-flex; gap: .55rem; align-items: center; color: var(--c-text-2); }
+.race-key::before { content: ''; display: inline-block; width: 1.5rem; border-top: 2px solid var(--c-accent); }
+.race-key.control::before { border-top: 2px dashed var(--c-muted); }
+.legend .race-key { margin-right: 1.25rem; }
+
+.chart-title { font-size: var(--c-fs-h3); margin: 1.25rem 0 .25rem; }
+.race-chart { max-width: 46rem; }
+.race-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.race-chart svg text { font-family: var(--c-font); }
+
+table.summary { border-collapse: collapse; margin: .75rem 0 1rem; font-size: var(--c-fs-small); max-width: 46rem; width: 100%; }
+table.summary th, table.summary td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--c-border); vertical-align: top; }
+table.summary th { color: var(--c-muted); font-weight: 600; width: 10rem; }
+#verification[data-state="passed"] { color: var(--c-accent); }
+#verification[data-state="failed"] { color: var(--c-bad); }
+
+.verdict { font-weight: 600; color: var(--c-text); max-width: 46rem; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+table.methods { border-collapse: collapse; width: 100%; font-size: var(--c-fs-small); }
+table.methods th, table.methods td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--c-border); vertical-align: top; }
+table.methods th { color: var(--c-muted); font-weight: 600; font-size: var(--c-fs-meta); }
+table.methods tr[data-source=run] td:first-child { box-shadow: inset 3px 0 0 var(--c-accent); padding-left: .65rem; }
+table.methods tr[data-first] td { font-weight: 600; }
+
+@media (max-width: 650px) {
+  .race-result { grid-template-columns: 1fr 1fr; }
+  .race-result > .muted { grid-column: 1 / -1; }
+  table.summary th { width: 7rem; }
+}
+.model-note { max-width: 46rem; color: var(--c-text-2); margin: 0 0 1rem; }

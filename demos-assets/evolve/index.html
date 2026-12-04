@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evolve in action · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/evolve/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>Can a solver find its own shortcuts?</h1>
+    <p>Evolve is a tool for agents. It runs beside an exact search, where Evolve or an agent proposes shortcuts, and nothing is used until an independent check proves it safe.</p>
+  </header>
+
+  <ol class="read-strip" aria-label="How to read a race">
+    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two searches, one exact solver.</strong> Dashed runs without Evolve; solid runs with it.</span></li>
+    <li><span class="glyph"><i class="dot"></i></span><span><strong>A dot is a proved shortcut.</strong> It switches in only after the check proves it safe.</span></li>
+    <li><span class="glyph"><i class="clock"></i></span><span><strong>Replayed slowly, timed for real.</strong> Every number is measured time.</span></li>
+  </ol>
+
+  <div class="race-cards" role="radiogroup" aria-label="Choose a race" id="race-cards"></div>
+  <div id="race-panels"></div>
+
+  <details class="how"><summary>How Evolve works</summary>
+    <div class="how-body">
+      <ol class="how-steps">
+        <li><strong>Propose.</strong> Evolve, or an agent working with it, suggests shortcuts drawn from the problem's own constraints: a bound, a symmetry, or a faster way to combine constraints.</li>
+        <li><strong>Check.</strong> A separate checker tests each proposal against the original problem. A counterexample refutes it; otherwise it is proved safe and a certificate records why.</li>
+        <li><strong>Use.</strong> A proved-safe shortcut switches into the running search at its next safe point, without a restart, so the answer is exactly the one the plain search finds.</li>
+      </ol>
+      <p>The <a href="/ergodis/demos/shortcut">Check a shortcut</a> chapter follows one shortcut through the check. The quantum code races use the search explained in <a href="/ergodis/demos/how-it-works#css">How it is solved</a>.</p>
+    </div>
+  </details>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>Times are from one run in your browser, measured once both searches are ready; problem setup is shown separately. They vary between runs and machines. The animation replays the measured run more slowly.</li>
+      <li>A search stopped at its time cap is unresolved: it has not found an answer within the cap, which says nothing about whether one exists.</li>
+      <li>The Hadamard races search one structured family of matrices and stop at the first one that works.</li>
+      <li>The construction race searches a restricted grammar of axis factorizations. The grammar is declared; the factor entries are not supplied. Its answer is proved to satisfy every equation, not to be the only kind of answer.</li>
+      <li>At 128 × 128 the page builds the reused family itself, because the structure-discovery module does not accept a source that large; the matrix is then checked with the same independent row-orthogonality check as the Hadamard races. The two sides of that race run one after the other, each timed from its own start.</li>
+      <li>The quantum code certificates replay the error found and every symmetry used. They do not repeat the exhaustive search showing that no lighter error exists.</li>
+      <li>The pool-sizing jobs are a modelled workload. Both sides build the same capacity table first, which limits the time Evolve can save there.</li>
+    </ul>
+  </section>
+
+  <p class="lab-link"><a href="/ergodis/evolve">Explore every workload in the Evolve lab →</a></p>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/evolve/app.js"></script>
+</body></html>

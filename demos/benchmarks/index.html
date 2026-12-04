@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Benchmarks · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/benchmarks/bench.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page bench-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>How does Ergodis compare with standard solvers?</h1>
+    <p>Every measured comparison in one place, wins and losses alike, computed from the same rows the charts draw.</p>
+  </header>
+
+  <p class="bench-boundary"><strong>Timed from loaded input to answer:</strong> construction, solving and answer extraction included; interpreter startup and imports excluded; proof construction and checking reported separately. Where a group differs, it says so under its title.</p>
+
+  <section class="bench-summary" id="summary" aria-live="polite">
+    <h2>Where Ergodis wins and where it loses</h2>
+    <p class="bench-loading">Loading the comparison data…</p>
+  </section>
+
+  <nav class="bench-toc" id="toc" aria-label="Problem families"></nav>
+  <p class="bench-read">How to read the charts: dot charts place each solver’s time as a multiple of Ergodis’s time on a log scale, so marks right of the blue Ergodis line are slower than Ergodis and marks left of it are faster. Line charts plot time against input size. Whiskers show the measured spread; level means the spreads of Ergodis and the fastest competitor overlap. A solver that did not finish has no mark and no ratio; the line under the group title says why.</p>
+  <div id="families"></div>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/benchmarks/bench.js"></script>
+</body></html>

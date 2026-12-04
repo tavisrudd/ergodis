@@ -1,0 +1,1631 @@
+{
+  "schema": "local-circuit-comparisons.v1",
+  "scope": "Recorded native runs; not concurrent browser contenders or published speed ratios",
+  "reports": {
+    "scip-comparison.json": {
+      "schema": "scip-circuit-comparison.v1",
+      "threads_requested": 3,
+      "cpu_affinity": [
+        0,
+        1,
+        2
+      ],
+      "seconds_per_run": 30,
+      "query": "weight <= 5; zero detector and nonzero logical parity",
+      "samples": [
+        {
+          "model": "projected",
+          "encoding": "xor",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.270848569460213,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "xor",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2244,
+            "constraints": 266,
+            "setup_seconds": 0.006964328698813915,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.026621761731803,
+            "search_seconds": 30.018874,
+            "status": "timelimit",
+            "main_solver_nodes": 3216,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 1006524374491,
+            "cycles": 373730559784,
+            "branches": 192553608436,
+            "branch-misses": 3935407595,
+            "cache-references": 34497753573,
+            "cache-misses": 1142765483
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 85155.3,
+          "artifact_sha256": {
+            "result": "30c74f496d3eee44154dcdbaf44632fbd5f8b4f2f4536aaed8f2eff37c29e43f",
+            "perf": "8e0c94dce8a656b3b908196ba30b3cc43a5a62343540a11f021e941c18399ca8",
+            "log": "25770dace0196a5fa224923bc9e79d659d5e7f2a5554092b3eb88f96da98bbd3"
+          }
+        },
+        {
+          "model": "projected",
+          "encoding": "linear",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.170312218368053,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "linear",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2508,
+            "constraints": 266,
+            "setup_seconds": 0.008667640388011932,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.04705071914941,
+            "search_seconds": 30.038252,
+            "status": "timelimit",
+            "main_solver_nodes": 3325,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 916097282929,
+            "cycles": 354512164508,
+            "branches": 175002542316,
+            "branch-misses": 3970241429,
+            "cache-references": 31199026317,
+            "cache-misses": 857500889
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 81080.45,
+          "artifact_sha256": {
+            "result": "048c8157c6e4a7cc2dc7bd75ff75f4e013acc15e25e74815cab3a8e2faf69507",
+            "perf": "ebb1e8aaacfabd87d6cd369a57cb0ae9029a30afa4a2d005fdc05c3c4b1e62cd",
+            "log": "86f29bfbf0225a2c8700303c8067576be4f6a9fea9b9a1296b946a957e4918e4"
+          }
+        },
+        {
+          "model": "projected",
+          "encoding": "both",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.220456533133984,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "both",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2508,
+            "constraints": 530,
+            "setup_seconds": 0.011322581209242344,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.07007072493434,
+            "search_seconds": 30.061226,
+            "status": "timelimit",
+            "main_solver_nodes": 3377,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 926616565967,
+            "cycles": 354331864564,
+            "branches": 176911582388,
+            "branch-misses": 3997208336,
+            "cache-references": 31570802359,
+            "cache-misses": 863214095
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 80522.14,
+          "artifact_sha256": {
+            "result": "7f23c2db25ecfa8a84d1d4d044bc9a1a114f3fd2a2b767c8959ea1081c511b26",
+            "perf": "794ef15abad513e43765d87e1735f76036139fd1c53f23cc34ab9c4e8f776671",
+            "log": "dccb6ae732e3f4f16f0a13fa39d7e3a660cb64f1855f24789a8d60de9e409539"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "xor",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.771227174438536,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "xor",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 17256,
+            "constraints": 446,
+            "setup_seconds": 0.0696100452914834,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.35373904556036,
+            "search_seconds": 30.323129,
+            "status": "timelimit",
+            "main_solver_nodes": 16,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 1045074705637,
+            "cycles": 395814111687,
+            "branches": 232151122441,
+            "branch-misses": 3297729956,
+            "cache-references": 62255549021,
+            "cache-misses": 3142843126
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 90949.03,
+          "artifact_sha256": {
+            "result": "ac6b762c1732affb6fccaf43f8dd2841dd4f33c0cad26aaab3dabaf754bf6418",
+            "perf": "39eabfb6e878e69a46ee23e34f7181faa6b266b468d325e08dcec332ab021594",
+            "log": "59e177040f4612926cb9408429313df60f38449e1850472da0df025c009c111b"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "linear",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.773219898343086,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "linear",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 17700,
+            "constraints": 446,
+            "setup_seconds": 0.07834754232317209,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.317063394002616,
+            "search_seconds": 30.28462,
+            "status": "timelimit",
+            "main_solver_nodes": 2,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 973839689090,
+            "cycles": 400406153948,
+            "branches": 194922008351,
+            "branch-misses": 3604573706,
+            "cache-references": 60934293364,
+            "cache-misses": 3075990183
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 90899.64,
+          "artifact_sha256": {
+            "result": "641b2080c152a7859696673cf333006dc7797b11e6dd643b9fef784c9e85a3c7",
+            "perf": "2db444e547a596f23eacbedf587c8b0eb23fb5a0a3cef39d02b4f62276793d75",
+            "log": "d5c04315c567e7fb347ee6e6383f6b7234f21a03852d16d0163c5e4afd8c9019"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "both",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 31.023058403283358,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "both",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 17700,
+            "constraints": 890,
+            "setup_seconds": 0.0991326617076993,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.585146539844573,
+            "search_seconds": 30.551925,
+            "status": "timelimit",
+            "main_solver_nodes": 2,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 1024637191898,
+            "cycles": 398656930097,
+            "branches": 221509859965,
+            "branch-misses": 3483689433,
+            "cache-references": 65209371473,
+            "cache-misses": 3032001836
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 91220.61,
+          "artifact_sha256": {
+            "result": "e050e8e964cb59a24c26c09be88222ad9d46d99fc6c7a7b8d7ee6c32afe8e5c8",
+            "perf": "c67ad0e1b306e66316679fb201d962d011dd45acdb20cf56b3045b560f095b04",
+            "log": "3f64cc0b125716fb884949ee7e594825bcc479762b6160d189f5b830a511cd99"
+          }
+        },
+        {
+          "model": "filtered",
+          "encoding": "xor",
+          "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+          "exit_code": 0,
+          "process_seconds": 30.217100108973682,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "xor",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2604,
+            "constraints": 266,
+            "setup_seconds": 0.00849504116922617,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.042948656715453,
+            "search_seconds": 30.033619,
+            "status": "timelimit",
+            "main_solver_nodes": 1598,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 917142026434,
+            "cycles": 369317190689,
+            "branches": 175565012847,
+            "branch-misses": 4573015512,
+            "cache-references": 30274102112,
+            "cache-misses": 1018164044
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 83962.22,
+          "artifact_sha256": {
+            "result": "193ce4b3d0c4f5657ed4c8392d32078b06a59c4fea0779c2183385058fa6eb0f",
+            "perf": "25d2861f81840862d98a1bb2fb6006ae54a64474be62c10c01809edc395aef1d",
+            "log": "dd16d0f11c4584423f962f0cdd45642b9a4cdd5d661af333d214c5634e3ed5cf"
+          }
+        },
+        {
+          "model": "filtered",
+          "encoding": "linear",
+          "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+          "exit_code": 0,
+          "process_seconds": 30.205441620200872,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "linear",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2868,
+            "constraints": 266,
+            "setup_seconds": 0.0102011077105999,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.06079879589379,
+            "search_seconds": 30.051587,
+            "status": "timelimit",
+            "main_solver_nodes": 1258,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 902950773645,
+            "cycles": 364883587686,
+            "branches": 173244086589,
+            "branch-misses": 4479543817,
+            "cache-references": 30368018599,
+            "cache-misses": 1083851324
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 82707.04,
+          "artifact_sha256": {
+            "result": "b5d0b5d2dfb4dfb3793661113ce1e673dff9df8350beff8a7e97bb8e90319f3d",
+            "perf": "65abd4fda61ece666b125e22dcb96e43444039b9ff6458f6882c928789e149c8",
+            "log": "641cf360c9fb1351b264b7bf14a8ecfd525eb460c3506240570cb31591a8cec9"
+          }
+        },
+        {
+          "model": "filtered",
+          "encoding": "both",
+          "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+          "exit_code": 0,
+          "process_seconds": 30.27113892696798,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "both",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2868,
+            "constraints": 530,
+            "setup_seconds": 0.012303571216762066,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.090135142207146,
+            "search_seconds": 30.080893,
+            "status": "timelimit",
+            "main_solver_nodes": 1256,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 902513976200,
+            "cycles": 364208221751,
+            "branches": 173162380094,
+            "branch-misses": 4480970939,
+            "cache-references": 30484969780,
+            "cache-misses": 1077019286
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 82539.41,
+          "artifact_sha256": {
+            "result": "b1ab4fe78602160712169cab714b493b1c621b733bc04836fe6e5855ef6e28af",
+            "perf": "dba3e3634f42e26a72c3ec785c39dcc70ea6bf2dd914d0bbad83975267891439",
+            "log": "6dde130fb62daa7972957d26ea84e94617cc53adbd7d75b7cb45f957c425868b"
+          }
+        }
+      ],
+      "driver_sha256": "7cb1a51b6d44284c1f9f045ca27b41d3d006d993a6d52377b7cff88849d561be"
+    },
+    "scip-cardinality.json": {
+      "schema": "scip-circuit-comparison.v1",
+      "threads_requested": 3,
+      "cpu_affinity": [
+        0,
+        1,
+        2
+      ],
+      "seconds_per_run": 30,
+      "query": "weight <= 5; zero detector and nonzero logical parity",
+      "solver_objective": "cardinality",
+      "samples": [
+        {
+          "model": "projected",
+          "encoding": "xor",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.2815672615543,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "xor",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2244,
+            "constraints": 266,
+            "setup_seconds": 0.0077276285737752914,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.028093857690692,
+            "search_seconds": 30.020644,
+            "status": "timelimit",
+            "main_solver_nodes": 10486,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 860164850914,
+            "cycles": 353489313616,
+            "branches": 167818296971,
+            "branch-misses": 3542024933,
+            "cache-references": 39117561202,
+            "cache-misses": 2949156890
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 79842.72,
+          "artifact_sha256": {
+            "result": "42fe3e496585ae1e60acf913d4bb9beb101ea8db6fabe7fc6ff27e552041e44e",
+            "perf": "7496930500d03c9df6f5c51b547aee9479fbb67b3a2f9f26fd5047167168a5bc",
+            "log": "028b92c92361e6e59081ac7a90177ba002080496206bb4cc8704b64e93ac3e30"
+          }
+        },
+        {
+          "model": "projected",
+          "encoding": "linear",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.221297240816057,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "linear",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2508,
+            "constraints": 266,
+            "setup_seconds": 0.00904898066073656,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.0500056007877,
+            "search_seconds": 30.041727,
+            "status": "timelimit",
+            "main_solver_nodes": 9101,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 768497244471,
+            "cycles": 338464688859,
+            "branches": 150656016859,
+            "branch-misses": 3640710062,
+            "cache-references": 35850162430,
+            "cache-misses": 2758317234
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 76296.95,
+          "artifact_sha256": {
+            "result": "84a57f75404f799fbf6921012623c47cdf7128111142a9e05f61352632c489e9",
+            "perf": "b46cf296853119759c286c63f8f331d46fe1866667809ba824530dced62fd46e",
+            "log": "cb5c19873a56d8b2d46285fda64a432482117dd9e46fc3b017349dd2380cd979"
+          }
+        },
+        {
+          "model": "projected",
+          "encoding": "both",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.270341807045043,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "both",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 2508,
+            "constraints": 530,
+            "setup_seconds": 0.011277593672275543,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.071799331344664,
+            "search_seconds": 30.063176,
+            "status": "timelimit",
+            "main_solver_nodes": 9192,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 771637672311,
+            "cycles": 340526585297,
+            "branches": 151275431487,
+            "branch-misses": 3673820225,
+            "cache-references": 35783028519,
+            "cache-misses": 2770416846
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 76130.85,
+          "artifact_sha256": {
+            "result": "d06e18a65b3c35e635799262a1288f2b729ba4f0067cc49984483ace87a600f2",
+            "perf": "a0eb20eb4e3caeb44c7e27d8b6c6cfdacc0b15af49af5d659c0051e08334a719",
+            "log": "7d64e84f636f8cb21068fde841e5dd246c500a086e4124357e73ea7b4dde5f77"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "xor",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.82383315078914,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "xor",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 17256,
+            "constraints": 446,
+            "setup_seconds": 0.07520222384482622,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.360210181213915,
+            "search_seconds": 30.328894,
+            "status": "timelimit",
+            "main_solver_nodes": 59,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 984591757230,
+            "cycles": 399849792481,
+            "branches": 216828085378,
+            "branch-misses": 2850583952,
+            "cache-references": 70314375596,
+            "cache-misses": 3680882659
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 90960.97,
+          "artifact_sha256": {
+            "result": "4903585f6ef8cd3c6bfd8c8c26d6569933ad3304bf71c0f213cf2ae708d7a588",
+            "perf": "53896e04a2077f8472095a3e4c48da2cd2b3f18e24b264754cb0e0927df89986",
+            "log": "8084fd2d396486719c32a816843e90102daf120de892329a4571496890847880"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "linear",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.773067016154528,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "linear",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 17700,
+            "constraints": 446,
+            "setup_seconds": 0.08267608936876059,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.31455560401082,
+            "search_seconds": 30.282471,
+            "status": "timelimit",
+            "main_solver_nodes": 14,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 955113750042,
+            "cycles": 399651816175,
+            "branches": 187244624585,
+            "branch-misses": 3532630399,
+            "cache-references": 62514452374,
+            "cache-misses": 3285913707
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 90934.29,
+          "artifact_sha256": {
+            "result": "630c9976fcebdb9c2c5cbf31cedae47aaca281710c636b21018ed51c3ec0984c",
+            "perf": "782572219895975f66ddef0a9d896f2e4de62d856723d3962bda2d4c7edc8394",
+            "log": "3f910d3b962a0a187fb2b13b19ff915119948b2ebb2ae51742daff7e20d1e1b0"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "both",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 31.07175648584962,
+          "result": {
+            "pyscipopt_version": "6.2.1",
+            "scip_version": [
+              10,
+              0,
+              2
+            ],
+            "encoding": "both",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "mode": "concurrent",
+            "parameters": {
+              "limits/time": 30.0,
+              "timing/clocktype": 2,
+              "randomization/randomseedshift": 0,
+              "lp/threads": 1,
+              "parallel/minnthreads": 3,
+              "parallel/maxnthreads": 3
+            },
+            "variables": 17700,
+            "constraints": 890,
+            "setup_seconds": 0.10510959941893816,
+            "independent_proof_certificate": false,
+            "search_wall_seconds": 30.582607141695917,
+            "search_seconds": 30.54887,
+            "status": "timelimit",
+            "main_solver_nodes": 30,
+            "solutions": 0,
+            "witness": null,
+            "schema": "independent-scip-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+            "objective": "existence of <= radius intact unit-cost faults, zero detectors, nonzero logical parity"
+          },
+          "perf": {
+            "instructions": 966434247101,
+            "cycles": 401242378013,
+            "branches": 191457340774,
+            "branch-misses": 3553075375,
+            "cache-references": 63328165833,
+            "cache-misses": 3339207680
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 91238.57,
+          "artifact_sha256": {
+            "result": "502188963a3a937a70c77debd645c7d8111b6565a11775d98688b41196f9960a",
+            "perf": "bb0e490f301071020127a605b90547ac3ce15d97fe5ceeb6bda1d3e504366210",
+            "log": "0810a46257a00a4014249d003a894ecf21b0d3a263813116f34c94cc85ffa02f"
+          }
+        }
+      ],
+      "driver_sha256": "6883c6050490ffd64baa5d92a276cb1a65c85ad7b48c245913be43cc339bf172"
+    },
+    "scip-exact-comparison.json": {
+      "schema": "scip-exact-circuit-comparison.v1",
+      "radius": 5,
+      "threads": 1,
+      "cpu_affinity": [
+        0
+      ],
+      "seconds_limit": 30,
+      "presolve": "off: original model required",
+      "separation": "off: direct VIPR proof",
+      "scip_sha256": "eb03ee0264dbf4e2f789ec4bdeae22a8bea005375e90c4282ccc6c9ff39690f8",
+      "vipr_sha256": "b8239ffb78f5c3366f71eb61f2953e708baa0aba9df5c81a9369a579d6184e84",
+      "script_sha256": "dc4ddbcc4757fda0e3cbd53dde06eeb545788e5648fb359c018dbfbe30d1ff63",
+      "exporter_sha256": "ac4a8d3630b3f11d7cb4a9ba2c39b3abbf2e086ea35f917683ff128654f2c607",
+      "samples": [
+        {
+          "model": "projected",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "lp_sha256": "85501bacbf0ec8d3d7da73c9990a9e169f981326db1aa14c1978812eb5d579cd",
+          "lp_bytes": 146148,
+          "export_seconds": 0.018822867423295975,
+          "exit_code": 0,
+          "process_seconds": 30.669122043065727,
+          "status": "solving was interrupted [time limit reached]",
+          "solve_seconds": 30.0,
+          "nodes": 2020.0,
+          "perf": {
+            "instructions": 417097312716,
+            "cycles": 145228367174,
+            "branches": 75612017150,
+            "branch-misses": 704691545,
+            "cache-references": 6467375465,
+            "cache-misses": 445840172
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "peak_rss_kib": "136984",
+          "log_sha256": "26fbb884264b733384846e36832acb56895db4102571d9b8883a5832b96f50b9",
+          "verified_infeasible": false,
+          "proof_bytes": 462564943,
+          "proof_sha256": "9c3ca8386c8eba446ef992655b2898828a18c46aef3535a9cdd5ffc975fda56e",
+          "binding": {
+            "model_bound": true,
+            "variables": 2508,
+            "constraints": 5282,
+            "claim_tokens": [
+              "range",
+              "0",
+              "inf"
+            ]
+          },
+          "compressed_bytes": 78784853,
+          "compressed_sha256": "8c2a392e45432593e9742839be2e9481a867138874b9b6296743af6396237680"
+        },
+        {
+          "model": "filtered",
+          "source_sha256": "0e32d96c11d6747c01e5e536e8e2da9d48d3c988083a454f8bf89d304c4d86b2",
+          "lp_sha256": "b3c3328a708b66d44fb8e50ab99ca8192d0e2cd0c2b8eec4ff0d31add7d455ab",
+          "lp_bytes": 166781,
+          "export_seconds": 0.02052883245050907,
+          "exit_code": 0,
+          "process_seconds": 30.374029298312962,
+          "status": "solving was interrupted [time limit reached]",
+          "solve_seconds": 30.0,
+          "nodes": 2721.0,
+          "perf": {
+            "instructions": 392105878697,
+            "cycles": 146075933734,
+            "branches": 70878551244,
+            "branch-misses": 249203331,
+            "cache-references": 4890273185,
+            "cache-misses": 727819560
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "peak_rss_kib": "142932",
+          "log_sha256": "a06ef7dd0d52f3b8640c130e45770db1b7381a483b661c73c6daa02328420334",
+          "verified_infeasible": false,
+          "proof_bytes": 260794774,
+          "proof_sha256": "69f60c9a72672975aedd1b840c919b6a60ebbf602ac0d422d4bb17c148798915",
+          "binding": {
+            "model_bound": true,
+            "variables": 2868,
+            "constraints": 6002,
+            "claim_tokens": [
+              "range",
+              "0",
+              "inf"
+            ]
+          },
+          "compressed_bytes": 25402243,
+          "compressed_sha256": "f343cea198c2b2086c619623259c8023343e0d2e152bb12e4bbefe0c36984b32"
+        },
+        {
+          "model": "full",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "lp_sha256": "c510dc31995a7f681e34016d22faead0bf84a9e30c58147587d78cf7d6343696",
+          "lp_bytes": 1428177,
+          "export_seconds": 0.26753623876720667,
+          "exit_code": 0,
+          "process_seconds": 30.41553067229688,
+          "status": "solving was interrupted [time limit reached]",
+          "solve_seconds": 30.0,
+          "nodes": 11.0,
+          "perf": {
+            "instructions": 458808021959,
+            "cycles": 146435491998,
+            "branches": 87704191703,
+            "branch-misses": 1439714687,
+            "cache-references": 20241820375,
+            "cache-misses": 839649331
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "peak_rss_kib": "807200",
+          "log_sha256": "0bd85b4ad7371ab50719cdda280eaa5bac380183e5e3aad442a2f1d07035e966",
+          "verified_infeasible": false,
+          "proof_bytes": 12337215,
+          "proof_sha256": "4c3f187cf0f367bbd798b7ad02a0a1ae4a0a86978ee5b356f6c71b06fb983c67",
+          "binding": {
+            "model_bound": true,
+            "variables": 17700,
+            "constraints": 35846,
+            "claim_tokens": [
+              "range",
+              "0",
+              "inf"
+            ]
+          },
+          "compressed_bytes": 2573291,
+          "compressed_sha256": "2e08fb9791677a3231127c4b5a097bc30bf5dcfe9c7b8a7f219fdaf2fb9acb4c"
+        }
+      ]
+    },
+    "highs-comparison.json": {
+      "schema": "highs-circuit-comparison.v1",
+      "threads_requested": 3,
+      "cpu_affinity": [
+        0,
+        1,
+        2
+      ],
+      "seconds_per_run": 30,
+      "query": "weight <= 5; zero detector and nonzero logical parity",
+      "solver_objective": "feasibility",
+      "samples": [
+        {
+          "model": "projected",
+          "encoding": "linear",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.172958778217435,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "feasibility",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "choose"
+            },
+            "setup_seconds": 0.029195889830589294,
+            "search_wall_seconds": 30.007391393184662,
+            "search_seconds": 30.00495481491089,
+            "variables": 2508,
+            "constraints": 266,
+            "mip_nodes": 15990,
+            "mip_dual_bound": 0.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "85501bacbf0ec8d3d7da73c9990a9e169f981326db1aa14c1978812eb5d579cd",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8"
+          },
+          "perf": {
+            "instructions": 402919035849,
+            "cycles": 148412059595,
+            "branches": 66611178342,
+            "branch-misses": 1545862968,
+            "cache-references": 9963934753,
+            "cache-misses": 729486086
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 30931.31,
+          "artifact_sha256": {
+            "result": "1bb06f1d6dc513eaa0d78dc83c0a3e43d11a272a6ceaa0ed42b9e214908c77cf",
+            "perf": "b8aced9ffa93221cd3bea9e3401100ac95b0d4a9e472c46f96b0765d70dd00c3",
+            "log": "1d73bacf524f8410e8c0ccb7d75f682703d43d59955ab99c312136a22bf03ada"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "linear",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.567446121014655,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "feasibility",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "choose"
+            },
+            "setup_seconds": 0.3899986380711198,
+            "search_wall_seconds": 30.038335720077157,
+            "search_seconds": 30.038089275360107,
+            "variables": 17700,
+            "constraints": 446,
+            "mip_nodes": 0,
+            "mip_dual_bound": 0.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "c510dc31995a7f681e34016d22faead0bf84a9e30c58147587d78cf7d6343696",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116"
+          },
+          "perf": {
+            "instructions": 491174349095,
+            "cycles": 149099491972,
+            "branches": 64054466877,
+            "branch-misses": 595089839,
+            "cache-references": 19667265299,
+            "cache-misses": 400266808
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 30968.08,
+          "artifact_sha256": {
+            "result": "f44c9c164c8ab03b7810fdf0e9b55fb274609b964e56e6bf84a7d4540ed779eb",
+            "perf": "3d9d75c54cd8587cd10b5f0c6d5f66d4055b31a7ff0f7c3d6a6a405ae1473ffa",
+            "log": "d4d4f093860ab710be080ddefc2c505d9f2a5bd187afde7ff6a8a32898432714"
+          }
+        }
+      ],
+      "driver_sha256": "70f2e00fa15c94e81e5204cda1436e7a592a530784896e56572d00cfa288d7ac"
+    },
+    "highs-cardinality.json": {
+      "schema": "highs-circuit-comparison.v1",
+      "threads_requested": 3,
+      "cpu_affinity": [
+        0,
+        1,
+        2
+      ],
+      "seconds_per_run": 30,
+      "query": "weight <= 5; zero detector and nonzero logical parity",
+      "solver_objective": "cardinality",
+      "samples": [
+        {
+          "model": "projected",
+          "encoding": "linear",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.168274894356728,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "choose"
+            },
+            "setup_seconds": 0.0305286617949605,
+            "search_wall_seconds": 30.04584449995309,
+            "search_seconds": 30.042269945144653,
+            "variables": 2508,
+            "constraints": 266,
+            "mip_nodes": 4964,
+            "mip_dual_bound": 1.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "f9ee83690f21022d5b7c90d56e60bfcd25272ecf2d130e9cb7be2b949a63f88d",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8"
+          },
+          "perf": {
+            "instructions": 408744283253,
+            "cycles": 150474982011,
+            "branches": 66774551522,
+            "branch-misses": 1590111504,
+            "cache-references": 10421025024,
+            "cache-misses": 654055577
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 31237.32,
+          "artifact_sha256": {
+            "result": "e88d5736307ed7d47ee48f5615153fa97956642e094312629b40ecbc4a86f2ff",
+            "perf": "9ef0c0c35b62c1340c330357ea934eb732fc7b10c7a61f9f567fa8464bbe3852",
+            "log": "f40b24131a23c2add83ad40bdc7fc37db97bfb852305a70fd3adb74b2ee0acab"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "linear",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.57252208609134,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "choose"
+            },
+            "setup_seconds": 0.3871581982821226,
+            "search_wall_seconds": 30.012151311151683,
+            "search_seconds": 30.01189374923706,
+            "variables": 17700,
+            "constraints": 446,
+            "mip_nodes": 2,
+            "mip_dual_bound": 1.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "9446091e827e7f60fb64ae6c19b13c66a913a835cada055388fa89b8dc78864d",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116"
+          },
+          "perf": {
+            "instructions": 516828736990,
+            "cycles": 153287979526,
+            "branches": 72742550132,
+            "branch-misses": 994370356,
+            "cache-references": 18579520803,
+            "cache-misses": 727946205
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 31817.38,
+          "artifact_sha256": {
+            "result": "6b6c698c9a74c9c9820f392c159eb84c4308c05f5ab16dcbc02f9fafe14a6586",
+            "perf": "6f6bc8a564adb92097c791f84c40b5226cbc81c63b349b372a2d90f74d43e08d",
+            "log": "7c05133412d1d2970dfd497f58268cc9378cf29a47030229532397c6bdd36336"
+          }
+        }
+      ],
+      "driver_sha256": "70f2e00fa15c94e81e5204cda1436e7a592a530784896e56572d00cfa288d7ac"
+    },
+    "highs-comparison-parallel-on.json": {
+      "schema": "highs-circuit-comparison.v1",
+      "threads_requested": 3,
+      "cpu_affinity": [
+        0,
+        1,
+        2
+      ],
+      "seconds_per_run": 30,
+      "query": "weight <= 5; zero detector and nonzero logical parity",
+      "solver_objective": "feasibility",
+      "samples": [
+        {
+          "model": "projected",
+          "encoding": "linear",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.176363395527005,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "feasibility",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "on"
+            },
+            "setup_seconds": 0.02864998485893011,
+            "search_wall_seconds": 30.010060472413898,
+            "search_seconds": 30.005751132965088,
+            "variables": 2508,
+            "constraints": 266,
+            "mip_nodes": 18894,
+            "mip_dual_bound": 0.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "85501bacbf0ec8d3d7da73c9990a9e169f981326db1aa14c1978812eb5d579cd",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8"
+          },
+          "perf": {
+            "instructions": 638633514226,
+            "cycles": 244086403541,
+            "branches": 102920537392,
+            "branch-misses": 2426364947,
+            "cache-references": 15191833757,
+            "cache-misses": 1138997139
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 51960.49,
+          "artifact_sha256": {
+            "result": "6943df1652ce24de9b52d1ede2e1f81d01cb478ddb94f3806b3460412430e9d8",
+            "perf": "21058eb5011e1f2dfd9987a71f52c3cb8085ed451f602a81806cdb449c628cd3",
+            "log": "b13d678aae4f1e964b8b7f0fe950acfcbdd7440e189086e22471e2d0d116b109"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "linear",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.621987911872566,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "feasibility",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "on"
+            },
+            "setup_seconds": 0.38953852839767933,
+            "search_wall_seconds": 30.117166506126523,
+            "search_seconds": 30.116936206817627,
+            "variables": 17700,
+            "constraints": 446,
+            "mip_nodes": 0,
+            "mip_dual_bound": 0.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "c510dc31995a7f681e34016d22faead0bf84a9e30c58147587d78cf7d6343696",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116"
+          },
+          "perf": {
+            "instructions": 497142072960,
+            "cycles": 151041666279,
+            "branches": 64841193380,
+            "branch-misses": 602973292,
+            "cache-references": 19941791303,
+            "cache-misses": 403161628
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 31100.4,
+          "artifact_sha256": {
+            "result": "8c1db0dc78fdee90b185857e37d51bc41dd33ae4e53f5f355d783b5f210003a8",
+            "perf": "06a586c47e9664346557b4281502533af0e9c3a76e118554b7fdc98e2b12e409",
+            "log": "d35fb2a01d3efeae727f4cb1a9a44ff9c145e50bb57871d9eb32ea2cb6f4a082"
+          }
+        }
+      ],
+      "driver_sha256": "4f80062d1c2d53d485b9437915f34e91a763e56b1b35f504d18abdb0e55d2512"
+    },
+    "highs-cardinality-parallel-on.json": {
+      "schema": "highs-circuit-comparison.v1",
+      "threads_requested": 3,
+      "cpu_affinity": [
+        0,
+        1,
+        2
+      ],
+      "seconds_per_run": 30,
+      "query": "weight <= 5; zero detector and nonzero logical parity",
+      "solver_objective": "cardinality",
+      "samples": [
+        {
+          "model": "projected",
+          "encoding": "linear",
+          "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8",
+          "exit_code": 0,
+          "process_seconds": 30.172614349983633,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "on"
+            },
+            "setup_seconds": 0.029703856445848942,
+            "search_wall_seconds": 30.02179400064051,
+            "search_seconds": 30.019526481628418,
+            "variables": 2508,
+            "constraints": 266,
+            "mip_nodes": 7197,
+            "mip_dual_bound": 1.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "f9ee83690f21022d5b7c90d56e60bfcd25272ecf2d130e9cb7be2b949a63f88d",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "3a680e4a4caeea6121de1a8ea2d7359fffec8461df0e860c9ba647cafb0fd6e8"
+          },
+          "perf": {
+            "instructions": 663560319263,
+            "cycles": 233899540451,
+            "branches": 106430614488,
+            "branch-misses": 2454924406,
+            "cache-references": 19142920762,
+            "cache-misses": 1112045728
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 50326.32,
+          "artifact_sha256": {
+            "result": "b9d3408397e41af60de9477af98d770bf6e9e11187872c5ab6825bda20f0c1e3",
+            "perf": "7cadbb5423eebefdb1f24282143daf4a9ecab07bcc1171c2e1b41b925c50325a",
+            "log": "f715a05ce51c21a436d9209ea86654023631dacfca24fa52354773f1888954eb"
+          }
+        },
+        {
+          "model": "full",
+          "encoding": "linear",
+          "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116",
+          "exit_code": 0,
+          "process_seconds": 30.541004206053913,
+          "result": {
+            "highs_version": "1.15.1",
+            "status": "Time limit reached",
+            "solver_objective": "cardinality",
+            "radius": 5,
+            "threads_requested": 3,
+            "parameters": {
+              "output_flag": false,
+              "threads": 3,
+              "time_limit": 30.0,
+              "random_seed": 0,
+              "parallel": "on"
+            },
+            "setup_seconds": 0.3862095260992646,
+            "search_wall_seconds": 30.010014221072197,
+            "search_seconds": 30.00976300239563,
+            "variables": 17700,
+            "constraints": 446,
+            "mip_nodes": 1,
+            "mip_dual_bound": 1.0,
+            "mip_gap": null,
+            "witness": null,
+            "lp_sha256": "9446091e827e7f60fb64ae6c19b13c66a913a835cada055388fa89b8dc78864d",
+            "independent_proof_certificate": false,
+            "schema": "independent-highs-fault-model.v1",
+            "source_sha256": "ce2719597471065580718e7418b18fb2aa680e6f52b12325f9e76d6a7013b116"
+          },
+          "perf": {
+            "instructions": 516046121141,
+            "cycles": 153479149971,
+            "branches": 72720118699,
+            "branch-misses": 997538109,
+            "cache-references": 18653008650,
+            "cache-misses": 732450747
+          },
+          "perf_running_percent": {
+            "instructions": 83.0,
+            "cycles": 83.0,
+            "branches": 83.0,
+            "branch-misses": 83.0,
+            "cache-references": 83.0,
+            "cache-misses": 83.0
+          },
+          "task_clock_ms": 31795.17,
+          "artifact_sha256": {
+            "result": "e9b38279708d8aeccc876eec4f77458b5a313624f2068e1d41acfdb85521d098",
+            "perf": "c1a62e30ba8d9666ba43cdec409d20c34e89dc5046c3e6496dbcef1808a229f2",
+            "log": "bc704d83aa5e7ff16c09d270763ac4e6e13dd01226230814010dab7a20d3d4a7"
+          }
+        }
+      ],
+      "driver_sha256": "4f80062d1c2d53d485b9437915f34e91a763e56b1b35f504d18abdb0e55d2512"
+    }
+  }
+}

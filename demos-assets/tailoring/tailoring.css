@@ -1,0 +1,115 @@
+/* What a tailored search can still answer: the four levels and the ledger of
+   questions. Layered on showcase.css; colours come from the theme tokens. */
+
+.demo-page > .figures { margin: 0 0 1.5rem; }
+
+/* The four levels, left to right as in the ledger. */
+.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; list-style: none; margin: 0 0 1.75rem; padding: 0; counter-reset: level; }
+.levels li { counter-increment: level; display: grid; align-content: start; gap: .25rem; padding: .7rem .8rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); min-width: 0; }
+.levels strong { font-size: var(--c-fs-small); }
+.levels strong::before { content: counter(level) " · "; color: var(--c-muted); font-weight: 500; }
+.levels span { font-size: var(--c-fs-meta); color: var(--c-text-2); line-height: 1.45; }
+.levels small { font: 500 var(--c-fs-label)/1.4 var(--c-mono); color: var(--c-muted); margin-top: .15rem; }
+
+.ledger-block > h2 { font-size: var(--c-fs-h2); margin: 0 0 .35rem; }
+.ledger-lede { margin: 0 0 .8rem; color: var(--c-text-2); max-width: 46rem; }
+
+/* The ledger: questions as rows, levels as columns. */
+.ledger-wrap { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); }
+.ledger { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--c-fs-small); }
+.ledger thead th { text-align: left; font-size: var(--c-fs-meta); font-weight: 600; color: var(--c-muted); padding: .55rem .6rem; border-bottom: 1px solid var(--c-border); }
+.ledger thead th:first-child { width: 34%; }
+.ledger tbody th { text-align: left; font-weight: 500; padding: .5rem .6rem; vertical-align: top; color: var(--c-text); }
+.ledger tbody tr + tr > * { border-top: 1px solid var(--c-border); }
+.ledger td { padding: .25rem; vertical-align: top; }
+.ledger .qn { display: inline-block; width: 1.4em; color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.ledger .qt { display: inline; }
+
+.cell { display: flex; align-items: flex-start; gap: .45rem; width: 100%; min-height: 3.1rem; padding: .45rem .5rem; border: 1px solid transparent; border-radius: var(--c-radius); background: none; text-align: left; font-size: var(--c-fs-meta); line-height: 1.35; color: var(--c-text-2); }
+.cell:hover:not(:disabled) { border-color: var(--c-border-2); }
+.cell[aria-pressed=true] { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
+.cell.answers, .cell.rebuild { color: var(--c-text); }
+.cell-text { min-width: 0; overflow-wrap: anywhere; }
+
+.mark { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; font: 700 var(--c-fs-meta)/1 var(--c-font); }
+.mark.answers { background: var(--c-accent); color: var(--c-accent-ink); font-size: 0; }
+.mark.answers::after { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: var(--c-accent-ink); }
+.mark.rebuild { border: 1.5px solid var(--c-accent); color: var(--c-accent); }
+.mark.cannot { border: 1.5px solid var(--c-border-2); color: var(--c-muted); }
+
+/* Lost bits for question 2. */
+.pattern { display: inline-flex; gap: 2px; margin-left: .25rem; vertical-align: middle; }
+.pattern .bit { width: 1.15rem; height: 1.4rem; padding: 0; border-radius: 2px; font: 600 var(--c-fs-label)/1 var(--c-mono); }
+.pattern .bit[aria-pressed=true] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); }
+
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .7rem 0 0; font-size: var(--c-fs-meta); color: var(--c-text-2); }
+.legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.ledger-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 1rem 0 .5rem; }
+.ledger-actions .status { margin: 0; }
+
+/* The answer for the selected cell. */
+.answer-panel { margin-top: .5rem; padding: .9rem 1.1rem; border: 1px solid var(--c-border); border-left: 3px solid var(--c-accent); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); min-height: 5rem; }
+.answer-panel:empty { display: none; }
+.answer-panel h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem; margin: 0 0 .5rem; font-size: var(--c-fs-h3); }
+.answer-panel h3 small { color: var(--c-muted); font-weight: 500; font-size: var(--c-fs-meta); }
+.answer-panel p { margin: .35rem 0; max-width: 46rem; color: var(--c-text-2); }
+.answer-panel .answer-big { display: flex; align-items: center; gap: .55rem; margin: 0 0 .35rem; font: 600 22px/1.2 var(--c-font); letter-spacing: -.02em; color: var(--c-text); }
+.answer-panel .answer-cost { font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-muted); }
+
+@media (max-width: 900px) {
+  .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Narrow screens: each question becomes a block with its four cells in a row. */
+@media (max-width: 640px) {
+  .ledger, .ledger tbody { display: block; }
+  .ledger thead { display: none; }
+  .ledger tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .15rem; padding: .45rem .35rem .35rem; }
+  .ledger tbody tr + tr { border-top: 1px solid var(--c-border); }
+  .ledger tbody tr + tr > * { border-top: 0; }
+  .ledger tbody th { grid-column: 1 / -1; padding: .1rem .25rem .25rem; }
+  .ledger td { padding: 0; }
+  .ledger td::before { content: attr(data-level); display: block; padding: 0 .3rem .1rem; font-size: var(--c-fs-label); color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell { flex-direction: column; gap: .25rem; padding: .35rem .3rem; min-height: 3.6rem; font-size: var(--c-fs-label); }
+}
+@media (max-width: 480px) {
+  .levels { grid-template-columns: 1fr; }
+  .answer-panel { padding: .8rem .85rem; }
+  .answer-panel .answer-big { font-size: var(--c-fs-h2); }
+}
+
+/* The two choice rows above the ledger. */
+.choices { display: grid; gap: .5rem; margin: 0 0 1rem; }
+.pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .4rem; }
+.pick-label { font-size: var(--c-fs-meta); color: var(--c-muted); margin-right: .35rem; min-width: 10.5rem; }
+.pick { padding: .3rem .7rem; border-radius: 999px; font-size: var(--c-fs-meta); }
+.pick small { color: var(--c-muted); font-size: var(--c-fs-label); margin-left: .25rem; }
+.pick[aria-pressed=true] { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); color: var(--c-accent); }
+.pick:disabled { cursor: default; }
+.pick[aria-pressed=true]:disabled { opacity: 1; }
+.levels b.refuted { color: var(--c-bad); font-weight: 600; }
+
+/* Answers a refuted shortcut gets wrong when trusted anyway. */
+.mark.wrong { background: var(--c-bad); color: var(--c-surface); }
+.cell.wrong { color: var(--c-bad); }
+.answer-panel .verdict { color: var(--c-text); }
+.answer-panel .verdict.wrong { color: var(--c-bad); font-weight: 600; }
+@media (max-width: 640px) {
+  .pick-label { width: 100%; min-width: 0; }
+}
+.demo-page [hidden] { display: none !important; }
+
+/* No-free-lunch figure in the intro. */
+.nfl { margin: .5rem 0 1.5rem; max-width: 40rem; }
+.nfl svg { width: 100%; height: auto; display: block; }
+.nfl-axis { stroke: var(--c-text-2); stroke-width: 1.5; }
+.nfl-arrow { fill: var(--c-text-2); }
+.nfl-label { font: 500 12px var(--c-font); fill: var(--c-muted); }
+.nfl-name { font: 600 12.5px var(--c-font); }
+.nfl-general { stroke: var(--c-muted); stroke-width: 2; stroke-dasharray: 6 5; fill: none; }
+.nfl-general-t { fill: var(--c-muted); }
+.nfl-a { stroke: var(--c-accent); stroke-width: 2.5; fill: color-mix(in srgb, var(--c-accent) 12%, transparent); }
+.nfl-a-t { fill: var(--c-accent); }
+.nfl-b { stroke: var(--c-s3, #762577); stroke-width: 2.5; fill: color-mix(in srgb, var(--c-s3, #762577) 12%, transparent); }
+.nfl-b-t { fill: var(--c-s3, #762577); }
+.nfl figcaption { font-size: var(--c-fs-small); color: var(--c-text-2); margin-top: .3rem; }

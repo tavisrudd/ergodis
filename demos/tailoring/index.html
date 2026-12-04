@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What a tailored search can still answer · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/tailoring/tailoring.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>What can a tailored search still answer?</h1>
+    <p class="timing-scope">Live composition timing: clock includes JSON.</p>
+    <p>No search procedure is best at every question: one that is fast for one kind of question pays for it on others. Below, the storage stripe from the shortcut chapter is tailored in three steps, and each step gives up some questions to answer the rest faster.</p>
+  </header>
+
+  <figure class="nfl">
+    <svg viewBox="0 0 560 230" role="img" aria-labelledby="nfl-cap">
+      <line class="nfl-axis" x1="48" y1="196" x2="540" y2="196"/>
+      <line class="nfl-axis" x1="48" y1="196" x2="48" y2="18"/>
+      <path class="nfl-arrow" d="M540 196 l-8 -4 v8 z M48 18 l-4 8 h8 z"/>
+      <text class="nfl-label" x="294" y="222" text-anchor="middle">kind of question</text>
+      <text class="nfl-label" x="20" y="107" text-anchor="middle" transform="rotate(-90 20 107)">speed and correctness</text>
+      <path class="nfl-general" d="M56 132 H532"/>
+      <text class="nfl-name nfl-general-t" x="532" y="124" text-anchor="end">general search</text>
+      <path class="nfl-a" d="M56 184 C130 184 140 184 160 160 C178 138 184 62 200 62 C216 62 222 138 240 160 C258 184 300 184 532 184"/>
+      <text class="nfl-name nfl-a-t" x="200" y="50" text-anchor="middle">tailored for one question</text>
+      <path class="nfl-b" d="M56 188 C300 188 330 188 352 168 C366 152 372 34 384 34 C396 34 402 152 416 168 C436 188 470 188 532 188"/>
+      <text class="nfl-name nfl-b-t" x="384" y="24" text-anchor="middle">tailored for another</text>
+    </svg>
+    <figcaption id="nfl-cap">No free lunch: a search tailored to one kind of question is far faster there and slower, or unable to answer correctly, elsewhere. The ledger below shows exactly which questions each tailoring step keeps and which it gives up.</figcaption>
+  </figure>
+
+  <dl class="figures" aria-live="polite">
+    <div><dt>questions the original problem answers</dt><dd id="fig-original">…</dd></div>
+    <div><dt id="fig-table-label">questions the compiled table answers as built</dt><dd id="fig-table">…</dd></div>
+    <div><dt>one exact solve of the original</dt><dd id="fig-solve">…</dd></div>
+    <div><dt>one lookup in the compiled table</dt><dd id="fig-lookup" class="accent">…</dd></div>
+  </dl>
+
+  <div class="choices">
+    <div class="pick-row" role="group" aria-labelledby="chips-shortcut">
+      <span id="chips-shortcut" class="pick-label">Shortcut at level 2</span>
+      <button type="button" class="pick" data-shortcut="3" aria-pressed="true" disabled>Never read neighbour-stripe parity <small>…</small></button>
+      <button type="button" class="pick" data-shortcut="2" aria-pressed="false" disabled>Never read global parity <small>…</small></button>
+      <button type="button" class="pick" data-shortcut="1" aria-pressed="false" disabled>Never read the second local parity <small>…</small></button>
+    </div>
+    <div class="pick-row" role="group" aria-labelledby="chips-target">
+      <span id="chips-target" class="pick-label">Compile the table for</span>
+      <button type="button" class="pick" data-target="fewest" aria-pressed="true" disabled>Fewest reads per pattern</button>
+      <button type="button" class="pick" data-target="all" aria-pressed="false" disabled>Every cheapest repair per pattern</button>
+      <button type="button" class="pick" data-target="costs" aria-pressed="false" disabled>Any read costs</button>
+    </div>
+  </div>
+
+  <ol class="levels" aria-label="The same stripe at four levels">
+    <li><strong>Original</strong><span>Every fragment and every read plan, any read costs.</span><small id="size-1">65,536 plans · 13 bits</small></li>
+    <li><strong>Shortcut</strong><span id="level-2-text">“Never read neighbour-stripe parity”, proposed by a human or an agent and proved safe for this lost block.</span><small id="size-2">…</small></li>
+    <li><strong id="level-3-name">Nine bits</strong><span id="level-3-text">The four neighbour bits are always zero now, so the solver stops tracking them.</span><small id="size-3">…</small></li>
+    <li><strong>Compiled table</strong><span id="level-4-text">The cheapest cost and one cheapest plan for every lost-bit pattern, at these read costs.</span><small id="size-4">…</small></li>
+  </ol>
+
+  <section class="ledger-block" aria-labelledby="ledger-heading">
+    <h2 id="ledger-heading">Seven questions, four levels</h2>
+    <p class="ledger-lede">Select a cell to ask that question at that level. It runs live, or says what that level no longer knows.</p>
+    <div class="ledger-wrap">
+      <table class="ledger" id="ledger">
+        <thead><tr><th scope="col">Question</th><th scope="col" data-level-head="0">1 · Original</th><th scope="col" data-level-head="1">2 · Shortcut</th><th scope="col" data-level-head="2">3 · Nine bits</th><th scope="col" data-level-head="3">4 · Table</th></tr></thead>
+        <tbody id="ledger-body"></tbody>
+      </table>
+    </div>
+    <p class="legend"><span><b class="mark answers" aria-hidden="true">●</b> answers here</span><span><b class="mark rebuild" aria-hidden="true">↻</b> answers once this level is prepared again</span><span><b class="mark cannot" aria-hidden="true">×</b> cannot: the information is gone</span><span id="legend-wrong" hidden><b class="mark wrong" aria-hidden="true">!</b> wrong if the refuted shortcut is trusted</span></p>
+    <div class="ledger-actions"><button id="run-all" type="button" disabled>Ask every answerable cell</button><span id="ledger-status" class="status" role="status">Proving the shortcut and compiling the table…</span></div>
+    <div id="answer" class="answer-panel" aria-live="polite"></div>
+  </section>
+
+  <section class="part" aria-labelledby="check-heading">
+    <h2 id="check-heading">What was checked</h2>
+    <p class="check-line"><span id="check-shortcut-tag" class="ok-tag">Proved safe</span><span id="check-shortcut">The neighbour-parity shortcut is checked against all 65,536 plans for this lost block when the page loads, and again for each new lost block or cost setting.</span></p>
+    <p class="check-line"><span id="check-table-tag" class="ok-tag">Compiled</span><span id="check-table">The table matches an exhaustive search for all 256 lost-bit patterns before it is used.</span></p>
+    <p class="check-line"><span class="ok-tag">Replayed</span><span>Every repair a level returns is replayed on the full 13-bit stripe, and its cost recounted, before it is shown.</span></p>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>The solver keeps one cheapest plan for each state it reaches. Every cheapest repair and the second-cheapest repair are found here by listing each plan a level holds, which suits only small problems.</li>
+      <li id="limit-check">A shortcut’s proof names one lost block and one cost setting, so a new block or new costs repeat the check. The check never reads costs, so here it always passes again.</li>
+      <li id="limit-page" hidden>Tables marked as built by this page come from listing every plan in page code, not from the Ergodis compiler; they are checked against the same exhaustive search.</li>
+      <li id="limit-costs" hidden>The any-costs table handles any non-negative cost per fragment kind, not a separate cost for each rack.</li>
+      <li>Times are single live runs in your browser, measured inside each engine; they show the trade, not a benchmark.</li>
+    </ul>
+  </section>
+
+  <section class="part" aria-labelledby="ledger-close">
+    <h2 id="ledger-close">Every prepared representation keeps a ledger</h2>
+    <p>Ergodis records, for each prepared representation, exactly which questions it still supports: a shortcut’s certificate names the lost block and costs it was checked for, the nine-bit state covers only patterns whose dropped bits are zero, and a compiled table covers the patterns and costs it was built from. That record is what keeps a question away from a representation that can no longer decide it; <span id="close-tail">the last two rows show the wrong answers a tailored search gives when asked anyway.</span></p>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/tailoring/app.js"></script>
+</body></html>

@@ -1,0 +1,9 @@
+/* Who is affected: layout touches on top of showcase.css and the kit. */
+.answer-part { margin-top: .5rem; }
+.answer-part .figures { margin: .25rem 0 .5rem; }
+.part.demo { margin-top: 2.25rem; padding-top: 1.25rem; }
+/* The ladder's second series would be amber; use the teal series instead. */
+.ladder-wrap { --c-s2: var(--c-s4); }
+.primary-actions { margin: .75rem 0; }
+/* Rules keep one rule per line and scroll sideways on narrow screens. */
+.rules { white-space: pre; }

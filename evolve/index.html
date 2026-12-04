@@ -1,0 +1,133 @@
+<!doctype html><html lang="en"><script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Evolve races · Ergodis</title>
+<style>:root{color-scheme:var(--eg-scheme,light);font:15px/1.5 var(--eg-font);background:var(--eg-bg);color:var(--eg-text);font-family:var(--eg-font,system-ui,sans-serif)}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:1350px;margin:auto;padding:24px}a{color:var(--eg-accent)}h1{font-size:var(--eg-fs-h1,26px);font-weight:650;letter-spacing:-.02em;line-height:1.15;margin:0 0 6px}h2{font-size:var(--eg-fs-h2,18px);font-weight:600;letter-spacing:-.01em;margin:0 0 12px}h3{font-size:var(--eg-fs-h3,15px);font-weight:600;margin:0}p{margin:8px 0}.muted{color:var(--eg-muted)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{padding:20px 22px;background:var(--eg-surface);border:1px solid var(--eg-border);border-radius:calc(var(--eg-radius,6px) + 2px);margin:18px 0}.grid .card{margin:0}svg{width:100%;user-select:none}button,input,select{font:inherit;font-size:var(--eg-fs-small,13.5px);color:inherit}input,select{background:var(--eg-surface);border:1px solid var(--eg-border-2);border-radius:var(--eg-radius,6px);height:var(--eg-control-height,36px);padding:0 10px}.run-controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.run-controls label{display:flex;flex-direction:column;font-size:var(--eg-fs-meta,12.5px);color:var(--eg-text-2);gap:5px}#start-evolve{background:var(--eg-accent);border-color:var(--eg-accent);color:var(--eg-accent-ink);font-weight:600}button{background:var(--eg-surface-2);border:1px solid var(--eg-border-2);height:var(--eg-control-height,36px);padding:var(--eg-control-pad,0 14px);border-radius:var(--eg-radius,6px);cursor:pointer;font-weight:500}button:disabled{opacity:.55;cursor:default}.metrics{display:flex;gap:32px;flex-wrap:wrap}.metric strong{display:block;font-size:var(--eg-fs-figure,22px);line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}.metric span{color:var(--eg-muted)}.tag{display:block;color:var(--eg-text-2);font-size:var(--eg-fs-small,13.5px);font-weight:600;margin-bottom:4px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--eg-border);overflow-wrap:anywhere;font-size:var(--eg-fs-small,13.5px)}th{font-size:var(--eg-fs-label,11px);font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--eg-muted)}#selection{border-left:3px solid var(--eg-accent)}input{max-width:100%}.run-controls input[type=number]{width:84px}#choice-race{overflow-wrap:anywhere}.note{font-size:var(--eg-fs-meta,12.5px)}@media(max-width:700px){.grid{grid-template-columns:1fr}main{padding:12px}.card{padding:14px}}.theorem-formula{font-size:var(--eg-fs-h2,18px);color:var(--eg-accent);overflow-wrap:anywhere}.evidence-hash{font-size:var(--eg-fs-meta,12.5px);overflow-wrap:anywhere}#selected button{margin-top:8px}#selection{scroll-margin-top:12px}
+.race-key{display:inline-flex;align-items:center;gap:8px;margin-right:20px;font-size:var(--eg-fs-small,13.5px)}.race-key:before{content:"";width:22px;border-top:2px solid var(--eg-d1)}.race-key.reduction:before{width:7px;height:7px;border:0;border-radius:50%;background:var(--eg-d2)}.race-key.specialized:before{border-color:var(--eg-d3);border-top-style:dashed}.race-key.control:before{border-color:var(--eg-muted);border-top-style:dashed}.choice-status{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);column-gap:24px}.race-result{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:baseline;padding:10px 0;border-top:1px solid var(--eg-border)}.choice-status>.race-result:last-child{border-bottom:1px solid var(--eg-border)}.race-result .race-key{margin-right:0}.race-result>.muted{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:700px){.choice-status{grid-template-columns:minmax(0,1fr)}.race-result{grid-template-columns:minmax(0,1fr);gap:4px}.race-result>.muted{text-align:left}}.race-result strong{font-size:var(--eg-fs-body,15px);font-weight:600}.race-result .muted{font-size:var(--eg-fs-small,13.5px)}svg [tabindex]:focus{outline:1px solid var(--eg-text);outline-offset:1px}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:24px;max-width:780px;margin:16px 0}#metrics .metric{display:flex;flex-direction:column-reverse;gap:4px}#metrics .metric span{font-size:var(--eg-fs-meta,12.5px)}#status{font-size:var(--eg-fs-small,13.5px);max-width:90ch;margin-top:16px}@media(max-width:500px){#metrics{gap:12px}#metrics .metric span{font-size:var(--eg-fs-meta,12.5px)}}
+#fleet-history-legend{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px 20px;max-width:560px;margin:0 0 18px;font-size:var(--eg-fs-small,13.5px)}.fleet-legend-label{display:flex;align-items:center;gap:9px;min-width:0}.fleet-legend-swatch{width:24px;flex:0 0 24px;border-top:2px solid currentColor}.fleet-legend-time{min-width:17ch;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600;color:var(--eg-text)}
+.race-key.reuse::before{border:0;background:var(--eg-muted);width:5px;height:5px;border-radius:50%}.compilation-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.compilation-stage{border-left:2px solid var(--eg-border-2);padding:8px 14px}.compilation-stage>span{font-size:var(--eg-fs-meta,12.5px);color:var(--eg-muted)}.compilation-stage>strong{display:block;font-size:var(--eg-fs-figure,22px);font-weight:600;font-variant-numeric:tabular-nums}.compilation-stage p{font-size:var(--eg-fs-small,13.5px)}@media(max-width:700px){.compilation-flow{grid-template-columns:1fr}}#proof-certificates [data-verification="passed"]{color:var(--eg-good)}#proof-certificates [data-verification="failed"]{color:var(--eg-bad)}.payoff-headline{display:block;font-size:var(--eg-fs-figure,22px);font-weight:600;line-height:1.3;margin-bottom:14px}.payoff-times{display:flex;flex-wrap:wrap;gap:12px 32px;margin-bottom:10px}.payoff-times>span{display:flex;align-items:baseline;gap:12px}.payoff-times .race-key{margin:0}.payoff-times strong{font-size:var(--eg-fs-h3,15px);font-variant-numeric:tabular-nums}#payoff small{display:block;font-size:var(--eg-fs-meta,12.5px)}#proposal-history summary{cursor:pointer;font-size:var(--eg-fs-h3,15px);font-weight:600}#proposal-history[open] summary{margin-bottom:14px}#proposal-history #diversity{font-size:var(--eg-fs-small,13.5px)}
+#start-evolve{position:relative;overflow:hidden;min-width:10ch}
+#start-evolve[aria-busy="true"]{opacity:1;cursor:progress}
+#start-evolve[aria-busy="true"]::after{content:"";position:absolute;bottom:0;left:0;width:35%;height:3px;background:var(--eg-accent-ink);animation:race-button-progress 1.2s ease-in-out infinite}
+@keyframes race-button-progress{from{transform:translateX(-110%)}to{transform:translateX(390%)}}
+@media(prefers-reduced-motion:reduce){#start-evolve[aria-busy="true"]::after{animation:none;width:100%;opacity:.6}}
+
+.chooser-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:6px}.chooser-head h2{margin:0}.chooser-head p{margin:0;font-size:var(--eg-fs-small,13.5px)}
+.link-button{height:auto;padding:0;border:0;background:none;color:var(--eg-accent);font-weight:500;font-size:var(--eg-fs-small,13.5px)}.link-button:hover{text-decoration:underline;text-underline-offset:3px}
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#workload-catalog{display:grid;gap:0;margin:8px 0 4px}
+.family{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:8px 24px;padding:16px 0;border-top:1px solid var(--eg-border)}.family:first-child{border-top:0;padding-top:8px}
+.family-about h3{margin:0 0 4px}.family-about p{margin:0;color:var(--eg-muted);font-size:var(--eg-fs-meta,12.5px);line-height:1.45}
+.family-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-content:start}
+.wl-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;height:auto;min-height:54px;padding:9px 12px 10px;text-align:left;background:var(--eg-bg);border:1px solid var(--eg-border);border-radius:var(--eg-radius,6px);font-weight:400}
+.wl-card:hover{border-color:var(--eg-border-2);background:var(--eg-surface-2)}
+.wl-card[aria-checked="true"]{border-color:var(--eg-accent);background:var(--eg-accent-soft);box-shadow:inset 0 0 0 1px var(--eg-accent)}
+.wl-card:focus-visible{outline:2px solid var(--eg-accent);outline-offset:2px}
+.wl-title{font-size:var(--eg-fs-small,13.5px);font-weight:600;color:var(--eg-text)}.wl-detail{font-size:var(--eg-fs-meta,12.5px);color:var(--eg-muted)}
+.chooser.collapsed #workload-catalog,.chooser.collapsed .chooser-note{display:none}
+.run-controls{padding-top:16px;border-top:1px solid var(--eg-border);margin-top:4px}.chooser.collapsed .run-controls{border-top:0;padding-top:4px}
+.selected-workload{display:flex;flex-direction:column;gap:2px;margin-right:auto;min-width:0;padding-bottom:2px}.selected-workload span{font-size:var(--eg-fs-meta,12.5px);color:var(--eg-muted)}.selected-workload strong{font-size:var(--eg-fs-body,15px);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--eg-border-2);border-radius:var(--eg-radius,6px);padding:2px;gap:2px;height:var(--eg-control-height,36px)}.seg button{height:auto;border:0;background:none;padding:0 10px;border-radius:calc(var(--eg-radius,6px) - 2px);color:var(--eg-text-2);font-weight:500}.seg button[aria-checked="true"]{background:var(--eg-text);color:var(--eg-bg)}
+.chooser-note{margin:10px 0 0;font-size:var(--eg-fs-meta,12.5px)}
+@media(max-width:760px){.family{grid-template-columns:minmax(0,1fr)}.family-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.selected-workload{flex-basis:100%;margin-right:0}.seg button{padding:0 8px}}
+</style>
+<main><h1>Evolve races</h1><p class="muted">Race exact search against search with independently checked Evolve reductions, or explore the discovery demonstrations.</p>
+<section class="card chooser" id="evolve-chooser" aria-labelledby="chooser-title"><div class="chooser-head"><h2 id="chooser-title">Choose a workload</h2><button type="button" class="link-button" id="catalog-toggle" aria-expanded="true" aria-controls="workload-catalog" hidden>Change workload</button></div><label class="visually-hidden">Workload <select id="evolve-workload"><option value="profiles-128-124">128 inference jobs · 124 profiles per job</option><option value="profiles-192-64">192 inference jobs · 64 profiles per job</option><option value="profiles-256-32">256 inference jobs · 32 profiles per job</option><option value="ceph-choices-52">XOR repair · 4.5 quadrillion helper selections</option><option value="ceph-choices-160">XOR repair · 2^160 helper selections</option><option value="css-qdist-144">QDistSAT · 144 physical qubits</option><option value="css-qdist-288">QDistSAT · 288 physical qubits</option><option value="css-qdist-360">QDistSAT · 360 physical qubits</option><option value="css-qdist-lp714">QDistSAT · LP source · 714 physical qubits</option><option value="css-qdist-tn200">QDistSAT · TN source · 200 physical qubits</option><option value="hadamard-92">Hadamard order 92 · full matrix</option><option value="hadamard-100">Hadamard · full 100 × 100 matrix</option><option value="hadamard-104">Hadamard · full 104 × 104 matrix</option><option value="hadamard-108">Hadamard · full 108 × 108 matrix</option><option value="hadamard-112">Hadamard · full 112 × 112 matrix</option><option value="hadamard-116">Hadamard · full 116 × 116 matrix</option><option value="parameterization-tensor-sixteen">Discover array structure · 16 × 16 signs</option><option value="parameterization-orthogonal">Discover structure · unrestricted 4 × 4 signs</option><option value="parameterization-polynomial-twelve">Discover structure · coupled polynomial equations · 12 signs</option><option value="hadamard-sweep">Hadamard 84–140 · solve-time chart</option><option value="hadamard-120">Hadamard · full 120 × 120 matrix</option><option value="hadamard-124">Hadamard · full 124 × 124 matrix</option><option value="hadamard-128">Hadamard · full 128 × 128 matrix</option><option value="hadamard-132">Hadamard · full 132 × 132 matrix</option><option value="hadamard-136">Hadamard · full 136 × 136 matrix</option><option value="hadamard-84">Hadamard order 84 · quick full matrix</option><option value="affinity-192">192 mixed-affinity jobs · fleet planning</option><option value="inference-288">288 inference jobs · fleet planning</option><option value="discovery-192">192 mixed-affinity jobs · theorem synthesis</option><option value="compute-144">144 CPU/GPU jobs</option><option value="compute-216">216 CPU/GPU jobs · nine inference batches</option></select></label><div id="workload-catalog" role="radiogroup" aria-labelledby="chooser-title"></div><div class="run-controls"><div class="selected-workload" aria-live="polite"><strong id="selected-workload-title"></strong><span id="selected-workload-detail"></span></div><label id="css-direction-label" hidden>Error direction <select id="css-direction" class="visually-hidden"><option value="0">Z errors · Hx / Gz</option><option value="1">X errors · Hz / Gx</option><option value="both">Both Pauli directions</option></select><span class="seg" id="css-direction-seg" role="radiogroup" aria-label="Error direction" title="Both searches the combined X and Z problem and returns the smaller of the two distances; it does not report each distance separately."><button type="button" role="radio" data-value="0">Z · Hx / Gz</button><button type="button" role="radio" data-value="1">X · Hz / Gx</button><button type="button" role="radio" data-value="both">Both</button></span></label> <label id="css-radius-label" hidden>Search radius <input id="css-radius" type="number" min="1" max="64" value="20" aria-describedby="query-control-error" title="Maximum logical-error support weight to search, including this weight. A completed search proves the minimum distance if it finds an error; otherwise it proves distance greater than this radius. A stopped search may remain inconclusive."></label> <label>Target jobs <input id="evolve-target" type="number" min="0" max="128" value="6" aria-describedby="target-hint query-control-error" title="Minimum jobs a capacity configuration must schedule. This changes the feasibility threshold and checked reductions; it does not add jobs to the selected workload."></label> <button id="start-evolve">Start race</button> <button id="warm-evolve" hidden>Race again with learned reductions</button> <button id="compiled-evolve" hidden>Race again with compiled reductions</button> <button id="stop-evolve" hidden>Stop</button> <button id="save-evolve" hidden>Download trace</button></div><p id="query-control-error" class="muted" role="alert" hidden></p><p id="target-hint" class="muted" hidden></p><p class="muted chooser-note">Repair races search helper selections for one failed target. Fleet races scan capacity configurations. Inputs are modeled benchmark workloads, not production traces.</p></section>
+<section id="choice-race" hidden></section><div id="grid-race" hidden><p class="muted">Live races apply checked bounds at execution safe points and to queued queries. Saved traces retain their recorded promotion scope.</p><section class="card"><span class="tag" id="context">Connecting to recorded campaign telemetry</span><div id="grid-summary" class="choice-status" role="status"></div><div class="metrics" id="metrics"></div><p id="status" class="muted" role="status"></p></section>
+<p id="comparison-legend" class="muted" hidden><span class="race-key control">Search without Evolve</span><span class="race-key evolved">Evolve</span><span class="race-key specialized" hidden>Specialized Solver</span><span class="race-key reduction">Checked reductions</span><span class="race-key reuse">Query reuse</span></p><div class="grid"><section class="card"><h2>States remaining</h2><div id="remaining"></div></section><section class="card"><h2>Useful coverage per second</h2><div id="coverage"></div></section><section class="card"><h2>States processed per second</h2><div id="processing"></div></section><section class="card"><h2>Discovery progress</h2><div id="discovery"></div></section></div>
+<section class="card" id="selection"><h2>Selected reduction</h2><div id="selected">Select a reduction marker to inspect its effect and evidence reference.</div></section>
+<section class="card"><h2>Reduction cascade</h2><div id="cascade"></div></section>
+<section class="card"><h2>Net payoff</h2><div id="payoff"></div></section>
+
+<section class="card"><h2>Run source</h2><p id="source"></p><label>Open saved trace <input id="trace" type="file" accept=".json"></label><p class="muted note" title="Opening a trace does not execute a search. Imported admissions and timing are recorded claims; use certificate verification to check supported obligations. Rates use recorded wall time; large-count plot coordinates are approximate.">Saved traces open read-only.</p><button id="campaign">View native telemetry</button></section>
+</div><section class="card" id="compilation-details" hidden></section><section class="card" id="proof-certificates" hidden></section><details class="card" id="proposal-history" hidden><summary id="history-title">Proposal history</summary><p id="history-summary" class="muted" title="Rule structures are synthesized within the declared grammar. Rejected option-charge obligations are counterexamples. A checked rule need not improve coverage.">Proposals, checks and refinements</p><div id="diversity"></div></details></main><script type="module">
+// Workload catalog: browsable cards grouped by family, kept in step with the
+// hidden #evolve-workload select that the race view and the browser gates drive.
+// ?workload=ID selects a workload on arrival without starting it.
+const FAMILIES = [
+  {title: 'Inference profiles', about: 'Scan capacity configurations so inference jobs meet a target; checked reductions prune profiles that cannot help.',
+   items: [['profiles-128-124', '128 jobs', '124 profiles per job · Size limit'], ['profiles-192-64', '192 jobs', '64 profiles per job · Size limit'], ['profiles-256-32', '256 jobs', '32 profiles per job']]},
+  {title: 'Fleet planning', about: 'Mixed fleets of jobs scanned against a job target.',
+   items: [['affinity-192', '192 jobs', 'Mixed affinity · Size limit'], ['inference-288', '288 jobs', 'Inference · Size limit'], ['discovery-192', '192 jobs', 'Mixed affinity · theorem synthesis'], ['compute-144', '144 jobs', 'CPU and GPU'], ['compute-216', '216 jobs', 'CPU and GPU · nine inference batches · Size limit']]},
+  {title: 'XOR repair', about: 'Cheapest helper selection that repairs one failed target; checked cost bounds apply as discovery produces them.',
+   items: [['ceph-choices-52', '4.5 quadrillion selections', '2^52 helper choices'], ['ceph-choices-160', '2^160 selections', '1.5 × 10^48 helper choices']]},
+  {title: 'Quantum code distance', about: 'QDistSAT benchmark codes: the smallest undetectable logical error, with checked coordinate symmetries.',
+   items: [['css-qdist-144', '144 qubits'], ['css-qdist-288', '288 qubits'], ['css-qdist-360', '360 qubits'], ['css-qdist-lp714', '714 qubits', 'LP source'], ['css-qdist-tn200', '200 qubits', 'TN source']]},
+  {title: 'Hadamard construction', about: 'Construct and verify a full Hadamard matrix in a Williamson family, or chart solve time across orders.',
+   items: [['hadamard-84', 'Order 84', 'Quickest'], ['hadamard-92', 'Order 92'], ['hadamard-100', 'Order 100'], ['hadamard-104', 'Order 104'], ['hadamard-108', 'Order 108'], ['hadamard-112', 'Order 112'], ['hadamard-116', 'Order 116'], ['hadamard-120', 'Order 120'], ['hadamard-124', 'Order 124'], ['hadamard-128', 'Order 128'], ['hadamard-132', 'Order 132'], ['hadamard-136', 'Order 136', 'Stretch'], ['hadamard-sweep', 'Orders 84–140', 'Demonstration · solve-time chart · no naive arm']]},
+  {title: 'Structure discovery', about: 'Demonstrations discover a checked signed-sharing representation from the original constraints; they have no naive race arm.',
+   items: [['parameterization-tensor-sixteen', '16 × 16 signs', 'Demonstration · array structure · no naive arm'], ['parameterization-orthogonal', '4 × 4 signs', 'Demonstration · unrestricted · no naive arm'], ['parameterization-polynomial-twelve', 'Polynomial equations', 'Demonstration · coupled · 12 signs · no naive arm']]},
+];
+const $ = id => document.getElementById(id);
+const select = $('evolve-workload'), catalog = $('workload-catalog'), chooser = $('evolve-chooser'), toggle = $('catalog-toggle');
+const options = new Map([...select.options].map(o => [o.value, o.textContent]));
+const cards = new Map(), meta = new Map();
+const card = ([id, title, detail]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'wl-card'; b.setAttribute('role', 'radio'); b.dataset.workload = id; b.title = options.get(id) ?? title;
+  b.innerHTML = '<span class="wl-title"></span><span class="wl-detail"></span>';
+  b.firstChild.textContent = title;
+  if (detail) b.lastChild.textContent = detail; else b.lastChild.remove();
+  b.addEventListener('click', () => choose(id));
+  b.addEventListener('dblclick', () => { choose(id); $('start-evolve').click(); });
+  cards.set(id, b);
+  return b;
+};
+const listed = new Set();
+for (const family of FAMILIES) {
+  const items = family.items.filter(([id]) => options.has(id));
+  if (!items.length) continue;
+  items.forEach(([id, title, detail]) => { listed.add(id); meta.set(id, {title, detail: [family.title, detail].filter(Boolean).join(' · ')}); });
+  const block = document.createElement('div'); block.className = 'family';
+  const about = document.createElement('div'); about.className = 'family-about';
+  about.innerHTML = '<h3></h3><p></p>'; about.firstChild.textContent = family.title; about.lastChild.textContent = family.about;
+  const grid = document.createElement('div'); grid.className = 'family-cards';
+  grid.append(...items.map(card));
+  block.append(about, grid); catalog.append(block);
+}
+// Any workload the runner offers that the catalog does not describe still gets a card.
+const rest = [...options.keys()].filter(id => !listed.has(id));
+if (rest.length) {
+  const block = document.createElement('div'); block.className = 'family';
+  block.innerHTML = '<div class="family-about"><h3>Other workloads</h3></div><div class="family-cards"></div>';
+  block.lastChild.append(...rest.map(id => { const [t, ...d] = options.get(id).split(' · '); return card([id, t, d.join(' · ')]); }));
+  catalog.append(block);
+}
+function reflect() {
+  const id = select.value;
+  for (const [key, b] of cards) { b.setAttribute('aria-checked', String(key === id)); b.tabIndex = key === id ? 0 : -1; }
+  const [title, ...detail] = (options.get(id) ?? '').split(' · ');
+  const known = meta.get(id);
+  $('selected-workload-title').textContent = known?.title ?? title;
+  $('selected-workload-detail').textContent = known?.detail ?? detail.join(' · ');
+}
+function choose(id) {
+  if (select.value === id) return;
+  select.value = id;
+  select.dispatchEvent(new Event('change'));
+}
+select.addEventListener('change', () => {
+  reflect();
+  const url = new URL(location.href); url.searchParams.set('workload', select.value);
+  history.replaceState(history.state, '', url);
+});
+// Arrow keys move through the cards like a radio group.
+catalog.addEventListener('keydown', event => {
+  const order = [...cards.keys()], at = order.indexOf(select.value);
+  const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
+  if (!step || at < 0) return;
+  event.preventDefault();
+  const next = order[(at + step + order.length) % order.length];
+  choose(next); cards.get(next).focus();
+});
+// Error direction: segmented buttons over the hidden select the runner reads.
+const direction = $('css-direction'), seg = $('css-direction-seg');
+const syncDirection = () => { for (const b of seg.children) b.setAttribute('aria-checked', String(b.dataset.value === direction.value)); };
+for (const b of seg.children) b.addEventListener('click', () => { direction.value = b.dataset.value; direction.dispatchEvent(new Event('change')); syncDirection(); });
+direction.addEventListener('change', syncDirection); syncDirection();
+// While a race runs or after it, the catalog folds away behind "Change workload".
+const fold = collapsed => { chooser.classList.toggle('collapsed', collapsed); toggle.hidden = !collapsed; toggle.setAttribute('aria-expanded', String(!collapsed)); };
+toggle.addEventListener('click', () => fold(false));
+$('start-evolve').addEventListener('click', () => fold(true));
+const requested = new URLSearchParams(location.search).get('workload');
+if (requested && options.has(requested)) { select.value = requested; fold(true); }
+reflect();
+</script><script type="module" src="/ergodis/evolve-view.mjs"></script></html>

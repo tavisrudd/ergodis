@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run report · Ergodis</title>
+<link rel="stylesheet" href="/ergodis/workspace/report.css">
+<style>
+  /* The report's colour names, bound to the workspace tokens. */
+  :root {
+    --bg: var(--eg-bg); --surface: var(--eg-surface); --surface-2: var(--eg-surface-2);
+    --rule: var(--eg-border); --rule-2: var(--eg-border-2);
+    --text: var(--eg-text); --text-2: var(--eg-text-2); --muted: var(--eg-muted);
+    --accent: var(--eg-accent); --accent-ink: var(--eg-accent-ink); --accent-soft: var(--eg-accent-soft);
+    --good: var(--eg-good); --bad: var(--eg-bad); --warn: var(--eg-warn);
+    --d1: var(--eg-d1); --d2: var(--eg-d2); --d3: var(--eg-d3); --d4: var(--eg-d4); --d5: var(--eg-d5); --d6: var(--eg-d6);
+    --font: var(--eg-font); --display: var(--eg-font); --mono: var(--eg-mono); --radius: var(--eg-radius); --scheme: var(--eg-scheme);
+  }
+  .main { max-width: 1180px; padding: 40px 40px 72px; }
+  .views { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin: 0 0 4px; }
+  .views a { color: var(--accent); text-decoration: none; }
+  .views a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .chart .diagonal { stroke: var(--rule-2); stroke-dasharray: 4 4; }
+  .failure { max-width: 70ch; }
+  @media (max-width: 900px) { .main { padding: 24px 16px 56px; } }
+</style>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="main" id="main"><p class="muted">Loading the run report…</p></main>
+<script type="module">
+import {loadRunById, summarize, el} from '/ergodis/workspace/charts.js';
+import {runReport} from '/ergodis/workspace/report.js';
+
+const id = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop());
+document.title = `${id} · Run report · Ergodis`;
+const main = document.getElementById('main');
+try {
+  const s = summarize(await loadRunById(id));
+  const report = runReport(s);
+  // Other views of the same run, under the header facts.
+  report.querySelector('.rhead').append(el('p', {class: 'views'},
+    el('a', {href: `/campaign/${encodeURIComponent(id)}`}, 'Full campaign evidence →'),
+    el('a', {href: `/ergodis/runs/${encodeURIComponent(id)}`}, 'Status and ledger →')));
+  main.replaceChildren(report);
+} catch (error) {
+  main.replaceChildren(el('section', {class: 'failure'},
+    el('p', {class: 'eyebrow'}, 'Run report'), el('h1', {}, id), el('p', {}, error.message),
+    el('p', {}, el('a', {href: `/ergodis/runs/${encodeURIComponent(id)}`}, 'Open its status and ledger instead →'))));
+}
+</script>
+</body>
+</html>

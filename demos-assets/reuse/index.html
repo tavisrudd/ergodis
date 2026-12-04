@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prepare once, recover anywhere · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/reuse/reuse.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>When does preparing every repair pay off?</h1>
+    <p class="timing-scope">Live composition timing: clock includes JSON.</p>
+    <p>Ergodis prepares the cheapest repair for every way a block can be lost, once. After that each failure is a lookup. The question is how many failures it takes to repay the preparation.</p>
+  </header>
+
+  <section aria-labelledby="table-heading">
+    <h2 id="table-heading">Prepare every answer for one stripe</h2>
+    <p class="lede-sm">The same four-rack stripe as the previous chapters. A lost block is eight bits, so there are 256 patterns to rebuild. The page prepares the cheapest repair for all of them, then solves each one again from scratch to compare.</p>
+    <div class="progress" aria-hidden="true"><span id="t-progress"></span></div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>to prepare all 256 repairs</dt><dd id="t-prepare" class="accent">–</dd></div>
+      <div><dt>per failure, looked up and replayed</dt><dd id="t-lookup" class="accent">–</dd></div>
+      <div><dt>per failure, solved from scratch</dt><dd id="t-fresh">–</dd></div>
+      <div><dt>failures until preparation pays off</dt><dd id="t-even">–</dd></div>
+    </dl>
+    <p class="breakeven" id="t-breakeven"></p>
+    <p id="t-status" class="status" role="status">Loading the compiler…</p>
+
+    <div class="table-result" id="t-result" hidden>
+      <div class="hist-wrap">
+        <h3>Fewest reads, across all 256 patterns</h3>
+        <div id="hist" class="hist" role="group" aria-label="Number of lost-block patterns by the fewest reads that rebuild them; select a bar for an example"></div>
+        <p class="map-note">Each bar counts the lost-block patterns that need that many reads at best. Select a bar for an example.</p>
+      </div>
+      <div class="selection" id="t-pick" aria-live="polite">
+        <h3>Try a pattern</h3>
+        <p>Flip the lost bits; the repair comes straight from the table.</p>
+        <div class="bits" id="bits" role="group" aria-label="Lost block bits"></div>
+        <div id="t-answer"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="scale-heading">
+    <h2 id="scale-heading">Grow from four racks to a data centre</h2>
+    <p>Add independent stripes across more racks, then take racks offline. Every stripe loses one data block, and each must be rebuilt without reading an offline rack. Stripes with the same racks offline share one prepared table.</p>
+    <div class="size-row" role="group" aria-label="Storage size">
+      <button type="button" data-racks="4" aria-pressed="true">4 racks</button>
+      <button type="button" data-racks="16" aria-pressed="false">16</button>
+      <button type="button" data-racks="64" aria-pressed="false">64</button>
+      <button type="button" data-racks="256" aria-pressed="false">256</button>
+      <button type="button" data-racks="512" aria-pressed="false">512</button>
+      <button type="button" data-racks="32768" aria-pressed="false">A data centre: 32,768</button>
+    </div>
+    <p class="scale-size" id="s-size"></p>
+    <div class="strike-row">
+      <button type="button" id="s-random">🪓 Strike 3 random racks</button>
+      <button type="button" id="s-restore">Restore every rack</button>
+      <span id="s-offline" class="status"></span>
+    </div>
+    <div id="s-grid" class="rack-grid" role="group"></div>
+    <p class="rack-key"><span><i class="k-local"></i>local parity</span><span><i class="k-global"></i>global parity</span><span><i class="k-neighbour"></i>neighbour parity</span><span><i class="k-off"></i>offline</span><span><i class="k-read"></i>read for the repair</span></p>
+    <p class="map-note" id="s-hint">Click a rack to take it offline, click again to restore it. Hold Alt and click to strike a whole row.</p>
+    <div class="primary-actions"><button type="button" id="s-run" class="primary">Prepare and recover every stripe</button></div>
+    <p id="s-status" class="status" role="status"></p>
+
+    <div id="s-result" hidden>
+      <dl class="figures" aria-live="polite">
+        <div><dt>blocks rebuilt</dt><dd id="s-recovered">–</dd></div>
+        <div><dt>to prepare, paid once</dt><dd id="s-prepare">–</dd></div>
+        <div><dt>to recover every stripe from prepared tables</dt><dd id="s-kernel" class="accent">–</dd></div>
+        <div><dt>to recover every stripe from scratch</dt><dd id="s-fresh">–</dd></div>
+      </dl>
+      <div class="lanes">
+        <div><span>From scratch: an exact solve for each stripe</span><div class="track"><i id="s-fresh-bar"></i></div></div>
+        <div><span>Prepared: a lookup for each stripe</span><div class="track"><i id="s-kernel-bar" class="prepared"></i></div></div>
+      </div>
+      <p class="breakeven" id="s-breakeven"></p>
+    </div>
+  </section>
+
+  <details class="how" data-how="composition"><summary>How it is solved</summary></details>
+
+  <section class="part">
+    <h2>What was checked</h2>
+    <ul class="limits">
+      <li>Every one of the 256 prepared repairs was replayed against the original stripe: the reads XOR to exactly the lost block, and the read count matches the table.</li>
+      <li>Every prepared answer was compared with a fresh exact solve of the same pattern; the costs agree.</li>
+      <li>At scale, both paths rebuild the same blocks at the same total reads, every plan is replayed against its own stripe, and no plan reads an offline rack.</li>
+    </ul>
+  </section>
+
+  <section class="part">
+    <h2>Limits</h2>
+    <ul class="limits">
+      <li>The table covers one layout and one cost model. Changing either needs a new preparation.</li>
+      <li>Only the lost block varies here. Tables that also vary which fragments are lost, or read costs, grow with every such dimension.</li>
+      <li>If a layout sees fewer failures than the break-even count, solving each failure directly is cheaper.</li>
+      <li>Timings are one live sample in your browser, with module loading excluded; small numbers fluctuate.</li>
+    </ul>
+  </section>
+
+  <section class="part play">
+    <h2>Now break it yourself</h2>
+    <p>In the recovery game you knock racks offline and a bot rebuilds them from prepared answers with the same kernel. Break its preparation and it must solve from scratch.</p>
+    <p><a class="play-link" href="/ergodis/demos/play">Play the recovery game</a></p>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/reuse/app.js"></script>
+</body></html>

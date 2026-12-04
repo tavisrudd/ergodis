@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it is made fast · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/performance/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page perf-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>How it is made fast</h1>
+    <p>The demos show the mathematics that makes a search small. This page is for software engineers: it shows the engineering that makes each step of that search cheap, and how a change is judged before it is kept. Each technique comes with one measured example from a real Ergodis kernel.</p>
+  </header>
+
+  <nav class="perf-toc" aria-label="On this page">
+    <div><strong>What to change first</strong><ol start="1"><li><a href="#levers">Two levers</a></li><li><a href="#order">The order of attack</a></li><li><a href="#estimate">Estimate before rewriting</a></li></ol></div>
+    <div><strong>How hot loops are written</strong><ol start="4"><li><a href="#allocation">No allocation</a></li><li><a href="#calls">No calls</a></li><li><a href="#once">Decide once</a></li><li><a href="#records">Compact records</a></li><li><a href="#iterative">Explicit stacks</a></li><li><a href="#parallel">No contention</a></li></ol></div>
+    <div><strong>How a change is judged</strong><ol start="10"><li><a href="#ab">Interleaved A/B</a></li><li><a href="#count">Count, do not read shares</a></li></ol></div>
+    <div><strong>How results are reported</strong><ol start="12"><li><a href="#clock">Where the clock starts</a></li><li><a href="#losses">Predict the losses</a></li><li><a href="#targets">Compiler targets</a></li></ol></div>
+  </nav>
+
+  <p class="perf-note">Most examples come from the public core and cite its benchmark document or evidence files. A few come from Ergodis’s private rule-language frontend, where no core kernel shows the technique as clearly; those carry a <span class="src-tag">private</span> label, and their measurement records are not public. The before-and-after ratios here compare Ergodis with itself. Comparisons with other tools are on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
+
+  <!-- 1 -->
+  <section class="part" id="levers" aria-labelledby="h-levers">
+    <h2 id="h-levers"><span class="n">1</span>Two levers: fewer states, cheaper states</h2>
+    <p>An exact search takes as long as the number of states it visits times the cost of visiting one. Ergodis pulls the first lever with mathematics: quotients, symmetry and theorems that rule out branches. It pulls the second with engineering. The first lever is always tried first, because no amount of tuning rescues a search that visits too many states.</p>
+    <figure class="perf-fig">
+      <div class="levers" aria-hidden="true">
+        <div class="lever wide"><span>states visited</span><small>quotients, symmetry, theorems: the demos</small></div>
+        <b>×</b>
+        <div class="lever narrow"><span>cost of one</span><small>layout, memory, instructions: this page</small></div>
+        <b>=</b>
+        <div class="lever result"><span>time</span></div>
+      </div>
+      <div class="chart" data-chart="levers" role="img" aria-label="Instructions per examined transition in the weighted repair scheduler: 357 before the representation changes, 61 after; 62.5 before the layout pass, 51.5 after."></div>
+      <figcaption>In the core’s weighted repair scheduler, two rounds of representation work cut the instructions spent on each examined transition while the number of transitions, and every output, stayed the same.</figcaption>
+    </figure>
+    <p class="src">Source: core <code>BENCHMARKS.md</code>, “Bounded performance evidence” (the hardware-counter diagnostic and the first-level data cache pass). These per-transition counts are in the prose only; the evidence file records the wall-time medians of the same changes.</p>
+  </section>
+
+  <!-- 2 -->
+  <section class="part" id="order" aria-labelledby="h-order">
+    <h2 id="h-order"><span class="n">2</span>The order of attack: theorem, then representation, then instructions</h2>
+    <p>Work from the top down. First look for a theorem or a different algorithm that visits fewer states. Then fix how state is laid out and moved through memory. Only then tune instructions and branches. Each step is measured, because a theorem that removes states can still lose if applying it costs more than it saves.</p>
+    <p>The core’s ternary orbit search shows all three steps. A theorem about correlated suffix residues cut the search from 16,645 states to one, yet took about four times as long and three times the memory, because building its closure table dominated; it stays experimental. A meet-in-the-middle algorithm then enumerated two halves (486 assignments) and was about 40 times faster than the coordinate search. Only after that did representation work pay.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="ladder" role="img" aria-label="Work and time per solve for each orbit search step, on log scales."></div>
+      <figcaption>Work and time per solve, both on log scales. The theorem step does almost no search work but is the slowest; the algorithm step is short on both. The last two rows are separate tuning runs, each drawn as before and after.</figcaption>
+    </figure>
+    <p class="src">Source: core <code>evidence/benchmarks.json</code>: <code>orbit_competitors</code> (11 rounds; coordinate, correlated and meet-in-the-middle in one interleave), <code>orbit_rust_ab</code> (memory), <code>orbit_meet_preallocation</code> and <code>orbit_split_balance</code> (21 rounds each); core <code>BENCHMARKS.md</code>, “Bounded performance evidence”.</p>
+  </section>
+
+  <!-- 3 -->
+  <section class="part" id="estimate" aria-labelledby="h-estimate">
+    <h2 id="h-estimate"><span class="n">3</span>Estimate the saving before rewriting <span class="src-tag">private</span></h2>
+    <p>Before changing code, write down the expected saving: the events the change removes times the cost of one. The estimate is a prediction that can fail. When the measurement lands far from it, the cost model is wrong, and the right response is to find out why.</p>
+    <p>Three changes to the name-resolution stage of the rule-language frontend were each priced in advance from its compiled code and a count of its work. One landed within 2 per cent of its estimate and one within 16 per cent. The third, hashing each name once by passing the caller’s hash, saved half again as much as predicted: dropping an argument let the compiler inline the insert function, so every call disappeared. A change to a function’s signature has to be priced for what it does to inlining.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="fermi" role="img" aria-label="Predicted and measured instructions saved for three changes."></div>
+      <figcaption>Instructions saved per run of the stage on the ASCII test input, in thousands: the estimate written before each change (bar) and the measurement (dot).</figcaption>
+    </figure>
+    <p class="src">Source (private repository): commits <code>78176276</code>, <code>de35905d</code> and <code>49bbb9a3</code>; their A/B records <code>analysis/rel-frontend/performance-v1-admit-hash-once-7817627.json</code>, <code>…-builtin-gate-de35905.json</code> and <code>…-one-scan-49bbb9a.json</code>. The estimates are in a private measurement report.</p>
+  </section>
+
+  <!-- 4 -->
+  <section class="part" id="allocation" aria-labelledby="h-allocation">
+    <h2 id="h-allocation"><span class="n">4</span>Allocation-free hot loops</h2>
+    <p>Every search loop works inside memory reserved before it starts. It never grows a buffer and never calls the allocator, and running out of room is an ordinary bounded result. Allocation is slow, it moves data, and it hides its cost in library frames. Each such loop has a test that enters it repeatedly after setup and counts zero allocations.</p>
+    <p>The weighted repair scheduler accepts a reusable workspace that keeps its frontiers, witnesses and membership bits between solves. Reusing it made three profiles faster with the same work, output and peak memory. Sampled profiles showed bulk memory moves falling from 3.7 to 0.9 per cent and reallocation dropping out.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="workspace" role="img" aria-label="Solve time with a reused workspace relative to without, for three scheduler profiles."></div>
+      <figcaption>Median solve time with a reused workspace, relative to allocating per solve (21 interleaved rounds).</figcaption>
+    </figure>
+    <p class="src">Source: core <code>evidence/benchmarks.json</code>, <code>scheduler_workspace</code>; core <code>BENCHMARKS.md</code>, “Bounded performance evidence” (the memory-move shares are in the prose only); the zero-allocation regression is <code>tests/contextual_allocations.rs</code>.</p>
+  </section>
+
+  <!-- 5 -->
+  <section class="part" id="calls" aria-labelledby="h-calls">
+    <h2 id="h-calls"><span class="n">5</span>Call-free hot loops <span class="src-tag">private</span></h2>
+    <p>A loop body should not call out of line: no library copy over a run-time length, no formatting, no dynamic dispatch, no panic path on the common route. Each call pays a toll in argument passing and saved registers, and it stops the compiler optimizing across it. Every hot-loop change is checked with a profile restricted to that kernel, which lists any call it finds.</p>
+    <p>In the rule-language frontend, one helper that resolves a name reference was still a call. Reading its compiled code put the toll at about 50 instructions per reference and predicted the stage would fall to between 0.86 and 0.915 of its cost. Inlining it measured 0.912. The disassembly explained the shallow end: one of the two inlined copies gave much of its saving back as extra stack traffic.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="toll" role="img" aria-label="The estimated toll of one call, about 50 instructions, beside the 31 instructions per reference that inlining removed."></div>
+      <figcaption>Instructions per name reference: the call’s estimated toll by part, and what inlining removed.</figcaption>
+    </figure>
+    <p class="src">Source (private repository): commit <code>93bb3437</code> and its A/B record <code>analysis/rel-frontend/performance-v1-admit-inline-93bb343.json</code>; the toll breakdown is in a private measurement report.</p>
+  </section>
+
+  <!-- 6 -->
+  <section class="part" id="once" aria-labelledby="h-once">
+    <h2 id="h-once"><span class="n">6</span>Decide run-wide choices once, outside the loop</h2>
+    <p>A choice that cannot change during a run, such as whether to record a trace, which variant to use or how wide a key is, is made once before the loop, usually by compiling a separate copy of the loop for each choice. Rust’s generics make that cheap. A branch on a run-wide constant inside the loop predicts well, but it still costs instructions on every pass and blocks other optimizations.</p>
+    <p>The core’s plan evaluator, which runs compiled predicates over rows, tested whether tracing was on at every opcode, although production runs never trace. Splitting it into a traced and an untraced copy, chosen once, made it cheaper with identical work and results.</p>
+    <figure class="perf-fig split">
+      <svg class="flow" viewBox="0 0 420 150" role="img" aria-label="Before: a tracing test inside the loop. After: one test before two loops.">
+        <text class="lbl" x="95" y="16" text-anchor="middle">before</text>
+        <rect class="box" x="35" y="28" width="120" height="104" rx="8"/>
+        <text class="t" x="95" y="48" text-anchor="middle">for each opcode</text>
+        <path class="dia" d="M95 62 l26 18 l-26 18 l-26 -18 z"/>
+        <text class="t sm" x="95" y="84" text-anchor="middle">trace?</text>
+        <text class="t sm" x="95" y="118" text-anchor="middle">run opcode</text>
+        <text class="lbl" x="310" y="16" text-anchor="middle">after</text>
+        <path class="dia" d="M310 28 l26 16 l-26 16 l-26 -16 z"/>
+        <text class="t sm" x="310" y="48" text-anchor="middle">trace?</text>
+        <path class="edge" d="M284 44 H262 V70 M336 44 H358 V70"/>
+        <rect class="box" x="222" y="72" width="80" height="60" rx="8"/>
+        <rect class="box hot" x="318" y="72" width="80" height="60" rx="8"/>
+        <text class="t sm" x="262" y="98" text-anchor="middle">traced</text>
+        <text class="t sm" x="262" y="114" text-anchor="middle">loop</text>
+        <text class="t sm" x="358" y="98" text-anchor="middle">untraced</text>
+        <text class="t sm" x="358" y="114" text-anchor="middle">loop</text>
+      </svg>
+      <dl class="figures">
+        <div><dt>fewer instructions</dt><dd class="accent">1.18×</dd></div>
+        <div><dt>fewer cycles</dt><dd>1.15×</dd></div>
+        <div><dt>rows per measured pair</dt><dd>65,536,000</dd></div>
+      </dl>
+      <figcaption>Nine rotated old and new pairs, each evaluating the same rows with identical work and outcome checksums.</figcaption>
+    </figure>
+    <p class="src">Source: core kernel <code>crates/plan/src/scalar/vm.rs</code>, kernel registry row <code>campaign-plan-vm</code>. The measurement is recorded in a private measurement report, not in the public evidence.</p>
+    <p>A second example comes from the fleet capacity search behind the Evolve races <span class="src-tag">private</span>. It decoded each capacity coordinate with a division and a remainder for every key and every option. The change keeps the coordinates as digits that step forward with the key, and picks a fixed-width copy of the loop once per run for one to four active resources, so the digits stay in registers. Every model kept identical trial counts and witnesses.</p>
+    <figure class="perf-fig">
+      <svg class="flow" viewBox="0 0 420 184" role="img" aria-label="Instructions after the change as a fraction of before, for six fleet models, from 0.54 to 0.77">
+        <text class="lbl" x="170" y="12">instructions after ÷ before (lower is better)</text>
+        <line class="ref" x1="380" y1="20" x2="380" y2="166"/><text class="t sm" x="380" y="180" text-anchor="middle">1.00</text>
+        <text class="t sm" x="162" y="34" text-anchor="end">Profiles, 128 jobs × 32</text><rect class="bar-after" x="170" y="24" width="113.4" height="14" rx="2"/><text class="t sm" x="289.4" y="35">0.54</text><text class="t sm" x="162" y="58" text-anchor="end">Inference, 288 jobs</text><rect class="bar-after" x="170" y="48" width="126.0" height="14" rx="2"/><text class="t sm" x="302.0" y="59">0.60</text><text class="t sm" x="162" y="82" text-anchor="end">Affinity, 192 jobs</text><rect class="bar-after" x="170" y="72" width="134.4" height="14" rx="2"/><text class="t sm" x="310.4" y="83">0.64</text><text class="t sm" x="162" y="106" text-anchor="end">CPU and GPU, 216 jobs</text><rect class="bar-after" x="170" y="96" width="136.5" height="14" rx="2"/><text class="t sm" x="312.5" y="107">0.65</text><text class="t sm" x="162" y="130" text-anchor="end">CPU and GPU, 72 jobs</text><rect class="bar-after" x="170" y="120" width="138.6" height="14" rx="2"/><text class="t sm" x="314.6" y="131">0.66</text><text class="t sm" x="162" y="154" text-anchor="end">Synthetic, three resources</text><rect class="bar-after" x="170" y="144" width="161.7" height="14" rx="2"/><text class="t sm" x="337.7" y="155">0.77</text>
+      </svg>
+      <figcaption>Interleaved A/B against a kept baseline binary, decided by instruction counts; four-thread runs give the same ratios and peak memory is unchanged.</figcaption>
+    </figure>
+    <p class="src">Source: private <code>src/resource_capacity_search.rs</code>; measurements in the private fused-kernel implementation report and the A/B script <code>analysis/fused-kernel/ab_general_search.py</code>. Not in the public evidence.</p>
+  </section>
+
+  <!-- 7 -->
+  <section class="part" id="records" aria-labelledby="h-records">
+    <h2 id="h-records"><span class="n">7</span>Compact, asserted hot records</h2>
+    <p>TigerBeetle, the financial database, published a coding style, “Tiger style”, that treats data layout as part of correctness. Ergodis follows it for the records a search loop touches: plain data in contiguous arrays, an explicit C layout, size and alignment fixed by a compile-time assertion, the largest and hottest fields first, and integers sized to their proven range rather than the machine word. The loop follows array indices, never pointers. A layout regression then fails the build instead of slowing a benchmark.</p>
+    <p>In the scheduler’s dense kernel the state key never needs more than 24 bits, so the spare high byte of the key word now holds the repair depth. The witness node shrank from 16 to 8 bytes, and its exact codes are built once after the search instead of inside every accepted transition. Eight nodes now share a cache line instead of four.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="cacheline" role="img" aria-label="One 64-byte cache line holds four 16-byte witness nodes before and eight 8-byte nodes after."></div>
+      <p class="legend"><span><i class="sw code"></i>witness code (8 bytes)</span><span><i class="sw parent"></i>parent</span><span><i class="sw depth"></i>depth (1 byte, now in the key word)</span><span><i class="sw option"></i>option (4 bytes)</span></p>
+      <dl class="figures">
+        <div><dt>faster, three profiles</dt><dd class="accent">1.20–1.24×</dd></div>
+        <div><dt>instructions per transition</dt><dd>62.5 → 51.5</dd></div>
+        <div><dt>fewer first-level data cache misses</dt><dd>about 11%</dd></div>
+      </dl>
+    </figure>
+    <p class="src">Source: core <code>evidence/benchmarks.json</code>, <code>scheduler_locality_ab</code> (161.1 to 134.8, 10.09 to 8.15 and 14.90 to 12.15 µs, 21 rounds); core <code>BENCHMARKS.md</code>, “Bounded performance evidence” (instruction and cache-miss figures, prose only); the layout assertions are in <code>src/scheduler.rs</code>.</p>
+  </section>
+
+  <!-- 8 -->
+  <section class="part" id="iterative" aria-labelledby="h-iterative">
+    <h2 id="h-iterative"><span class="n">8</span>Explicit stacks, never recursion</h2>
+    <p>Search trees are walked with an explicit stack sized before the search starts, never by recursion, even when today’s inputs are shallow. Recursion grows the machine stack without a bound, pays a call per node and makes returns hard for the processor to predict. An explicit stack gives a hard memory bound.</p>
+    <p>The rule does not make the first attempt fast. An early explicit-stack version of the orbit search lost to the recursive one it was meant to replace. The adopted version keeps the current frame in registers and stores only parents in its array; it executes slightly more instructions but has far fewer branch misses, and it won.</p>
+    <figure class="perf-fig split">
+      <svg class="stacks" viewBox="0 0 420 170" role="img" aria-label="Recursion: a column of growing call frames. Explicit stack: a fixed array with a moving top index and the current frame held in registers.">
+        <text class="lbl" x="90" y="14" text-anchor="middle">recursion</text>
+        <g id="frames"></g>
+        <text class="lbl" x="310" y="14" text-anchor="middle">explicit stack</text>
+        <g id="array"></g>
+      </svg>
+      <div class="table-wrap"><table class="perf-table">
+        <thead><tr><th scope="col">Orbit search traversal</th><th scope="col">Speed vs recursion</th><th scope="col">Counters</th></tr></thead>
+        <tbody>
+          <tr class="loss"><th scope="row">Early explicit stack</th><td>0.892× on an 8,192-family grid; 0.995× on the fixed fixture</td><td>higher peak memory on both</td></tr>
+          <tr><th scope="row">Adopted explicit stack <span class="src-tag">private record</span></th><td>1.030× on a 14-family grid</td><td>instructions +2.8%; cycles 15.21 → 14.06 billion; branch misses 74.1 → 50.7 million</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>Both A/Bs keep exact work and answers. The same change in the core’s trapping-set search (small error patterns that defeat a decoder) was 1.09 times faster on 106,260 candidates per solve, with more branches that predict well.</figcaption>
+    </figure>
+    <p class="src">Source: the early loss is core <code>evidence/benchmarks.json</code>, <code>orbit_iterative_ab</code> (21 rounds), described in core <code>BENCHMARKS.md</code>, “Bounded performance evidence”. The adopted version and the trapping-set change (kernel registry rows <code>orbit-product-search</code> and <code>qc-trapping-search</code>) are measured in a private measurement report; the current traversal is in <code>src/orbit.rs</code>.</p>
+  </section>
+
+  <!-- 9 -->
+  <section class="part" id="parallel" aria-labelledby="h-parallel">
+    <h2 id="h-parallel"><span class="n">9</span>Parallel workers that never contend</h2>
+    <p>Workers share read-only compiled data, and every byte a worker writes belongs to that worker and sits on its own cache line, so no two workers’ writes land on one line. When workers must hear about each other’s results, such as a better bound found elsewhere, a separate controller collects them and is the only writer to each worker’s inbox. Workers check the inbox between batches of candidates and never spin. A late message can only add work, never change the answer.</p>
+    <p>The core’s quantum code distance search used to broadcast a better bound by having the improving worker write into every other worker’s mailbox. It now gives each worker one 128-byte publication line and one controller-owned inbox line, and the controller sleeps in the kernel until woken.</p>
+    <figure class="perf-fig split">
+      <svg class="workers" viewBox="0 0 420 190" role="img" aria-label="Three workers each write only their own publication line; one controller reads them and writes each worker's inbox line. No arrow joins two workers.">
+        <defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" class="arrowhead"/></marker></defs>
+        <g id="worker-lanes"></g>
+        <rect class="box hot" x="300" y="70" width="110" height="50" rx="8"/>
+        <text class="t" x="355" y="92" text-anchor="middle">controller</text>
+        <text class="t sm" x="355" y="108" text-anchor="middle">only inbox writer</text>
+      </svg>
+      <div class="table-wrap"><table class="perf-table">
+        <thead><tr><th scope="col">Design</th><th scope="col">Measured on a 12-thread search</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Controller-owned inboxes (kept)</th><td>2.2% fewer instructions and 0.5% more cycles per candidate than direct broadcast, over 2.83 billion candidates</td></tr>
+          <tr class="loss"><th scope="row">Workers scan every mailbox</th><td>5.4% more instructions, no fewer cycles</td></tr>
+          <tr class="loss"><th scope="row">No bound sharing at all</th><td>5.6 times slower</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>The kept design costs a little time per candidate; that was accepted so that every write has a single owner.</figcaption>
+    </figure>
+    <p class="src">Source: core kernel <code>src/css_distance.rs</code>, kernel registry row <code>css-connected-support</code>. These design measurements are in a private measurement report; the core publishes its thread-scaling chart, <code>docs/parallel-scaling.svg</code>, but not them.</p>
+  </section>
+
+  <!-- 10 -->
+  <section class="part" id="ab" aria-labelledby="h-ab">
+    <h2 id="h-ab"><span class="n">10</span>Interleaved A/B against a kept baseline, decided by instruction counts <span class="src-tag">private</span></h2>
+    <p>Every change is measured against a saved executable of the code before it, never a rebuild. The two run in alternating rounds so that heat and machine load fall on both alike, and each run also compares the baseline with itself to show the noise. Retired instruction counts decide, because they barely move with machine load; cycles and wall time are reported with intervals but settle nothing alone. Each change is kept or reverted as its own commit.</p>
+    <p>The three changes from section 3 were each measured against a baseline saved just before it. Multiplied together, their ratios predict the end-to-end ratio measured separately against the first baseline to five decimal places, so the changes do not interact. The parsing stage, which none of them touched, measured 1.000000 every time.</p>
+    <figure class="perf-fig">
+      <div class="rounds" role="img" aria-label="Round order alternates between the baseline A and the candidate B: A B B A A B B A and so on"><span>A</span><span class="b">B</span><span class="b">B</span><span>A</span><span>A</span><span class="b">B</span><span class="b">B</span><span>A</span><span class="more">…</span></div>
+      <div class="chart" data-chart="ab" role="img" aria-label="Instruction ratios of three changes, their product, the end-to-end measurement, the untouched parsing stage and the baseline compared with itself."></div>
+      <figcaption>Instructions relative to the baseline, ASCII test input. The product of the three separate ratios and the end-to-end measurement agree.</figcaption>
+    </figure>
+    <p class="src">Source (private repository): the three A/B records named in section 3 and the end-to-end record <code>analysis/rel-frontend/performance-v1-admit-composed-49bbb9a.json</code>. The stage’s own instructions are the name-resolution stage minus the parsing stage it includes.</p>
+  </section>
+
+  <!-- 11 -->
+  <section class="part" id="count" aria-labelledby="h-count">
+    <h2 id="h-count"><span class="n">11</span>Count events instead of reading profile shares <span class="src-tag">private</span></h2>
+    <p>A profiler’s percentage for a function is not its cost. Samples skid onto call entries and return sites, so a small function can look expensive because of the work just before it. To size a candidate, count the units of work in the real input, measure what each kind of unit costs, and check that count times cost predicts the measured stage. Use the profile to find candidates and to see where a saving went.</p>
+    <p>The frontend’s keyword lookup held 9.69 per cent of the scanner’s profile, so it was rewritten as a length switch with packed word compares. The rewrite saved nothing measurable. Annotating the original showed more than half of the function’s samples on its first two instructions, and that the compiler had already produced the hand-written form. A later count-based model of the name-resolution stage predicted the real input to within 0.91 per cent, and that model found the changes in section 3.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="skid" role="img" aria-label="The keyword lookup's profile share against the measured change in parsing instructions."></div>
+      <figcaption>What the profile suggested against what the rewrite measured. The interval on the measured change includes zero.</figcaption>
+    </figure>
+    <p class="src">Source (private repository): commits <code>2840757a</code> (rewrite, kept because it also closed a reserved-word gap), <code>5a1e11ff</code> and <code>fcd7d1ae</code> (an extra prefilter, removed after measurement); A/B records <code>analysis/rel-frontend/performance-v1-keyword-2840757.json</code> and <code>…-keyword-5a1e11f.json</code>; count model <code>analysis/rel-frontend/admit-census.py</code> and <code>admit-model.py</code>.</p>
+  </section>
+
+  <!-- 12 -->
+  <section class="part" id="clock" aria-labelledby="h-clock">
+    <h2 id="h-clock"><span class="n">12</span>Where the clock starts</h2>
+    <p>A solver comparison times the same operation on both sides, from loaded input to answer: model construction, solving and extracting the answer in the original problem’s terms. Interpreter start-up and module imports are excluded, and proof checking is reported separately. Timing whole processes adds the same start-up cost to both sides and squeezes every ratio toward one.</p>
+    <figure class="perf-fig">
+      <ol class="clock" aria-label="One run, in order">
+        <li class="off"><strong>Not timed</strong><span>interpreter start-up</span><span>module imports</span><span>input load</span></li>
+        <li class="on"><strong>Timed: loaded input to answer</strong><span>model construction</span><span>solve</span><span>answer in the original problem’s terms</span></li>
+        <li class="off"><strong>Reported separately</strong><span>proof construction and check</span><span>output</span></li>
+      </ol>
+      <div class="table-wrap"><table class="perf-table">
+        <thead><tr><th scope="col">Application row</th><th scope="col">Timed as whole processes</th><th scope="col">Timed from loaded input to answer</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Repair schedule, 63 tasks, against CP-SAT</th><td>167×</td><td>2,439×</td></tr>
+          <tr><th scope="row">Locally repairable code, 100,000 requests, against HiGHS</th><td>160×</td><td>507×</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>Whole-process timings put every Ergodis run at 3 to 7 milliseconds, mostly start-up; its operations take microseconds. These two rows only illustrate the boundary; see the <a href="/ergodis/demos/benchmarks#application-operations">Benchmarks page</a> for the current rows and their method.</figcaption>
+    </figure>
+    <p class="src">Source: core <code>BENCHMARKS.md</code>, “Application-example comparisons” and “Historical application process timings”. The adapters and samples behind the current rows are kept with private application tooling, as that section says.</p>
+  </section>
+
+  <!-- 13 -->
+  <section class="part" id="losses" aria-labelledby="h-losses">
+    <h2 id="h-losses"><span class="n">13</span>Predict the losses, then publish them</h2>
+    <p>A suite chosen only from wins says little. Ergodis predicts where it should lose before measuring, publishes those rows beside the wins, and explains each loss’s mechanism. A measured result is never called a floor or a hard limit.</p>
+    <p>The negative-control tier wrote down six predictions before any run: three shapes Ergodis should lose on and three it should win. Five landed as predicted. In the losing scheduling shape the time per examined transition rose in step with the retained frontier, the signature of a dominance scan that compares each state with the whole frontier, not of a large search; a branch-and-bound route with a checked dual bound now handles that shape. The one miss, a subset-sum shape predicted to lose, won.</p>
+    <figure class="perf-fig split">
+      <div class="table-wrap"><table class="perf-table grid6">
+        <thead><tr><th scope="col">Shape</th><th scope="col">Predicted</th><th scope="col">Measured</th></tr></thead>
+        <tbody>
+          <tr class="miss"><th scope="row">Subset sum, generic weights</th><td>loss</td><td>win (the miss)</td></tr>
+          <tr><th scope="row">Scheduling, wide random loads</th><td>loss</td><td>loss</td></tr>
+          <tr><th scope="row">Subset sum, larger weights</th><td>loss</td><td>declined (bounds)</td></tr>
+          <tr><th scope="row">Subset sum, repeated weights</th><td>win</td><td>win</td></tr>
+          <tr><th scope="row">Scheduling, graded options</th><td>win</td><td>win</td></tr>
+          <tr><th scope="row">Scheduling, repeated demand types</th><td>win</td><td>win</td></tr>
+        </tbody>
+      </table></div>
+      <div class="chart" data-chart="frontier" role="img" aria-label="Nanoseconds per examined transition against peak frontier size for the losing scheduling shape, both on log scales."></div>
+      <figcaption>Right: the losing shape as demands grow from 8 to 18. Cost per transition tracks the frontier size, so the bookkeeping, not the search, explodes.</figcaption>
+    </figure>
+    <p>The same rule covers setup mistakes. The threaded Datalog comparison found that Soufflé runs one thread unless it is compiled with its parallel flag, so the Benchmarks page labels those runs single-threaded and measures a build compiled with that flag separately.</p>
+    <p class="src">Source: core <code>BENCHMARKS.md</code>, “Negative-control tier” (predictions, measurements and the dominance diagnosis); core <code>evidence/negative-control-tier.json</code> and <code>evidence/l2-dominance-scaling.tsv</code>; the classifier is <code>docs/ergodis-shape-classifier.md</code>. Soufflé threads: core commits <code>ec54d244</code> and <code>79d95aa1</code>, evidence <code>evidence/2026-10-16-datalog-threads.json</code>; <a href="/ergodis/demos/benchmarks#datalog-threads">the threaded comparison</a>.</p>
+  </section>
+
+  <!-- 14 -->
+  <section class="part" id="targets" aria-labelledby="h-targets">
+    <h2 id="h-targets"><span class="n">14</span>Compiler targets are measured too</h2>
+    <p>Target and instruction-set choices are measured, not assumed; the widest instruction set is not automatically the fastest. For the scheduler, the portable x86-64-v3 level beat generic x86-64 on all three profiles, while a build for the host’s newest target was 11 to 16 per cent slower, so the project pins x86-64-v3. Forcing a kernel out of line to save instruction cache was within 2 per cent and was reverted.</p>
+    <figure class="perf-fig">
+      <div class="chart" data-chart="targets" role="img" aria-label="Speed relative to the baseline build for four build choices across three scheduler profiles."></div>
+      <figcaption>Each dot is one scheduler profile in a 21-round interleaved A/B; right of the line is faster than that A/B’s baseline build.</figcaption>
+    </figure>
+    <p class="src">Source: core <code>evidence/benchmarks.json</code>, <code>scheduler_x86_v3_ab</code>, <code>scheduler_architecture_ab</code> (newest target), <code>scheduler_instruction_locality_ab</code> (kernel out of line) and <code>scheduler_release_profile_ab</code> (without thin link-time optimization and one code-generation unit); core <code>BENCHMARKS.md</code>, “Bounded performance evidence”.</p>
+  </section>
+
+  <section class="part" aria-labelledby="h-limits">
+    <h2 id="h-limits">Limits</h2>
+    <ul class="limits">
+      <li>Each number belongs to one workload on one machine. The ratios compare Ergodis with an earlier version of itself and are not rankings against other tools.</li>
+      <li>Sections marked private use a kernel or measurement record that is not public; the core’s published evidence does not support them.</li>
+      <li>Several scheduler figures, such as instructions per transition and cache-miss changes, appear only in the core’s benchmark prose; its evidence file records wall-time medians for the same changes.</li>
+      <li>The mathematical lever is explained on <a href="/ergodis/demos/how-it-works">How it is solved</a>; every comparison with another tool, with its method, is on <a href="/ergodis/demos/benchmarks">Benchmarks</a>.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/performance/app.js"></script>
+</body></html>

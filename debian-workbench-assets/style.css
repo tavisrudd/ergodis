@@ -1,0 +1,12 @@
+.debian-workbench .bounded-status{block-size:5em;overflow:auto;font-variant-numeric:tabular-nums}
+.debian-workbench .root-list{block-size:420px;overflow:auto;scrollbar-gutter:stable;border-block:1px solid var(--eg-border)}
+.debian-workbench .root-list button{display:block;text-align:left;width:100%;margin:0;border:0;border-bottom:1px solid var(--eg-border);border-radius:0;overflow-wrap:anywhere;font-weight:400}
+.debian-workbench .root-list button[aria-pressed="true"]{background:var(--eg-accent-soft);box-shadow:inset 3px 0 var(--eg-accent)}
+.debian-workbench .root-list button strong,.debian-workbench .root-list button span{display:block}.debian-workbench .root-list button span{color:var(--eg-text-2)}
+.debian-workbench .path-panel{block-size:720px;overflow:auto;scrollbar-gutter:stable;padding:16px;border:1px solid var(--eg-border);border-left:3px solid var(--eg-accent);border-radius:var(--eg-radius);background:var(--eg-surface)}
+.debian-workbench .path-panel article{padding:12px 0;border-bottom:1px solid var(--eg-border);overflow-wrap:anywhere}.debian-workbench .path-panel p{margin:5px 0}.debian-workbench .path-panel code{overflow-wrap:anywhere}.debian-workbench .path-panel ul{padding-left:22px}.debian-workbench .path-panel strong{font-size:var(--eg-fs-small)}
+.debian-workbench .find-project{display:flex;flex-wrap:wrap}.debian-workbench .find-project input{width:300px;max-width:100%}
+.debian-workbench .comparison{block-size:420px;max-height:none;overflow:auto;scrollbar-gutter:stable}.debian-workbench .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));font-variant-numeric:tabular-nums}.debian-workbench .metric{min-width:0}
+.debian-workbench #analyze,.debian-workbench #retry{background:var(--eg-accent);color:var(--eg-accent-ink)}.debian-workbench #provenance{overflow-wrap:anywhere}.debian-workbench #run-status{block-size:4.8em;overflow:auto}.debian-workbench .schema-column{font-size:var(--eg-fs-meta)}
+.debian-workbench #distance-bars{block-size:300px;overflow:auto}.debian-workbench #root-count{block-size:3.2em}
+@media(max-width:600px){.debian-workbench .distance-row{grid-template-columns:65px minmax(0,1fr) 65px}.debian-workbench .release-controls label{max-width:100%}}

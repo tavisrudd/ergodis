@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How strong is the circuit? · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/circuit-distance/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>How strong is the circuit?</h1>
+    <p>Decoding explains one run and code distance measures the code on paper; this chapter asks the same question of the full measurement circuit, where faults can strike any gate, wire or measurement. <span id="question">Can up to five faults cause a logical error that no detector sees?</span></p>
+  </header>
+
+  <section class="answer-part" aria-label="Run the bounded search">
+    <p class="model-note">The circuit measures the 72-qubit code from the previous chapter for six rounds. Its fault model lists 17,244 possible single faults and 432 detectors. The code alone needs six errors for an undetected logical error; this asks whether the circuit that runs it is as strong.</p>
+    <div class="control-row">
+      <label>Faults <input id="radius" type="number" value="5" min="1" max="8"></label>
+      <label>Time budget, seconds <input id="limit" type="number" value="30" min="1" max="120"></label>
+      <div class="primary-actions"><button id="run" class="primary" type="button">Start the search</button><button id="stop" type="button" hidden>Stop</button></div>
+    </div>
+    <p id="status" class="status" role="status">Two searches run side by side in your browser: one on the full model, one on a checked retraction of it.</p>
+    <dl class="figures" id="figures" hidden>
+      <div><dt id="fig-answer-label">undetected logical error</dt><dd id="fig-answer" class="accent">…</dd></div>
+      <div><dt>to answer, in your browser</dt><dd id="fig-time">…</dd></div>
+      <div><dt>fault columns searched after the retraction</dt><dd id="fig-columns">…</dd></div>
+      <div><dt>recorded solvers that answered within 30 s</dt><dd id="fig-others">…</dd></div>
+    </dl>
+    <div id="results" hidden>
+      <div id="rows" class="race-rows"></div>
+      <p id="setup" class="status"></p>
+      <h2 class="chart-title">Roots still to explore</h2>
+      <p class="legend"><span class="race-key control">Search on the full model</span><span class="race-key">Checked retraction, then search</span></p>
+      <div id="chart" class="race-chart"></div>
+      <p class="status">The search grows every candidate set from one starting fault, called a root. A root is done when every set of up to the chosen number of faults that starts from it has been tried. Roots differ in cost, so the count is exact coverage, not a time estimate.</p>
+      <details class="more"><summary>Candidate sets checked</summary><div id="workchart" class="race-chart"></div></details>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="check-heading">
+    <h2 id="check-heading">What was checked</h2>
+    <p>A retraction merges fault columns that are provably interchangeable for this question, so the smallest undetected logical error needs the same number of faults in the smaller model as in the full one. Ergodis finds the retraction from the circuit's own fault columns during the search and checks it before using it.</p>
+    <table class="summary" id="summary">
+      <tbody>
+        <tr><th scope="row">Source model</th><td id="sum-source">17,244 fault columns</td></tr>
+        <tr><th scope="row">Reduced model</th><td id="sum-reduced">Found during the search</td></tr>
+        <tr><th scope="row">Claim</th><td id="sum-claim">The fewest faults that cause an undetected logical error is the same in both models</td></tr>
+      </tbody>
+    </table>
+    <div class="primary-actions"><button id="verify" type="button" disabled>Check the retraction and the answer</button><button id="download" type="button" disabled>Download the certificate</button></div>
+    <p id="verification" class="status" role="status">Run the search first. A separate checker then confirms the retraction against every source column and repeats the exclusion on the reduced model by a different method, outside the timed run.</p>
+  </section>
+
+  <section class="part" aria-labelledby="compare-heading">
+    <h2 id="compare-heading">Compared with other solvers</h2>
+    <p id="comparison-verdict" class="verdict">Run the search with five faults to compare this run with the recorded solvers.</p>
+    <div class="table-scroll"><table class="methods">
+      <thead><tr><th>Solver, same full model</th><th>Where it ran</th><th>Outcome</th></tr></thead>
+      <tbody id="comparison-rows">
+        <tr data-solver="SCIP" data-limit="30"><td>SCIP 10.0.2, default presolve and cuts, 3 workers</td><td>Recorded, native</td><td>Unresolved at 30 s with XOR, linear and combined encodings</td></tr>
+        <tr data-solver="SCIP" data-limit="30"><td>SCIP 10.0.2, exact mode, 1 worker</td><td>Recorded, native</td><td>Unresolved at 30 s</td></tr>
+        <tr data-solver="HiGHS" data-limit="30"><td>HiGHS 1.15.1, default and parallel</td><td>Recorded, native</td><td>Unresolved at 30 s with feasibility and cardinality objectives</td></tr>
+        <tr data-solver="CP-SAT" data-limit="30"><td>CP-SAT</td><td>Recorded, native</td><td>Unresolved at 30 s</td></tr>
+      </tbody>
+    </table></div>
+    <p class="status">The recorded solvers ran natively on the same host class with the same 30-second budget. <a href="/ergodis/circuit-benchmark-results.json" target="_blank" rel="noopener">Recorded results</a>. More comparisons are on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>The answer covers this one circuit, measured in one basis, and the chosen number of faults. It is a bound, not the circuit's exact fault distance.</li>
+      <li>Every fault counts as one. Fault probabilities are ignored, so this measures how many faults it takes, not how likely they are, and it says nothing about decoding accuracy.</li>
+      <li>Reaching the time budget leaves the question open: partial coverage proves nothing.</li>
+      <li>The independent check repeats the search on the reduced model; it is not a compact proof file that another solver's checker could read.</li>
+      <li>The browser runs one worker per search; native runs with more workers are measured separately.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/circuit-distance/app.js"></script>
+</body></html>

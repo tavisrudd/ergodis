@@ -1,0 +1,2779 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Inside an exact solve · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/walkthrough-assets/style.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body class="eg-page">
+<main class="eg-main walkthrough">
+  <header class="intro">
+    <p class="eg-eyebrow">Representations → exact computation</p>
+    <h1>Inside an exact solve</h1>
+    <p class="lede">How does a large set of choices become a small, exact computation?</p>
+    <p class="intro-note">Choose a problem, then follow what Ergodis keeps, what it simplifies and how it checks the answer. Open the representation panel when you want to inspect the data or the final Rust, MLIR and WebAssembly.</p>
+  </header>
+  <details class="glossary"><summary>Terms used in these layers</summary><dl><dt>Representation / IR</dt><dd>A data form used during computation. IR means intermediate representation; different families need different forms.</dd><dt>Compile</dt><dd>Prepare reusable data from the problem, before answering a query.</dd><dt>Reduce</dt><dd>Use fewer states or choices while preserving the stated answer.</dd><dt>Witness</dt><dd>A concrete solution you can replay. A feasible witness alone does not prove that no better solution exists.</dd><dt>Interface label</dt><dd>The information a composition block exposes to its neighbors.</dd><dt>Syndrome</dt><dd>The vector of parity-check results. Zero passes the physical checks; logical checks still distinguish a meaningful logical effect.</dd><dt>Fixed point</dt><dd>A result to which the rules can add no further facts.</dd></dl></details>
+  <nav id="families" class="families" aria-label="Choose a problem family"></nav>
+  <div id="explorer" hidden>
+    <header class="problem-header"><div><p id="context" class="eg-eyebrow"></p><h2 id="question"></h2></div><div class="answer"><span>Recorded answer</span><strong id="result"></strong></div></header>
+    <section class="story" aria-labelledby="story-title"><h2 id="story-title"></h2><p id="story-problem" class="lede"></p><div class="story-flow"><article><h3>The starting problem</h3><p id="story-before"></p></article><article><h3>What Ergodis keeps</h3><p id="story-change"></p></article><article><h3>What runs afterward</h3><p id="story-after"></p></article></div><p id="story-payoff"></p><button type="button" id="inspect-computation" class="inspect">Inspect the final computation ↗</button></section><p id="basis" class="basis"></p>
+    <div class="solve-layout">
+    <div class="journey">
+      <nav id="steps" class="steps" aria-label="Layers of this solve"></nav>
+      <section class="stage" aria-labelledby="stage-title">
+        <div class="stage-top"><p id="stage-counter" class="eg-eyebrow" aria-live="polite"></p><button id="inspect" class="inspect" aria-controls="representation" aria-expanded="false">Inspect representation <span aria-hidden="true">↗</span></button></div>
+        <h2 id="stage-title"></h2><p id="subtitle" class="subtitle"></p>
+
+        <p id="body" class="explanation"></p>
+        <div id="diagram" class="diagram" tabindex="0" role="region" aria-label="Layer diagram; scroll horizontally on narrow screens"></div>
+
+        <dl class="contract"><div><dt>What survives this step</dt><dd id="preserved"></dd></div><div><dt>What still has to happen</dt><dd id="remaining"></dd></div></dl>
+        <div class="paging"><button id="previous">← Previous layer</button><span id="position"></span><button id="next">Next layer →</button></div>
+      </section>
+    </div>
+<aside id="representation" class="representation" tabindex="-1" hidden aria-labelledby="representation-title">
+  <header class="representation-header"><div><p id="representation-context" class="eg-eyebrow"></p><h2 id="representation-title"></h2><div class="ir-view-picker" role="group" aria-label="Choose representation or compiled kernel"><button type="button" data-ir="input" aria-pressed="false">Input IR</button><button type="button" data-ir="output" aria-pressed="true">Output IR</button><button type="button" id="kernel-ir" data-ir="kernel" aria-pressed="false" hidden>Compiled kernel</button></div></div><button id="close" type="button" aria-label="Close representation">Close ×</button></header>
+  <div class="representation-content"><p id="representation-note" class="basis"></p><div id="kernel-inspector" hidden><div class="kernel-view-picker" role="group" aria-label="Inspect compiled kernel"><button type="button" data-kernel-view="program" aria-pressed="true">Executable kernel</button><button type="button" data-kernel-view="projection" aria-pressed="false">Projected source</button><button type="button" data-kernel-view="table" aria-pressed="false">Cost + witness table</button><button type="button" data-kernel-view="rust" aria-pressed="false">Simplified Rust</button><button type="button" data-kernel-view="mlir" aria-pressed="false">Native MLIR</button><button type="button" data-kernel-view="wat" aria-pressed="false">WebAssembly text</button><button type="button" data-kernel-view="baseline" aria-pressed="false">General Rust</button><button type="button" data-kernel-view="checks" aria-pressed="false">Checks</button></div><p id="kernel-check-status" class="basis" role="status" hidden></p><p id="kernel-status" role="status"></p><button id="kernel-retry" type="button" hidden>Retry loading code</button><div id="kernel-artifact"></div></div><div id="ir-fields">        <section class="compilation" aria-labelledby="compilation-title">
+          <h3 id="compilation-title">Structure and query compilation</h3>
+          <p id="compile-operation"></p>
+          <div class="ir-transition" role="group" aria-label="Inspect this transformation">
+            <button type="button" id="input-ir" data-ir="input" aria-controls="representation" aria-pressed="false"><small>Inspect input IR</small><strong id="input-ir-name"></strong></button>
+            <span aria-hidden="true">→</span>
+            <button type="button" id="output-ir" data-ir="output" aria-controls="representation" aria-pressed="true"><small>Inspect output IR</small><strong id="output-ir-name"></strong></button>
+          </div>
+          <dl class="compile-contract"><div><dt>What can be reused</dt><dd id="compile-reuse"></dd></div><div><dt>Where the query enters</dt><dd id="compile-query"></dd></div></dl>
+          <p class="compile-note">Source-derived before/after snapshots. Selecting an IR displays its fields; it does not execute a compiler or solver.</p>
+        </section><h3>Fields explained</h3><div id="field-table"></div><div id="native-table"></div><section aria-labelledby="raw-title"><h3 id="raw-title">Raw field projection</h3><pre id="raw" tabindex="0" aria-label="Raw field projection"></pre></section><div class="representation-contract"><h3>Preservation contract</h3><p id="flyout-preserved"></p><h3>Remaining work</h3><p id="flyout-remaining"></p></div></div></div>
+</aside>
+    </div>
+    <section class="contributions" aria-labelledby="contributions-title"><h2 id="contributions-title">Why this representation helps</h2><p class="contribution-note">“Ergodis-specific” describes this implementation and its contracts. It is not a claim that nobody else uses the technique or combination.</p><div class="contribution-grid"><article><span class="kind standard">Standard method</span><p id="standard"></p></article><article><span class="kind specific">Ergodis mechanism</span><p id="specific"></p></article><article><span class="kind combination">Why combine them?</span><p id="combination"></p></article></div></section>
+    <aside class="boundary"><span class="boundary-label">Scope of the answer</span><p id="limit"></p><a id="related" href="/examples">Explore this family →</a><p id="benchmark-links"></p><button type="button" id="inspect-runtime" hidden>Compare prepared Rust and MLIR runtime ↗</button></aside>
+  </div>
+  <p id="load-status" role="status" hidden>Loading recorded representations…</p>
+  <section class="principles"><h2>One system, several representations</h2><div><p><strong>Keep the question fixed.</strong> A minimum, a count, one witness and every feasible witness need different information. A smaller table is useful only when it retains the answer you need.</p><p><strong>Check the transformation.</strong> Compiling a valid plan, admitting a mathematical reduction and verifying an answer are separate steps. A hash binds data; it does not prove a theorem.</p><p><strong>Pay for the whole path.</strong> Discovery, preparation, checking and reconstruction cost work. A direct solve can be the better choice. Discovery is optional on the paths shown here.</p></div></section>
+  <section class="boundary"><span class="boundary-label">Where Evolve fits</span><p>Evolve can propose useful restrictions or representations in supported families. A separate applicability check must authorize a restriction before it can affect an exact solve. Measurements decide whether a valid change is worth using; a prediction never establishes correctness. The repair backend now uses bounded Evolve proposals for count expressions and overflow guards, with independent equivalence checking across every u32 budget before emission. This does not discover the original repair theorem. The other walkthroughs use supplied algorithms and structure.</p><a href="/ergodis/evolve">Explore a checked discovery race →</a></section>
+
+  <template id="runtime-comparison">  <section id="prepared-runtime" class="boundary"><h2>Prepared repair runtime: Rust and MLIR</h2><p>The measured source has 2,000 requests, capacity 2,000 in each data domain and no initial parity capacity. Once that model is prepared, how much does each count cost? These recorded native measurements compare the same cutoff-simplified algorithm, materialized outputs and checksum. Checked MLIR includes batch-entry buffer validation. They measure execution, with discovery, compilation and loading paid separately.</p><div class="table-scroll"><table><thead><tr><th>Counts per batch</th><th>Matching simplified Rust</th><th>Checked MLIR</th></tr></thead><tbody><!-- RUNTIME --><tr><td>8</td><td>0.496 ns/count</td><td>0.824 ns/count</td></tr><tr><td>16</td><td>0.444 ns/count</td><td>0.493 ns/count</td></tr><tr><td>32</td><td>0.425 ns/count</td><td>0.328 ns/count</td></tr><tr><td>64</td><td>0.425 ns/count</td><td>0.261 ns/count</td></tr><tr><td>128</td><td>0.436 ns/count</td><td>0.278 ns/count</td></tr><tr><td>256</td><td>0.449 ns/count</td><td>0.259 ns/count</td></tr><!-- /RUNTIME --></tbody></table></div><p>October 15 native results on an AMD Ryzen AI 9 HX 370, one thread, five interleaved rounds. Small batches favor Rust; 64 and 256 are nearly tied for MLIR. Scalar MLIR still loses to fused Rust. These are throughput measurements of full batches, not browser timings or end-to-end solver times.</p><p><button type="button" data-runtime-source>Inspect the measured source’s code</button> · <a href="/ergodis/walkthrough-runtime-results.json">Measurements and reproduction metadata</a> · <a href="/ergodis/core/index.html#matched-solvers">Full solver-operation comparisons →</a></p></section></template>
+  <footer class="sources"><h2>Further reading</h2><p><a href="https://github.com/tavisrudd/ergodis/blob/main/OPTIMIZATION.md">Composition and interface states</a> · <a href="https://github.com/tavisrudd/ergodis/blob/main/DESIGN.md">Component boundaries</a> · <a href="https://github.com/tavisrudd/ergodis/blob/main/BENCHMARKS.md">Benchmark protocols and limitations</a></p><p>The quantum-code source is BB_72_12_6 from <a href="https://github.com/guluchen/QDistSAT">QDistSAT</a>, revision 9fb224b0 (GPL-3.0-or-later). Sparse matrix rows and the original-coordinate support are explanatory projections. No cross-engine speedup or universal novelty claim is made on this page.</p></footer>
+  <section id="text-fallback"><h2>Text walkthrough</h2><p>JavaScript enables family selection and the representation panel. The text explanation remains available when interaction is unavailable.</p><div id="static-walkthrough"><!-- STATIC --><section><h2>Recover through a tower</h2><p>How few helpers recover a two-dimensional target through two composition layers?</p><p>Exact small source example of the represented GF(4) tower benchmark family. This walkthrough is not a replay of its timings.</p><p><strong>Answer:</strong> 2 helper rows</p><h3>A cheap answer for one block may be wrong for the next block.</h3><p>We want to recover two target coordinates using as few helper rows as possible, through two layers of composition.</p><p><strong>The starting problem:</strong> Each leaf has 256 possible binary coefficient matrices. Keeping only its cheapest answer loses how that answer affects the rest of the tower.</p><p><strong>What Ergodis keeps:</strong> Keep the cheapest answer for each of 16 interface labels, plus the child choices that attain it. The label carries exactly the effect the next layer needs.</p><p><strong>What runs afterward:</strong> Combine the child tables once. A root-label query then reads its minimum cost and child choices; following those choices recovers a full witness.</p><p>For this four-leaf tower the minimum is two helper rows. The lookup is small because the label-conditioned work has already been done, and the recovered coefficients can be checked in the original problem.</p><h3>1. Represent the question</h3><p>The field presentation and target basis define what must be recovered. Coefficients are binary, while their induced interface labels live in GF(4). Two demands may share one helper; their costs cannot simply be added.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Binary target-subspace input</p><ul><li><code>columns</code>: [1, 2, 1, 2] — Four represented encoder coordinates. GF(4) has values 0, 1, a, a+1, encoded as 0, 1, 2, 3.</li><li><code>target_coordinates</code>: [0, 1] — Original coordinates with prescribed target coefficients.</li><li><code>target_normalization</code>: [[1, 0], [0, 1]] — Two independent binary demand columns.</li><li><code>field.modulus</code>: [1, 1, 1] — a² + a + 1; identity is tied to this field presentation.</li><li><code>source input</code>: {&quot;field&quot;: {&quot;kind&quot;: &quot;binary-extension&quot;, &quot;degree&quot;: 2, &quot;modulus&quot;: [1, 1, 1]}, &quot;base_prime&quot;: 2, &quot;columns&quot;: [1, 2, 1, 2], &quot;target_coordinates&quot;: [0, 1], &quot;target_normalization&quot;: {&quot;rows&quot;: 2, &quot;cols&quot;: 2, &quot;data&quot;: [1, 0, 0, 1]}, &quot;levels&quot;: [{&quot;outer_blocks&quot;: [{&quot;rows&quot;: 1, &quot;cols&quot;: 1, &quot;data&quot;: [1]}, {&quot;rows&quot;: 1, &quot;cols&quot;: 1, &quot;data&quot;: [1]}], &quot;target_block&quot;: 0}, {&quot;outer_blocks&quot;: [{&quot;rows&quot;: 1, &quot;cols&quot;: 1, &quot;data&quot;: [1]}, {&quot;rows&quot;: 1, &quot;cols&quot;: 1, &quot;data&quot;: [1]}], &quot;target_block&quot;: 0}], &quot;final_label&quot;: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;data&quot;: [0, 0]}, &quot;ordinary_candidate_budget&quot;: 256, &quot;target_candidate_budget&quot;: 16, &quot;witness_node_budget&quot;: 7} — Original small input, including its requested root label and budgets.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Retain the GF(4) presentation, target normalization and outer maps. The target basis already specializes the base compilation.</p><p><strong>Input IR:</strong> Tower input matrices and maps</p><pre>{
+  &quot;field&quot;: {
+    &quot;kind&quot;: &quot;binary-extension&quot;,
+    &quot;degree&quot;: 2,
+    &quot;modulus&quot;: [
+      1,
+      1,
+      1
+    ]
+  },
+  &quot;columns&quot;: [
+    1,
+    2,
+    1,
+    2
+  ],
+  &quot;target_normalization&quot;: {
+    &quot;rows&quot;: 2,
+    &quot;cols&quot;: 2,
+    &quot;data&quot;: [
+      1,
+      0,
+      0,
+      1
+    ]
+  },
+  &quot;levels&quot;: [
+    {
+      &quot;outer_blocks&quot;: [
+        {
+          &quot;rows&quot;: 1,
+          &quot;cols&quot;: 1,
+          &quot;data&quot;: [
+            1
+          ]
+        },
+        {
+          &quot;rows&quot;: 1,
+          &quot;cols&quot;: 1,
+          &quot;data&quot;: [
+            1
+          ]
+        }
+      ],
+      &quot;target_block&quot;: 0
+    },
+    {
+      &quot;outer_blocks&quot;: [
+        {
+          &quot;rows&quot;: 1,
+          &quot;cols&quot;: 1,
+          &quot;data&quot;: [
+            1
+          ]
+        },
+        {
+          &quot;rows&quot;: 1,
+          &quot;cols&quot;: 1,
+          &quot;data&quot;: [
+            1
+          ]
+        }
+      ],
+      &quot;target_block&quot;: 0
+    }
+  ],
+  &quot;final_label&quot;: {
+    &quot;rows&quot;: 1,
+    &quot;cols&quot;: 2,
+    &quot;data&quot;: [
+      0,
+      0
+    ]
+  }
+}</pre><p><strong>Output IR:</strong> Binary target-subspace input</p><p><strong>Reuse:</strong> Reuse the compiled tower for root-label queries. Changing the field, target basis, base costs or outer maps requires appropriate recompilation.</p><p><strong>Query:</strong> The target basis affects compilation; the final root label selects a readout. They are different query-dependent inputs.</p><p><strong>What survives:</strong> Field, target basis and original coordinate IDs.</p><p><strong>Remaining work:</strong> Enumerate bounded local coefficient choices.</p><p><strong>Standard method:</strong> Finite-field linear algebra and support minimization.</p><p><strong>Ergodis mechanism:</strong> Represented interface labels and union support for a normalized target subspace.</p><p><strong>Why combine them:</strong> Retaining the label lets a later block distinguish equal-cost local answers that have different effects.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">coordinate</th><th scope="col">encoder</th><th scope="col">target row</th></tr></thead><tbody><tr><th scope="row">0</th><td>1</td><td>[1, 0]</td></tr><tr><th scope="row">1</th><td>2</td><td>[0, 1]</td></tr><tr><th scope="row">2</th><td>1</td><td>&quot;helper&quot;</td></tr><tr><th scope="row">3</th><td>2</td><td>&quot;helper&quot;</td></tr></tbody></table></div></details><h3>2. Compile local value functions</h3><p>Compile ordinary and target-normalized tables. Ordinary coefficients range over 256 binary matrices; fixing the two target rows leaves 16 target candidates. Keep a minimizing lift per reachable label.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> BinaryTargetProfile → CostTable</p><ul><li><code>demand_dimension</code>: 2 — Number of demand columns.</li><li><code>ordinary_candidates_examined</code>: 256 — 4 coordinates × 2 binary columns.</li><li><code>target_candidates_examined</code>: 16 — 2 helper coordinates × 2 binary columns.</li><li><code>label / cost / coefficients</code>: &quot;one minimizing entry per label&quot; — Numerical summary and coefficient lift have separate roles.</li><li><code>ordinary_base</code>: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;entries&quot;: [{&quot;label&quot;: [0, 0], &quot;cost&quot;: 0}, {&quot;label&quot;: [0, 1], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 1], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 3], &quot;cost&quot;: 2}]} — Semantic projection of all label/cost records, not arena byte offsets.</li><li><code>target_base</code>: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;entries&quot;: [{&quot;label&quot;: [0, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [0, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [0, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 3], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 2], &quot;cost&quot;: 0}, {&quot;label&quot;: [1, 3], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [3, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [3, 3], &quot;cost&quot;: 2}]} — Target-normalized entries retain the minimum helper-union cost per label.</li><li><code>ordinary zero-label fibre sample</code>: {&quot;label&quot;: [0, 0], &quot;candidates&quot;: [{&quot;coefficients&quot;: [[0, 0], [0, 0], [0, 0], [0, 0]], &quot;cost&quot;: 0}, {&quot;coefficients&quot;: [[1, 0], [0, 0], [1, 0], [0, 0]], &quot;cost&quot;: 2}], &quot;retained_cost&quot;: 0} — Two of 16 binary matrices with the same ordinary label. The minimum-cost state retains zero; a scalar cost alone would not identify this interface.</li></ul><p>Complete 16-label base table, independently enumerated from the displayed source. Coefficient lifts are not all feasible solutions.</p><h4>Structure and query compilation</h4><p>Enumerate bounded binary coefficient matrices, group by their induced interface label, and retain the minimum union cost plus a minimizing coefficient lift.</p><p><strong>Input IR:</strong> Binary target-subspace input</p><pre>{
+  &quot;columns&quot;: [
+    1,
+    2,
+    1,
+    2
+  ],
+  &quot;target_coordinates&quot;: [
+    0,
+    1
+  ],
+  &quot;target_normalization&quot;: [
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      1
+    ]
+  ],
+  &quot;field.modulus&quot;: [
+    1,
+    1,
+    1
+  ],
+  &quot;source input&quot;: {
+    &quot;field&quot;: {
+      &quot;kind&quot;: &quot;binary-extension&quot;,
+      &quot;degree&quot;: 2,
+      &quot;modulus&quot;: [
+        1,
+        1,
+        1
+      ]
+    },
+    &quot;base_prime&quot;: 2,
+    &quot;columns&quot;: [
+      1,
+      2,
+      1,
+      2
+    ],
+    &quot;target_coordinates&quot;: [
+      0,
+      1
+    ],
+    &quot;target_normalization&quot;: {
+      &quot;rows&quot;: 2,
+      &quot;cols&quot;: 2,
+      &quot;data&quot;: [
+        1,
+        0,
+        0,
+        1
+      ]
+    },
+    &quot;levels&quot;: [
+      {
+        &quot;outer_blocks&quot;: [
+          {
+            &quot;rows&quot;: 1,
+            &quot;cols&quot;: 1,
+            &quot;data&quot;: [
+              1
+            ]
+          },
+          {
+            &quot;rows&quot;: 1,
+            &quot;cols&quot;: 1,
+            &quot;data&quot;: [
+              1
+            ]
+          }
+        ],
+        &quot;target_block&quot;: 0
+      },
+      {
+        &quot;outer_blocks&quot;: [
+          {
+            &quot;rows&quot;: 1,
+            &quot;cols&quot;: 1,
+            &quot;data&quot;: [
+              1
+            ]
+          },
+          {
+            &quot;rows&quot;: 1,
+            &quot;cols&quot;: 1,
+            &quot;data&quot;: [
+              1
+            ]
+          }
+        ],
+        &quot;target_block&quot;: 0
+      }
+    ],
+    &quot;final_label&quot;: {
+      &quot;rows&quot;: 1,
+      &quot;cols&quot;: 2,
+      &quot;data&quot;: [
+        0,
+        0
+      ]
+    },
+    &quot;ordinary_candidate_budget&quot;: 256,
+    &quot;target_candidate_budget&quot;: 16,
+    &quot;witness_node_budget&quot;: 7
+  }
+}</pre><p><strong>Output IR:</strong> BinaryTargetProfile → CostTable</p><p><strong>Reuse:</strong> Reuse the compiled tower for root-label queries. Changing the field, target basis, base costs or outer maps requires appropriate recompilation.</p><p><strong>Query:</strong> The target basis affects compilation; the final root label selects a readout. They are different query-dependent inputs.</p><p><strong>What survives:</strong> Minimum union cost for each interface label and one lift.</p><p><strong>Remaining work:</strong> Compose the tables under the outer linking maps.</p><p><strong>Standard method:</strong> Dynamic programming tables and argmin backpointers.</p><p><strong>Ergodis mechanism:</strong> Paired ordinary/target-normalized value functions over represented labels.</p><p><strong>Why combine them:</strong> Exact costs remain conditional on the interface rather than losing that information in a scalar minimum.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">label [β₀, β₁]</th><th scope="col">ordinary cost</th><th scope="col">target cost</th></tr></thead><tbody><tr><th scope="row">[0, 0]</th><td>0</td><td>2</td></tr><tr><th scope="row">[0, 1]</th><td>1</td><td>2</td></tr><tr><th scope="row">[0, 2]</th><td>1</td><td>1</td></tr><tr><th scope="row">[0, 3]</th><td>2</td><td>1</td></tr><tr><th scope="row">[1, 0]</th><td>1</td><td>1</td></tr><tr><th scope="row">[1, 1]</th><td>1</td><td>2</td></tr><tr><th scope="row">[1, 2]</th><td>2</td><td>0</td></tr><tr><th scope="row">[1, 3]</th><td>2</td><td>1</td></tr><tr><th scope="row">[2, 0]</th><td>1</td><td>2</td></tr><tr><th scope="row">[2, 1]</th><td>2</td><td>2</td></tr><tr><th scope="row">[2, 2]</th><td>1</td><td>2</td></tr><tr><th scope="row">[2, 3]</th><td>2</td><td>2</td></tr><tr><th scope="row">[3, 0]</th><td>2</td><td>1</td></tr><tr><th scope="row">[3, 1]</th><td>2</td><td>2</td></tr><tr><th scope="row">[3, 2]</th><td>2</td><td>1</td></tr><tr><th scope="row">[3, 3]</th><td>2</td><td>2</td></tr></tbody></table></div></details><h3>3. Compose the layers</h3><p>For each output label, minimize the sum of the two child costs whose labels add to it. One designated child carries the target normalization. Repeat for the next level; this is still exact computation, not a discovered pruning rule.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> CompositionTower / CompiledTowerLevel</p><ul><li><code>target_block</code>: 0 — Child zero carries the normalized target at each level.</li><li><code>block_count</code>: 2 — Two identity outer blocks per level.</li><li><code>ordinary / target</code>: &quot;separate composed tables&quot; — Target and ordinary sectors are not interchangeable.</li><li><code>final_label</code>: [0, 0] — Requested root interface.</li><li><code>levels</code>: [{&quot;target_block&quot;: 0, &quot;block_count&quot;: 2, &quot;ordinary&quot;: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;entries&quot;: [{&quot;label&quot;: [0, 0], &quot;cost&quot;: 0}, {&quot;label&quot;: [0, 1], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 1], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 3], &quot;cost&quot;: 2}]}, &quot;target&quot;: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;entries&quot;: [{&quot;label&quot;: [0, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [0, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [0, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 3], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 2], &quot;cost&quot;: 0}, {&quot;label&quot;: [1, 3], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [3, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [3, 3], &quot;cost&quot;: 2}]}}, {&quot;target_block&quot;: 0, &quot;block_count&quot;: 2, &quot;ordinary&quot;: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;entries&quot;: [{&quot;label&quot;: [0, 0], &quot;cost&quot;: 0}, {&quot;label&quot;: [0, 1], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 1], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 3], &quot;cost&quot;: 2}]}, &quot;target&quot;: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;entries&quot;: [{&quot;label&quot;: [0, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [0, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [0, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [0, 3], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [1, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [1, 2], &quot;cost&quot;: 0}, {&quot;label&quot;: [1, 3], &quot;cost&quot;: 1}, {&quot;label&quot;: [2, 0], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 2], &quot;cost&quot;: 2}, {&quot;label&quot;: [2, 3], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 0], &quot;cost&quot;: 1}, {&quot;label&quot;: [3, 1], &quot;cost&quot;: 2}, {&quot;label&quot;: [3, 2], &quot;cost&quot;: 1}, {&quot;label&quot;: [3, 3], &quot;cost&quot;: 2}]}}] — Both compiled levels; labels and costs are complete, backpointer storage is omitted.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>CompositionTower::compile_field validates the bases and composes ordinary and target sectors through each outer map. These identity maps combine labels by XOR.</p><p><strong>Input IR:</strong> BinaryTargetProfile → CostTable</p><pre>{
+  &quot;demand_dimension&quot;: 2,
+  &quot;ordinary_candidates_examined&quot;: 256,
+  &quot;target_candidates_examined&quot;: 16,
+  &quot;label / cost / coefficients&quot;: &quot;one minimizing entry per label&quot;,
+  &quot;ordinary_base&quot;: {
+    &quot;rows&quot;: 1,
+    &quot;cols&quot;: 2,
+    &quot;entries&quot;: [
+      {
+        &quot;label&quot;: [
+          0,
+          0
+        ],
+        &quot;cost&quot;: 0
+      },
+      {
+        &quot;label&quot;: [
+          0,
+          1
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          0,
+          2
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          0,
+          3
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          0
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          1
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          2
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          3
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          0
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          1
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          2
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          3
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          0
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          1
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          2
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          3
+        ],
+        &quot;cost&quot;: 2
+      }
+    ]
+  },
+  &quot;target_base&quot;: {
+    &quot;rows&quot;: 1,
+    &quot;cols&quot;: 2,
+    &quot;entries&quot;: [
+      {
+        &quot;label&quot;: [
+          0,
+          0
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          0,
+          1
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          0,
+          2
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          0,
+          3
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          0
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          1
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          2
+        ],
+        &quot;cost&quot;: 0
+      },
+      {
+        &quot;label&quot;: [
+          1,
+          3
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          0
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          1
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          2
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          2,
+          3
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          0
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          1
+        ],
+        &quot;cost&quot;: 2
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          2
+        ],
+        &quot;cost&quot;: 1
+      },
+      {
+        &quot;label&quot;: [
+          3,
+          3
+        ],
+        &quot;cost&quot;: 2
+      }
+    ]
+  },
+  &quot;ordinary zero-label fibre sample&quot;: {
+    &quot;label&quot;: [
+      0,
+      0
+    ],
+    &quot;candidates&quot;: [
+      {
+        &quot;coefficients&quot;: [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        &quot;cost&quot;: 0
+      },
+      {
+        &quot;coefficients&quot;: [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        &quot;cost&quot;: 2
+      }
+    ],
+    &quot;retained_cost&quot;: 0
+  }
+}</pre><p><strong>Output IR:</strong> CompositionTower / CompiledTowerLevel</p><p><strong>Reuse:</strong> Reuse the compiled tower for root-label queries. Changing the field, target basis, base costs or outer maps requires appropriate recompilation.</p><p><strong>Query:</strong> The target basis affects compilation; the final root label selects a readout. They are different query-dependent inputs.</p><p><strong>What survives:</strong> The root cost and compatible child-label choices.</p><p><strong>Remaining work:</strong> Look up the requested label and expand its argmin lifts.</p><p><strong>Standard method:</strong> Min-sum dynamic programming and elimination of intermediate states.</p><p><strong>Ergodis mechanism:</strong> Label-conditioned composition with target-sector routing.</p><p><strong>Why combine them:</strong> The same retained local tables compose through a hierarchy while preserving source-level reconstruction.</p></details><h3>4. Solve the retained query</h3><p>The requested root entry has cost 2. One target leaf carries the recovery; the three ordinary leaves contribute zero. A different root label is a different query, even when its scalar cost happens to match.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> TowerAnswer / TowerWitness</p><ul><li><code>cost</code>: 2 — Exact minimum for this source and root label.</li><li><code>witness_nodes</code>: 7 — One root, two internal nodes and four leaves.</li><li><code>target_normalized</code>: true — The root belongs to the target-normalized sector.</li><li><code>children</code>: [2, 0] — Costs of the two root children; each has two leaf children.</li><li><code>answer_target_field arguments</code>: {&quot;label&quot;: {&quot;rows&quot;: 1, &quot;cols&quot;: 2, &quot;data&quot;: [0, 0]}} — A query supplied after tower compilation; a call argument, not a new serialized query IR.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>answer_target_field receives the requested root label after compilation. Read its target-sector minimum and expand compatible child choices; there is no generic decision search at this readout.</p><p><strong>Input IR:</strong> CompositionTower / CompiledTowerLevel</p><pre>{
+  &quot;target_block&quot;: 0,
+  &quot;block_count&quot;: 2,
+  &quot;ordinary / target&quot;: &quot;separate composed tables&quot;,
+  &quot;final_label&quot;: [
+    0,
+    0
+  ],
+  &quot;levels&quot;: [
+    {
+      &quot;target_block&quot;: 0,
+      &quot;block_count&quot;: 2,
+      &quot;ordinary&quot;: {
+        &quot;rows&quot;: 1,
+        &quot;cols&quot;: 2,
+        &quot;entries&quot;: [
+          {
+            &quot;label&quot;: [
+              0,
+              0
+            ],
+            &quot;cost&quot;: 0
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              1
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              1
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              2
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              0
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              2
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              3
+            ],
+            &quot;cost&quot;: 2
+          }
+        ]
+      },
+      &quot;target&quot;: {
+        &quot;rows&quot;: 1,
+        &quot;cols&quot;: 2,
+        &quot;entries&quot;: [
+          {
+            &quot;label&quot;: [
+              0,
+              0
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              3
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              2
+            ],
+            &quot;cost&quot;: 0
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              3
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              0
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              2
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              3
+            ],
+            &quot;cost&quot;: 2
+          }
+        ]
+      }
+    },
+    {
+      &quot;target_block&quot;: 0,
+      &quot;block_count&quot;: 2,
+      &quot;ordinary&quot;: {
+        &quot;rows&quot;: 1,
+        &quot;cols&quot;: 2,
+        &quot;entries&quot;: [
+          {
+            &quot;label&quot;: [
+              0,
+              0
+            ],
+            &quot;cost&quot;: 0
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              1
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              1
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              2
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              0
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              2
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              3
+            ],
+            &quot;cost&quot;: 2
+          }
+        ]
+      },
+      &quot;target&quot;: {
+        &quot;rows&quot;: 1,
+        &quot;cols&quot;: 2,
+        &quot;entries&quot;: [
+          {
+            &quot;label&quot;: [
+              0,
+              0
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              0,
+              3
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              2
+            ],
+            &quot;cost&quot;: 0
+          },
+          {
+            &quot;label&quot;: [
+              1,
+              3
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              0
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              2
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              2,
+              3
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              0
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              1
+            ],
+            &quot;cost&quot;: 2
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              2
+            ],
+            &quot;cost&quot;: 1
+          },
+          {
+            &quot;label&quot;: [
+              3,
+              3
+            ],
+            &quot;cost&quot;: 2
+          }
+        ]
+      }
+    }
+  ]
+}</pre><p><strong>Output IR:</strong> TowerAnswer / TowerWitness</p><p><strong>Reuse:</strong> Reuse the compiled tower for root-label queries. Changing the field, target basis, base costs or outer maps requires appropriate recompilation.</p><p><strong>Query:</strong> The target basis affects compilation; the final root label selects a readout. They are different query-dependent inputs.</p><p><strong>What survives:</strong> Compatible labels and additive leaf costs.</p><p><strong>Remaining work:</strong> Replay coefficients against the original represented encoder.</p><p><strong>Standard method:</strong> Prepared-table lookup and backpointer expansion.</p><p><strong>Ergodis mechanism:</strong> A hierarchical label witness, with coefficient recovery at leaves.</p><p><strong>Why combine them:</strong> A cheap root readout can retain the explanation needed to recover an original-space answer.</p></details><h3>5. Recover and check the witness</h3><p>The nonzero leaf has coefficient rows [1,0], [0,1], [1,0], [0,1]. The last two rows select the helpers. Their induced field labels cancel the prescribed target rows to [0,0]. This direct replay checks feasibility and union cost; optimality also relies on the exhaustive table construction.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> MatrixCoefficientWitness</p><ul><li><code>coefficients</code>: [[1, 0], [0, 1], [1, 0], [0, 1]] — Rows use the original coordinate order.</li><li><code>label</code>: [0, 0] — XOR of the represented column contributions, per demand.</li><li><code>helper support</code>: [2, 3] — Two nonzero helper rows across both demands.</li><li><code>check scope</code>: &quot;feasibility + cost replay&quot; — A valid witness alone does not prove minimality.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Recover leaf coefficients and replay their labels, target normalization and union support in original coordinates.</p><p><strong>Input IR:</strong> TowerAnswer / TowerWitness</p><pre>{
+  &quot;cost&quot;: 2,
+  &quot;witness_nodes&quot;: 7,
+  &quot;target_normalized&quot;: true,
+  &quot;children&quot;: [
+    2,
+    0
+  ],
+  &quot;answer_target_field arguments&quot;: {
+    &quot;label&quot;: {
+      &quot;rows&quot;: 1,
+      &quot;cols&quot;: 2,
+      &quot;data&quot;: [
+        0,
+        0
+      ]
+    }
+  }
+}</pre><p><strong>Output IR:</strong> MatrixCoefficientWitness</p><p><strong>Reuse:</strong> Reuse the compiled tower for root-label queries. Changing the field, target basis, base costs or outer maps requires appropriate recompilation.</p><p><strong>Query:</strong> The target basis affects compilation; the final root label selects a readout. They are different query-dependent inputs.</p><p><strong>What survives:</strong> Original helper coordinates, target normalization and cost.</p><p><strong>Remaining work:</strong> No live solve or proof check is triggered by this explanatory page.</p><p><strong>Standard method:</strong> Direct solution replay against original constraints.</p><p><strong>Ergodis mechanism:</strong> Leaf coefficient lifts attached to compositional interface witnesses.</p><p><strong>Why combine them:</strong> The numerical plan stays compact while the returned answer remains explainable in the original problem.</p></details><p>The union counts helpers once across both demands. This result reconstructs coefficients, not stored user bytes.</p></section>
+<section><h2>Batch storage repairs</h2><p>Which repair requests can fit into nine resource capacities?</p><p>Recorded synthetic HostileInstances scenario, seed 2026. The benchmark family also measures 100,000 requests; this six-request example is for inspection.</p><p><strong>Answer:</strong> 1 of 6 requests</p><h3>Six requests have 4,096 possible assignments. We do not need to try them all.</h3><p>Each request can use a local repair, either global parity domain, or be left unrepaired. Nine shared capacities decide which combinations fit.</p><p><strong>The starting problem:</strong> Trying each request’s four choices separately gives 4⁶ assignments, even in this small example. Larger batches quickly make that search impractical.</p><p><strong>What Ergodis keeps:</strong> Requests of the same type have identical resource effects. Group them, then compile a threshold that captures the data-domain bottleneck.</p><p><strong>What runs afterward:</strong> For an admitted extra-parity budget, add the available parity capacity and clamp it at that threshold. Reconstructing actual repair modes is a separate step.</p><p>This source can repair only one of its six requests. Adding parity alone cannot overcome the data bottleneck. The useful result is a reusable exact count formula, with overflow checks retained wherever the source needs them.</p><h3>1. Represent requests and capacities</h3><p>Each request has a data-domain type and three repair modes: local, global parity 0 or global parity 1. Their read loads differ. Choose modes to maximize the number of repaired shards without exceeding any capacity.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> RepairModel</p><ul><li><code>capacities</code>: [14, 2, 1, 2, 4, 2, 0, 0, 9] — D0–D5, local parity, G0, G1; integer capacity units.</li><li><code>demand</code>: 6 — Round-robin request order fixes multiplicities.</li><li><code>query.extra</code>: 0 — Added global parity capacity.</li><li><code>query.target</code>: 6 — Threshold question; it does not change the optimum.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>RepairModel stores nine capacities and the round-robin demand. This fixed layout fixes the meaning of every resource index.</p><p><strong>Input IR:</strong> Requests, capacities and a budget question</p><pre>{
+  &quot;capacities&quot;: [
+    14,
+    2,
+    1,
+    2,
+    4,
+    2,
+    0,
+    0,
+    9
+  ],
+  &quot;demand&quot;: 6,
+  &quot;request order&quot;: &quot;round-robin over D0–D5&quot;,
+  &quot;extra&quot;: 0
+}</pre><p><strong>Output IR:</strong> RepairModel</p><p><strong>Reuse:</strong> Reuse one RepairPlan for representable global-parity top-ups. Changing demand, data capacities or local capacity changes the structural threshold.</p><p><strong>Query:</strong> extra is admitted after compilation; requested_repairs chooses a threshold readout. Neither is a fresh search over individual request modes.</p><p><strong>What survives:</strong> Demand order, repair modes and all nine capacities.</p><p><strong>Remaining work:</strong> Group requests with the same load behavior.</p><p><strong>Standard method:</strong> Resource-constrained integer assignment.</p><p><strong>Ergodis mechanism:</strong> A fixed nine-domain interpretation of the Azure repair layout.</p><p><strong>Why combine them:</strong> One source model supports count, threshold and original-mode witness readouts.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">domain</th><th scope="col">capacity</th></tr></thead><tbody><tr><th scope="row">&quot;D0&quot;</th><td>14</td></tr><tr><th scope="row">&quot;D1&quot;</th><td>2</td></tr><tr><th scope="row">&quot;D2&quot;</th><td>1</td></tr><tr><th scope="row">&quot;D3&quot;</th><td>2</td></tr><tr><th scope="row">&quot;D4&quot;</th><td>4</td></tr><tr><th scope="row">&quot;D5&quot;</th><td>2</td></tr><tr><th scope="row">&quot;LP&quot;</th><td>0</td></tr><tr><th scope="row">&quot;G0&quot;</th><td>0</td></tr><tr><th scope="row">&quot;G1&quot;</th><td>9</td></tr></tbody></table></div></details><h3>2. Reduce to six demand types</h3><p>Within this fixed model, requests of the same type have the same resource effect. Replace their individual assignment variables by mode counts per type. Retain the order needed to expand those counts back to requests.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Counted repair family</p><ul><li><code>multiplicities</code>: [1, 1, 1, 1, 1, 1] — Counts in the six data-domain classes.</li><li><code>mode_counts</code>: &quot;6 × 3 nonnegative integers&quot; — Local, G0 and G1 choices for each type.</li><li><code>data load</code>: &quot;(L + 2G) − sᵢ&quot; — Total local/global repairs minus served requests of type i.</li><li><code>coverage</code>: &quot;fixed-layout counted family&quot; — This quotient is not a generic reduction of arbitrary scheduling models.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Derive six multiplicities from demand. Requests within a type have identical load effects, so aggregate assignment choices without losing count or witness expansion.</p><p><strong>Input IR:</strong> RepairModel</p><pre>{
+  &quot;capacities&quot;: [
+    14,
+    2,
+    1,
+    2,
+    4,
+    2,
+    0,
+    0,
+    9
+  ],
+  &quot;demand&quot;: 6,
+  &quot;query.extra&quot;: 0,
+  &quot;query.target&quot;: 6
+}</pre><p><strong>Output IR:</strong> Counted repair family</p><p><strong>Reuse:</strong> Reuse one RepairPlan for representable global-parity top-ups. Changing demand, data capacities or local capacity changes the structural threshold.</p><p><strong>Query:</strong> extra is admitted after compilation; requested_repairs chooses a threshold readout. Neither is a fresh search over individual request modes.</p><p><strong>What survives:</strong> Capacity feasibility, maximum count and reconstructible choices.</p><p><strong>Remaining work:</strong> Determine the largest feasible served count.</p><p><strong>Standard method:</strong> Aggregation of identical integer-program columns.</p><p><strong>Ergodis mechanism:</strong> Six-type load equations for this repair family.</p><p><strong>Why combine them:</strong> Count aggregation and deterministic expansion remove request-scale search while keeping concrete repair choices.</p></details><h3>3. Compile the budget family</h3><p>The data-domain feasibility predicate is a prefix in the served count. Compile its largest feasible value once. Global parity capacity then enters through a clamp, so changing only the admitted top-up does not require repeating combinatorial search.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> LrcTransfer</p><ul><li><code>threshold</code>: 1 — Maximum allowed by data domains and local capacity.</li><li><code>demand</code>: 6 — Bound on requests served.</li><li><code>local_capacity</code>: 0 — Fixed local parity budget.</li><li><code>global_capacity</code>: 9 — Combined original global parity capacity.</li><li><code>compile scratch</code>: {&quot;sorted&quot;: [1, 2, 2, 2, 4, 14], &quot;prefix&quot;: [0, 1, 3, 5, 7, 11, 25], &quot;aggregate_ceiling&quot;: 2} — Cold compiler intermediates; not retained fields of the 32-byte LrcTransfer.</li><li><code>RepairPlan.model</code>: {&quot;capacities&quot;: [14, 2, 1, 2, 4, 2, 0, 0, 9], &quot;demand&quot;: 6} — The plan retains the immutable model separately for bound witness reconstruction.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>RepairPlan::compile builds LrcTransfer. The native compiler sorts six data capacities, builds prefix sums and evaluates closed-form cases for the largest feasible served count; it does not enumerate all request assignments.</p><p><strong>Input IR:</strong> Counted repair family</p><pre>{
+  &quot;multiplicities&quot;: [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  &quot;mode_counts&quot;: &quot;6 × 3 nonnegative integers&quot;,
+  &quot;data load&quot;: &quot;(L + 2G) − sᵢ&quot;,
+  &quot;coverage&quot;: &quot;fixed-layout counted family&quot;
+}</pre><p><strong>Output IR:</strong> LrcTransfer</p><p><strong>Reuse:</strong> Reuse one RepairPlan for representable global-parity top-ups. Changing demand, data capacities or local capacity changes the structural threshold.</p><p><strong>Query:</strong> extra is admitted after compilation; requested_repairs chooses a threshold readout. Neither is a fresh search over individual request modes.</p><p><strong>What survives:</strong> Maximum repaired count over representable global top-ups.</p><p><strong>Remaining work:</strong> Admit each top-up with checked per-domain arithmetic.</p><p><strong>Standard method:</strong> Parametric optimization and monotone feasibility.</p><p><strong>Ergodis mechanism:</strong> A scalar threshold plus clamp for this exact repair model.</p><p><strong>Why combine them:</strong> Query-specific sufficiency makes many budget readouts cheap; this representation does not retain every possible repair assignment.</p></details><h3>4. Admit and answer a query</h3><p>Split extra capacity between G0 and G1, giving the odd unit to G0; reject u32 overflow. Read min(threshold, local + global + extra). Here budgets 0, 2 and 4 all repair only one request. No Evolve discovery or separate theorem-check action occurs on this route.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> BudgetQuery</p><ul><li><code>extra</code>: 0 — The handle belongs to one immutable plan.</li><li><code>capacities</code>: [14, 2, 1, 2, 4, 2, 0, 0, 9] — Exact updated capacities, checked before readout.</li><li><code>repaired_count()</code>: 1 — Maximum within the admitted fixed-layout model.</li><li><code>meets_target(6)</code>: false — Six repairs remain unattainable with only this top-up.</li><li><code>BudgetQuery.plan</code>: &quot;borrow of this immutable RepairPlan&quot; — A Rust lifetime binding, not an invented plan ID or serialized pointer.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>admit_budget splits the top-up, rejects per-domain u32 overflow and borrows this plan. repaired_count reads min(threshold, local_capacity + global_capacity + extra); meets_target compares that same count.</p><p><strong>Input IR:</strong> LrcTransfer</p><pre>{
+  &quot;threshold&quot;: 1,
+  &quot;demand&quot;: 6,
+  &quot;local_capacity&quot;: 0,
+  &quot;global_capacity&quot;: 9,
+  &quot;compile scratch&quot;: {
+    &quot;sorted&quot;: [
+      1,
+      2,
+      2,
+      2,
+      4,
+      14
+    ],
+    &quot;prefix&quot;: [
+      0,
+      1,
+      3,
+      5,
+      7,
+      11,
+      25
+    ],
+    &quot;aggregate_ceiling&quot;: 2
+  },
+  &quot;RepairPlan.model&quot;: {
+    &quot;capacities&quot;: [
+      14,
+      2,
+      1,
+      2,
+      4,
+      2,
+      0,
+      0,
+      9
+    ],
+    &quot;demand&quot;: 6
+  }
+}</pre><p><strong>Output IR:</strong> BudgetQuery</p><p><strong>Reuse:</strong> Reuse one RepairPlan for representable global-parity top-ups. Changing demand, data capacities or local capacity changes the structural threshold.</p><p><strong>Query:</strong> extra is admitted after compilation; requested_repairs chooses a threshold readout. Neither is a fresh search over individual request modes.</p><p><strong>What survives:</strong> The exact budget interpretation and overflow refusals.</p><p><strong>Remaining work:</strong> Reconstruct a feasible original repair-mode assignment.</p><p><strong>Standard method:</strong> Checked integer arithmetic and prepared-query evaluation.</p><p><strong>Ergodis mechanism:</strong> A plan-bound budget handle with count and threshold readouts.</p><p><strong>Why combine them:</strong> Retained compilation plus safe query changes avoids rebuilding the source while preserving refusal behavior.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">extra global capacity</th><th scope="col">maximum repairs</th></tr></thead><tbody><tr><th scope="row">0</th><td>1</td></tr><tr><th scope="row">2</th><td>1</td></tr><tr><th scope="row">4</th><td>1</td></tr></tbody></table></div></details><h3>5. Expand counts into a witness</h3><p>Repair request 2 (the third request, type D2) through G1. Its data loads are [2,2,1,2,2,2], and its parity load is [0,0,1]. They fit the original capacities. Replay checks the modes, multiplicities and loads; the witness itself is not an independent certificate of optimality.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> AzureLrcBatchAnswer</p><ul><li><code>mode_counts</code>: [[0, 0, 0], [0, 0, 0], [0, 0, 1], [0, 0, 0], [0, 0, 0], [0, 0, 0]] — Rows are types; columns are local, G0, G1.</li><li><code>repaired_count</code>: 1 — Sum of all mode counts.</li><li><code>total_loads</code>: [2, 2, 1, 2, 2, 2, 0, 0, 1] — Actual source-domain resource use.</li><li><code>totals_checked</code>: &quot;implementation work counter&quot; — Telemetry is not answer semantics or proof authority.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>reconstruct uses the retained model and admitted capacities to expand feasible mode counts. A count readout alone does not allocate or build this witness.</p><p><strong>Input IR:</strong> BudgetQuery</p><pre>{
+  &quot;extra&quot;: 0,
+  &quot;capacities&quot;: [
+    14,
+    2,
+    1,
+    2,
+    4,
+    2,
+    0,
+    0,
+    9
+  ],
+  &quot;repaired_count()&quot;: 1,
+  &quot;meets_target(6)&quot;: false,
+  &quot;BudgetQuery.plan&quot;: &quot;borrow of this immutable RepairPlan&quot;
+}</pre><p><strong>Output IR:</strong> AzureLrcBatchAnswer</p><p><strong>Reuse:</strong> Reuse one RepairPlan for representable global-parity top-ups. Changing demand, data capacities or local capacity changes the structural threshold.</p><p><strong>Query:</strong> extra is admitted after compilation; requested_repairs chooses a threshold readout. Neither is a fresh search over individual request modes.</p><p><strong>What survives:</strong> Original request order and nine-domain feasibility.</p><p><strong>Remaining work:</strong> An optimum claim also depends on the family compiler, not only this witness.</p><p><strong>Standard method:</strong> Feasible-assignment replay and constraint checking.</p><p><strong>Ergodis mechanism:</strong> Deterministic original request expansion from counted mode choices.</p><p><strong>Why combine them:</strong> The fast count representation remains connected to resource loads and concrete repair choices.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">domain</th><th scope="col">load</th><th scope="col">capacity</th></tr></thead><tbody><tr><th scope="row">&quot;D0&quot;</th><td>2</td><td>14</td></tr><tr><th scope="row">&quot;D1&quot;</th><td>2</td><td>2</td></tr><tr><th scope="row">&quot;D2&quot;</th><td>1</td><td>1</td></tr><tr><th scope="row">&quot;D3&quot;</th><td>2</td><td>2</td></tr><tr><th scope="row">&quot;D4&quot;</th><td>2</td><td>4</td></tr><tr><th scope="row">&quot;D5&quot;</th><td>2</td><td>2</td></tr><tr><th scope="row">&quot;LP&quot;</th><td>0</td><td>0</td></tr><tr><th scope="row">&quot;G0&quot;</th><td>0</td><td>0</td></tr><tr><th scope="row">&quot;G1&quot;</th><td>1</td><td>9</td></tr></tbody></table></div></details><p>Adding global parity capacity alone does not relieve the data-domain bottleneck in this source. Capacity optimization is not file reconstruction.</p></section>
+<section><h2>Find a quantum code distance</h2><p>What is the lightest undetectable X error with a nonzero logical effect?</p><p>Original BB_72_12_6 source matrices and retained weight-six upper support. Native search and independently checked radius-five exclusion are separate evidence routes.</p><p><strong>Answer:</strong> X distance = 6</p><h3>Passing every physical check is not enough to identify a logical failure.</h3><p>Find the smallest set of the code’s 72 coordinates that passes the physical parity checks but has a nonzero logical effect.</p><p><strong>The starting problem:</strong> There are many coordinate subsets. A zero physical syndrome can describe either a harmless stabilizer or a real logical failure; the logical test must survive every simplification.</p><p><strong>What Ergodis keeps:</strong> Pack physical and logical effects into bit columns. Shared-check adjacency restricts the search to connected supports; exact bounds reject branches that cannot complete.</p><p><strong>What runs afterward:</strong> An iterative bounded search still runs. It updates residual physical and logical effects, then returns a witness or a checked exclusion for the searched weights.</p><p>The recorded source has a weight-six witness and a separately checked exclusion through weight five. This is reduced search, rather than a precomputed answer lookup. The flyout shows both Rust and generated MLIR/WebAssembly implementations of the bounded search.</p><h3>1. Represent physical and logical tests</h3><p>A selected coordinate set must have zero syndrome under the physical checks and a nonzero logical observation. Otherwise it is either detectable or logically trivial. The objective counts selected coordinates.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Physical and logical binary matrices</p><ul><li><code>coordinate_count</code>: 72 — Original physical coordinates, numbered from zero.</li><li><code>physical matrix shape</code>: [36, 72] — Hz checks for the X query.</li><li><code>logical matrix shape</code>: [12, 72] — Gx observations in the retained source.</li><li><code>predicate</code>: &quot;Hz·x = 0; Gx·x ≠ 0&quot; — Both products use binary XOR arithmetic.</li></ul><p>First 6 of 36 physical check rows, shown sparsely. This is a sample of the original matrix, not a reduced code.</p><h4>Structure and query compilation</h4><p>Keep both physical Hz checks and logical Gx tests in the X-direction source. Compilation checks dimensions and supported coordinate/check/logical limits.</p><p><strong>Input IR:</strong> Original Hz / Gx matrix rows</p><pre>{
+  &quot;physical shape&quot;: [
+    36,
+    72
+  ],
+  &quot;logical shape&quot;: [
+    12,
+    72
+  ],
+  &quot;Hz rows[0..6]&quot;: [
+    [
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ]
+  ],
+  &quot;Gx rows[0..6]&quot;: [
+    [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  ]
+}</pre><p><strong>Output IR:</strong> Physical and logical binary matrices</p><p><strong>Reuse:</strong> Reuse physical/logical columns, adjacency and completion filters across bounded queries for this source and direction. Search workspaces and coverage status belong to each run.</p><p><strong>Query:</strong> maximum_weight bounds a search. Switching from X to Z changes the physical/logical source; changing radius alone does not.</p><p><strong>What survives:</strong> Both row-space meanings and original coordinates.</p><p><strong>Remaining work:</strong> Compile sparse columns and coordinate adjacency.</p><p><strong>Standard method:</strong> Binary linear algebra and minimum-weight logical operators.</p><p><strong>Ergodis mechanism:</strong> Source-bound physical/logical input to the distance compiler.</p><p><strong>Why combine them:</strong> Separate physical detection from logical nontriviality before any search shortcut is selected.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">check row</th><th scope="col">nonzero coordinate IDs</th></tr></thead><tbody><tr><th scope="row">0</th><td>[4, 5, 18, 39, 60, 66]</td></tr><tr><th scope="row">1</th><td>[0, 5, 19, 40, 61, 67]</td></tr><tr><th scope="row">2</th><td>[0, 1, 20, 41, 62, 68]</td></tr><tr><th scope="row">3</th><td>[1, 2, 21, 36, 63, 69]</td></tr><tr><th scope="row">4</th><td>[2, 3, 22, 37, 64, 70]</td></tr><tr><th scope="row">5</th><td>[3, 4, 23, 38, 65, 71]</td></tr></tbody></table></div></details><h3>2. Compile columns and adjacency</h3><p>Each coordinate has a physical syndrome column and logical bits. Coordinates sharing a physical check are adjacent. Compile these records and short-completion filters once; worker-owned state holds the mutable search.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> CompiledCssDistance</p><ul><li><code>columns[1].physical</code>: [2, 3, 19] — Physical check indices touched by coordinate 1; displayed unpacked.</li><li><code>neighbors</code>: &quot;coordinates sharing a physical check&quot; — Graph for connected-support enumeration.</li><li><code>short_completion_syndromes</code>: &quot;retained completion filter tables&quot; — Reject impossible residuals; a filter hit is not a solution.</li><li><code>source_sha256</code>: &quot;source-bound identity&quot; — Integrity and source binding do not themselves prove distance.</li><li><code>columns[0..4]</code>: [{&quot;coordinate&quot;: 0, &quot;syndrome.words&quot;: [&quot;0x40006&quot;, &quot;0x0&quot;], &quot;logical&quot;: &quot;0x518&quot;}, {&quot;coordinate&quot;: 1, &quot;syndrome.words&quot;: [&quot;0x8000c&quot;, &quot;0x0&quot;], &quot;logical&quot;: &quot;0xa20&quot;}, {&quot;coordinate&quot;: 2, &quot;syndrome.words&quot;: [&quot;0x100018&quot;, &quot;0x0&quot;], &quot;logical&quot;: &quot;0x100&quot;}, {&quot;coordinate&quot;: 3, &quot;syndrome.words&quot;: [&quot;0x200030&quot;, &quot;0x0&quot;], &quot;logical&quot;: &quot;0x201&quot;}] — First 4 of 72 packed columns; physical check IDs are syndrome bits, original Gx row IDs are logical bits.</li><li><code>neighbors[0..4]</code>: [{&quot;coordinate&quot;: 0, &quot;neighbors&quot;: [1, 5, 19, 20, 22, 23, 40, 41, 42, 48, 57, 61, 62, 67, 68]}, {&quot;coordinate&quot;: 1, &quot;neighbors&quot;: [0, 2, 18, 20, 21, 23, 36, 41, 43, 49, 58, 62, 63, 68, 69]}, {&quot;coordinate&quot;: 2, &quot;neighbors&quot;: [1, 3, 18, 19, 21, 22, 36, 37, 44, 50, 59, 63, 64, 69, 70]}, {&quot;coordinate&quot;: 3, &quot;neighbors&quot;: [2, 4, 19, 20, 22, 23, 37, 38, 45, 51, 54, 64, 65, 70, 71]}] — First 4 of 72 neighbor sets, decoded from support bitmaps. No coordinate is its own neighbor.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>CompiledCssDistance::compile transposes checks into packed columns, builds shared-check adjacency and short-completion filters. The displayed packed values come directly from original matrix bits.</p><p><strong>Input IR:</strong> Physical and logical binary matrices</p><pre>{
+  &quot;coordinate_count&quot;: 72,
+  &quot;physical matrix shape&quot;: [
+    36,
+    72
+  ],
+  &quot;logical matrix shape&quot;: [
+    12,
+    72
+  ],
+  &quot;predicate&quot;: &quot;Hz·x = 0; Gx·x ≠ 0&quot;
+}</pre><p><strong>Output IR:</strong> CompiledCssDistance</p><p><strong>Reuse:</strong> Reuse physical/logical columns, adjacency and completion filters across bounded queries for this source and direction. Search workspaces and coverage status belong to each run.</p><p><strong>Query:</strong> maximum_weight bounds a search. Switching from X to Z changes the physical/logical source; changing radius alone does not.</p><p><strong>What survives:</strong> Physical/logical columns and coordinate map.</p><p><strong>Remaining work:</strong> Apply the connected-component argument and search supports.</p><p><strong>Standard method:</strong> Bit-packed XOR arithmetic, adjacency graphs and residual filtering.</p><p><strong>Ergodis mechanism:</strong> Connected-support compiler with retained syndrome-completion filters.</p><p><strong>Why combine them:</strong> Source-bound preparation and isolated search workspaces let repeated bounded queries reuse invariant work.</p></details><h3>3. Reduce the search classes</h3><p>A zero-syndrome support decomposes into components in the shared-check graph. Each component has zero physical syndrome. If the whole support has a logical effect, at least one component does too, at no larger weight. It is therefore sufficient to search connected supports.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Connected-support search domain</p><ul><li><code>anchors</code>: &quot;original-coordinate root coverage&quot; — The full comparison uses all coordinates; no unverified orbit restriction.</li><li><code>support</code>: &quot;selected coordinate IDs&quot; — Connected representatives remain in the source coordinate space.</li><li><code>residual syndrome</code>: &quot;XOR of selected physical columns&quot; — A zero residual still needs a nonzero logical test.</li><li><code>coverage</code>: &quot;all smaller connected supports under the query&quot; — A stopped search does not establish complete exclusion.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>The connected-support argument restricts what must be searched, rather than merging all zero-syndrome supports into one state. Original coordinates and logical effects remain essential.</p><p><strong>Input IR:</strong> CompiledCssDistance</p><pre>{
+  &quot;columns[1].physical&quot;: [
+    2,
+    3,
+    19
+  ],
+  &quot;neighbors&quot;: &quot;coordinates sharing a physical check&quot;,
+  &quot;short_completion_syndromes&quot;: &quot;retained completion filter tables&quot;,
+  &quot;source_sha256&quot;: &quot;source-bound identity&quot;,
+  &quot;columns[0..4]&quot;: [
+    {
+      &quot;coordinate&quot;: 0,
+      &quot;syndrome.words&quot;: [
+        &quot;0x40006&quot;,
+        &quot;0x0&quot;
+      ],
+      &quot;logical&quot;: &quot;0x518&quot;
+    },
+    {
+      &quot;coordinate&quot;: 1,
+      &quot;syndrome.words&quot;: [
+        &quot;0x8000c&quot;,
+        &quot;0x0&quot;
+      ],
+      &quot;logical&quot;: &quot;0xa20&quot;
+    },
+    {
+      &quot;coordinate&quot;: 2,
+      &quot;syndrome.words&quot;: [
+        &quot;0x100018&quot;,
+        &quot;0x0&quot;
+      ],
+      &quot;logical&quot;: &quot;0x100&quot;
+    },
+    {
+      &quot;coordinate&quot;: 3,
+      &quot;syndrome.words&quot;: [
+        &quot;0x200030&quot;,
+        &quot;0x0&quot;
+      ],
+      &quot;logical&quot;: &quot;0x201&quot;
+    }
+  ],
+  &quot;neighbors[0..4]&quot;: [
+    {
+      &quot;coordinate&quot;: 0,
+      &quot;neighbors&quot;: [
+        1,
+        5,
+        19,
+        20,
+        22,
+        23,
+        40,
+        41,
+        42,
+        48,
+        57,
+        61,
+        62,
+        67,
+        68
+      ]
+    },
+    {
+      &quot;coordinate&quot;: 1,
+      &quot;neighbors&quot;: [
+        0,
+        2,
+        18,
+        20,
+        21,
+        23,
+        36,
+        41,
+        43,
+        49,
+        58,
+        62,
+        63,
+        68,
+        69
+      ]
+    },
+    {
+      &quot;coordinate&quot;: 2,
+      &quot;neighbors&quot;: [
+        1,
+        3,
+        18,
+        19,
+        21,
+        22,
+        36,
+        37,
+        44,
+        50,
+        59,
+        63,
+        64,
+        69,
+        70
+      ]
+    },
+    {
+      &quot;coordinate&quot;: 3,
+      &quot;neighbors&quot;: [
+        2,
+        4,
+        19,
+        20,
+        22,
+        23,
+        37,
+        38,
+        45,
+        51,
+        54,
+        64,
+        65,
+        70,
+        71
+      ]
+    }
+  ]
+}</pre><p><strong>Output IR:</strong> Connected-support search domain</p><p><strong>Reuse:</strong> Reuse physical/logical columns, adjacency and completion filters across bounded queries for this source and direction. Search workspaces and coverage status belong to each run.</p><p><strong>Query:</strong> maximum_weight bounds a search. Switching from X to Z changes the physical/logical source; changing radius alone does not.</p><p><strong>What survives:</strong> Existence of a minimum-weight nontrivial logical support.</p><p><strong>Remaining work:</strong> Enumerate remaining classes; this reduction does not remove all search.</p><p><strong>Standard method:</strong> Connected-component decomposition and exhaustive bounded search.</p><p><strong>Ergodis mechanism:</strong> A domain-specific sufficiency argument for CSS logical distance.</p><p><strong>Why combine them:</strong> The reduction, residual filters and logical test remove irrelevant search while retaining a source witness.</p></details><h3>4. Search and preserve status</h3><p>A weight-six support is a feasible upper bound. Establishing that no support of weight five or less exists requires complete coverage or an independently checked lower proof. The retained lower evidence here uses the original encoded predicate and a separate SAT proof replay.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Bounded query and evidence records</p><ul><li><code>maximum_weight</code>: 5 — Lower-exclusion query radius.</li><li><code>upper support</code>: [1, 2, 3, 4, 18, 20] — Original-coordinate weight-six X witness.</li><li><code>lower proof status</code>: &quot;accepted-unsat&quot; — Recorded independent exclusion through radius five.</li><li><code>distance status</code>: &quot;exact for this source&quot; — Combine the checked lower bound with the checked upper support.</li><li><code>compiled / workspace boundary</code>: {&quot;shared&quot;: &quot;CompiledCssDistance&quot;, &quot;per query&quot;: &quot;bounded search state&quot;, &quot;maximum_weight&quot;: 5} — Semantic ownership projection; search frames and Bloom contents are not captured runtime data.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Supply maximum_weight to bounded search over the compiled object. Query-owned mutable state tracks support, residual syndrome and logical effect; compilation has not solved this exclusion query.</p><p><strong>Input IR:</strong> Connected-support search domain</p><pre>{
+  &quot;anchors&quot;: &quot;original-coordinate root coverage&quot;,
+  &quot;support&quot;: &quot;selected coordinate IDs&quot;,
+  &quot;residual syndrome&quot;: &quot;XOR of selected physical columns&quot;,
+  &quot;coverage&quot;: &quot;all smaller connected supports under the query&quot;
+}</pre><p><strong>Output IR:</strong> Bounded query and evidence records</p><p><strong>Reuse:</strong> Reuse physical/logical columns, adjacency and completion filters across bounded queries for this source and direction. Search workspaces and coverage status belong to each run.</p><p><strong>Query:</strong> maximum_weight bounds a search. Switching from X to Z changes the physical/logical source; changing radius alone does not.</p><p><strong>What survives:</strong> Source, direction, radius and complete-coverage claim.</p><p><strong>Remaining work:</strong> Replay the witness and establish exactly what each checker verifies.</p><p><strong>Standard method:</strong> Iterative bounded search, SAT exclusion and proof replay.</p><p><strong>Ergodis mechanism:</strong> Explicit source-bound separation of native search output and independent lower evidence.</p><p><strong>Why combine them:</strong> The same original predicate joins a native witness to an independently checked exclusion without treating a producer status as proof.</p></details><h3>5. Replay the original support</h3><p>XOR the six original physical columns: all 36 checks vanish. At least one logical row evaluates to one. This checks the weight-six upper witness. The independently checked radius-five exclusion supplies the missing lower bound, so the two claims meet at six.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Original-coordinate support replay</p><ul><li><code>support</code>: [1, 2, 3, 4, 18, 20] — Zero-based source coordinate IDs, not remapped packed indices.</li><li><code>physical syndrome</code>: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] — Full 36-row replay; every value is zero.</li><li><code>logical observation</code>: [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1] — Full original Gx replay; at least one bit is one.</li><li><code>weight</code>: 6 — Upper witness cardinality.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Replay the original support and combine its upper bound with retained, separately checked radius-five exclusion. The snapshot does not run a fresh search or proof checker.</p><p><strong>Input IR:</strong> Bounded query and evidence records</p><pre>{
+  &quot;maximum_weight&quot;: 5,
+  &quot;upper support&quot;: [
+    1,
+    2,
+    3,
+    4,
+    18,
+    20
+  ],
+  &quot;lower proof status&quot;: &quot;accepted-unsat&quot;,
+  &quot;distance status&quot;: &quot;exact for this source&quot;,
+  &quot;compiled / workspace boundary&quot;: {
+    &quot;shared&quot;: &quot;CompiledCssDistance&quot;,
+    &quot;per query&quot;: &quot;bounded search state&quot;,
+    &quot;maximum_weight&quot;: 5
+  }
+}</pre><p><strong>Output IR:</strong> Original-coordinate support replay</p><p><strong>Reuse:</strong> Reuse physical/logical columns, adjacency and completion filters across bounded queries for this source and direction. Search workspaces and coverage status belong to each run.</p><p><strong>Query:</strong> maximum_weight bounds a search. Switching from X to Z changes the physical/logical source; changing radius alone does not.</p><p><strong>What survives:</strong> The actual physical coordinates and logical effect.</p><p><strong>Remaining work:</strong> The generated WebAssembly search is checked separately; the recorded SAT exclusion certificate is not replayed by that execution check.</p><p><strong>Standard method:</strong> Direct parity checks and matching upper/lower bounds.</p><p><strong>Ergodis mechanism:</strong> Original-coordinate witness continuity across compiled search and source-bound checking.</p><p><strong>Why combine them:</strong> A compact search representation can return a result whose feasibility and proof scope remain independently inspectable.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">claim</th><th scope="col">evidence</th><th scope="col">conclusion</th></tr></thead><tbody><tr><th scope="row">&quot;upper&quot;</th><td>&quot;six original coordinates&quot;</td><td>&quot;dX ≤ 6&quot;</td></tr><tr><th scope="row">&quot;lower&quot;</th><td>&quot;checked exclusion through five&quot;</td><td>&quot;dX ≥ 6&quot;</td></tr><tr><th scope="row">&quot;combined&quot;</th><td>&quot;same source and direction&quot;</td><td>&quot;dX = 6&quot;</td></tr></tbody></table></div></details><p>For this source, weight six plus independently checked exclusion through five establishes the distance. This is not a claim about every BB code or decoding likelihood.</p></section>
+<section><h2>Trace a dependency blast radius</h2><p>Which packages transitively depend on a vulnerable core library?</p><p>Small deterministic instance from the same ecosystem generator used by the blast-radius scaling benchmark. Waves are a reference derivation, not a captured native execution trace.</p><p><strong>Answer:</strong> 17 affected packages</p><h3>A dependency path explains one affected package. How do we account for all of them?</h3><p>One package is vulnerable. Find every package that depends on it, directly or through a chain, and distinguish them from the rest of the registry.</p><p><strong>The starting problem:</strong> A graph traversal can find the same affected set. Reachability alone does not supply the source-bound derivations and completeness evidence needed to check the general evaluator’s answer.</p><p><strong>What Ergodis keeps:</strong> Prepare the two exposure rules and their input facts. The general evaluator retains derivations; the specialized membership backend compiles reverse adjacency and a bounded queue.</p><p><strong>What runs afterward:</strong> The specialized kernel follows dependents until no new package can be added. Here the browser checks every membership against the original edges and the recorded Rust result.</p><p>The graph search itself is familiar. Ergodis adds explicit preparation and evidence boundaries: membership evaluation, derivation certificates and completeness checking are distinct operations, and their costs should be compared separately.</p><h3>1. Represent facts and a query</h3><p>depends(P,Q) means P uses Q. Mark one core library vulnerable. The rules propagate affected status from a dependency to its dependents, which is the opposite direction to the displayed dependency arrows.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Symbolic source / relation declarations</p><ul><li><code>domain</code>: 32 — Package IDs range from 0 to 31.</li><li><code>depends.arity</code>: 2 — Each fact is [dependent, dependency].</li><li><code>vulnerable facts</code>: [0] — One original package ID.</li><li><code>max_rows</code>: 32 — At most one affected tuple per package, per relation.</li><li><code>symbolic rules</code>: [{&quot;head&quot;: {&quot;relation&quot;: &quot;affected&quot;, &quot;terms&quot;: [{&quot;variable&quot;: &quot;P&quot;}]}, &quot;body&quot;: [{&quot;relation&quot;: &quot;vulnerable&quot;, &quot;terms&quot;: [{&quot;variable&quot;: &quot;P&quot;}]}]}, {&quot;head&quot;: {&quot;relation&quot;: &quot;affected&quot;, &quot;terms&quot;: [{&quot;variable&quot;: &quot;P&quot;}]}, &quot;body&quot;: [{&quot;relation&quot;: &quot;depends&quot;, &quot;terms&quot;: [{&quot;variable&quot;: &quot;P&quot;}, {&quot;variable&quot;: &quot;Q&quot;}]}, {&quot;relation&quot;: &quot;affected&quot;, &quot;terms&quot;: [{&quot;variable&quot;: &quot;Q&quot;}]}]}] — Source relation and variable names before slot resolution.</li></ul><p>First 8 of 70 dependency facts. Diagram shows at most 12 of 32 packages; arrows are depends(P,Q).</p><h4>Structure and query compilation</h4><p>Keep finite-domain relation declarations, named rules and source facts. The vulnerable seed is an input fact, not a radius parameter.</p><p><strong>Input IR:</strong> Symbolic rule source</p><pre>{
+  &quot;domain&quot;: 32,
+  &quot;relations&quot;: [
+    {
+      &quot;name&quot;: &quot;depends&quot;,
+      &quot;arity&quot;: 2,
+      &quot;input&quot;: true
+    },
+    {
+      &quot;name&quot;: &quot;vulnerable&quot;,
+      &quot;arity&quot;: 1,
+      &quot;input&quot;: true
+    },
+    {
+      &quot;name&quot;: &quot;affected&quot;,
+      &quot;arity&quot;: 1,
+      &quot;input&quot;: false
+    }
+  ],
+  &quot;rules&quot;: [
+    {
+      &quot;head&quot;: {
+        &quot;relation&quot;: &quot;affected&quot;,
+        &quot;terms&quot;: [
+          {
+            &quot;variable&quot;: &quot;P&quot;
+          }
+        ]
+      },
+      &quot;body&quot;: [
+        {
+          &quot;relation&quot;: &quot;vulnerable&quot;,
+          &quot;terms&quot;: [
+            {
+              &quot;variable&quot;: &quot;P&quot;
+            }
+          ]
+        }
+      ]
+    },
+    {
+      &quot;head&quot;: {
+        &quot;relation&quot;: &quot;affected&quot;,
+        &quot;terms&quot;: [
+          {
+            &quot;variable&quot;: &quot;P&quot;
+          }
+        ]
+      },
+      &quot;body&quot;: [
+        {
+          &quot;relation&quot;: &quot;depends&quot;,
+          &quot;terms&quot;: [
+            {
+              &quot;variable&quot;: &quot;P&quot;
+            },
+            {
+              &quot;variable&quot;: &quot;Q&quot;
+            }
+          ]
+        },
+        {
+          &quot;relation&quot;: &quot;affected&quot;,
+          &quot;terms&quot;: [
+            {
+              &quot;variable&quot;: &quot;Q&quot;
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  &quot;facts&quot;: [
+    [
+      8,
+      1,
+      9,
+      4,
+      9,
+      7,
+      10,
+      5,
+      10,
+      8,
+      10,
+      9,
+      11,
+      8,
+      11,
+      10,
+      12,
+      3,
+      12,
+      8,
+      13,
+      2,
+      13,
+      8,
+      14,
+      8,
+      14,
+      11,
+      15,
+      0,
+      15,
+      1,
+      15,
+      12,
+      16,
+      8,
+      16,
+      14,
+      16,
+      15,
+      17,
+      8,
+      17,
+      12,
+      17,
+      16,
+      18,
+      9,
+      18,
+      15,
+      18,
+      17,
+      19,
+      2,
+      19,
+      10,
+      19,
+      11,
+      19,
+      13,
+      20,
+      0,
+      20,
+      8,
+      21,
+      10,
+      21,
+      17,
+      22,
+      9,
+      22,
+      16,
+      23,
+      18,
+      23,
+      19,
+      24,
+      12,
+      24,
+      15,
+      24,
+      16,
+      24,
+      17,
+      24,
+      19,
+      25,
+      10,
+      25,
+      15,
+      25,
+      18,
+      25,
+      19,
+      26,
+      10,
+      26,
+      15,
+      26,
+      16,
+      26,
+      18,
+      26,
+      19,
+      27,
+      10,
+      27,
+      11,
+      27,
+      13,
+      27,
+      15,
+      27,
+      22,
+      28,
+      15,
+      28,
+      16,
+      28,
+      21,
+      29,
+      10,
+      29,
+      13,
+      29,
+      17,
+      30,
+      15,
+      30,
+      18,
+      30,
+      22,
+      31,
+      10,
+      31,
+      11,
+      31,
+      15,
+      31,
+      17
+    ],
+    [
+      0
+    ],
+    []
+  ]
+}</pre><p><strong>Output IR:</strong> Symbolic source / relation declarations</p><p><strong>Reuse:</strong> Keep immutable rule/index plans separate from workspaces. PreparedSource also binds the initial facts, so changing the vulnerable seed produces a different admitted source on this route.</p><p><strong>Query:</strong> The rules define affected closure. There is no independently compiled goal-query IR or magical seed swap in this example; the source-bound fact set supplies the question.</p><p><strong>What survives:</strong> Fact direction, package IDs and the finite query domain.</p><p><strong>Remaining work:</strong> Resolve relations and bind rule variables.</p><p><strong>Standard method:</strong> Relational facts and recursive reachability.</p><p><strong>Ergodis mechanism:</strong> A bounded prepared source shared by the benchmark and application.</p><p><strong>Why combine them:</strong> Source identity and rule semantics are preserved across native and browser module boundaries.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable representation table"><table><thead><tr><th scope="col">dependent P</th><th scope="col">dependency Q</th></tr></thead><tbody><tr><th scope="row">8</th><td>1</td></tr><tr><th scope="row">9</th><td>4</td></tr><tr><th scope="row">9</th><td>7</td></tr><tr><th scope="row">10</th><td>5</td></tr><tr><th scope="row">10</th><td>8</td></tr><tr><th scope="row">10</th><td>9</td></tr><tr><th scope="row">11</th><td>8</td></tr><tr><th scope="row">11</th><td>10</td></tr></tbody></table></div></details><h3>2. Compile positive rules</h3><p>Resolve depends, vulnerable and affected to relation indices. Canonical variables are numbered by first occurrence in the body. Admission checks arity, variable use, head binding and budgets before the evaluator sees a prepared source.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> PreparedSource / PreparedRule / Slot</p><ul><li><code>relations</code>: {&quot;depends&quot;: 0, &quot;vulnerable&quot;: 1, &quot;affected&quot;: 2} — Logical relation indices.</li><li><code>rule 0</code>: &quot;affected(V0) ← vulnerable(V0)&quot; — One variable; input fact supplies it.</li><li><code>rule 1</code>: &quot;affected(V0) ← depends(V0,V1), affected(V1)&quot; — Two variables, numbered in body order.</li><li><code>facts[0] stride</code>: 2 — Flat u32 tuple column; this is storage, not new semantics.</li><li><code>PreparedSource</code>: {&quot;domain&quot;: 32, &quot;relations&quot;: [{&quot;name&quot;: &quot;depends&quot;, &quot;arity&quot;: 2, &quot;input&quot;: true}, {&quot;name&quot;: &quot;vulnerable&quot;, &quot;arity&quot;: 1, &quot;input&quot;: true}, {&quot;name&quot;: &quot;affected&quot;, &quot;arity&quot;: 1, &quot;input&quot;: false}], &quot;rules&quot;: [{&quot;head&quot;: {&quot;relation&quot;: 2, &quot;slots&quot;: [{&quot;Variable&quot;: 0}]}, &quot;body&quot;: [{&quot;relation&quot;: 1, &quot;slots&quot;: [{&quot;Variable&quot;: 0}]}], &quot;variables&quot;: 1}, {&quot;head&quot;: {&quot;relation&quot;: 2, &quot;slots&quot;: [{&quot;Variable&quot;: 0}]}, &quot;body&quot;: [{&quot;relation&quot;: 0, &quot;slots&quot;: [{&quot;Variable&quot;: 0}, {&quot;Variable&quot;: 1}]}, {&quot;relation&quot;: 2, &quot;slots&quot;: [{&quot;Variable&quot;: 1}]}], &quot;variables&quot;: 2}], &quot;facts&quot;: [[8, 1, 9, 4, 9, 7, 10, 5, 10, 8, 10, 9, 11, 8, 11, 10, 12, 3, 12, 8, 13, 2, 13, 8, 14, 8, 14, 11, 15, 0, 15, 1, 15, 12, 16, 8, 16, 14, 16, 15, 17, 8, 17, 12, 17, 16, 18, 9, 18, 15, 18, 17, 19, 2, 19, 10, 19, 11, 19, 13, 20, 0, 20, 8, 21, 10, 21, 17, 22, 9, 22, 16, 23, 18, 23, 19, 24, 12, 24, 15, 24, 16, 24, 17, 24, 19, 25, 10, 25, 15, 25, 18, 25, 19, 26, 10, 26, 15, 26, 16, 26, 18, 26, 19, 27, 10, 27, 11, 27, 13, 27, 15, 27, 22, 28, 15, 28, 16, 28, 21, 29, 10, 29, 13, 29, 17, 30, 15, 30, 18, 30, 22, 31, 10, 31, 11, 31, 15, 31, 17], [0], []]} — Complete source-level semantic projection. Slot variants are explanatory JSON, not an engine artifact encoding. max_rows is a separate preparation budget.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Resolve relation names and number variables by first body occurrence to form PreparedSource. Admission canonicalizes fact sets and validates the contract; Demand preparation subsequently chooses semi-naive join steps and index/membership storage.</p><p><strong>Input IR:</strong> Symbolic source / relation declarations</p><pre>{
+  &quot;domain&quot;: 32,
+  &quot;depends.arity&quot;: 2,
+  &quot;vulnerable facts&quot;: [
+    0
+  ],
+  &quot;max_rows&quot;: 32,
+  &quot;symbolic rules&quot;: [
+    {
+      &quot;head&quot;: {
+        &quot;relation&quot;: &quot;affected&quot;,
+        &quot;terms&quot;: [
+          {
+            &quot;variable&quot;: &quot;P&quot;
+          }
+        ]
+      },
+      &quot;body&quot;: [
+        {
+          &quot;relation&quot;: &quot;vulnerable&quot;,
+          &quot;terms&quot;: [
+            {
+              &quot;variable&quot;: &quot;P&quot;
+            }
+          ]
+        }
+      ]
+    },
+    {
+      &quot;head&quot;: {
+        &quot;relation&quot;: &quot;affected&quot;,
+        &quot;terms&quot;: [
+          {
+            &quot;variable&quot;: &quot;P&quot;
+          }
+        ]
+      },
+      &quot;body&quot;: [
+        {
+          &quot;relation&quot;: &quot;depends&quot;,
+          &quot;terms&quot;: [
+            {
+              &quot;variable&quot;: &quot;P&quot;
+            },
+            {
+              &quot;variable&quot;: &quot;Q&quot;
+            }
+          ]
+        },
+        {
+          &quot;relation&quot;: &quot;affected&quot;,
+          &quot;terms&quot;: [
+            {
+              &quot;variable&quot;: &quot;Q&quot;
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}</pre><p><strong>Output IR:</strong> PreparedSource / PreparedRule / Slot</p><p><strong>Reuse:</strong> Keep immutable rule/index plans separate from workspaces. PreparedSource also binds the initial facts, so changing the vulnerable seed produces a different admitted source on this route.</p><p><strong>Query:</strong> The rules define affected closure. There is no independently compiled goal-query IR or magical seed swap in this example; the source-bound fact set supplies the question.</p><p><strong>What survives:</strong> The two positive rules and their complete fact set.</p><p><strong>Remaining work:</strong> Prepare indexes and execute the fixed-point query.</p><p><strong>Standard method:</strong> Datalog compilation, variable resolution and join planning.</p><p><strong>Ergodis mechanism:</strong> A bounded canonical prepared-source contract consumed by the owned evaluator.</p><p><strong>Why combine them:</strong> Typed admission and portable source identity keep rule meaning separate from host transport.</p></details><h3>3. Evaluate the fixed point</h3><p>Start with the vulnerable package. Repeatedly derive its dependents until no new affected tuple appears. Indexed joins and the evaluator&#x27;s incremental work avoid blindly recomputing all combinations. There is no quotient or Evolve restriction on this positive-rule route.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Demand workspace and relation tuple sets</p><ul><li><code>seed</code>: [0] — Reference first affected set.</li><li><code>reference waves</code>: [[0], [15, 20], [16, 18, 24, 25, 26, 27, 28, 30, 31], [17, 22, 23], [21, 29]] — New tuples per breadth-first reference wave.</li><li><code>affected closure</code>: [0, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] — Complete reference result on this source.</li><li><code>workspace</code>: &quot;presized mutable relation/index state&quot; — Runtime counters and iteration order are not fabricated here.</li></ul><p>Waves are computed by an independent source-level reference in this build. They explain semantics, not the exact schedule of the native evaluator.</p><h4>Structure and query compilation</h4><p>The prepared Demand plan owns rule steps and index plans; a DemandWorkspace owns changing tuple sets and indexes. Evaluate positive closure using newly derived tuples. The shown waves are a reference schedule, not captured engine frames.</p><p><strong>Input IR:</strong> PreparedSource / PreparedRule / Slot</p><pre>{
+  &quot;relations&quot;: {
+    &quot;depends&quot;: 0,
+    &quot;vulnerable&quot;: 1,
+    &quot;affected&quot;: 2
+  },
+  &quot;rule 0&quot;: &quot;affected(V0) ← vulnerable(V0)&quot;,
+  &quot;rule 1&quot;: &quot;affected(V0) ← depends(V0,V1), affected(V1)&quot;,
+  &quot;facts[0] stride&quot;: 2,
+  &quot;PreparedSource&quot;: {
+    &quot;domain&quot;: 32,
+    &quot;relations&quot;: [
+      {
+        &quot;name&quot;: &quot;depends&quot;,
+        &quot;arity&quot;: 2,
+        &quot;input&quot;: true
+      },
+      {
+        &quot;name&quot;: &quot;vulnerable&quot;,
+        &quot;arity&quot;: 1,
+        &quot;input&quot;: true
+      },
+      {
+        &quot;name&quot;: &quot;affected&quot;,
+        &quot;arity&quot;: 1,
+        &quot;input&quot;: false
+      }
+    ],
+    &quot;rules&quot;: [
+      {
+        &quot;head&quot;: {
+          &quot;relation&quot;: 2,
+          &quot;slots&quot;: [
+            {
+              &quot;Variable&quot;: 0
+            }
+          ]
+        },
+        &quot;body&quot;: [
+          {
+            &quot;relation&quot;: 1,
+            &quot;slots&quot;: [
+              {
+                &quot;Variable&quot;: 0
+              }
+            ]
+          }
+        ],
+        &quot;variables&quot;: 1
+      },
+      {
+        &quot;head&quot;: {
+          &quot;relation&quot;: 2,
+          &quot;slots&quot;: [
+            {
+              &quot;Variable&quot;: 0
+            }
+          ]
+        },
+        &quot;body&quot;: [
+          {
+            &quot;relation&quot;: 0,
+            &quot;slots&quot;: [
+              {
+                &quot;Variable&quot;: 0
+              },
+              {
+                &quot;Variable&quot;: 1
+              }
+            ]
+          },
+          {
+            &quot;relation&quot;: 2,
+            &quot;slots&quot;: [
+              {
+                &quot;Variable&quot;: 1
+              }
+            ]
+          }
+        ],
+        &quot;variables&quot;: 2
+      }
+    ],
+    &quot;facts&quot;: [
+      [
+        8,
+        1,
+        9,
+        4,
+        9,
+        7,
+        10,
+        5,
+        10,
+        8,
+        10,
+        9,
+        11,
+        8,
+        11,
+        10,
+        12,
+        3,
+        12,
+        8,
+        13,
+        2,
+        13,
+        8,
+        14,
+        8,
+        14,
+        11,
+        15,
+        0,
+        15,
+        1,
+        15,
+        12,
+        16,
+        8,
+        16,
+        14,
+        16,
+        15,
+        17,
+        8,
+        17,
+        12,
+        17,
+        16,
+        18,
+        9,
+        18,
+        15,
+        18,
+        17,
+        19,
+        2,
+        19,
+        10,
+        19,
+        11,
+        19,
+        13,
+        20,
+        0,
+        20,
+        8,
+        21,
+        10,
+        21,
+        17,
+        22,
+        9,
+        22,
+        16,
+        23,
+        18,
+        23,
+        19,
+        24,
+        12,
+        24,
+        15,
+        24,
+        16,
+        24,
+        17,
+        24,
+        19,
+        25,
+        10,
+        25,
+        15,
+        25,
+        18,
+        25,
+        19,
+        26,
+        10,
+        26,
+        15,
+        26,
+        16,
+        26,
+        18,
+        26,
+        19,
+        27,
+        10,
+        27,
+        11,
+        27,
+        13,
+        27,
+        15,
+        27,
+        22,
+        28,
+        15,
+        28,
+        16,
+        28,
+        21,
+        29,
+        10,
+        29,
+        13,
+        29,
+        17,
+        30,
+        15,
+        30,
+        18,
+        30,
+        22,
+        31,
+        10,
+        31,
+        11,
+        31,
+        15,
+        31,
+        17
+      ],
+      [
+        0
+      ],
+      []
+    ]
+  }
+}</pre><p><strong>Output IR:</strong> Demand workspace and relation tuple sets</p><p><strong>Reuse:</strong> Keep immutable rule/index plans separate from workspaces. PreparedSource also binds the initial facts, so changing the vulnerable seed produces a different admitted source on this route.</p><p><strong>Query:</strong> The rules define affected closure. There is no independently compiled goal-query IR or magical seed swap in this example; the source-bound fact set supplies the question.</p><p><strong>What survives:</strong> Least positive closure over the admitted finite source.</p><p><strong>Remaining work:</strong> Produce evidence for derived tuples and completeness.</p><p><strong>Standard method:</strong> Fixed-point evaluation, incremental work and indexed joins.</p><p><strong>Ergodis mechanism:</strong> An owned positive-rule evaluator with bounded workspace and certificate interfaces.</p><p><strong>Why combine them:</strong> The compiled source supports exact closure evaluation and separately checkable evidence; no generic optimization theorem is assumed.</p></details><h3>4. Separate derivation from completeness</h3><p>A premise chain explains why a package is affected. A fabricated list of plausible derivations could still omit packages. Ergodis has derivation and ranked certificate checks with explicit closure obligations; checking their complete result is stronger than tracing one dependency chain.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> DerivationCertificate / ranked evidence</p><ul><li><code>tuples</code>: &quot;derived affected IDs&quot; — Each derivation names a source tuple.</li><li><code>rules</code>: &quot;one rule index per derivation&quot; — Rule use is explicit rather than inferred from a visualization.</li><li><code>premises</code>: &quot;fact or earlier-derivation references&quot; — References must be valid for the bound source.</li><li><code>completeness</code>: &quot;closed-world / ranked checks&quot; — A reachability witness alone does not establish the unaffected set.</li></ul><p>Certificate field meanings are inspected from the implementation. No certificate bytes or live verification result are fabricated for this walkthrough.</p><h4>Structure and query compilation</h4><p>Check derivation premises and completeness obligations against the bound source. This evidence representation is distinct from the evaluator’s join plan.</p><p><strong>Input IR:</strong> Demand workspace and relation tuple sets</p><pre>{
+  &quot;seed&quot;: [
+    0
+  ],
+  &quot;reference waves&quot;: [
+    [
+      0
+    ],
+    [
+      15,
+      20
+    ],
+    [
+      16,
+      18,
+      24,
+      25,
+      26,
+      27,
+      28,
+      30,
+      31
+    ],
+    [
+      17,
+      22,
+      23
+    ],
+    [
+      21,
+      29
+    ]
+  ],
+  &quot;affected closure&quot;: [
+    0,
+    15,
+    16,
+    17,
+    18,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  &quot;workspace&quot;: &quot;presized mutable relation/index state&quot;
+}</pre><p><strong>Output IR:</strong> DerivationCertificate / ranked evidence</p><p><strong>Reuse:</strong> Keep immutable rule/index plans separate from workspaces. PreparedSource also binds the initial facts, so changing the vulnerable seed produces a different admitted source on this route.</p><p><strong>Query:</strong> The rules define affected closure. There is no independently compiled goal-query IR or magical seed swap in this example; the source-bound fact set supplies the question.</p><p><strong>What survives:</strong> Supported tuples and the declared completeness obligation.</p><p><strong>Remaining work:</strong> Map checked tuple IDs back to source packages.</p><p><strong>Standard method:</strong> Proof traces, inductive support and fixed-point closure checking.</p><p><strong>Ergodis mechanism:</strong> Separate derivation and ranked checking over a canonical prepared source.</p><p><strong>Why combine them:</strong> The checker-facing contract makes positive and negative readouts explicit while retaining the checkers&#x27; shared admission/storage trust.</p></details><h3>5. Read out original packages</h3><p>The affected relation contains the original package IDs. The browser can map them back to source names and independently compare the result with graph reachability. Opening this page displays recorded projections; it creates no solver session.</p><details><summary>Inspect recorded representation and contract</summary><p><strong>Representation:</strong> Source-coordinate affected relation</p><ul><li><code>affected</code>: [0, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] — Complete independently computed readout for this small instance.</li><li><code>unaffected</code>: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19] — Complement within this source domain only.</li><li><code>observation</code>: &quot;affected membership&quot; — No costs or shortest paths are claimed.</li><li><code>host boundary</code>: &quot;explicit evaluate / explicit check&quot; — Loading a record is inspection, not admission authority.</li></ul><p>Field-level projection; not a dump of live process memory.</p><h4>Structure and query compilation</h4><p>Project affected relation membership to original package IDs. Unaffected means complement in the admitted finite domain, after complete closure.</p><p><strong>Input IR:</strong> DerivationCertificate / ranked evidence</p><pre>{
+  &quot;tuples&quot;: &quot;derived affected IDs&quot;,
+  &quot;rules&quot;: &quot;one rule index per derivation&quot;,
+  &quot;premises&quot;: &quot;fact or earlier-derivation references&quot;,
+  &quot;completeness&quot;: &quot;closed-world / ranked checks&quot;
+}</pre><p><strong>Output IR:</strong> Source-coordinate affected relation</p><p><strong>Reuse:</strong> Keep immutable rule/index plans separate from workspaces. PreparedSource also binds the initial facts, so changing the vulnerable seed produces a different admitted source on this route.</p><p><strong>Query:</strong> The rules define affected closure. There is no independently compiled goal-query IR or magical seed swap in this example; the source-bound fact set supplies the question.</p><p><strong>What survives:</strong> Original package identities and complete membership semantics.</p><p><strong>Remaining work:</strong> Changing rules or facts requires a new bound source and check.</p><p><strong>Standard method:</strong> Relational projection and independent graph traversal.</p><p><strong>Ergodis mechanism:</strong> Original-source readout with explicit saved-versus-executing host behavior.</p><p><strong>Why combine them:</strong> The same query meaning can be exposed through native and browser hosts without making saved data executable authority.</p></details><p>This synthetic source has 15 unaffected packages. A derivation shows inclusion; a complete-closure check is needed to justify absence.</p></section></div></section>
+</main>
+
+<script type="module" src="/ergodis/walkthrough-assets/app.js"></script>
+</body>
+</html>

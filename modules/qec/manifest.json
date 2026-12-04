@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.qec-matching",
+  "schema": "qec-dem.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "b1ddeff6474e53b984df396cb41c7fd4e568fb36141a4d98be8142d521a198af.wasm",
+  "sha256": "b1ddeff6474e53b984df396cb41c7fd4e568fb36141a4d98be8142d521a198af",
+  "imports": []
+}

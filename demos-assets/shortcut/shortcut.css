@@ -1,0 +1,111 @@
+/* Check a shortcut: scene panels, the XOR proof with its match marker, the
+   shrinking bit strip, the race lanes and the kernel view. Layered on
+   showcase.css; colours come from the theme tokens. */
+
+.demo-page > .figures { margin: 0 0 1.5rem; }
+.scene > h2 { font-size: var(--c-fs-h2); margin: 0 0 .5rem; }
+.scene > h3 { margin: 1.25rem 0 .25rem; }
+.scene > p { max-width: 46rem; color: var(--c-text-2); }
+.scene-note { max-width: 46rem; color: var(--c-text-2); font-size: var(--c-fs-small); margin: .25rem 0; }
+.scene-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0 .4rem; }
+.racks-block .status { margin: .4rem 0 0; }
+
+/* Fragments a shortcut bans. */
+.frag[data-excluded=true] { opacity: .45; }
+.frag[data-excluded=true][data-read=true] { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--c-bad); color: var(--c-bad); background: none; }
+
+/* The proof reads as an equation: both result rows share a colour and the
+   last row carries the verdict. */
+.xor.proof { grid-template-columns: auto auto auto; margin-top: .6rem; }
+.xor.proof .result, .xor.proof .target { color: var(--c-text); font-weight: 600; }
+.match { font: 600 var(--c-fs-meta)/1.3 var(--c-font); color: var(--c-accent); white-space: nowrap; }
+.match[data-ok="false"] { color: var(--c-muted); }
+
+/* Bit columns inspected and dropped while the representation shrinks. */
+.strip i.inspecting { outline: 2px solid var(--c-text); outline-offset: 1px; }
+.strip i.dropped { opacity: .3; background-image: linear-gradient(135deg, transparent 42%, var(--c-text-2) 44%, var(--c-text-2) 56%, transparent 58%); }
+
+.representation { display: inline-block; max-width: 100%; margin: .75rem 0 .25rem; padding: .7rem .9rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); }
+.representation-heading { display: flex; justify-content: space-between; gap: 1.5rem; margin-bottom: .5rem; font-size: var(--c-fs-small); }
+.representation-heading span { font-family: var(--c-mono); color: var(--c-text-2); }
+.representation-bits { display: flex; align-items: center; min-height: 20px; }
+.representation-bit { display: block; width: 18px; height: 20px; margin-right: 4px; border-radius: 2px; flex-shrink: 0; transition: width .16s, margin .16s, opacity .16s; }
+.representation-bit.k-block { background: var(--c-accent); }
+.representation-bit.k-neighbour { background: var(--c-muted); }
+.representation-bit.k-global { background: var(--c-text); }
+.representation-bit.inspecting { outline: 2px solid var(--c-text); outline-offset: 2px; }
+.representation-bit.dropped { width: 0; margin-right: 0; opacity: 0; outline: 0; }
+
+/* Unprepared versus prepared. */
+.race { margin-top: 1.5rem; }
+.race-lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin: .75rem 0; }
+.race-lanes > div { display: grid; gap: .25rem; min-width: 0; }
+.race-label { font-size: var(--c-fs-meta); color: var(--c-text-2); }
+.race-lanes strong { font: 600 22px/1.15 var(--c-font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.race-lanes strong.accent { color: var(--c-accent); }
+.race-track { display: block; height: 10px; border-radius: 2px; background: var(--c-surface-2); overflow: hidden; }
+.race-track i { display: block; height: 100%; width: 0; background: var(--c-muted); }
+#bar-prepared { background: var(--c-accent); }
+
+/* The compiled kernel. */
+details.kernel { max-width: none; }
+.layer-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0; }
+.layer-controls button { padding: .4rem .75rem; }
+.layer-controls button[aria-pressed=true] { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); color: var(--c-accent); }
+.kernel-program { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin: .5rem 0; }
+.kernel-program > div { display: grid; align-content: start; gap: .3rem; padding: .7rem .8rem; border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface); min-width: 0; }
+.kernel-program span { color: var(--c-muted); font-size: var(--c-fs-meta); }
+.kernel-program code { color: var(--c-text); overflow-wrap: anywhere; }
+.kernel-program .kernel-answer { border-color: var(--c-accent); }
+.kernel-program .kernel-answer strong { color: var(--c-accent); font-size: var(--c-fs-h2); }
+.kernel-program small { color: var(--c-text-2); font-size: var(--c-fs-meta); }
+pre.code { max-height: min(75vh, 48rem); font-size: var(--c-fs-small); resize: vertical; overflow: auto; white-space: pre; overflow-wrap: normal; }
+
+@media (max-width: 760px) {
+  .race-lanes, .kernel-program { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .xor.proof { grid-template-columns: auto auto; }
+  .xor.proof .match { grid-column: 1 / -1; }
+  .xor.proof .pad { display: none; }
+  .xor.proof { font-size: var(--c-fs-label); column-gap: .6rem; }
+  .representation-bit { width: 14px; margin-right: 3px; }
+}
+
+/* Fragment anatomy: one large row with its three bit groups labelled. */
+.anatomy { margin: .75rem 0 1rem; }
+.anatomy-row { display: inline-grid; grid-template-columns: repeat(8, 24px) 22px repeat(4, 24px) 22px 24px; column-gap: 4px; row-gap: .35rem; align-items: end; max-width: 100%; }
+.anatomy-label { font-size: var(--c-fs-meta); color: var(--c-text-2); line-height: 1.25; text-align: center; }
+.anatomy-label.edge { text-align: left; white-space: nowrap; }
+.anatomy-bits { grid-column: 1 / -1; display: contents; }
+.anatomy-bits i { grid-row: 2; height: 22px; border-radius: 3px; background: var(--c-surface-2); border: 1px solid var(--c-border); }
+.anatomy-bits b { grid-row: 2; }
+.anatomy-bits i.k-block[data-on="1"] { background: var(--c-accent); border-color: var(--c-accent); }
+.anatomy-bits i.k-neighbour[data-on="1"] { background: var(--c-muted); border-color: var(--c-muted); }
+.anatomy-bits i.k-global[data-on="1"] { background: var(--c-text); border-color: var(--c-text); }
+.anatomy figcaption { margin-top: .35rem; font-size: var(--c-fs-meta); color: var(--c-muted); }
+
+/* Try it: fragments are buttons in the first scene. */
+.racks button.frag { width: 100%; border: 0; background: none; padding: .22rem .3rem; margin: 0; text-align: left; font: 600 var(--c-fs-label)/1 var(--c-mono); color: var(--c-muted); }
+.racks button.frag:hover { box-shadow: inset 0 0 0 1px var(--c-border-2); }
+.racks button.frag[data-read=true] { background: var(--c-accent-soft); box-shadow: inset 0 0 0 1.5px var(--c-accent); color: var(--c-accent); }
+.try-verdict { margin: .5rem 0 0; font-weight: 600; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.try-verdict[data-ok=true] { color: var(--c-accent); }
+
+.scan-counter { margin: .6rem 0 0; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.scan-counter strong { font: 600 22px/1.15 var(--c-font); color: var(--c-text); font-variant-numeric: tabular-nums; margin-right: .3rem; }
+
+a.button-link { display: inline-block; padding: .6rem 1rem; border-radius: var(--c-radius); text-decoration: none; font-size: var(--c-fs-small); }
+
+/* Verdict cards share one shape. */
+.check h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
+.check .verdict { margin: .35rem 0 .15rem; color: var(--c-text); font-size: var(--c-fs-body); }
+.check .why { font-style: normal; margin: 0 0 .6rem; }
+.check .proof-caption { margin: .4rem 0 0; font-size: var(--c-fs-meta); color: var(--c-text-2); }
+.check .compare { margin-top: .9rem; }
+
+@media (max-width: 480px) {
+  .anatomy-row { grid-template-columns: repeat(8, 15px) 14px repeat(4, 15px) 14px 15px; column-gap: 3px; }
+  .anatomy-bits i { height: 16px; }
+  .anatomy-label { font-size: var(--c-fs-label); }
+}

@@ -1,0 +1,93 @@
+/* Demos page shape, layered on /core/theme.css and /core/showcase.css.
+
+   Every demo page reads in the same order: question, live answer, how it is
+   solved, check, compared with, limits, next. Colours and type come from the
+   workspace tokens through theme.css; this file adds layout only. */
+
+.demo-page { width: min(64rem, calc(100% - 2rem)); margin: 0 auto; padding: 1.25rem 0 4rem; }
+
+/* Track navigation: shown on narrow screens where the sidebar rail is collapsed. */
+.tour-nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.5rem; padding-bottom: .8rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--c-border); font-size: var(--c-fs-small); }
+@media (min-width: 1000px) { .tour-nav { display: none; } }
+.tour-nav .tour-track { font-weight: 650; color: var(--c-text); text-decoration: none; width: 100%; }
+.tour-nav ol { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; list-style: none; margin: 0; padding: 0; counter-reset: chapter; }
+.tour-nav li { counter-increment: chapter; }
+.tour-nav li::before { content: counter(chapter) " "; color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.tour-nav a { color: var(--c-text-2); text-decoration: none; }
+.tour-nav a:hover { color: var(--c-accent); }
+.tour-nav [aria-current] { color: var(--c-text); font-weight: 600; }
+
+/* 1. Question. */
+.question { max-width: 46rem; margin-bottom: 1.5rem; }
+.question h1 { font-size: var(--c-fs-display); line-height: 1.15; letter-spacing: -.015em; margin: 0 0 .6rem; }
+.question p { margin: 0; color: var(--c-text-2); font-size: calc(var(--c-fs-body) + 1px); }
+
+/* Sections after the live answer share one rhythm. */
+.part { margin-top: 2.25rem; border-top: 1px solid var(--c-border); padding-top: 1.25rem; }
+.part > h2 { font-size: var(--c-fs-h2); margin: 0 0 .5rem; }
+.part > p { max-width: 46rem; }
+
+/* 3. How it is solved: collapsed by default. */
+details.how { margin-top: 2.25rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); }
+details.how > summary { cursor: pointer; padding: .8rem 1.1rem; font-weight: 600; }
+details.how > summary::marker { color: var(--c-muted); }
+details.how[open] > summary { border-bottom: 1px solid var(--c-border); }
+details.how > .how-body { padding: 1rem 1.1rem 1.2rem; }
+
+/* 4. Check: what was proved or replayed. */
+.check-line { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; margin: .5rem 0; }
+.ok-tag, .no-tag { font: 600 var(--c-fs-label)/1.4 var(--c-mono); letter-spacing: .06em; text-transform: uppercase; padding: .1rem .45rem; border-radius: 3px; }
+.ok-tag { color: var(--c-accent); border: 1px solid var(--c-accent); }
+.no-tag { color: var(--c-bad); border: 1px solid var(--c-bad); }
+
+/* 5. Compared with: one claim block, filled by claims.js. */
+.claim { margin: .75rem 0; }
+.claim:empty::before { content: "Loading comparison…"; color: var(--c-muted); font-size: var(--c-fs-small); }
+
+/* 6. Limits: short bullets. */
+ul.limits { margin: .4rem 0 0; padding-left: 1.1rem; max-width: 46rem; color: var(--c-text-2); font-size: var(--c-fs-small); }
+ul.limits li + li { margin-top: .25rem; }
+
+/* Optional detail for readers who want it, never required to follow the story. */
+details.more { margin: .6rem 0; font-size: var(--c-fs-small); color: var(--c-text-2); max-width: 46rem; }
+details.more > summary { cursor: pointer; color: var(--c-muted); }
+
+/* 7. Next chapter. */
+.tour-next { margin-top: 3rem; }
+.tour-next a { display: grid; gap: .15rem; max-width: 30rem; padding: .9rem 1.1rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); color: var(--c-text); text-decoration: none; }
+.tour-next a:hover { border-color: var(--c-accent); }
+.tour-next span { font-size: var(--c-fs-meta); color: var(--c-muted); }
+.tour-next strong { font-size: var(--c-fs-h3); }
+.tour-next em { font-style: normal; font-size: var(--c-fs-small); color: var(--c-text-2); }
+
+/* Scenes: one idea per step, for multi-step stories. */
+.scenes { display: flex; flex-wrap: wrap; gap: .25rem; margin: 1rem 0; border-bottom: 1px solid var(--c-border); }
+.scenes button { border: 0; border-bottom: 2px solid transparent; background: none; padding: .5rem .8rem; font: inherit; font-size: var(--c-fs-small); color: var(--c-text-2); cursor: pointer; }
+.scenes button[aria-selected="true"] { color: var(--c-text); border-bottom-color: var(--c-accent); font-weight: 600; }
+
+@media (max-width: 700px) {
+  .question h1 { font-size: calc(var(--c-fs-display) * .78); }
+}
+
+/* Chart series: the core palette's second and sixth series are amber and
+   green; the Demos use slate and umber instead. */
+.demo-page { --c-s2: #56677a; --c-s6: #7a5f45; }
+@media (prefers-color-scheme: dark) { :root:not([data-eg-theme="paper"]) .demo-page { --c-s2: #9cacbf; --c-s6: #c2a385; } }
+:root[data-eg-theme="instrument"] .demo-page { --c-s2: #9cacbf; --c-s6: #c2a385; }
+
+/* Syntax highlighting for code from kit/highlight.js. */
+.demo-page { --hl-k: var(--c-accent); --hl-t: #762577; --hl-f: #2e4f7a; --hl-v: #5b4a96; --hl-s: #8a2f45; --hl-n: #56677a; --hl-a: #6a4d8c; --hl-c: var(--c-muted); }
+@media (prefers-color-scheme: dark) { :root:not([data-eg-theme="paper"]) .demo-page { --hl-t: #c58fd6; --hl-f: #8fb2e0; --hl-v: #b3a5ea; --hl-s: #e39aa9; --hl-n: #9cacbf; --hl-a: #c4a8e6; } }
+:root[data-eg-theme="instrument"] .demo-page { --hl-t: #c58fd6; --hl-f: #8fb2e0; --hl-v: #b3a5ea; --hl-s: #e39aa9; --hl-n: #9cacbf; --hl-a: #c4a8e6; }
+.hl-k { color: var(--hl-k); font-weight: 600; }
+.hl-t { color: var(--hl-t); }
+.hl-f { color: var(--hl-f); }
+.hl-v { color: var(--hl-v); }
+.hl-s { color: var(--hl-s); }
+.hl-n { color: var(--hl-n); }
+.hl-a { color: var(--hl-a); }
+.hl-c { color: var(--hl-c); font-style: italic; }
+
+/* Language label on highlighted rule blocks. */
+pre.rules { position: relative; }
+pre.rules .code-lang { float: right; margin: -.15rem -.2rem 0 1rem; padding: .05rem .45rem; border: 1px solid var(--c-border-2); border-radius: 3px; font: 600 var(--c-fs-label)/1.5 var(--c-font); letter-spacing: .04em; color: var(--c-muted); }

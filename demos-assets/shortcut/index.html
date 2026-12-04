@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check a shortcut · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/shortcut/shortcut.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>Is this shortcut safe to use?</h1>
+    <p>Fast searches skip choices that “can’t matter”. When such a rule is wrong, the answer quietly gets worse. Ergodis uses a shortcut only after a check proves it keeps every valid repair.</p>
+  </header>
+
+  <dl class="figures" aria-live="polite">
+    <div><dt>possible read plans</dt><dd id="fig-plans">65,536</dd></div>
+    <div><dt>of them rebuild the block</dt><dd id="fig-valid">…</dd></div>
+    <div><dt>shortcuts refuted; one proved safe</dt><dd id="fig-verdicts" class="accent">…</dd></div>
+    <div><dt>to check all three, in your browser</dt><dd id="fig-check">…</dd></div>
+  </dl>
+
+  <section id="scene-stripe" class="part scene">
+    <h2>A block is lost from a stripe over four racks</h2>
+    <p>Each rack holds four fragments: two local parities (L1, L2), a global parity (G) and a neighbouring stripe’s parity (N). Each fragment is a row of bits:</p>
+    <figure class="anatomy" aria-label="One fragment: 8 bits of the lost block, 4 bits of neighbouring stripes, 1 check bit">
+      <div class="anatomy-row">
+        <span class="anatomy-label" style="grid-column: 1 / span 8">8 bits of the lost block</span>
+        <span class="anatomy-label" style="grid-column: 9 / span 6">4 bits of neighbouring stripes</span>
+        <span class="anatomy-label edge" style="grid-column: 15 / span 1">1 check bit</span>
+        <span id="anatomy-bits" class="anatomy-bits"></span>
+      </div>
+      <figcaption>Rack 1, global parity</figcaption>
+    </figure>
+    <p>A repair is a set of fragments whose XOR equals the lost block, with every other bit zero. Try it: click fragments to read them.</p>
+    <div class="racks-block">
+      <div id="stripe-try" class="racks" role="group" aria-label="Four racks of four fragments each"></div>
+      <p id="racks-key-try" class="status"></p>
+    </div>
+    <div id="try-proof"></div>
+    <div class="scene-actions"><button id="try-best" type="button">Show the cheapest repair</button><button id="try-clear" type="button">Clear</button></div>
+    <p class="scene-note">Each rack’s fragments can be read or skipped in 16 ways, so the four racks give 65,536 possible read plans.</p>
+  </section>
+
+  <section id="scene-search" class="part scene">
+    <h2>Without structure, a search tries plan after plan</h2>
+    <p>XOR the reads, reject plans that miss, keep the cheapest repair so far.</p>
+    <div class="scene-actions"><button id="scan-run" type="button" class="primary">Watch the first 48 plans</button></div>
+    <p class="scan-counter"><strong id="scan-count">0</strong> of 65,536 plans tried</p>
+    <p id="scan-status" class="status" role="status"></p>
+    <div id="scan-proof"></div>
+    <div class="racks-block">
+      <div id="stripe-scan" class="racks" role="group" aria-label="Four racks of four fragments each"></div>
+      <p id="racks-key-scan" class="status"></p>
+    </div>
+  </section>
+
+  <section id="scene-check" class="part scene">
+    <h2>Three plausible shortcuts, each checked</h2>
+    <p>A human or an agent, a heuristic or Evolve may propose a shortcut. Each of these bans one fragment kind on every rack; the check either proves every valid repair survives, or returns one that does not.</p>
+    <p id="check-status" class="status" role="status">Checking each shortcut against all 65,536 plans…</p>
+    <div id="checks" class="checks"></div>
+  </section>
+
+  <section id="scene-compile" class="part scene">
+    <h2>A proved-safe shortcut also shrinks the work</h2>
+    <p>With neighbour parity banned, the four neighbour bits are always zero, so Ergodis stops tracking them.</p>
+    <div class="representation">
+      <div class="representation-heading"><strong>Bits the solver tracks</strong><span id="representation-count">13 bits</span></div>
+      <div id="representation-bits" class="representation-bits"></div>
+      <p id="shrink-caption" class="status">Press the button to watch.</p>
+    </div>
+    <p>It then compiles the smaller table to WebAssembly, so a later failure is a lookup instead of a search.</p>
+    <div class="scene-actions"><button id="compile-run" type="button" class="primary" disabled>Shrink and compile</button><button id="race-run" type="button" hidden>Race again</button></div>
+    <p id="compile-status" class="status" role="status">Waiting for the checks above.</p>
+    <div class="racks-block">
+      <div id="stripe-compile" class="racks" role="group" aria-label="Four racks of four fragments each"></div>
+      <p id="racks-key-compile" class="status"></p>
+    </div>
+
+    <div id="race" class="race" hidden>
+      <h3>Unprepared versus prepared, same lost block</h3>
+      <div class="race-lanes">
+        <div><span class="race-label">Unprepared: exact solve from scratch</span><strong id="race-unprepared">…</strong><span class="race-track"><i id="bar-unprepared"></i></span></div>
+        <div><span class="race-label">Prepared: lookup in the compiled table</span><strong id="race-prepared" class="accent">…</strong><span class="race-track"><i id="bar-prepared"></i></span></div>
+      </div>
+      <p id="race-note" class="scene-note"></p>
+      <details class="more kernel" id="kernel">
+        <summary>Inspect the compiled kernel</summary>
+        <div class="layer-controls" role="group" aria-label="Kernel views">
+          <button type="button" data-layer="program" aria-pressed="true">What runs</button>
+          <button type="button" data-layer="wasm" aria-pressed="false">WebAssembly text</button>
+          <button type="button" data-layer="mlir" aria-pressed="false">MLIR</button>
+        </div>
+        <div id="kernel-view"></div>
+      </details>
+    </div>
+  </section>
+
+  <details class="how" data-how="composition"><summary>How it is solved</summary></details>
+
+  <section class="part" aria-labelledby="check-heading">
+    <h2 id="check-heading">What was checked</h2>
+    <p class="check-line"><span class="no-tag">Refuted</span><span>Each counterexample is replayed: its XOR rebuilds the block.</span></p>
+    <p class="check-line"><span class="ok-tag">Proved safe</span><span>Checked against all 65,536 plans; the smaller solve’s repair is replayed.</span></p>
+    <p class="check-line"><span class="ok-tag">Compiled</span><span>All 256 lost-bit patterns match an exhaustive search before use.</span></p>
+  </section>
+
+  <section class="part" aria-labelledby="compare-heading">
+    <h2 id="compare-heading">Compared with other approaches</h2>
+    <div class="edge">
+      <div><h3>Everyone else</h3>
+        <p>A planner with a built-in rule, a learned heuristic, or a general solver given the rule as a constraint: each trusts the shortcut. With “never read global parity” each returns a 5-read repair and reports nothing wrong.</p></div>
+      <div class="ours"><h3>Ergodis</h3>
+        <p>Treats every shortcut, from a human or an agent, a heuristic or its own search, as a claim to check. A refutation comes with the repair it would lose; only proved-safe shortcuts shrink the search.</p></div>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>The check lists every plan, so it suits small problems; here it costs more than the solve it shortens.</li>
+      <li>A proof covers this stripe, lost block and read costs; anything else needs a new check.</li>
+      <li>The race is one live run in your browser with preparation stated separately; it is not a benchmark.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/shortcut/app.js"></script>
+</body></html>

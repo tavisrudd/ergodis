@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it is solved · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/how-it-works/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page how-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>How does a huge set of choices become a small, exact computation?</h1>
+    <p>Every problem here starts with more possible answers than anyone could try. Ergodis gets to the exact answer in the same three steps each time.</p>
+  </header>
+
+  <ol class="hw-method" aria-label="The method">
+    <li><strong>Start from the whole problem</strong><span>Every choice, every combination, exactly as stated.</span></li>
+    <li><strong>Keep only what the question needs</strong><span>Drop the detail that cannot change the answer, and nothing else, so the result stays exact.</span></li>
+    <li><strong>Run a small computation, then check it</strong><span>Answer from what was kept, and check the answer against the original problem.</span></li>
+  </ol>
+
+  <section class="hw-index" aria-labelledby="index-h">
+    <h2 id="index-h">Pick an example</h2>
+    <p class="hw-index-lede">Four problems, the same three steps. Each one shows a different thing worth keeping.</p>
+    <div class="hw-cards" id="cards"></div>
+  </section>
+
+  <noscript><p class="bench-note">This chapter needs JavaScript to step through each family’s layers.</p></noscript>
+  <p class="bench-note" id="load-status" hidden></p>
+
+  <section class="part hw-family" id="family" aria-labelledby="family-q" hidden>
+    <h2 id="family-q"></h2>
+    <p class="hw-intro"><span id="family-referent"></span> <span class="hw-answer">Answer: <strong id="family-result"></strong> <span id="family-context"></span></span></p>
+    <div id="family-story"></div>
+    <h3 class="hw-steps-h">Layer by layer</h3>
+    <div id="stepper"></div>
+    <section class="hw-hood" aria-labelledby="hood-h">
+      <div class="hw-hood-head">
+        <h3 id="hood-h">What runs on this layer</h3>
+      </div>
+      <div id="hood"></div>
+      <div id="engineer-panel"></div>
+    </section>
+    <p class="hw-explains" id="family-demos"></p>
+  </section>
+
+  <section class="part">
+    <h2>What this page shows</h2>
+    <ul class="limits">
+      <li>Each family is a small recorded example, chosen so every layer fits on screen. The live chapters run larger inputs, and timings are on the Benchmarks page.</li>
+      <li>The compiled kernels on the marked layers run in your browser and are checked there against the recorded Rust results; the other layers display recorded data.</li>
+      <li>The engineer panel under each layer shows internal field names and generated code as they are, for readers who want to audit them.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/how-it-works/app.js"></script>
+</body></html>

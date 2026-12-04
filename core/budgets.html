@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergodis · Every budget at once</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="showcase.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="page">
+  <nav class="walk-nav" aria-label="What Ergodis does"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="repair.html">Rebuild a lost block</a></li><li><span aria-current="page">Every budget at once</span></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li><li><a href="blast.html">Blast radius</a></li><li><a href="access.html">Who can reach production</a></li></ol></nav>
+  <header class="show-intro">
+    <h1>A solver answers one budget.<br>This answers all of them.</h1>
+    <p class="lede">Tonight 240 repairs are waiting. Each can run in a few ways that trade network transfer against disk time. How many can you finish? That depends on the budget, so Ergodis prepares once and then answers every budget exactly, each with the plan that achieves it.</p>
+  </header>
+
+  <section class="demo" aria-labelledby="jobs-heading">
+    <h2 id="jobs-heading">The repairs and their options</h2>
+    <table class="methods" id="job-table"></table>
+    <div class="primary-actions"><button id="build" class="primary" type="button">Prepare every budget</button></div>
+    <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>budgets answered exactly</dt><dd id="fig-budgets">–</dd></div>
+      <div><dt>to prepare the table</dt><dd id="fig-build" class="accent">–</dd></div>
+      <div><dt>to answer every budget</dt><dd id="fig-query" class="accent">–</dd></div>
+      <div><dt>plans replayed and checked</dt><dd id="fig-checked">–</dd></div>
+    </dl>
+    <p id="budget-status" class="status" role="status">Loading the solver…</p>
+  </section>
+
+  <section class="demo" aria-labelledby="surface-heading" id="surface-section" hidden>
+    <h2 id="surface-heading">Repairs finished, for every budget</h2>
+    <p>Each cell is one budget. Darker cells finish more repairs. Point at a cell, or tap it, to see the plan behind its number.</p>
+    <div class="surface-layout">
+      <div class="heatmap">
+        <div class="heatmap-frame"><span class="axis-y">Disk time (minutes) →</span><div id="heatmap" role="img" aria-label="Repairs finished for each network and disk-time budget"></div></div>
+        <div class="axis-x" style="margin-left:1.6rem"><span>0</span><span>Network transfer (GB) →</span><span id="max-x"></span></div>
+        <div class="scale" style="margin-left:1.6rem"><span>0 repairs</span><span class="ramp" id="ramp"></span><span id="ramp-max"></span></div>
+      </div>
+      <div class="selection" id="selection" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="demo" aria-labelledby="edge-heading">
+    <h2 id="edge-heading">Why Ergodis wins here</h2>
+    <div class="edge">
+      <div><h3>A general solver</h3>
+        <p>Builds an integer program with a yes-or-no variable for every way of running every repair, and solves it for one budget. A different budget is a new solve.</p>
+        <ul><li>This map would take 2,856 separate solves.</li><li>Each solve treats the 240 repairs as 240 distinct jobs, even though there are only three kinds.</li></ul></div>
+      <div class="ours"><h3>Ergodis</h3>
+        <p>Recognises that repairs come in three kinds with fixed loads on two resources, and computes the whole trade-off once: for every budget, the most repairs that fit and how.</p>
+        <ul><li>One computation answers all 2,856 budgets, each with its plan.</li><li>A new budget, or a what-if, is a lookup rather than a solve.</li></ul></div>
+    </div>
+    <div class="bench"><strong>507× faster</strong><p>On 100,000 cloud-repair requests reduced to six load types, Ergodis takes 3.7 µs against 1.85 ms for the one-worker HiGHS integer model. Both return the same optimum for the measured budget. This comparison measures one budget, rather than the live map’s complete surface.</p></div>
+    <p class="bench-note">Seven rotated fresh-process rounds on the same machine time model construction, solving and original-witness extraction after runtime initialization and input loading. Python startup, imports, JSON output and independent checking are excluded. These measurements compare native Ergodis with the solver’s API model; the live examples run WebAssembly in your browser.</p>
+    <p class="limit"><b>Limit</b><span>The advantage needs repeated load types and few varying resources; this table allows two. On the measured 24-demand random-load instance, Ergodis takes 9.17 ms including its checked partition proof, versus CP-SAT’s 13.46 ms after imports. For a single budget, a direct solve may also be cheaper than building the table.</span></p>
+  </section>
+</main><script type="module" src="budgets.js"></script></body>
+</html>

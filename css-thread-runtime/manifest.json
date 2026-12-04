@@ -1,0 +1,38 @@
+{
+  "abi": 1,
+  "capability": "private.css-distance",
+  "schema": "css-distance.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "ergodis_css_provider_bg.wasm",
+  "sha256": "326f5e1779e98bd8eb312df81e58d69adb411fa8e88a28ab12b089c88929ba86",
+  "imports": [
+    "wasm-bindgen-rayon-runtime"
+  ],
+  "runtime": "css-rayon.v1",
+  "assets": [
+    {
+      "path": "pkg/ergodis_css_provider.d.ts",
+      "sha256": "3c11b3a22253bc14d2ff240c2cec20afd65a6b4e1d593dbbc8ea6e817a0119c9"
+    },
+    {
+      "path": "pkg/ergodis_css_provider.js",
+      "sha256": "cf63e9c64c51fce92d497341f152704b4a2b9b3d067e2a4d3989183af2a9f3d6"
+    },
+    {
+      "path": "pkg/ergodis_css_provider_bg.wasm",
+      "sha256": "326f5e1779e98bd8eb312df81e58d69adb411fa8e88a28ab12b089c88929ba86"
+    },
+    {
+      "path": "pkg/ergodis_css_provider_bg.wasm.d.ts",
+      "sha256": "a8ea51538cc3b9a5b5298ba6fb6351e4b9f782155efa3acfaac17b0de095c24e"
+    },
+    {
+      "path": "pkg/snippets/ergodis-css-provider-73afb27f2747254c/inline0.js",
+      "sha256": "366da32c0139f1bccd9dccddb59096912f2bf315e1bea1fe72dde2c5f9778dca"
+    },
+    {
+      "path": "pkg/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js",
+      "sha256": "9b275d1e8a5081d884c299b7e1fa952b6ce1fab749f5c9f46f77a35956f19b19"
+    }
+  ]
+}

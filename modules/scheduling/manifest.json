@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.resource-scheduling",
+  "schema": "scheduling.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "9d75b22acc8a7654969ee196ac6ba510c98175f88f5126f40eeeb188c2604399.wasm",
+  "sha256": "9d75b22acc8a7654969ee196ac6ba510c98175f88f5126f40eeeb188c2604399",
+  "imports": []
+}

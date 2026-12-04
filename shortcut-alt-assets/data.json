@@ -1,0 +1,961 @@
+{
+  "schema": "ergodis-shortcut-alt.v1",
+  "sourceSha256": "1501ddc59575e68b2cee6cc878739466bbcd35dbda80156b4c336b76f5825278",
+  "source": {
+    "racks": 4,
+    "kinds": [
+      {
+        "key": "L1",
+        "name": "Local parity 1"
+      },
+      {
+        "key": "L2",
+        "name": "Local parity 2"
+      },
+      {
+        "key": "G",
+        "name": "Global parity"
+      },
+      {
+        "key": "N",
+        "name": "Neighbour-stripe parity"
+      }
+    ],
+    "labels": [
+      {
+        "values": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "cost": 0
+      },
+      {
+        "values": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "cost": 1
+      },
+      {
+        "values": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "cost": 1
+      },
+      {
+        "values": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "cost": 2
+      },
+      {
+        "values": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "cost": 1
+      },
+      {
+        "values": [
+          0,
+          1,
+          0,
+          1
+        ],
+        "cost": 2
+      },
+      {
+        "values": [
+          0,
+          1,
+          1,
+          0
+        ],
+        "cost": 2
+      },
+      {
+        "values": [
+          0,
+          1,
+          1,
+          1
+        ],
+        "cost": 3
+      },
+      {
+        "values": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "cost": 1
+      },
+      {
+        "values": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "cost": 2
+      },
+      {
+        "values": [
+          1,
+          0,
+          1,
+          0
+        ],
+        "cost": 2
+      },
+      {
+        "values": [
+          1,
+          0,
+          1,
+          1
+        ],
+        "cost": 3
+      },
+      {
+        "values": [
+          1,
+          1,
+          0,
+          0
+        ],
+        "cost": 2
+      },
+      {
+        "values": [
+          1,
+          1,
+          0,
+          1
+        ],
+        "cost": 3
+      },
+      {
+        "values": [
+          1,
+          1,
+          1,
+          0
+        ],
+        "cost": 3
+      },
+      {
+        "values": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "cost": 4
+      }
+    ],
+    "columns": [
+      [
+        [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ]
+      ],
+      [
+        [
+          1,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ]
+      ]
+    ],
+    "target": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "plans": 65536,
+  "validRepairs": 8,
+  "optimum": {
+    "choices": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0
+      ]
+    ],
+    "cost": 2,
+    "reads": [
+      {
+        "rack": 1,
+        "kind": 2
+      },
+      {
+        "rack": 3,
+        "kind": 2
+      }
+    ],
+    "xor": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "repairs": true
+  },
+  "cases": [
+    {
+      "id": "safe",
+      "kind": 3,
+      "title": "Skip neighbour-stripe fragments",
+      "label": "A safe shortcut",
+      "why": "Each neighbour fragment introduces a bit that no other fragment can cancel. A valid repair cannot contain one.",
+      "finding": "Every valid repair survives",
+      "summary": "The smaller search remains exact for the original problem.",
+      "outcome": "Admitted",
+      "candidatePlans": 4096,
+      "validRetained": 8,
+      "validLost": 0,
+      "best": {
+        "choices": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ]
+        ],
+        "cost": 2,
+        "reads": [
+          {
+            "rack": 1,
+            "kind": 2
+          },
+          {
+            "rack": 3,
+            "kind": 2
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      },
+      "counter": null
+    },
+    {
+      "id": "costly",
+      "kind": 2,
+      "title": "Skip global parity fragments",
+      "label": "A costly shortcut",
+      "why": "Keeping repairs local sounds sensible. But two global fragments together cancel their shared check bit and rebuild the lost block.",
+      "finding": "The cheapest repair disappears",
+      "summary": "The shortcut excludes the two-read repair shown below.",
+      "outcome": "Refuted",
+      "candidatePlans": 4096,
+      "validRetained": 1,
+      "validLost": 7,
+      "best": {
+        "choices": [
+          [
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "cost": 5,
+        "reads": [
+          {
+            "rack": 0,
+            "kind": 0
+          },
+          {
+            "rack": 0,
+            "kind": 1
+          },
+          {
+            "rack": 2,
+            "kind": 0
+          },
+          {
+            "rack": 2,
+            "kind": 1
+          },
+          {
+            "rack": 3,
+            "kind": 0
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      },
+      "counter": {
+        "choices": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ]
+        ],
+        "cost": 2,
+        "reads": [
+          {
+            "rack": 1,
+            "kind": 2
+          },
+          {
+            "rack": 3,
+            "kind": 2
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      }
+    },
+    {
+      "id": "subtle",
+      "kind": 1,
+      "title": "Skip the second local parity",
+      "label": "A misleading shortcut",
+      "why": "This shortcut keeps a cheapest repair, but discards other valid repairs. The claim checked here promises to retain every valid repair.",
+      "finding": "Same optimum. Lost valid repairs.",
+      "summary": "A matching optimum does not satisfy the promise to preserve every valid repair.",
+      "outcome": "Refuted",
+      "candidatePlans": 4096,
+      "validRetained": 1,
+      "validLost": 7,
+      "best": {
+        "choices": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ]
+        ],
+        "cost": 2,
+        "reads": [
+          {
+            "rack": 1,
+            "kind": 2
+          },
+          {
+            "rack": 3,
+            "kind": 2
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      },
+      "counter": {
+        "choices": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            1,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "cost": 3,
+        "reads": [
+          {
+            "rack": 1,
+            "kind": 2
+          },
+          {
+            "rack": 2,
+            "kind": 1
+          },
+          {
+            "rack": 2,
+            "kind": 2
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      }
+    },
+    {
+      "id": "local-first",
+      "kind": 0,
+      "title": "Skip the first local parity",
+      "label": "Another misleading shortcut",
+      "why": "The two-read global repair still survives, but some valid repairs need the first local parity. A matching optimum cannot certify all-repair preservation.",
+      "finding": "Same optimum. More repairs lost.",
+      "summary": "Two valid repairs survive; six other valid repairs are excluded.",
+      "outcome": "Refuted",
+      "candidatePlans": 4096,
+      "validRetained": 2,
+      "validLost": 6,
+      "best": {
+        "choices": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ]
+        ],
+        "cost": 2,
+        "reads": [
+          {
+            "rack": 1,
+            "kind": 2
+          },
+          {
+            "rack": 3,
+            "kind": 2
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      },
+      "counter": {
+        "choices": [
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            1,
+            0
+          ]
+        ],
+        "cost": 5,
+        "reads": [
+          {
+            "rack": 0,
+            "kind": 2
+          },
+          {
+            "rack": 1,
+            "kind": 1
+          },
+          {
+            "rack": 2,
+            "kind": 0
+          },
+          {
+            "rack": 3,
+            "kind": 1
+          },
+          {
+            "rack": 3,
+            "kind": 2
+          }
+        ],
+        "xor": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "repairs": true
+      }
+    }
+  ]
+}

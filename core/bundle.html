@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergodis · Explore saved runs</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="bundle.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="page">
+  <nav class="walk-nav" aria-label="Ergodis pages"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li></ol><a class="tool" href="campaign.html">Campaign controls</a><span aria-current="page">Run bundles</span></nav>
+  <header>
+    <h1>Inspect a run bundle.</h1>
+    <p class="lede">This tool opens immutable run bundles produced by Ergodis integrations. It lets you inspect their contents, check supported evidence and keep a local copy.</p>
+    <p class="muted">New to Ergodis? <a href="index.html">See what Ergodis does</a>. Campaign checkpoints are opened in <a href="campaign.html">campaign controls</a>, not in this tool.</p>
+  </header>
+  <div class="entry-grid">
+    <section class="start-card" aria-labelledby="start-heading">
+      <p class="step">1 · Open a run</p>
+      <h2 id="start-heading">Try the example</h2>
+      <p>A tiny synthetic run with evidence you can check. Nothing is saved until you choose to save it.</p>
+      <button id="bundle-example" class="primary" type="button">Open example run <span aria-hidden="true">→</span></button>
+      <div class="file-choice">
+        <label for="bundle-file">Or open your own run file <span class="muted">(.bundle, up to 16 MiB)</span></label>
+        <input id="bundle-file" type="file">
+      </div>
+    </section>
+    <section class="saved-card" aria-labelledby="saved-heading">
+      <p class="step">Your library</p>
+      <h2 id="saved-heading">Saved in this browser</h2>
+      <p id="bundle-library-status" role="status">Looking for saved runs…</p>
+      <div id="bundle-library-picker" hidden>
+        <label for="bundle-library-runs">Choose a saved run</label><select id="bundle-library-runs"></select>
+        <button id="bundle-library-open" class="secondary" type="button" disabled>Open saved run</button>
+      </div>
+      <details class="storage-details"><summary>About local storage</summary>
+        <p>Saving keeps a run in this browser profile. Clearing site data can erase it, so download a backup of anything you want to keep.</p>
+        <button id="bundle-library-create" class="secondary" type="button" disabled>Create empty library</button>
+      </details>
+    </section>
+  </div>
+  <p id="bundle-status" class="status" role="status">Start with the example, or choose a run file.</p>
+  <section id="bundle-view" hidden aria-labelledby="bundle-title">
+    <p class="step">2 · Explore this run</p>
+    <div class="run-heading"><h2 id="bundle-title">Opened run</h2><span id="bundle-check-state" class="badge">Not checked</span></div>
+    <p id="bundle-summary" class="muted"></p>
+    <div id="bundle-record-picker"><label for="bundle-record">This file contains multiple records. Choose one to explore:</label><select id="bundle-record"></select></div>
+    <div class="action-grid">
+      <div class="action-card">
+        <h3>Check its evidence</h3>
+        <p>Check whether the saved snapshot’s summaries agree with its root.</p>
+        <p id="bundle-support" class="muted"></p>
+        <button id="bundle-verify" class="primary" type="button" disabled>Check evidence</button>
+        <details><summary>What does this check?</summary>
+          <p>This checks the selected min-plus snapshot only. It does not establish domain optimality, source interpretation, full history or publisher identity.</p>
+          <label for="bundle-evidence">Saved evidence</label><select id="bundle-evidence"></select>
+        </details>
+      </div>
+      <div class="action-card">
+        <h3>Keep it for later</h3>
+        <p>Save here to reopen after a reload, or download a file to keep elsewhere.</p>
+        <div class="button-row"><button id="bundle-save" class="primary" type="button" disabled>Save in this browser</button><button id="bundle-download" class="secondary" type="button" disabled>Download file</button></div>
+        <p class="muted">Reopening a run starts with its evidence unchecked.</p>
+      </div>
+    </div>
+    <p id="bundle-action-status" class="status action-status" role="status"></p>
+    <details class="new-run">
+      <summary>Create a new run from this one</summary>
+      <p>Create a new starting point linked to the selected run. The original stays intact. This creates a record; it does not execute a search or copy the original’s checked status.</p>
+      <details><summary>Change settings for the new run</summary>
+        <label for="bundle-spec">Starting specification</label><select id="bundle-spec"></select>
+        <label for="bundle-mode">Search mode</label><select id="bundle-mode"><option>ProofGenerating</option><option>Heuristic</option></select>
+      </details>
+      <div class="button-row"><button id="bundle-save-child" class="primary" type="button" disabled>Save new run here</button><button id="bundle-fork" class="secondary" type="button" disabled>Download new run</button></div>
+    </details>
+    <details class="technical"><summary>Technical details &amp; file contents</summary>
+      <h3>File contents</h3><p id="bundle-manifest"></p>
+      <h3>Run records</h3><div id="bundle-records"></div>
+      <h3>Missing dependencies</h3><div id="bundle-missing"></div>
+      <p>Opening a file checks included content and links. An absent parent leaves ancestry unresolved. It does not verify mathematics or authenticate the publisher.</p>
+      <details><summary>Last action response</summary><pre id="bundle-action-output"></pre></details>
+      <details><summary>Full inspection response</summary><pre id="bundle-output"></pre></details>
+    </details>
+  </section>
+  <script type="module" src="bundle.js"></script>
+</main></body>
+</html>

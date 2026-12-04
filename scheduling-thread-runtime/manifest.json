@@ -1,0 +1,34 @@
+{
+  "abi": 1,
+  "capability": "private.resource-scheduling",
+  "schema": "scheduling.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "ergodis_scheduling_provider_bg.wasm",
+  "sha256": "e54101ee1f2f589f5020751265d52ed6d50d2ce46c192dfd22b27180e6c018e4",
+  "imports": [
+    "wasm-bindgen-rayon-runtime"
+  ],
+  "runtime": "scheduling-rayon.v1",
+  "assets": [
+    {
+      "path": "pkg/ergodis_scheduling_provider.d.ts",
+      "sha256": "6241d4829f0c2b95aa0357627203715b1a05edcbaac580657b82040126c09fa8"
+    },
+    {
+      "path": "pkg/ergodis_scheduling_provider.js",
+      "sha256": "6aa6a2a76b4e41876e8f67c2ff4e88f0dfa55cd3a52db6096f264df453b4940d"
+    },
+    {
+      "path": "pkg/ergodis_scheduling_provider_bg.wasm",
+      "sha256": "e54101ee1f2f589f5020751265d52ed6d50d2ce46c192dfd22b27180e6c018e4"
+    },
+    {
+      "path": "pkg/ergodis_scheduling_provider_bg.wasm.d.ts",
+      "sha256": "6daefc9fa2fad314246a8f40aaff83da1ac4dce4abdeae62b376e095178996e5"
+    },
+    {
+      "path": "pkg/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js",
+      "sha256": "9b275d1e8a5081d884c299b7e1fa952b6ce1fab749f5c9f46f77a35956f19b19"
+    }
+  ]
+}

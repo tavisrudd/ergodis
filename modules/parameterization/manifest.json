@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.parameterization-synthesis",
+  "schema": "sign-polynomial-source.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "8af39c6f049389385fad3825058d0e610757ecb3c1609e6735eed7074dd6ae4f.wasm",
+  "sha256": "8af39c6f049389385fad3825058d0e610757ecb3c1609e6735eed7074dd6ae4f",
+  "imports": []
+}

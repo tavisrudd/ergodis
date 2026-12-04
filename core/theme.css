@@ -1,0 +1,118 @@
+/* Shared look for the browser walkthrough and the bundle tool.
+
+   Colours come from the workspace tokens (--eg-*) when the pages are served
+   inside the Ergodis workspace. Served on their own, the --p-* fallbacks apply:
+   a warm paper palette, or a graphite one under a dark system scheme. */
+:root {
+  --p-bg: #f4f1ea; --p-surface: #fbf9f4; --p-surface-2: #efebe2;
+  --p-border: #dcd5c7; --p-border-2: #c7bfae;
+  --p-text: #1d1b18; --p-text-2: #4a463f; --p-muted: #736d63;
+  --p-accent: #1d4d87; --p-accent-ink: #fbf9f4; --p-accent-soft: rgba(29, 77, 135, .08);
+  --p-good: #225899; --p-warn: #955816; --p-bad: #9a3b2a;
+  --p-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --p-bg: #111213; --p-surface: #18191b; --p-surface-2: #1f2023;
+    --p-border: #2a2c2f; --p-border-2: #3a3c40;
+    --p-text: #ebe7e1; --p-text-2: #b9b4ab; --p-muted: #8a857d;
+    --p-accent: #7ea7dc; --p-accent-ink: #0e1420; --p-accent-soft: rgba(126, 167, 220, .14);
+    --p-good: #8fb7e8; --p-warn: #d4b45c; --p-bad: #e0766a;
+    --p-scheme: dark;
+  }
+}
+:root {
+  --c-bg: var(--eg-bg, var(--p-bg));
+  --c-surface: var(--eg-surface, var(--p-surface));
+  --c-surface-2: var(--eg-surface-2, var(--p-surface-2));
+  --c-border: var(--eg-border, var(--p-border));
+  --c-border-2: var(--eg-border-2, var(--p-border-2));
+  --c-text: var(--eg-text, var(--p-text));
+  --c-text-2: var(--eg-text-2, var(--p-text-2));
+  --c-muted: var(--eg-muted, var(--p-muted));
+  --c-accent: var(--eg-accent, var(--p-accent));
+  --c-accent-ink: var(--eg-accent-ink, var(--p-accent-ink));
+  --c-accent-soft: var(--eg-accent-soft, var(--p-accent-soft));
+  --c-good: var(--eg-good, var(--p-good));
+  --c-warn: var(--eg-warn, var(--p-warn));
+  --c-bad: var(--eg-bad, var(--p-bad));
+  --c-font: var(--eg-font, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --c-fs-label: var(--eg-fs-label, 11px); --c-fs-meta: var(--eg-fs-meta, 12.5px); --c-fs-small: var(--eg-fs-small, 13.5px);
+  --c-fs-body: var(--eg-fs-body, 15px); --c-fs-h3: var(--eg-fs-h3, 15px); --c-fs-h2: var(--eg-fs-h2, 18px);
+  --c-fs-display: var(--eg-fs-display, 32px);
+  --c-mono: var(--eg-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
+  --c-radius: var(--eg-radius, 6px);
+  color-scheme: var(--eg-scheme, var(--p-scheme));
+  background: var(--c-bg);
+  color: var(--c-text);
+  font: 400 var(--c-fs-body)/1.6 var(--c-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--c-bg); }
+[hidden] { display: none !important; }
+
+.page { width: min(64rem, calc(100% - 2.5rem)); margin: 0 auto; padding: 1.75rem 0 4.5rem; }
+
+/* Walkthrough navigation: brand, numbered steps, then the separate tool. */
+.walk-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.75rem; padding-bottom: 1rem; margin-bottom: 3rem; border-bottom: 1px solid var(--c-border); font-size: var(--c-fs-small); }
+.walk-nav .brand { font-weight: 650; font-size: var(--c-fs-body); letter-spacing: -.01em; color: var(--c-text); text-decoration: none; margin-right: auto; }
+.walk-nav ol { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; list-style: none; margin: 0; padding: 0; }
+.walk-nav a, .walk-nav [aria-current] { display: inline-flex; align-items: baseline; gap: .5rem; color: var(--c-muted); text-decoration: none; padding: .2rem 0; }
+.walk-nav a:hover { color: var(--c-text); }
+.walk-nav .n { font: 500 var(--c-fs-label)/1 var(--c-mono); color: var(--c-muted); }
+.walk-nav [aria-current="page"] { color: var(--c-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--c-accent); }
+.walk-nav [aria-current="page"] .n { color: var(--c-accent); }
+.walk-nav .tool { padding-left: 1.5rem; border-left: 1px solid var(--c-border); }
+/* Inside the workspace its navigation already carries the wordmark. */
+body:has(> ergodis-shell) .walk-nav .brand { display: none; }
+body:has(> ergodis-shell) .walk-nav ol { margin-right: auto; }
+
+/* Type. */
+h1 { font: 600 var(--c-fs-display)/1.08 var(--c-font); letter-spacing: -.03em; margin: .5rem 0 1.1rem; text-wrap: balance; }
+h2 { font: 600 var(--c-fs-h2)/1.3 var(--c-font); letter-spacing: -.015em; margin: .5rem 0 .9rem; }
+h3 { font: 600 var(--c-fs-h3)/1.4 var(--c-font); margin: .5rem 0; }
+p { line-height: 1.65; }
+a { color: var(--c-accent); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+.lede { font-size: var(--c-fs-body); color: var(--c-text-2); max-width: 44rem; }
+.eyebrow, .section-label, .step { margin: 0 0 .5rem; color: var(--c-muted); font: 600 var(--c-fs-label)/1.3 var(--c-font); text-transform: uppercase; letter-spacing: .1em; }
+.muted, .status { color: var(--c-muted); font-size: var(--c-fs-small); }
+
+/* Controls. */
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border-radius: var(--c-radius); border: 1px solid var(--c-border-2); padding: .6rem 1rem; background: var(--c-surface); color: var(--c-text); font-size: var(--c-fs-small); font-weight: 500; line-height: 1.3; }
+button:hover:not(:disabled) { border-color: var(--c-text-2); }
+button:disabled { cursor: not-allowed; opacity: .5; }
+.primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
+.primary:hover:not(:disabled) { border-color: var(--c-accent); filter: brightness(1.08); }
+.secondary { background: transparent; color: var(--c-text); }
+.button-row, .primary-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+select, input[type=text], input[type=number], input:not([type]) { display: block; width: 100%; max-width: 100%; padding: .55rem .65rem; border: 1px solid var(--c-border-2); border-radius: var(--c-radius); background: var(--c-surface); color: var(--c-text); }
+input[type=file] { display: block; max-width: 100%; margin-top: .6rem; color: var(--c-muted); font-size: var(--c-fs-small); }
+input::file-selector-button { font: inherit; background: var(--c-surface); border: 1px solid var(--c-border-2); color: var(--c-text); border-radius: var(--c-radius); padding: .45rem .75rem; margin-right: .7rem; cursor: pointer; }
+label { font-size: var(--c-fs-small); line-height: 1.5; }
+:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 3px; }
+details { margin-top: 1rem; }
+summary { cursor: pointer; color: var(--c-text-2); font-size: var(--c-fs-small); line-height: 1.6; }
+summary:hover { color: var(--c-text); }
+textarea, pre { width: 100%; margin: .6rem 0 0; padding: .9rem 1rem; background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); color: var(--c-text-2); font: var(--c-fs-meta)/1.55 var(--c-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+textarea { min-height: 16rem; resize: vertical; }
+code { font-family: var(--c-mono); font-size: .9em; }
+
+/* Panels: hairline-bordered surfaces, no shadows or gradients. */
+.panel { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.5rem; }
+
+/* Results: the key outcome carries the accent on its leading edge. */
+.answer { border: 1px solid var(--c-border); border-left: 3px solid var(--c-accent); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.1rem 1.25rem; margin-top: 1.4rem; }
+.answer h3 { font-size: var(--c-fs-h2); letter-spacing: -.015em; margin-top: .2rem; }
+.answer[data-kind="rejected"] { border-left-color: var(--c-bad); }
+.answer[data-kind="rejected"] .section-label { color: var(--c-bad); }
+
+@media (max-width: 640px) {
+  .page { width: calc(100% - 2rem); padding-top: 1rem; }
+  .walk-nav { gap: .5rem 1rem; margin-bottom: 2rem; }
+  .walk-nav .brand { flex-basis: 100%; }
+  .walk-nav ol { gap: .3rem 1rem; }
+  .walk-nav .tool { padding-left: 0; border-left: 0; }
+}

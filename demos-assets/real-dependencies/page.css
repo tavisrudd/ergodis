@@ -1,0 +1,100 @@
+/* On real dependency data: ecosystem tabs, search-first pickers, the budget
+   map and the dependency chain. Layout only; colours and type come from the
+   workspace tokens through theme.css. */
+
+.real-deps .eco-tabs { margin: 0 0 1.25rem; }
+.real-deps .eco-tabs button { font-size: var(--c-fs-body); padding: .55rem .9rem; }
+
+.lead { display: grid; gap: 1rem; margin-bottom: 1.5rem; }
+.lead .answer { margin-top: 0; font-size: calc(var(--c-fs-body) + 1px); }
+.figures:empty, .step-answer:empty { display: none; }
+
+/* Search-first picker: one field and a short list of suggestions. */
+.picker { display: grid; gap: .35rem; max-width: 46rem; margin: 0 0 1rem; }
+.picker > label { font-weight: 600; }
+.picker input[type=search] { display: block; width: 100%; padding: .55rem .65rem; border: 1px solid var(--c-border-2); border-radius: var(--c-radius); background: var(--c-surface); color: var(--c-text); }
+.picker-count { margin: 0; color: var(--c-muted); font-size: var(--c-fs-meta); }
+.picker-count:empty { display: none; }
+.suggestions { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.suggestions button { display: grid; gap: .1rem; width: 100%; text-align: left; padding: .5rem .75rem; background: var(--c-surface); }
+.suggestions button[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: inset 3px 0 0 var(--c-accent); }
+.suggestions strong { font-weight: 600; overflow-wrap: anywhere; }
+.suggestions span { color: var(--c-muted); font-size: var(--c-fs-meta); overflow-wrap: anywhere; }
+.picker.compact { margin-top: .5rem; }
+.inline-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.inline-controls select { width: auto; }
+
+.glossary dl { display: grid; gap: .4rem; margin: .5rem 0 0; }
+.glossary dl div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .75rem; }
+.glossary dt { font-weight: 600; color: var(--c-text); }
+.glossary dd { margin: 0; }
+
+/* Steps: data, exposure, choice. */
+.stage h2 .n { display: inline-block; min-width: 1.6em; color: var(--c-accent); font-variant-numeric: tabular-nums; }
+.stage > p, .stage .note, .stage .chain-note { max-width: 46rem; }
+.step-answer { border-left: 3px solid var(--c-accent); padding: .1rem 0 .1rem .9rem; color: var(--c-text); }
+.stage .figures { margin: 1rem 0; }
+.rules { max-width: 34rem; }
+.note { color: var(--c-muted); font-size: var(--c-fs-meta); }
+.explain { margin-top: 1.5rem; }
+.steps li.node strong { font-weight: 600; }
+.steps li.link ul { margin: .2rem 0 0; padding-left: 1rem; }
+.steps li.link .this { color: var(--c-text); }
+
+/* Schema cards. */
+.schema-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .75rem; margin-top: .6rem; }
+.schema-card { border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface); padding: .6rem .75rem; font-size: var(--c-fs-meta); }
+.schema-card h4 { margin: 0 0 .15rem; font: 600 var(--c-fs-small)/1.4 var(--c-mono); color: var(--c-text); }
+.schema-card p { margin: 0 0 .4rem; }
+.schema-column { display: flex; justify-content: space-between; gap: .5rem; font-family: var(--c-mono); border-top: 1px solid var(--c-border); padding: .1rem 0; }
+.schema-column span:last-child { color: var(--c-muted); }
+
+/* Budget map: one cell per budget, darker cells upgrade more projects. */
+.budget-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin-top: 1rem; }
+.budget-map-wrap { max-width: 36rem; }
+.view .selection { max-width: 36rem; }
+.budget-inputs { max-width: 36rem; }
+.map-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem; align-items: center; }
+.axis-y { writing-mode: vertical-rl; transform: rotate(180deg); font-size: var(--c-fs-meta); color: var(--c-muted); }
+.axis-x { margin: .3rem 0 0 2.4rem; font-size: var(--c-fs-meta); color: var(--c-muted); }
+.budget-map { --columns: 9; max-width: 30rem; gap: 3px; }
+.budget-map .row-tick { justify-self: end; padding-right: .3rem; }
+.budget-map[aria-busy="true"] { opacity: .6; }
+.view { margin-top: .9rem; }
+.view > p { color: var(--c-text-2); font-size: var(--c-fs-small); }
+.budget-inputs { display: grid; grid-template-columns: 1fr 1fr auto; gap: .6rem; align-items: end; margin-top: 1rem; }
+.required-controls { max-width: 36rem; display: grid; gap: .6rem; margin-bottom: .75rem; }
+.required-controls button { justify-self: start; }
+.decision { margin-top: .75rem; font-size: var(--c-fs-small); }
+.decision:empty { display: none; }
+.decision strong { display: block; font-size: var(--c-fs-h3); margin-bottom: .2rem; }
+.decision dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .9rem; margin: .5rem 0 0; }
+.decision dt { color: var(--c-muted); }
+.decision dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Tables. */
+.table-wrap { overflow-x: auto; margin-top: .75rem; }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); }
+.table-wrap th, .table-wrap td { text-align: left; padding: .4rem .7rem .4rem 0; border-bottom: 1px solid var(--c-border); vertical-align: top; }
+.table-wrap th { color: var(--c-muted); font-weight: 600; font-size: var(--c-fs-meta); }
+.table-wrap td.num, .table-wrap th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.table-wrap td { overflow-wrap: break-word; }
+.table-wrap td.num, .table-wrap td:nth-child(2), .table-wrap td:nth-child(3) { white-space: nowrap; }
+.table-wrap caption { caption-side: bottom; text-align: left; color: var(--c-muted); font-size: var(--c-fs-meta); padding-top: .4rem; }
+
+/* What was checked. */
+.checklist { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .4rem; max-width: 46rem; }
+.checklist li { display: flex; gap: .6rem; align-items: baseline; }
+.checklist li.pending { color: var(--c-muted); font-size: var(--c-fs-small); }
+.checklist .ok-tag, .checklist .no-tag { flex: none; }
+
+@media (max-width: 520px) {
+  .glossary dl div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .budget-inputs { grid-template-columns: 1fr 1fr; }
+  .budget-inputs button { grid-column: 1 / -1; justify-self: start; }
+  .budget-map { gap: 2px; }
+  .budget-map button { font-size: var(--c-fs-label); }
+  .inline-controls { grid-template-columns: minmax(0, 1fr); }
+  .inline-controls select { width: 100%; }
+  .real-deps .eco-tabs button { font-size: var(--c-fs-small); }
+}

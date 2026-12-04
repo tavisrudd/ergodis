@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.hadamard-construction",
+  "schema": "hadamard-williamson.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "aef6794484d12a41913e8596b1506ff60e52386113750305553822948f29355e.wasm",
+  "sha256": "aef6794484d12a41913e8596b1506ff60e52386113750305553822948f29355e",
+  "imports": []
+}

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ergodis · Blast radius of a vulnerable dependency</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="showcase.css">
+<style>.rollout-layout .selection{min-width:0}.schedule-comparison{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}.schedule-comparison>div{min-width:0}.task[data-critical="true"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}.plan-controls{display:flex;gap:8px;flex-wrap:wrap}#resource-effect{min-height:6em}#critical-chain{overflow-wrap:anywhere}@media(max-width:650px){.schedule-comparison{grid-template-columns:1fr}}</style><script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="page">
+  <nav class="walk-nav" aria-label="What Ergodis does"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="repair.html">Rebuild a lost block</a></li><li><a href="budgets.html">Every budget at once</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li><li><span aria-current="page">Blast radius</span></li><li><a href="access.html">Who can reach production</a></li></ol></nav>
+  <header class="show-intro">
+    <h1>A dependency is vulnerable.<br>How soon can we roll out the fix?</h1>
+    <p class="lede">Finding the affected packages tells us what needs work. Finishing the fix also requires choosing which rebuilds and deployments run first, with limited resources and dependencies between tasks. Ergodis compares schedules, prepares every resource budget together, and shows when a bound proves that no faster rollout exists. Your browser generates a registry of <span id="intro-packages">a quarter of a million</span> packages with <span id="intro-edges">about three dependencies each</span>; the affected-set certificate and independent check supply the task list.</p>
+  </header>
+
+  <section class="demo" aria-labelledby="pick-heading">
+    <h2 id="pick-heading">Mark a package vulnerable</h2>
+    <pre class="rules" aria-label="The two rules"><code>affected(P) :- vulnerable(P).
+affected(P) :- depends(P, Q), affected(Q).</code></pre>
+    <div class="control-row pick-row">
+      <label for="pick">Package <input id="pick" type="search" list="package-names" autocomplete="off" spellcheck="false" placeholder="Type a package name"></label>
+      <div id="suggested" class="chips" aria-label="Suggested packages"></div>
+    </div>
+    <datalist id="package-names"></datalist>
+    <dl class="figures" aria-live="polite">
+      <div><dt>packages affected</dt><dd id="fig-affected" class="accent">…</dd></div>
+      <div><dt>packages proved safe</dt><dd id="fig-safe">…</dd></div>
+      <div><dt>to load the graph</dt><dd id="fig-load">…</dd></div>
+      <div><dt>to evaluate, in your browser</dt><dd id="fig-evaluate">…</dd></div>
+    </dl>
+    <p id="blast-status" class="status" role="status">Loading the Datalog module…</p>
+    <div class="dot-legend density-legend"><span><i data-s="v"></i>Holds the vulnerable package</span><span><i class="ramp" aria-hidden="true"></i>Share affected, none to all</span></div>
+    <div id="field" class="field" aria-label="Packages by layer, most depended on first; each cell is a run of packages. Select a cell to explain one of them."></div>
+    <div id="waves" class="waves" aria-label="Affected packages by length of their shortest chain"></div>
+  </section>
+
+  <section class="demo" id="rollout" aria-labelledby="rollout-heading">
+    <h2 id="rollout-heading">How soon can we finish the rollout?</h2>
+    <p>Finding the affected packages is a graph query. Deciding when to rebuild and redeploy them is a scheduling problem: dependencies must finish first, and build runners and deployment slots are limited. Each task takes one round in this generated example. Choose resources on the grid, then compare ordinary ready-task scheduling with Ergodis's plan.</p>
+    <p>Ergodis prepares every resource budget together. A lower bound can prove a plan shortest before search is needed; otherwise the worker searches within its declared limits. Select a cell to inspect both schedules, the dependency chain and the effect of one extra runner or deployment slot. A replay proves a schedule valid; a matching lower bound or completed exact search establishes optimality.</p>
+    <p>Each team owns a framework, <span id="team-libraries">its libraries</span> and the selected services. Affected packages are rebuilt after their affected dependencies; services are deployed after rebuilding.</p>
+    <div class="control-row">
+      <label for="teams">Teams <input id="teams" type="range" min="0" max="2" step="1" value="0"></label>
+      <output id="teams-value" for="teams">1</output>
+      <label for="services">Services each team deploys <input id="services" type="range" min="0" max="8" step="1" value="2"></label>
+      <output id="services-value" for="services">6</output>
+    </div>
+    <dl class="figures" aria-live="polite">
+      <div><dt id="fig-rebuild-label">of the team's packages to rebuild</dt><dd id="fig-rebuild">…</dd></div>
+      <div><dt>services to redeploy</dt><dd id="fig-redeploy">…</dd></div>
+      <div><dt>to plan every budget, in your browser</dt><dd id="fig-prepare" class="accent">…</dd></div>
+      <div><dt>to look up every plan</dt><dd id="fig-lookup" class="accent">…</dd></div>
+      <div><dt>sets of finished tasks searched</dt><dd id="fig-states">…</dd></div>
+      <div><dt>plans replayed and checked</dt><dd id="fig-replayed">…</dd></div>
+      <div><dt>plans proved shortest</dt><dd id="fig-proved">…</dd></div>
+    </dl>
+    <div class="progress" aria-hidden="true"><span id="rollout-progress"></span></div>
+    <p id="rollout-status" class="status" role="status">Waiting for the affected set…</p>
+    <div class="surface-layout rollout-layout" id="rollout-result" hidden>
+      <div>
+        <h3 class="subhead">Rounds to finish, for every budget</h3>
+        <div class="budget-frame"><span class="axis-y">Deploy slots per round →</span><div id="budget-map" class="budget-map" role="group" aria-label="Rounds to finish for each budget; select a budget to see its plan"></div></div>
+        <div class="axis-x budget-axis"><span>Build runners per round →</span></div>
+        <p class="status">The stronger a cell's shade, the sooner that budget finishes. A cell with a dashed border shows a range: the plan takes the larger number of rounds, and no plan can take fewer than the smaller. Select one to see its plan.</p>
+      </div>
+      <div class="selection" id="plan"><div class="plan-controls"><button id="extra-runner" type="button">Add one runner</button><button id="extra-slot" type="button">Add one deployment slot</button></div><div id="plan-content" aria-live="polite"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" aria-labelledby="why-heading">
+    <h2 id="why-heading">Why is a package affected?</h2>
+    <p>The certificate records, for every affected package, the rule and the facts that derive it. Following those premises gives a chain of dependencies down to the vulnerable package; the page checks each link against the dependency list. Select a cell above, or name any package; the suggestions list the most depended-on ones.</p>
+    <div class="control-row"><label for="explain">Explain <input id="explain" type="search" list="package-names" autocomplete="off" spellcheck="false" placeholder="Type a package name"></label></div>
+    <div id="chain" class="chain" aria-live="polite"></div>
+  </section>
+
+  <section class="demo" aria-labelledby="check-heading">
+    <h2 id="check-heading">Check the certificate</h2>
+    <p>The checker in <code>ergodis-verify</code> shares no code with the evaluator. It admits the program again, follows every derivation in the certificate, and then joins both rules over the claimed set and requires every result to be in it. Acceptance proves that the affected packages are exactly the ones listed: a package missing from the list would be a rule result outside the set.</p>
+    <div class="primary-actions"><button id="check" class="primary" type="button" disabled>Check the certificate</button></div>
+    <div id="verdict" class="verdict-panel" aria-live="polite"></div>
+  </section>
+
+
+
+  <section class="demo scaling" aria-labelledby="ladder-heading">
+    <h2 id="ladder-heading">How it scales in your browser</h2>
+    <p>The same query on registries of growing size, each generated, evaluated and certified in a separate worker while this page stays usable. The most depended-on core library is vulnerable in each. Every line is a time measured here, on one logarithmic scale against the input facts, the dependencies plus the vulnerable fact.</p>
+    <div class="ladder-controls"><button id="ladder-stop" type="button" disabled>Stop</button><p id="ladder-status" class="status" role="status">Waiting for the first result…</p></div>
+    <div id="ladder"></div>
+    <p id="ladder-summary" class="status"></p>
+    <details><summary>Table view</summary><div class="table-scroll"><table id="ladder-table" class="methods"></table></div></details>
+  </section>
+
+  <section class="demo" aria-labelledby="edge-heading">
+    <h2 id="edge-heading">What Ergodis adds after the graph query</h2>
+    <div class="edge">
+      <div><h3>A graph traversal finds the affected set</h3>
+        <p>A breadth-first search can find the same affected packages and shortest paths. That answers who needs attention. It does not choose task order under shared runner and deployment limits.</p>
+        <ul><li>Recomputing the traversal is a useful independent correctness check.</li><li>A separate scheduling decision remains: which ready tasks should run first, and can any plan finish sooner?</li></ul></div>
+      <div class="ours"><h3>Ergodis prepares the scheduling decisions</h3>
+        <p>The worker shares work across resource budgets, avoids search where lower bounds already prove optimality, and searches remaining cases within explicit limits. The comparison above shows what changed relative to ready-order scheduling, including ties.</p>
+        <ul><li>Both schedules are replayed against the original tasks and resources; optimality has its own bound or completed-search justification.</li><li>The exposure result also has a derivation certificate and a replayable independent verification record; that is separate from the schedule's feasibility and optimality checks.</li></ul></div>
+    </div>
+    <p class="bench-note">These comparisons ran outside the browser: Ergodis and the other engines were each built as an ordinary program for the computer’s own processor and run on the same machine, one fresh process per measurement, timed from process start to exit. The live examples on this page instead run Ergodis compiled to WebAssembly inside your browser, which is typically slower.</p>
+    <div class="bench"><strong>Historical comparison</strong><p>Outside the browser, on this query shape over a smaller registry of 4,000 packages, Ergodis and compiled Soufflé 2.5 both finish in a few milliseconds, process start included, with identical answers. That measurement does not cover the larger registry on this page; at small sizes the advantage is the certificate, which Soufflé does not produce.</p></div>
+    <div class="edge">
+      <div><h3>A scheduling solver such as CP-SAT</h3>
+        <p>Models each rebuild and redeploy as an interval and solves for one budget of runners and deploy slots. It schedules whatever task list it is given.</p>
+        <ul><li>The <span class="budget-count">16</span> budgets on the map are <span class="budget-count">16</span> separate solves; a new budget is another solve.</li><li>If the task list came from an unproved affected set, a missing package is a service left unpatched, and nothing in the schedule shows it.</li></ul></div>
+      <div class="ours"><h3>Ergodis</h3>
+        <p>Bounds every budget first, then searches the sets of finished tasks once for the budgets the bounds leave open, keeping for each the fewest rounds to reach each set, so every budget's shortest plan comes out of the same work.</p>
+        <ul><li>Each budget's plan is then a lookup, timed on this page, and each plan is replayed before it is shown.</li><li>The task list is derived from the certified affected set: every package of the team's left out of the plan is proved safe.</li></ul></div>
+    </div>
+    <p class="status">For other recursive queries and the separate 63-task repair schedule, see the <a href="index.html#fit">Overview comparisons</a>. That repair schedule takes 19.7 µs with Ergodis versus 48.0 ms with CP-SAT.</p>
+    <div class="bench"><strong>4.4–23,452× faster</strong><p>Across the sixteen graphs where both solvers prove every budget, Ergodis’s shared search beats the best measured eight-worker CP-SAT model mode. Ergodis completes 17 of 18 graphs; CP-SAT completes 16. Preparation, solving and all sixteen schedule extractions are timed after imports and input loading; independent replay and JSON output are separate. The table below retains the incomplete outcomes and measurement ranges.</p></div>
+    <p class="limit"><b>Limit</b><span>The program reaches the evaluator as a prepared binary source of at most 8 MiB, about a million dependencies in this form; this registry's is <span id="limit-bytes">a few MiB</span>, so a registry of more than about <span id="limit-packages">a third of a million</span> packages like it does not fit. Here the check takes longer than the evaluation it confirms. Each derived relation is sized before evaluation starts: this page asks for <span id="limit-rows">one row per package</span>, and the module allows up to 16,777,216 rows per relation while one instance's whole workspace stays within 64 MiB.</span></p>
+    <p class="limit"><b>Limit</b><span>The exact search takes at most 63 tasks, every task lasts one round, and its work grows exponentially with the number of tasks that can run together. Lower bounds settle most budgets before it starts, and it searches only sets from which a shorter plan than the one in hand can still be reached: two teams of twelve services, 60 tasks, need 126,228 sets for the one budget the bounds leave open. It keeps at most <span id="limit-states">524,288</span> sets of finished tasks; a search that needs more, or a rollout of more than 63 tasks, gets each budget's list schedule and lower bound instead, up to 512 tasks, and never a plan presented as shortest without proof. A bounded beam finds matching schedules before exact search on the random 60-task graph: all budgets are proved. On three teams of twelve services (91 tasks), both Ergodis and CP-SAT leave one budget open at 14–15 rounds.</span></p>
+  </section>
+
+  <section class="demo" id="rollout-benchmark" aria-labelledby="rollout-benchmark-heading">
+    <h2 id="rollout-benchmark-heading">Every budget against CP-SAT and Z3</h2>
+    <p>Ergodis proves all 16 budgets on 17 of these 18 graphs. The 56- and 60-task random graphs have complete proofs. CP-SAT on eight workers proves all budgets on 16 graphs; it leaves one open on the 40-task random graph and the 91-task rollout. On that rollout both solvers prove 15 budgets and leave one at 14–15 rounds.</p>
+    <p class="bench-note">Current operation medians compare Ergodis with the best measured eight-worker CP-SAT model mode, selected by complete proof coverage first, then time. Ergodis is 4.4–23,452× faster on the sixteen grids both complete. Every emitted schedule is replayed against original precedences and both resource capacities. Python startup, imports, input loading and JSON output are excluded; preparation, model construction, solving and all sixteen schedule extractions are paid.</p>
+    <div class="table-scroll"><table class="methods" id="rollout-benchmark-table">
+      <thead><tr><th>Graph</th><th>Checked outcome</th><th>Ergodis, one preparation</th><th>CP-SAT, 8-worker budget</th><th>CP-SAT, 1 worker (earlier coverage)</th><th>Z3 (earlier coverage)</th><th>Ergodis, separate solves (earlier coverage)</th></tr></thead>
+      <tbody>
+        <tr data-outcome="complete"><td>Rollout, 1 × 2 (11 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.152 ms</strong><small>16/16 proved; range 0.144 ms–0.258 ms</small></td><td><strong>86.06 ms</strong><small>16/16 proved; hinted; range 76.22 ms–101.90 ms</small></td><td>16/16 proved</td><td>16/16 proved</td><td>16/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 1 × 6 (19 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.165 ms</strong><small>16/16 proved; range 0.156 ms–0.245 ms</small></td><td><strong>220.07 ms</strong><small>16/16 proved; hinted; range 195.93 ms–236.41 ms</small></td><td>16/16 proved</td><td>15/16 proved</td><td>16/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 1 × 12 (31 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.174 ms</strong><small>16/16 proved; range 0.165 ms–0.262 ms</small></td><td><strong>536.75 ms</strong><small>16/16 proved; hinted; range 502.56 ms–761.63 ms</small></td><td>8/16 proved</td><td>not run</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 1 × 18 (43 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.190 ms</strong><small>16/16 proved; range 0.185 ms–0.270 ms</small></td><td><strong>699.81 ms</strong><small>16/16 proved; hinted; range 641.13 ms–805.54 ms</small></td><td>not run</td><td>not run</td><td>not run</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 2 × 8 (44 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>10.46 ms</strong><small>16/16 proved; range 9.80 ms–14.14 ms</small></td><td><strong>1.08 s</strong><small>16/16 proved; separate; range 1.00 s–1.30 s</small></td><td>3/16 proved</td><td>0/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 2 × 10 (52 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>19.84 ms</strong><small>16/16 proved; range 19.02 ms–26.56 ms</small></td><td><strong>1.18 s</strong><small>16/16 proved; hinted; range 1.09 s–1.48 s</small></td><td>not run</td><td>not run</td><td>not run</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 2 × 12 (60 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>346.81 ms</strong><small>16/16 proved; range 342.19 ms–379.15 ms</small></td><td><strong>1.51 s</strong><small>16/16 proved; hinted; range 1.47 s–1.76 s</small></td><td>not run</td><td>not run</td><td>not run</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 3 × 6 (55 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.225 ms</strong><small>16/16 proved; range 0.221 ms–0.235 ms</small></td><td><strong>1.31 s</strong><small>16/16 proved; hinted; range 1.24 s–1.43 s</small></td><td>3/16 proved</td><td>0/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Rollout, 3 × 8 (67 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.217 ms</strong><small>16/16 proved; range 0.202 ms–0.305 ms</small></td><td><strong>2.17 s</strong><small>16/16 proved; separate; range 2.03 s–2.53 s</small></td><td>not run</td><td>not run</td><td>not run</td></tr>
+        <tr data-outcome="bounds"><td>Rollout, 3 × 12 (91 tasks)</td><td><strong>15 proved; one gap remains</strong><small>Four runners, three deploy slots: 14–15 rounds</small></td><td><strong>0.669 ms</strong><small>15/16 proved; range 0.615 ms–0.741 ms</small></td><td><strong>10.77 s, partial</strong><small>15/16 proved; separate; range 10.71 s–12.62 s</small></td><td>not run</td><td>not run</td><td>not run</td></tr>
+        <tr data-outcome="complete"><td>Random, 30 tasks</td><td><strong>All 16 proved</strong></td><td><strong>5.86 ms</strong><small>16/16 proved; range 5.57 ms–9.80 ms</small></td><td><strong>763.87 ms</strong><small>16/16 proved; separate; range 712.12 ms–818.23 ms</small></td><td>16/16 proved</td><td>9/16 proved</td><td>16/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Random, 40 tasks</td><td><strong>All 16 proved</strong><small>CP-SAT leaves one budget open</small></td><td><strong>230.04 ms</strong><small>16/16 proved; range 226.91 ms–273.42 ms</small></td><td><strong>10.51 s, partial</strong><small>15/16 proved; separate; range 9.92 s–10.89 s</small></td><td>3/16 proved</td><td>1/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Random, 48 tasks</td><td><strong>All 16 proved</strong></td><td><strong>10.84 ms</strong><small>16/16 proved; range 10.39 ms–11.26 ms</small></td><td><strong>2.98 s</strong><small>16/16 proved; hinted; range 2.87 s–3.15 s</small></td><td>4/16 proved</td><td>1/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Random, 56 tasks</td><td><strong>All 16 proved</strong><small>257,801 search states fit the search capacity</small></td><td><strong>528.72 ms</strong><small>16/16 proved; range 488.67 ms–808.75 ms</small></td><td><strong>6.59 s</strong><small>16/16 proved; hinted; range 5.65 s–12.94 s</small></td><td>2/16 proved</td><td>0/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Random, 60 tasks</td><td><strong>All 16 proved</strong><small>Matching bounds and schedules settle every budget before exact search</small></td><td><strong>360.19 ms</strong><small>16/16 proved; range 272.66 ms–437.42 ms</small></td><td><strong>6.42 s</strong><small>16/16 proved; hinted; range 5.91 s–6.91 s</small></td><td>0/16 proved</td><td>0/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Layered, 8 × 5 (40 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>8.89 ms</strong><small>16/16 proved; range 8.61 ms–9.36 ms</small></td><td><strong>1.85 s</strong><small>16/16 proved; hinted; range 1.79 s–1.97 s</small></td><td>10/16 proved</td><td>1/16 proved</td><td>16/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Layered, 10 × 5 (50 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>43.29 ms</strong><small>16/16 proved; range 39.43 ms–59.89 ms</small></td><td><strong>3.07 s</strong><small>16/16 proved; hinted; range 2.83 s–3.37 s</small></td><td>3/16 proved</td><td>0/16 proved</td><td>0/16 proved</td></tr>
+        <tr data-outcome="complete"><td>Layered, 12 × 5 (60 tasks)</td><td><strong>All 16 proved</strong></td><td><strong>0.266 ms</strong><small>16/16 proved; range 0.258 ms–0.388 ms</small></td><td><strong>6.23 s</strong><small>16/16 proved; hinted; range 5.68 s–6.69 s</small></td><td>0/16 proved</td><td>0/16 proved</td><td>0/16 proved</td></tr>
+      </tbody>
+    </table></div>
+    <p class="bench-note">Counts are budgets proved out of sixteen, with a five-second limit per budget for the measured solver controls. Current timings use seven rotated rounds when complete, three when bounded; ranges are observed minima and maxima. The one-worker CP-SAT, Z3 and separate-solve columns retain their earlier proof-coverage cohorts and have no refreshed speed ranking. “Not run” means the arm stopped on a smaller graph in that family; it is not a measured timeout on this graph. CP-SAT uses OR-Tools 9.14.6206; the Z3 counts retain the measured 4.16.0 encodings and do not imply eight active workers.</p>
+    <p>The browser module uses up to 69.3 MiB of linear memory. Only the 91-task budget with four runners and three deploy slots remains open, at 14–15 rounds.</p>
+    <p class="limit"><b>Remaining gap</b><span>Both Ergodis and CP-SAT have a 15-round plan and a lower bound of 14 for that budget. This incomplete grid has no completed exact-time ratio. On the 60-task random graph, all sixteen budgets have replayed optimal schedules; the current operation takes 360 ms against CP-SAT’s 6.42 s, 18× faster.</span></p>
+    <p class="bench-note">Both eight-worker CP-SAT modes, separate models and one model with hints, are retained in the current cohort. The displayed mode proves the most budgets in every sample, then has the lowest median. One-worker CP-SAT and Z3 operation timings remain to be refreshed. These Python-API controls do not establish a ranking against every encoding or a compiled native client.</p>
+    <p class="status">Results cover unit-duration tasks, two resources and a four-by-four budget grid on these generated graphs. They do not rank the solvers in general. Methods, inputs, exact-answer checks and raw samples: <code>BENCHMARKS.md</code> in the Ergodis repository, “Every budget of a precedence schedule”.</p>
+  </section>
+
+  <section class="demo scaling" id="engines" aria-labelledby="engines-heading" hidden>
+    <h2 id="engines-heading">Historical comparison against other engines at scale</h2>
+    <p>The same query shape at much larger sizes, run outside the browser as described above: whole-process time for Ergodis, for other engines that return the same answer and for a C program written by hand for this one query. Each chart shows time relative to the fastest engine at each size against the input facts, both on logarithmic scales; Time switches to absolute times. Ergodis also returns a checked certificate for the whole answer, which these times do not include.</p>
+    <p class="status">These comparison values were measured in October 2026. The evaluator has changed since: selective static triangle-index sizing and first-phase worker parking, then size-aware join planning with worst-case-optimal joins, a corrected hash mix, parallel bucket sorting and worker hand-off without hot-path locks. The values have not been refreshed.</p>
+    <div id="engines-chart"></div>
+    <p id="engines-summary"></p>
+    <p id="engines-source" class="status"></p>
+    <details><summary>Table view</summary><div class="table-scroll"><table id="engines-table" class="methods"></table></div></details>
+  </section>
+</main><script type="module" src="blast.js"></script></body>
+</html>

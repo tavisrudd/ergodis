@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Every budget at once · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/budgets/budgets.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>How much can we finish, under every budget?</h1>
+    <p>A solver answers one budget per run. Ergodis prepares once, then answers every budget exactly, each with a plan you can replay.</p>
+  </header>
+
+  <div class="scenes" role="tablist" aria-label="Worked examples">
+    <button type="button" role="tab" id="tab-repair" aria-controls="scene-repair" aria-selected="true">Overnight repairs</button>
+    <button type="button" role="tab" id="tab-rollout" aria-controls="scene-rollout" aria-selected="false">Rolling out a fix</button>
+  </div>
+
+  <section id="scene-repair" role="tabpanel" aria-labelledby="tab-repair">
+    <p class="scene-intro">Tonight 240 repairs are waiting. Each can run in a few ways that trade network transfer against disk time. How many finish depends on the budget for each.</p>
+    <table class="methods" id="job-table"></table>
+    <div class="primary-actions"><button id="build" class="primary" type="button" disabled>Preparing…</button></div>
+    <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>budgets answered exactly</dt><dd id="r-budgets">–</dd></div>
+      <div><dt>to prepare, in your browser</dt><dd id="r-build" class="accent">–</dd></div>
+      <div><dt>to answer every budget</dt><dd id="r-query" class="accent">–</dd></div>
+      <div><dt>plans replayed against their budget</dt><dd id="r-checked">–</dd></div>
+    </dl>
+    <p class="solves-line" id="r-solves"></p>
+    <p id="r-status" class="status" role="status">Loading the solver…</p>
+    <div class="budget-result" id="r-result" hidden>
+      <p>Each cell is one budget. Darker cells finish more repairs; the lines join budgets that finish the same number. Point at a cell, tap it or use the arrow keys to see its plan.</p>
+      <div class="surface-layout">
+        <div><div id="r-map"></div></div>
+        <div class="selection" id="r-plan" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="scene-rollout" role="tabpanel" aria-labelledby="tab-rollout" hidden>
+    <p class="scene-intro">A core library is vulnerable. Every affected package must be rebuilt after the affected packages it depends on, and every affected service redeployed after its rebuild. Rebuilds need a build runner, redeploys a deploy slot, and each task takes one round. How many rounds does the rollout take?</p>
+    <div class="rollout-controls">
+      <label for="teams">Teams <input id="teams" type="range" min="0" max="2" step="1" value="0"></label><output id="teams-value" for="teams">1</output>
+      <label for="services">Services per team <input id="services" type="range" min="0" max="8" step="1" value="2"></label><output id="services-value" for="services">6</output>
+    </div>
+    <dl class="figures" aria-live="polite">
+      <div><dt>budgets answered exactly</dt><dd id="o-budgets">–</dd></div>
+      <div><dt>to prepare, in your browser</dt><dd id="o-build" class="accent">–</dd></div>
+      <div><dt>to answer every budget</dt><dd id="o-query" class="accent">–</dd></div>
+      <div><dt>plans replayed against their budget</dt><dd id="o-checked">–</dd></div>
+      <div><dt>plans proved shortest</dt><dd id="o-proved">–</dd></div>
+    </dl>
+    <p class="solves-line" id="o-solves"></p>
+    <div class="progress" aria-hidden="true"><span id="o-progress"></span></div>
+    <p id="o-status" class="status" role="status">Waiting for the overnight repairs to finish first…</p>
+    <div class="budget-result" id="o-result" hidden>
+      <p>Each cell is one budget, numbered with the rounds its plan takes. Darker cells finish sooner. A dashed cell gives a range: the plan takes the larger number, and no plan can take fewer than the smaller. Select a cell, or use the arrow keys, to see its plan.</p>
+      <div class="surface-layout">
+        <div><div id="o-map"></div></div>
+        <div class="selection" id="o-plan" aria-live="polite"></div>
+      </div>
+      <div class="schedules" id="o-schedules"></div>
+    </div>
+  </section>
+
+  <details class="how" data-how="repair"><summary>How it is solved</summary></details>
+
+  <section class="part">
+    <h2>What was checked</h2>
+    <ul class="limits">
+      <li>Every plan on both maps was replayed in this page against the original input: for the repairs, each repair runs at most once and the plan fits both budgets; for the rollout, every task runs once, after the tasks it depends on, within the round's runners and slots.</li>
+      <li>For the rollout, each lower bound was recomputed here. A plan is called shortest only when it meets that bound or the exact search ruled out every shorter plan.</li>
+      <li>The rollout's tasks come from the certified affected set: a package is rebuilt only if the certificate derives it as affected.</li>
+    </ul>
+  </section>
+
+  <section class="part">
+    <h2>Compared with other solvers</h2>
+    <div class="claim" data-claim="precedence-budget-grid" data-row="rollout-1x6 (19 tasks)" data-relation="same" data-note="The rollout with one team and six services, 19 tasks, all 16 budgets, as on the map above by default."></div>
+    <div class="claim" data-claim="application-operations" data-row="100,000 cloud repairs" data-relation="related" data-note="One budget on a larger repair batch with six load kinds; the repair map above has not itself been timed against a solver."></div>
+  </section>
+
+  <section class="part">
+    <h2>Limits</h2>
+    <ul class="limits">
+      <li>The repair table pays off when there are few kinds of load. Here 240 repairs come in three kinds; thousands of distinct loads would make the table large.</li>
+      <li>Two, or at most three, resources vary. Each added resource multiplies the number of budgets to prepare.</li>
+      <li>For one budget, a direct solve is cheaper than preparing every budget.</li>
+      <li>The rollout's exact search takes up to <span id="limit-tasks">63</span> tasks and keeps up to <span id="limit-states">524,288</span> sets of finished tasks. Past either limit, each budget gets a replayed schedule and a lower bound, shown as a range.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/budgets/app.js"></script>
+</body></html>

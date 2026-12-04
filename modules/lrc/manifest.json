@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.lrc-budget",
+  "schema": "lrc-budget.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "0d184e16a5f86b222e6455967c630f8a657c7f1c18ddd08bccdf901351a8d4b6.wasm",
+  "sha256": "0d184e16a5f86b222e6455967c630f8a657c7f1c18ddd08bccdf901351a8d4b6",
+  "imports": []
+}

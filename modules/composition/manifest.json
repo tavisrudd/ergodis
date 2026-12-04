@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.labelled-composition",
+  "schema": "composition-source.v2",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "f7c9340f06b8f8ff53d3ce4face6d810683962fb3b7511d2a9c9fa122b0c7d1a.wasm",
+  "sha256": "f7c9340f06b8f8ff53d3ce4face6d810683962fb3b7511d2a9c9fa122b0c7d1a",
+  "imports": []
+}
