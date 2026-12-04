@@ -274,25 +274,6 @@ Ordinary solves do not compile this layer or pay its search-path costs.
 - [Browser guide (wasm/README.md)](wasm/README.md) and [Local workspace server](docs/local-workspace.md).
 - [Python guide (python/README.md)](python/README.md) and [Control protocol](CONTROL_PROTOCOL.md).
 
-## Validate
-
-Using the repository Nix toolchain:
-
-```sh
-nix run path:./nix#check
-```
-
-Or directly with Rust 1.95.0 and Python 3:
-
-```sh
-cargo fmt --check
-cargo test --locked --all-features
-```
-
-Builds and tests are validated on Linux x86-64; see the
-[platform support table](docs/dev/platform-support.md) for tested commands and
-target-specific restrictions.
-
 ## License
 
 Copyright (C) 2026 Tavis Rudd <tavis@damnsimple.com>.

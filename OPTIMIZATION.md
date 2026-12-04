@@ -1,10 +1,10 @@
 # Ergodis for optimization researchers
 
-Ergodis is a structure-compiling exact solver and reasoning engine with adaptive
-discovery of useful structure (**Evolve**) and independent verification. A solve
-becomes dramatically cheaper when it compiles and retains only the interface
-information needed by the requested answer — rather than flattening the problem
-into generic variables and clauses. The core mathematical challenge is deciding
+Ergodis is a structure-compiling exact solver and reasoning engine with
+CEGAR-style adaptive discovery (**Evolve**) and independent verification. A
+solve becomes cheaper when it compiles and retains only the interface
+information needed by the requested answer instead of flattening the problem
+into generic variables and clauses. The core mathematical task is deciding
 which details can be discarded without losing exactness.
 
 This guide begins with a two-state example, then explains discovery and
@@ -335,16 +335,19 @@ systems, networks, GPU execution, or iterative decoder dynamics.
 
 ## Relationship to established solver classes
 
-ergodis is complementary to general optimization software.
+Ergodis runs standalone on structured problems or in front of general solvers as
+a structure compiler.
 
-| Solver class                | Natural strength                           | Where ergodis fits                                      |
-| :-------------------------- | :----------------------------------------- | :------------------------------------------------------ |
-| CP-SAT / constraint solvers | broad models and mature propagation        | direct kernels; harnesses test compiled models          |
-| MILP                        | relaxations; mixed discrete/continuous     | use when the residual problem is finite and algebraic   |
-| network flow / matching     | specialized polynomial network models      | select when compilation exposes a network model         |
-| BDD/ZDD tools               | compressed support-family enumeration      | reduce by linear structure before or within the diagram |
-| dynamic programming         | exact recurrence over a chosen state       | derive a sufficient state from the mathematics          |
-| coding packages             | construction, parameters, decoding, fields | optimize recovery, capacities, composition, witnesses   |
+| Solver class                         | Natural strength                           | Where Ergodis fits                                      |
+| :----------------------------------- | :----------------------------------------- | :------------------------------------------------------ |
+| CP-SAT / constraint solvers          | broad models and mature propagation        | compile capacities, budgets, and quotients up front     |
+| MILP (Gurobi, HiGHS)                 | relaxations; mixed discrete/continuous     | exact finite algebraic cores and multi-budget surfaces  |
+| SAT / SMT (Z3, Kissat, CryptoMiniSat) | unstructured CDCL and rich SMT theories   | structured parity/algebraic cores; fail closed on rest  |
+| Datalog / SQL (Soufflé, DuckDB)      | recursive rules and analytical queries     | positive Datalog / min-plus with completeness proofs    |
+| network flow / matching              | specialized polynomial network models      | aggregate identical load classes before witness replay  |
+| BDD/ZDD tools                        | compressed support-family enumeration      | reduce by linear structure before or within the diagram |
+| dynamic programming                  | exact recurrence over a chosen state       | derive a sufficient state from the mathematics          |
+| coding packages                      | construction, parameters, decoding, fields | optimize recovery, capacities, composition, witnesses   |
 
 CP-SAT remains the appropriate default when arbitrary side constraints dominate
 and no useful algebraic quotient is available. For structured instances, the
@@ -377,9 +380,9 @@ It is less suitable when:
 - the desired model is repair bandwidth, subpacketization, network timing, or
   another quantity not represented by the chosen finite support-cost model.
 
-The current software is a specialized exact solver and research library. It is
-not a general replacement for OR-Tools, MiniZinc, Gurobi, CPLEX, SCIP,
-Graphillion, SageMath, or Magma.
+Ergodis does not replace Gurobi, HiGHS, OR-Tools, Z3, Kissat, Soufflé, or
+SageMath when continuous variables, arbitrary side constraints, or general
+symbolic algebra dominate.
 
 ## What the performance evidence means
 
@@ -402,7 +405,7 @@ specialized witness construction.
 
 See [BENCHMARKS.md](BENCHMARKS.md) for complete scales, control formulations,
 peak resident memory, replay commands, hardware flags, and crossover data.
-Machine-readable results and hashes are in `evidence/benchmarks.json`.
+Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0/evidence/benchmarks.json).
 
 ## Try the main workflows
 
@@ -463,12 +466,12 @@ solver.
 
 ## Where to read next
 
-- [README.md](README.md) is the command-oriented entry point.
-- [DESIGN.md](DESIGN.md) records component ownership, trust boundaries, and
-  current versus accepted campaign topology.
-- [CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md) specifies the optional bounded
-  local protocol.
-- [BENCHMARKS.md](BENCHMARKS.md) gives the complete experimental evidence.
+- [README.md](README.md) gives the solver overview, tool comparison table, and modes of use.
+- [DESIGN.md](DESIGN.md) records the four-layer architecture, crate boundaries, and solver-free verification model.
+- [Tailoring Ergodis to specialized domains](docs/domain-case-studies.md) covers worked domain models and `ergodis demo-app`.
+- [Getting started and testing guide](docs/getting-started.md) covers Cargo/Nix builds, feature flags, and validation.
+- [CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md) specifies the optional bounded local campaign protocol.
+- [BENCHMARKS.md](BENCHMARKS.md) gives the complete experimental evidence, including losses.
 - [Exact Compositional Transfer of Bounded Linear Recovery](https://github.com/tavisrudd/compositional-recovery)
   contains the definitions, theorem statements, proofs, information-loss
   examples, and literature positioning.
