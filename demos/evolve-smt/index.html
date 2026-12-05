@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evolve + SMT (QF_UFLIA) · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <style>
+    .step-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 1.1rem 0 1.25rem; padding: 0; list-style: none; }
+    @media (max-width: 760px) { .step-strip { grid-template-columns: 1fr; } }
+    .step-strip li { border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface); padding: .75rem .9rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
+    .step-strip strong { display: block; color: var(--c-text); margin-bottom: .2rem; font-size: var(--c-fs-meta); text-transform: uppercase; letter-spacing: .06em; }
+
+    .tab-bar { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--c-border); margin: 1.1rem 0 1rem; }
+    .tab-bar button { border: 0; border-bottom: 2.5px solid transparent; border-radius: 0; background: none; padding: .6rem 1rem; font-size: var(--c-fs-small); font-weight: 500; color: var(--c-text-2); cursor: pointer; }
+    .tab-bar button:hover { color: var(--c-text); }
+    .tab-bar button[aria-selected="true"] { color: var(--c-text); border-bottom-color: var(--c-accent); font-weight: 650; }
+    .tab-panel[hidden] { display: none; }
+
+    .ev-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.25rem; margin: 1rem 0; align-items: start; }
+    @media (max-width: 860px) { .ev-grid { grid-template-columns: 1fr; } }
+    .ev-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.15rem; }
+    .ev-card h2 { margin: 0 0 .45rem; font-size: var(--c-fs-h2); }
+
+    .badge { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .6rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
+    .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
+    .badge.bad { border-color: #dc2626; color: #b91c1c; background: rgba(220, 38, 38, .1); }
+    .badge.info { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-soft); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-eg-theme="paper"]) .badge.ok { color: #4ade80; border-color: #4ade80; }
+      :root:not([data-eg-theme="paper"]) .badge.bad { color: #f87171; border-color: #f87171; }
+    }
+    :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
+    :root[data-eg-theme="instrument"] .badge.bad { color: #f87171; border-color: #f87171; }
+
+    .race-box { display: grid; gap: .75rem; margin: .75rem 0; }
+    .race-row { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem .9rem; background: var(--c-surface-2); }
+    .race-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; margin-bottom: .45rem; }
+    .race-label { font-weight: 650; font-size: var(--c-fs-small); }
+    .race-nums { font: var(--c-fs-meta) var(--c-mono); color: var(--c-text-2); }
+    .bar-track { height: 12px; border-radius: 999px; background: var(--c-surface); border: 1px solid var(--c-border); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width .35s ease; }
+    .bar-fill.plain { background: repeating-linear-gradient(45deg, #64748b, #64748b 6px, #94a3b8 6px, #94a3b8 12px); }
+    .bar-fill.evolve { background: var(--c-accent); }
+
+    .prop-list { display: grid; gap: .55rem; margin: .75rem 0; }
+    .prop-item { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .65rem .8rem; background: var(--c-surface-2); }
+    .prop-item.admitted { border-color: #16a34a; background: rgba(22, 163, 74, .06); }
+    .prop-item.refuted { border-color: #dc2626; background: rgba(220, 38, 38, .06); }
+    .prop-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .prop-formula { font: 600 var(--c-fs-meta) var(--c-mono); }
+    .prop-detail { font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text-2); margin-top: .35rem; white-space: pre-wrap; }
+
+    .proof-box { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem .9rem; white-space: pre-wrap; overflow-x: auto; color: var(--c-text); margin: .6rem 0; }
+    .tamper-out { margin-top: .65rem; padding: .65rem .85rem; border-radius: var(--c-radius); border: 1px solid #dc2626; background: rgba(220, 38, 38, .08); font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text); }
+    .cegis-log { display: grid; gap: .6rem; margin-top: .75rem; }
+    .cegis-step { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .85rem; background: var(--c-surface-2); }
+    .cegis-step.win { border-color: #16a34a; background: rgba(22, 163, 74, .07); }
+    .cegis-step.fail { border-color: #dc2626; background: rgba(220, 38, 38, .06); }
+    .cegis-step.pruned { opacity: .65; }
+    .controls { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; margin: .75rem 0; }
+  </style>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="page">
+  <nav data-tour></nav>
+  <header>
+    <p class="eyebrow">Discovered shortcuts · Evolve + QF_UFLIA in browser WASM</p>
+    <h1>Evolve + SMT: proved shortcuts for linear arithmetic</h1>
+    <p class="lede">
+      Untrusted shortcut discovery — whether Evolve or an LLM proposer — can suggest integer cuts,
+      symmetry-breaking orders, or inductive invariants. Nothing enters the solver until
+      <code>ergodis-ufidl</code> proves it safe with an independently verified Farkas or negative-cycle
+      certificate; unsound proposals are rejected immediately with concrete counterexample models.
+      Every solve below runs live in your browser's WebAssembly worker.
+    </p>
+  </header>
+
+  <ol class="step-strip">
+    <li><strong>1. Propose (untrusted)</strong>Evolve suggests candidate integer cuts, symmetry orders, or loop invariants from the problem structure.</li>
+    <li><strong>2. Check (solver-free TCB)</strong><code>ergodis-ufidl</code> proves or refutes each candidate, and <code>verifyUfidlJson</code> checks every certificate independently.</li>
+    <li><strong>3. Use (race)</strong>Admitted shortcuts enter the exact solve and collapse branches and Dual Simplex pivots with zero risk to soundness.</li>
+  </ol>
+
+  <div class="tab-bar" role="tablist" aria-label="Evolve SMT scenarios">
+    <button type="button" role="tab" id="tab-cuts" aria-selected="true" aria-controls="panel-cuts">1. Odd-cycle integer cuts (race)</button>
+    <button type="button" role="tab" id="tab-sym" aria-selected="false" aria-controls="panel-sym">2. Symmetry breaking (scheduling)</button>
+    <button type="button" role="tab" id="tab-cegis" aria-selected="false" aria-controls="panel-cegis">3. Live CEGIS invariant synthesis</button>
+  </div>
+
+  <!-- TAB 1: Odd-cycle clique cuts -->
+  <section id="panel-cuts" class="tab-panel" role="tabpanel" aria-labelledby="tab-cuts">
+    <div class="ev-grid">
+      <section class="ev-card">
+        <h2>Problem: 3 disjoint conflict triangles</h2>
+        <p class="muted">
+          Nine nonnegative integers <code>a..k</code> form three conflict triangles
+          (<code>a+b&lt;=1, b+c&lt;=1, a+c&lt;=1</code>, etc.). Every constraint has <code>gcd = 1</code>,
+          so the linear relaxation gives <code>0.5</code> per variable (<code>sum = 4.5 &gt; 3</code>) and
+          forces integer branch-and-bound. Evolve proposes local clique cuts — plus one over-tight bad cut.
+        </p>
+        <div class="controls">
+          <button id="cuts-run-btn" class="primary" type="button">Run live race in WASM</button>
+          <button id="cuts-tamper-btn" class="secondary" type="button" hidden>Tamper admitted Farkas proof</button>
+        </div>
+        <div id="cuts-proposals" class="prop-list"></div>
+        <div id="cuts-tamper-out" class="tamper-out" hidden></div>
+      </section>
+
+      <section class="ev-card">
+        <h2>Measured branch &amp; pivot race</h2>
+        <div id="cuts-race" class="race-box">
+          <p class="muted">Running live WASM race…</p>
+        </div>
+        <div id="cuts-proof-wrap"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- TAB 2: Symmetry breaking in 4-job scheduling -->
+  <section id="panel-sym" class="tab-panel" role="tabpanel" aria-labelledby="tab-sym" hidden>
+    <div class="ev-grid">
+      <section class="ev-card">
+        <h2>Problem: 4 identical non-overlapping jobs</h2>
+        <p class="muted">
+          Four jobs of duration <code>3</code> must fit inside deadline <code>11</code> without overlapping
+          (impossible since <code>4 * 3 = 12 &gt; 11</code>). Without symmetry breaking, the solver explores
+          permutations of all 4 jobs. Evolve proposes the canonical order <code>s1 &lt;= s2 &lt;= s3 &lt;= s4</code>.
+        </p>
+        <div class="controls">
+          <button id="sym-run-btn" class="primary" type="button">Run symmetry race in WASM</button>
+        </div>
+        <div id="sym-race" class="race-box">
+          <p class="muted">Running live WASM race…</p>
+        </div>
+      </section>
+
+      <section class="ev-card">
+        <h2>When symmetry breaking is UNSAFE</h2>
+        <p class="muted">
+          What if the proposer tries <code>s1 &lt;= s2</code> on <em>heterogeneous</em> jobs — where Job 1 cannot
+          start before slot <code>3</code> (<code>s1 &gt;= 3</code>) and Job 2 must finish by slot <code>4</code>
+          (<code>s2 + 2 &lt;= 4</code>)? The admission checker tests whether adding <code>s1 &lt;= s2</code>
+          preserves feasibility, and immediately refutes it with a concrete valid schedule it would hide.
+        </p>
+        <div id="sym-unsafe" class="prop-list"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- TAB 3: Live CEGIS invariant synthesis -->
+  <section id="panel-cegis" class="tab-panel" role="tabpanel" aria-labelledby="tab-cegis" hidden>
+    <div class="ev-grid">
+      <section class="ev-card">
+        <h2>Credit-transfer protocol (CEGIS)</h2>
+        <p class="muted">
+          Synthesize an inductive linear invariant <code>I(x, y)</code> proving <code>x &lt;= 10</code>
+          for a 2-counter transfer machine. Each candidate is checked live against
+          <strong>Init</strong>, <strong>Consecution</strong>, and <strong>Safety</strong> in WASM;
+          counterexamples prune later candidates that violate them.
+        </p>
+        <div class="proof-box">Init:        x == 0 &amp;&amp; y == 10
+Transition:  y &gt;= 1 &amp;&amp; x' == x + 1 &amp;&amp; y' == y - 1
+Safety:      x &lt;= 10</div>
+        <div class="controls">
+          <button id="cegis-run-btn" class="primary" type="button">Run live CEGIS synthesis</button>
+        </div>
+        <p class="muted" id="cegis-summary"></p>
+      </section>
+
+      <section class="ev-card">
+        <h2>Proposer → Checker trace</h2>
+        <div id="cegis-log" class="cegis-log">
+          <p class="muted">Running CEGIS in WASM…</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <p class="muted" style="margin-top:1.25rem">
+    See also <a href="/ergodis/demos/evolve">Evolve in action</a> (discrete scheduling &amp; quantum-code races) and
+    <a href="/ergodis/demos/liquid">Liquid refinement types &amp; SMT-LIB2</a> (editable <code>QF_UFLIA</code> playground).
+  </p>
+
+  <nav data-tour-next></nav>
+
+  <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+  <script type="module">
+    // --- Compact QF_UFLIA VC parser (same wire contract as /demos/liquid) ---
+    function tokenize(src) {
+      const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-*<>])|(\d+)|([A-Za-z_][A-Za-z0-9_']*))/gy;
+      const out = [];
+      let pos = 0;
+      while (pos < src.length) {
+        if (/\s/.test(src[pos])) { pos++; continue; }
+        re.lastIndex = pos;
+        const m = re.exec(src);
+        if (!m) throw new Error(`Unexpected token at '${src.slice(pos, pos + 10)}'`);
+        if (m[1]) out.push({ kind: 'sym', val: m[1] });
+        else if (m[2]) out.push({ kind: 'num', val: Number(m[2]) });
+        else out.push({ kind: 'id', val: m[3] });
+        pos = re.lastIndex;
+      }
+      return out;
+    }
+
+    function parseVcText(assumptionsText, goalText) {
+      const terms = [{ kind: 'zero' }];
+      const termIds = new Map();
+      function internVar(name) {
+        const key = `var:${name}`;
+        if (!termIds.has(key)) { termIds.set(key, terms.length); terms.push({ kind: 'var', name }); }
+        return termIds.get(key);
+      }
+      function parseFormulaStr(src) {
+        const toks = tokenize(src);
+        let p = 0;
+        const peek = () => toks[p];
+        const eat = sym => { if (toks[p]?.kind === 'sym' && toks[p].val === sym) { p++; return true; } return false; };
+        function parseImplies() { let lhs = parseOr(); while (eat('=>')) lhs = { kind: 'implies', lhs, rhs: parseOr() }; return lhs; }
+        function parseOr() { const items = [parseAnd()]; while (eat('||')) items.push(parseAnd()); return items.length === 1 ? items[0] : { kind: 'or', items }; }
+        function parseAnd() { const items = [parseUnary()]; while (eat('&&')) items.push(parseUnary()); return items.length === 1 ? items[0] : { kind: 'and', items }; }
+        function parseUnary() {
+          if (eat('!')) return { kind: 'not', inner: parseUnary() };
+          if (eat('(')) { const inner = parseImplies(); if (!eat(')')) throw new Error('Missing )'); return inner; }
+          return parseAtom();
+        }
+        function parseLinearExpr() {
+          const coeffs = new Map();
+          let constant = 0, sign = 1, first = true;
+          while (true) {
+            if (eat('+')) sign = 1; else if (eat('-')) sign = -1; else if (!first) break;
+            first = false;
+            const t = peek();
+            if (!t) throw new Error('Unexpected end of expression');
+            if (t.kind === 'num') {
+              p++;
+              if (eat('*')) { const id = peek(); p++; const tid = internVar(id.val); coeffs.set(tid, (coeffs.get(tid) || 0) + sign * t.val); }
+              else constant += sign * t.val;
+            } else if (t.kind === 'id') {
+              p++;
+              const tid = internVar(t.val);
+              coeffs.set(tid, (coeffs.get(tid) || 0) + sign);
+            } else throw new Error(`Expected number or term, got '${t.val}'`);
+          }
+          return { coeffs, constant };
+        }
+        function makeLe(coeffsMap, bound) {
+          const pairs = [...coeffsMap.entries()].filter(([, c]) => c !== 0);
+          if (pairs.length === 1 && pairs[0][1] === 1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: 0, bound } };
+          if (pairs.length === 1 && pairs[0][1] === -1) return { kind: 'atom', atom: { op: 'diff_le', lhs: 0, rhs: pairs[0][0], bound } };
+          if (pairs.length === 2 && pairs[0][1] === 1 && pairs[1][1] === -1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[0][0], rhs: pairs[1][0], bound } };
+          if (pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[1][0], rhs: pairs[0][0], bound } };
+          return { kind: 'atom', atom: { op: 'linear_le', terms: pairs, bound } };
+        }
+        function parseAtom() {
+          const L = parseLinearExpr();
+          const op = peek().val; p++;
+          const R = parseLinearExpr();
+          const diff = new Map(L.coeffs);
+          for (const [tid, c] of R.coeffs.entries()) diff.set(tid, (diff.get(tid) || 0) - c);
+          const neg = new Map();
+          for (const [tid, c] of diff.entries()) if (c !== 0) neg.set(tid, -c);
+          const rhs = R.constant - L.constant;
+          if (op === '<=') return makeLe(diff, rhs);
+          if (op === '<') return makeLe(diff, rhs - 1);
+          if (op === '>=') return makeLe(neg, -rhs);
+          if (op === '>') return makeLe(neg, -rhs - 1);
+          if (op === '==') return { kind: 'and', items: [makeLe(diff, rhs), makeLe(neg, -rhs)] };
+          if (op === '!=') return { kind: 'or', items: [makeLe(diff, rhs - 1), makeLe(neg, -rhs - 1)] };
+          throw new Error(`Unsupported operator '${op}'`);
+        }
+        return parseImplies();
+      }
+      const assumptions = assumptionsText.split(/\n+/).map(s => s.trim()).filter(Boolean).map(parseFormulaStr);
+      const goal = parseFormulaStr(goalText.trim());
+      return { terms, assumptions, goal };
+    }
+
+    function formatModel(terms, model) {
+      return terms.slice(1).map((t, i) => `${t.name} = ${model.values[i + 1]}`).join(', ');
+    }
+
+    function tamperCheckResult(check) {
+      const copy = structuredClone(check);
+      function mutate(node) {
+        if (!node) return 'Mutated proof';
+        if (node.node === 'farkas' && node.terms?.length > 0) {
+          node.terms[0].coeff_num = String(Number(node.terms[0].coeff_num) + 1);
+          return `Perturbed Farkas multiplier on term 0 to ${node.terms[0].coeff_num}/${node.terms[0].coeff_den}`;
+        }
+        if (node.node === 'negative_cycle' && node.edges?.length > 0) {
+          node.edges[0].bound += 5;
+          return 'Inflated negative-cycle edge bound by +5';
+        }
+        if (node.node === 'integer_branch') return mutate(node.low_proof);
+        if (node.node === 'case_split' && node.branches?.length > 0) return mutate(node.branches[0]);
+        return 'Mutated proof node';
+      }
+      const desc = mutate(copy.proof);
+      return { tampered: copy, desc };
+    }
+
+    // --- Shared Web Worker client (reuses /demos-assets/liquid/worker.js) ---
+    const worker = new Worker('/ergodis/demos-assets/liquid/worker.js', { type: 'module' });
+    let nextId = 0;
+    const pending = new Map();
+    worker.onmessage = ({ data }) => {
+      const req = pending.get(data.id);
+      if (!req) return;
+      pending.delete(data.id);
+      if (data.error) req.reject(new Error(data.error));
+      else req.resolve(data.result);
+    };
+    window.addEventListener('pagehide', () => worker.terminate());
+
+    function checkVc(assumptions, goal) {
+      const vc = parseVcText(assumptions, goal);
+      const id = ++nextId;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve: r => resolve({ ...r, vc }), reject });
+        worker.postMessage({ id, vcJson: JSON.stringify(vc) });
+      });
+    }
+
+    let directWasm = null;
+    async function verifyTampered(vc, tamperedCheck) {
+      if (!directWasm) {
+        const mod = await import('/ergodis/core/pkg/ergodis_wasm.js');
+        await mod.default();
+        directWasm = mod;
+      }
+      try {
+        directWasm.verifyUfidlJson(JSON.stringify(vc), JSON.stringify(tamperedCheck));
+        return { rejected: false, msg: 'Unexpectedly accepted' };
+      } catch (e) {
+        return { rejected: true, msg: String(e) };
+      }
+    }
+
+    // --- Tab switching ---
+    const tabs = [
+      ['tab-cuts', 'panel-cuts'],
+      ['tab-sym', 'panel-sym'],
+      ['tab-cegis', 'panel-cegis'],
+    ];
+    for (const [tid, pid] of tabs) {
+      document.getElementById(tid).addEventListener('click', () => {
+        for (const [t2, p2] of tabs) {
+          document.getElementById(t2).setAttribute('aria-selected', String(t2 === tid));
+          document.getElementById(p2).hidden = t2 !== tid;
+        }
+      });
+    }
+
+    // =========================================================================
+    // TAB 1: Odd-cycle clique cuts race
+    // =========================================================================
+    const TRI1 = '0 <= a\n0 <= b\n0 <= c\na + b <= 1\nb + c <= 1\na + c <= 1';
+    const TRI2 = '0 <= d\n0 <= e\n0 <= f\nd + e <= 1\ne + f <= 1\nd + f <= 1';
+    const TRI3 = '0 <= g\n0 <= h\n0 <= k\ng + h <= 1\nh + k <= 1\ng + k <= 1';
+    const BASE_TRI = [TRI1, TRI2, TRI3].join('\n');
+    const GOAL_TRI = 'a + b + c + d + e + f + g + h + k <= 3';
+
+    async function runCutsRace() {
+      const propEl = document.getElementById('cuts-proposals');
+      const raceEl = document.getElementById('cuts-race');
+      const tamperBtn = document.getElementById('cuts-tamper-btn');
+      const tamperOut = document.getElementById('cuts-tamper-out');
+      tamperOut.hidden = true;
+      raceEl.innerHTML = '<p class="muted">Running plain vs. Evolve-guided QF_UFLIA in WASM…</p>';
+
+      const proposals = [
+        { label: 'Cut 1 (Triangle 1 odd cycle)', sub: TRI1, cut: 'a + b + c <= 1' },
+        { label: 'Cut 2 (Triangle 2 odd cycle)', sub: TRI2, cut: 'd + e + f <= 1' },
+        { label: 'Cut 3 (Triangle 3 odd cycle)', sub: TRI3, cut: 'g + h + k <= 1' },
+        { label: 'Unsound proposal (over-tight)', sub: TRI1, cut: 'a + b + c <= 0' },
+      ];
+
+      const admitted = [];
+      let firstAdmittedRes = null;
+      const propHtml = [];
+      for (const p of proposals) {
+        const res = await checkVc(p.sub, p.cut);
+        if (res.check.status === 'valid' && res.verified) {
+          admitted.push(p.cut);
+          if (!firstAdmittedRes) firstAdmittedRes = res;
+          propHtml.push(`
+            <div class="prop-item admitted">
+              <div class="prop-head">
+                <span class="prop-formula">${p.cut}</span>
+                <span class="badge ok">✓ ADMITTED (verified ${res.verifyMs.toFixed(2)} ms)</span>
+              </div>
+              <div class="prop-detail">${p.label} — proved in ${res.check.stats.simplex_pivots} pivot(s), ${res.check.stats.branches_explored} branch(es)</div>
+            </div>`);
+        } else {
+          propHtml.push(`
+            <div class="prop-item refuted">
+              <div class="prop-head">
+                <span class="prop-formula">${p.cut}</span>
+                <span class="badge bad">✗ REFUTED (counterexample)</span>
+              </div>
+              <div class="prop-detail">${p.label} — rejected before search! Counterexample: ${formatModel(res.vc.terms, res.check.model)}</div>
+            </div>`);
+        }
+      }
+      propEl.innerHTML = propHtml.join('');
+
+      const plain = await checkVc(BASE_TRI, GOAL_TRI);
+      const guided = await checkVc(`${BASE_TRI}\n${admitted.join('\n')}`, GOAL_TRI);
+
+      const maxPivots = Math.max(plain.check.stats.simplex_pivots, guided.check.stats.simplex_pivots, 1);
+      const pPct = Math.round((plain.check.stats.simplex_pivots / maxPivots) * 100);
+      const gPct = Math.max(6, Math.round((guided.check.stats.simplex_pivots / maxPivots) * 100));
+      const ratio = (plain.check.stats.simplex_pivots / Math.max(guided.check.stats.simplex_pivots, 1)).toFixed(1);
+
+      raceEl.innerHTML = `
+        <div class="race-row">
+          <div class="race-row-head">
+            <span class="race-label">Plain QF_UFLIA (no cuts)</span>
+            <span class="race-nums">${plain.check.stats.simplex_pivots} pivots · ${plain.check.stats.branches_explored} branches · ${plain.solveMs.toFixed(2)} ms</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill plain" style="width:${pPct}%"></div></div>
+        </div>
+        <div class="race-row">
+          <div class="race-row-head">
+            <span class="race-label">With Evolve's 3 proved cuts</span>
+            <span class="race-nums">${guided.check.stats.simplex_pivots} pivots · ${guided.check.stats.branches_explored} branch · ${guided.solveMs.toFixed(2)} ms</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill evolve" style="width:${gPct}%"></div></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.2rem">
+          <span class="badge info">${ratio}× fewer Dual Simplex pivots</span>
+          <span class="badge ok">✓ Main proof verified (${guided.verifyMs.toFixed(2)} ms)</span>
+        </div>`;
+
+      document.getElementById('cuts-proof-wrap').innerHTML =
+        `<p class="muted" style="margin:.6rem 0 .25rem">With the 3 admitted cuts, the global goal closes in <strong>0 integer splits</strong> (pure linear Farkas combination):</p>` +
+        `<div class="proof-box">1·(a+b+c <= 1) + 1·(d+e+f <= 1) + 1·(g+h+k <= 1) + 1·(-(a+..+k) <= -4)  ==>  0 <= -1 (UNSAT)</div>`;
+
+      if (firstAdmittedRes) {
+        tamperBtn.hidden = false;
+        tamperBtn.onclick = async () => {
+          const { tampered, desc } = tamperCheckResult(guided.check);
+          const v = await verifyTampered(guided.vc, tampered);
+          tamperOut.hidden = false;
+          tamperOut.textContent = `Tamper: ${desc}\nSolver-free verifier: ${v.rejected ? 'REJECTED — ' : 'ACCEPTED — '}${v.msg}`;
+        };
+      }
+    }
+
+    // =========================================================================
+    // TAB 2: Symmetry breaking in 4-job scheduling
+    // =========================================================================
+    const SCHED_BASE = [
+      '0 <= s1', '0 <= s2', '0 <= s3', '0 <= s4',
+      's1 + 3 <= 11', 's2 + 3 <= 11', 's3 + 3 <= 11', 's4 + 3 <= 11',
+      's1 + 3 <= s2 || s2 + 3 <= s1',
+      's1 + 3 <= s3 || s3 + 3 <= s1',
+      's1 + 3 <= s4 || s4 + 3 <= s1',
+      's2 + 3 <= s3 || s3 + 3 <= s2',
+      's2 + 3 <= s4 || s4 + 3 <= s2',
+      's3 + 3 <= s4 || s4 + 3 <= s3',
+    ].join('\n');
+
+    async function runSymRace() {
+      const raceEl = document.getElementById('sym-race');
+      const unsafeEl = document.getElementById('sym-unsafe');
+      raceEl.innerHTML = '<p class="muted">Running 4-job scheduling race in WASM…</p>';
+
+      const plain = await checkVc(SCHED_BASE, 's1 < 0');
+      const guided = await checkVc(`${SCHED_BASE}\ns1 <= s2\ns2 <= s3\ns3 <= s4`, 's1 < 0');
+
+      const maxB = Math.max(plain.check.stats.branches_explored, guided.check.stats.branches_explored, 1);
+      const pPct = Math.round((plain.check.stats.branches_explored / maxB) * 100);
+      const gPct = Math.max(8, Math.round((guided.check.stats.branches_explored / maxB) * 100));
+      const ratio = (plain.check.stats.branches_explored / Math.max(guided.check.stats.branches_explored, 1)).toFixed(1);
+
+      raceEl.innerHTML = `
+        <div class="race-row">
+          <div class="race-row-head">
+            <span class="race-label">Plain QF_UFIDL (all 24 job orders)</span>
+            <span class="race-nums">${plain.check.stats.branches_explored} branches · ${plain.check.stats.idl_runs} IDL runs · ${plain.solveMs.toFixed(2)} ms</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill plain" style="width:${pPct}%"></div></div>
+        </div>
+        <div class="race-row">
+          <div class="race-row-head">
+            <span class="race-label">With symmetry order s1 &lt;= s2 &lt;= s3 &lt;= s4</span>
+            <span class="race-nums">${guided.check.stats.branches_explored} branches · ${guided.check.stats.idl_runs} IDL runs · ${guided.solveMs.toFixed(2)} ms</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill evolve" style="width:${gPct}%"></div></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.2rem">
+          <span class="badge info">${ratio}× fewer branches</span>
+          <span class="badge ok">✓ Negative-cycle proof verified (${guided.verifyMs.toFixed(2)} ms)</span>
+        </div>`;
+
+      // Unsafe symmetry check: heterogeneous jobs (s1 >= 3, s2 + 2 <= 4, non-overlapping)
+      // Check if every valid schedule satisfies s1 <= s2 (it doesn't!).
+      const hetero = '0 <= s1\n0 <= s2\ns1 >= 3\ns2 + 2 <= 4\ns1 + 3 <= s2 || s2 + 2 <= s1';
+      const badSym = await checkVc(hetero, 's1 <= s2');
+      unsafeEl.innerHTML = `
+        <div class="prop-item refuted">
+          <div class="prop-head">
+            <span class="prop-formula">Proposed symmetry: s1 &lt;= s2</span>
+            <span class="badge bad">✗ REFUTED (unsafe shortcut)</span>
+          </div>
+          <div class="prop-detail">Admitting s1 &lt;= s2 would hide valid schedules!
+Counterexample schedule: ${formatModel(badSym.vc.terms, badSym.check.model)}
+(Job 2 runs at [0, 2], Job 1 runs at [3, 6] — valid, verified in ${badSym.verifyMs.toFixed(2)} ms)</div>
+        </div>`;
+    }
+
+    // =========================================================================
+    // TAB 3: Live CEGIS invariant synthesis
+    // =========================================================================
+    const CEGIS_CANDIDATES = [
+      { id: 'c1', label: 'x <= 5', formula: 'x <= 5', primed: 'x2 <= 5', evalPt: (x, y) => x <= 5 },
+      { id: 'c2', label: 'x + y <= 12 && y >= 0', formula: 'x + y <= 12 && y >= 0', primed: 'x2 + y2 <= 12 && y2 >= 0', evalPt: (x, y) => x + y <= 12 && y >= 0 },
+      { id: 'c3', label: 'x + y <= 9 && y >= 0', formula: 'x + y <= 9 && y >= 0', primed: 'x2 + y2 <= 9 && y2 >= 0', evalPt: (x, y) => x + y <= 9 && y >= 0 },
+      { id: 'c4', label: 'x + y <= 8 && y >= 0', formula: 'x + y <= 8 && y >= 0', primed: 'x2 + y2 <= 8 && y2 >= 0', evalPt: (x, y) => x + y <= 8 && y >= 0 },
+      { id: 'c5', label: 'x + y <= 10 && y >= 0', formula: 'x + y <= 10 && y >= 0', primed: 'x2 + y2 <= 10 && y2 >= 0', evalPt: (x, y) => x + y <= 10 && y >= 0 },
+    ];
+
+    async function runCegis() {
+      const logEl = document.getElementById('cegis-log');
+      const sumEl = document.getElementById('cegis-summary');
+      logEl.innerHTML = '<p class="muted">Running live CEGIS loop in WASM…</p>';
+
+      const knownBadInit = [];
+      const steps = [];
+      let totalMs = 0;
+
+      for (const cand of CEGIS_CANDIDATES) {
+        // Prune candidates already ruled out by an earlier Init counterexample.
+        const prunedBy = knownBadInit.find(pt => !cand.evalPt(pt.x, pt.y));
+        if (prunedBy) {
+          steps.push(`
+            <div class="cegis-step pruned">
+              <div class="prop-head">
+                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
+                <span class="badge">Pruned by earlier counterexample</span>
+              </div>
+              <div class="prop-detail">Skipped SMT call: already violates Init state (x = ${prunedBy.x}, y = ${prunedBy.y}).</div>
+            </div>`);
+          continue;
+        }
+
+        const rInit = await checkVc('x == 0\ny == 10', cand.formula);
+        totalMs += rInit.solveMs + rInit.verifyMs;
+        if (rInit.check.status !== 'valid') {
+          const vals = Object.fromEntries(rInit.vc.terms.slice(1).map((t, i) => [t.name, rInit.check.model.values[i + 1]]));
+          knownBadInit.push({ x: vals.x, y: vals.y });
+          steps.push(`
+            <div class="cegis-step fail">
+              <div class="prop-head">
+                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
+                <span class="badge bad">✗ Failed Init</span>
+              </div>
+              <div class="prop-detail">Counterexample: ${formatModel(rInit.vc.terms, rInit.check.model)} — added to CEGIS pruning set.</div>
+            </div>`);
+          continue;
+        }
+
+        const rStep = await checkVc(`${cand.formula}\ny >= 1\nx2 == x + 1\ny2 == y - 1`, cand.primed);
+        totalMs += rStep.solveMs + rStep.verifyMs;
+        if (rStep.check.status !== 'valid') {
+          steps.push(`
+            <div class="cegis-step fail">
+              <div class="prop-head">
+                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
+                <span class="badge bad">✗ Failed Consecution</span>
+              </div>
+              <div class="prop-detail">Init passed, but transition breaks invariant: ${formatModel(rStep.vc.terms, rStep.check.model)}</div>
+            </div>`);
+          continue;
+        }
+
+        const rSafe = await checkVc(cand.formula, 'x <= 10');
+        totalMs += rSafe.solveMs + rSafe.verifyMs;
+        if (rSafe.check.status !== 'valid') {
+          steps.push(`
+            <div class="cegis-step fail">
+              <div class="prop-head">
+                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
+                <span class="badge bad">✗ Failed Safety</span>
+              </div>
+              <div class="prop-detail">Inductive, but too weak for x <= 10! Counterexample: ${formatModel(rSafe.vc.terms, rSafe.check.model)}</div>
+            </div>`);
+          continue;
+        }
+
+        steps.push(`
+          <div class="cegis-step win">
+            <div class="prop-head">
+              <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
+              <span class="badge ok">✓ SYNTHESIZED &amp; VERIFIED (3 Farkas proofs)</span>
+            </div>
+            <div class="prop-detail">Init ✓ (${rInit.verifyMs.toFixed(2)} ms) · Consecution ✓ (${rStep.verifyMs.toFixed(2)} ms) · Safety ✓ (${rSafe.verifyMs.toFixed(2)} ms)</div>
+          </div>`);
+        sumEl.textContent = `Synthesized verified inductive invariant "${cand.label}" in ${totalMs.toFixed(2)} ms total WASM solve + verify time (1 candidate pruned without an SMT call).`;
+        break;
+      }
+
+      logEl.innerHTML = steps.join('');
+    }
+
+    document.getElementById('cuts-run-btn').addEventListener('click', runCutsRace);
+    document.getElementById('sym-run-btn').addEventListener('click', runSymRace);
+    document.getElementById('cegis-run-btn').addEventListener('click', runCegis);
+
+    await Promise.all([runCutsRace(), runSymRace(), runCegis()]);
+  </script>
+</main>
+</body>
+</html>
