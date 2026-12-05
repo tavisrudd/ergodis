@@ -14,32 +14,32 @@
 
 export const TRACKS = [
   {id: 'start', title: 'Start here', chapters: [
-    {route: '/demos', title: 'What Ergodis is for', idea: 'The problems it answers, why it exists and where it sits.'},
+    {route: '/demos', title: 'What Ergodis is for', idea: 'What Ergodis answers, why it exists and where it sits among solvers.'},
   ]},
   {id: 'storage', title: 'Storage repair', chapters: [
-    {route: '/demos/repair', title: 'Rebuild a lost block', idea: 'Plans multiply; exact work grows linearly.'},
+    {route: '/demos/repair', title: 'Rebuild a lost block', idea: 'Read plans multiply with every disk, but the exact search grows only linearly.'},
     {route: '/demos/shortcut', title: 'Check a shortcut', idea: 'A shortcut is proved safe or refuted with a counterexample.'},
     {route: '/demos/budgets', title: 'Every budget at once', idea: 'One preparation answers every budget exactly.'},
     {route: '/demos/reuse', title: 'Prepare once, recover anywhere', idea: 'Prepared answers serve every later failure.'},
   ]},
   {id: 'proof', title: 'Datalog over graphs', chapters: [
-    {route: '/demos/affected', title: 'Who is affected', idea: 'Every affected package, and a certificate for the rest.'},
-    {route: '/demos/access', title: 'Who can get in', idea: 'Exact access lists; the certificate proves who cannot.'},
-    {route: '/demos/real-dependencies', title: 'On real dependency data', idea: 'The same proof on real npm and Debian graphs.'},
+    {route: '/demos/affected', title: 'Who is affected', idea: 'Ergodis finds every affected package and certifies that the rest are safe.'},
+    {route: '/demos/access', title: 'Who can get in', idea: 'Ergodis computes exact access lists, and a certificate proves who cannot get in.'},
+    {route: '/demos/real-dependencies', title: 'On real dependency data', idea: 'The same proof runs on real npm and Debian graphs.'},
   ]},
   {id: 'evolve', title: 'Discovered shortcuts', chapters: [
     {route: '/demos/evolve', title: 'Evolve in action', idea: 'Evolve finds and proves shortcuts during the solve.'},
   ]},
   {id: 'quantum', title: 'Quantum error correction', chapters: [
     {route: '/demos/decoding', title: 'What happened?', idea: 'Decode detector events into the likeliest fault.'},
-    {route: '/demos/code-distance', title: 'How strong is the code?', idea: 'The smallest undetectable logical error.'},
+    {route: '/demos/code-distance', title: 'How strong is the code?', idea: 'Find the smallest undetectable logical error.'},
     {route: '/demos/circuit-distance', title: 'How strong is the circuit?', idea: 'Prove no small set of faults goes undetected.'},
   ]},
   {id: 'further', title: 'Going further', chapters: [
-    {route: '/demos/how-it-works', title: 'How it is solved', idea: 'Each family, layer by layer, down to the compiled kernel.'},
+    {route: '/demos/how-it-works', title: 'How it is solved', idea: 'Follow each problem family layer by layer, down to the compiled kernel.'},
     {route: '/demos/tailoring', title: 'What a tailored search can still answer', idea: 'Each tailoring step keeps some questions and rules others out.'},
-    {route: '/demos/performance', title: 'Performance engineering', idea: 'The rules that keep search loops fast, each measured.'},
-    {route: '/demos/benchmarks', title: 'Benchmarks', idea: 'Every comparison, wins and losses, one timing rule.'},
+    {route: '/demos/performance', title: 'Performance engineering', idea: 'See the rules that keep search loops fast, each backed by a measurement.'},
+    {route: '/demos/benchmarks', title: 'Benchmarks', idea: 'See every comparison, wins and losses alike, timed under one rule.'},
     {route: '/demos/play', title: 'Player vs SRE bot', idea: 'Break the storage; a bot repairs it with prepared answers.'},
   ]},
 ];

@@ -136,9 +136,9 @@
     <h2 id="answers-heading">Three kinds of answer to one question</h2>
     <p class="answers-q">A disk fails in a four-rack stripe with 65,536 possible read plans. The solver you pick decides what you can trust about the answer.</p>
     <ol class="answer-kinds">
-      <li><span class="kind">Heuristic</span><strong>Read 5 fragments</strong><p>Follows a rule of thumb (“never read global parity”) and finds a working plan, but misses the true optimum of 2.</p></li>
-      <li><span class="kind">Exact solver</span><strong>Read 2. No plan uses fewer.</strong><p>Proves optimality over every plan, but asks you to trust the solver implementation.</p></li>
-      <li class="ours"><span class="kind">Ergodis</span><strong>Read 2. Here is the certificate.</strong><p>Returns a compact record that a small, independent checker verifies, so you do not have to trust the solver.</p></li>
+      <li><span class="kind">Heuristic</span><strong>Read 5 fragments</strong><p>It follows a rule of thumb (“never read global parity”) and finds a working plan, but misses the true optimum of 2.</p></li>
+      <li><span class="kind">Exact solver</span><strong>Read 2. No plan uses fewer.</strong><p>It proves optimality over every plan, but you must trust the solver implementation.</p></li>
+      <li class="ours"><span class="kind">Ergodis</span><strong>Read 2. Here is the certificate.</strong><p>It returns a compact record that a small, independent checker verifies, so you do not have to trust the solver.</p></li>
     </ol>
     <p class="answers-note">Every demo below runs its checker locally in your browser via WebAssembly and states exactly what the certificate covers.</p>
   </section>
@@ -174,9 +174,9 @@
       <h2>Discover shortcuts and prove them safe</h2>
       <p><strong>Evolve</strong> proposes structure while a solve runs, and in long-running campaigns external agents can add conjectures too. Every proposal is checked before it may restrict the search.</p>
       <ol class="loop-mini" aria-label="How Evolve works">
-        <li><strong>Propose</strong><span>a symmetry, repeated pattern, or smaller state</span></li>
-        <li><strong>Check</strong><span>proved safe, or refuted with a counterexample</span></li>
-        <li><strong>Solve</strong><span>the exact answer, faster, replayed on the original</span></li>
+        <li><strong>Propose</strong><span>a symmetry, a repeated pattern or a smaller state</span></li>
+        <li><strong>Check</strong><span>that it is safe, or refute it with a counterexample</span></li>
+        <li><strong>Solve</strong><span>for the exact answer, faster, and replay it on the original</span></li>
       </ol>
       <a class="idea-link" href="/ergodis/demos/evolve">Evolve in action</a>
     </article>
@@ -214,9 +214,9 @@
     <ul class="kinds">
       <li><a href="/ergodis/demos/repair"><strong>Linear / finite-field optimization</strong><span>Rebuild a lost storage block from the fewest disk reads without enumerating plans.</span></a></li>
       <li><a href="/ergodis/demos/budgets"><strong>Multi-budget scheduling (CP-SAT / MILP class)</strong><span>Compile one surface to answer every network and disk-time budget exactly.</span></a></li>
-      <li><a href="/ergodis/demos/affected"><strong>Recursive relational logic (Datalog)</strong><span>Certify vulnerability blast radius and access reachability with completeness proofs.</span></a></li>
+      <li><a href="/ergodis/demos/affected"><strong>Recursive relational logic (Datalog)</strong><span>Find every package a vulnerability reaches and everyone who can reach a system, with proofs that both lists are complete.</span></a></li>
       <li><a href="/ergodis/demos/code-distance"><strong>Exact code &amp; circuit distance (QEC / MILP class)</strong><span>Prove the smallest undetectable logical error in a quantum LDPC code or circuit.</span></a></li>
-      <li><a href="/ergodis/demos/evolve"><strong>Checked discovery (Evolve)</strong><span>Race exact search against solver-discovered shortcuts proved safe on the fly.</span></a></li>
+      <li><a href="/ergodis/demos/evolve"><strong>Checked discovery (Evolve)</strong><span>Race an exact search against one that uses shortcuts the solver discovers and proves safe as it runs.</span></a></li>
       <li><a href="/ergodis/demos/real-dependencies"><strong>SQL + certified graph logic (DuckDB + Ergodis)</strong><span>Audit real npm lockfiles and Debian archives locally in WebAssembly.</span></a></li>
     </ul>
   </section>
