@@ -21,11 +21,11 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>Can Evolve discover shortcuts for SMT?</h1>
-    <p>Evolve, or you playing the agent, proposes integer cuts, symmetry orders or linear invariants over <code>QF_UFLIA</code> (quantifier-free linear integer arithmetic with uninterpreted functions). The proposer is untrusted. Nothing may enter the solver until <code>ergodis-ufidl</code> proves it safe with a solver-free Farkas or negative-cycle certificate, and unsound proposals are refuted with concrete counterexamples.</p>
+    <p>Evolve, or you playing the agent, proposes integer cuts, symmetry orders or linear invariants over <code>QF_UFLIA</code> (quantifier-free linear integer arithmetic with uninterpreted functions). The proposer is untrusted. Nothing may enter the solver until <code>ergodis-ufidl</code> proves it safe with a solver-free Farkas or negative-cycle certificate, and the checker refutes an unsound proposal with a concrete counterexample.</p>
   </header>
 
   <ol class="read-strip" aria-label="How to read a race">
-    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two solves, one exact SMT kernel.</strong> Dashed runs plain <code>QF_UFLIA</code>; solid runs with Evolve's proved shortcuts.</span></li>
+    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two solves, one exact SMT kernel.</strong> The dashed line is the plain <code>QF_UFLIA</code> solve; the solid line is the solve with Evolve's proved shortcuts.</span></li>
     <li><span class="glyph"><i class="dot"></i></span><span><strong>A dot is a checked proposal.</strong> Dark rings are proved safe; red rings were refuted before they could touch the search.</span></li>
     <li><span class="glyph"><i class="clock"></i></span><span><strong>Replayed slowly, timed for real.</strong> Every number is measured in your browser. The solves take microseconds, so the replay runs thousands of times slower.</span></li>
   </ol>
@@ -36,9 +36,9 @@
   <details class="how"><summary>How Evolve + SMT works</summary>
     <div class="how-body">
       <ol class="how-steps">
-        <li><strong>Propose.</strong> Evolve (or an external heuristic / LLM) suggests a linear cut, symmetry-breaking inequality, or candidate inductive invariant.</li>
+        <li><strong>Propose.</strong> Evolve, an external heuristic or a large language model (LLM) suggests a linear cut, a symmetry-breaking inequality or a candidate inductive invariant.</li>
         <li><strong>Check.</strong> <code>ergodis-ufidl</code> checks the proposal in WebAssembly and <code>verifyUfidlJson</code> replays the Farkas or negative-cycle proof without invoking the solver. A counterexample immediately rejects an unsafe proposal.</li>
-        <li><strong>Use.</strong> Admitted shortcuts enter the exact <code>QF_UFLIA</code> solve, collapsing branch-and-bound splits and Dual Simplex pivots while preserving exact soundness.</li>
+        <li><strong>Use.</strong> Admitted shortcuts enter the exact <code>QF_UFLIA</code> solve. They remove branch-and-bound splits and dual simplex pivots, and the solve stays exact.</li>
       </ol>
       <p>See also <a href="/ergodis/demos/evolve">Evolve in action</a> (discrete scheduling and quantum-code races) and <a href="/ergodis/demos/liquid">Liquid refinement types &amp; SMT-LIB2</a> (editable <code>QF_UFLIA</code> playground).</p>
     </div>
@@ -47,8 +47,8 @@
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>Times are measured in your browser after a warm-up, so neither side pays for compiling the solver. Each step is run five times and its median time is used. At microsecond scale times still vary between runs and machines, and the browser rounds its clock to a few microseconds, so small differences between the two sides are noise.</li>
-      <li>In the cut and symmetry races, the Evolve side's time includes checking every proposal (solving it and re-checking its certificate, or the symmetry check) plus the final solve. The plain side's time is its solve alone.</li>
+      <li>Times are measured in your browser after a warm-up, so neither side pays for compiling the solver. Each step is run five times and its median time is used. At microsecond scale, times still vary between runs and machines, and the browser rounds its clock to a few microseconds, so small differences between the two sides are noise.</li>
+      <li>In the cut and symmetry races, the Evolve side's time includes checking every proposal and the final solve. Checking a cut means solving it and re-checking its certificate; checking a symmetry means running the symmetry check. The plain side's time is its solve alone.</li>
       <li>The solver reports totals, not progress, so each curve changes only at a measured point. In the cut and symmetry races, the Evolve side's “still needs” value after each proved shortcut is measured by re-solving with the shortcuts admitted so far; those extra solves are not counted in its time.</li>
       <li>The symmetry check compares the constraints after each swap of two adjacent jobs. It proves symmetry for constraints written this way; it does not detect symmetries that only appear after rewriting.</li>
       <li>The invariant race tries a fixed list of candidates in a fixed order. Keeping counterexamples saves solver calls only when later candidates fail where earlier ones did.</li>
@@ -512,7 +512,7 @@
               events.push({
                 key: c.id, t, y: need, refuted: true,
                 title: 'Refuted s1 <= s2 on different jobs',
-                text: `Refuted: swapping the two jobs changes the constraints, and the solver proved every valid schedule has s1 > s2 — for example ${schedule} — so s1 <= s2 would remove them all.`,
+                text: `Refuted: swapping the two jobs changes the constraints, and the solver proved that every valid schedule has s1 > s2, so s1 <= s2 would remove them all. One valid schedule is ${schedule}.`,
                 detail: `REFUTED SYMMETRY: s1 <= s2\nSwap (${sym.broken.join(' ')}) does not map the constraints onto themselves.\nA valid schedule: ${schedule}\nProved (${forced.verified ? 'certificate verified' : 'certificate not verified'}): every valid schedule has s1 > s2, so imposing s1 <= s2 would make a solvable problem look unsolvable.`,
               });
             }

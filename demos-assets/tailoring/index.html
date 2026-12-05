@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>What can a tailored search still answer?</h1>
-    <p class="timing-scope">Live composition timing: clock includes JSON.</p>
+    <p class="timing-scope">The live timings on this page include JSON conversion.</p>
     <p>No search procedure is best at every question: one that is fast for one kind of question pays for it on others. Below, the storage stripe from the shortcut chapter is tailored in three steps, and each step gives up some questions to answer the rest faster.</p>
   </header>
 
@@ -88,7 +88,7 @@
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>The solver keeps one cheapest plan for each state it reaches. Every cheapest repair and the second-cheapest repair are found here by listing each plan a level holds, which suits only small problems.</li>
+      <li>The solver keeps one cheapest plan for each state it reaches. This page finds every cheapest repair and the second-cheapest repair by listing each plan a level holds, which suits only small problems.</li>
       <li id="limit-check">A shortcut’s proof names one lost block and one cost setting, so a new block or new costs repeat the check. The check never reads costs, so here it always passes again.</li>
       <li id="limit-page" hidden>Tables marked as built by this page come from listing every plan in page code, not from the Ergodis compiler; they are checked against the same exhaustive search.</li>
       <li id="limit-costs" hidden>The any-costs table handles any non-negative cost per fragment kind, not a separate cost for each rack.</li>
@@ -98,7 +98,7 @@
 
   <section class="part" aria-labelledby="ledger-close">
     <h2 id="ledger-close">Every prepared representation keeps a ledger</h2>
-    <p>Ergodis records, for each prepared representation, exactly which questions it still supports: a shortcut’s certificate names the lost block and costs it was checked for, the nine-bit state covers only patterns whose dropped bits are zero, and a compiled table covers the patterns and costs it was built from. That record is what keeps a question away from a representation that can no longer decide it; <span id="close-tail">the last two rows show the wrong answers a tailored search gives when asked anyway.</span></p>
+    <p>Ergodis records, for each prepared representation, exactly which questions it still supports. A shortcut’s certificate names the lost block and costs it was checked for, the nine-bit state covers only patterns whose dropped bits are zero, and a compiled table covers the patterns and costs it was built from. That record keeps a question away from a representation that can no longer decide it. <span id="close-tail">The last two rows show the wrong answers a tailored search gives when asked anyway.</span></p>
   </section>
 
   <footer data-tour-next></footer>

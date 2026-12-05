@@ -179,7 +179,7 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
 
     <section class="part stage" id="deb-step-exposure">
       <h2><span class="n">2</span>Which packages could depend on them?</h2>
-      <p>The same two rules, over candidate dependencies at both archive dates. Ergodis returns every package version with a potential path, with a certificate.</p>
+      <p>Ergodis applies the same two rules to candidate dependencies at both archive dates. It returns every package version with a potential path, together with a certificate.</p>
       <pre class="rules"><code>potential(P) :- vulnerable(P).
 potential(P) :- candidate_dependency(P, Q), potential(Q).</code></pre>
       <dl id="deb-exposure-figures" class="figures"></dl>

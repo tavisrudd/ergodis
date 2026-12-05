@@ -57,7 +57,7 @@ const LAYER_TEXT = {
     4: {remaining: 'Nothing more: the helper choice is checked in the original coordinates.'},
   },
   repair: {
-    2: {body: 'Whether the data domains can serve k requests holds for every k up to some largest value. Compile that largest value once. Extra global parity capacity then enters only through a clamp, so changing the budget never repeats the combinatorial search.', remaining: 'Check each budget for overflow before answering.'},
+    2: {body: 'The data domains can serve k requests for every k up to some largest value. Compile that largest value once. Extra global parity capacity then enters only through a clamp, so changing the budget never repeats the combinatorial search.', remaining: 'Check each budget for overflow before answering.'},
     3: {body: 'Split the extra capacity between the two global parity domains, giving any odd unit to the first, and refuse a budget that would overflow. Read min(threshold, local + global + extra). Here budgets 0, 2 and 4 all repair one request: the data domains are the bottleneck.'},
   },
   css: {

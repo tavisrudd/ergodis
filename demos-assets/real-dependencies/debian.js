@@ -65,7 +65,7 @@ async function load() {
       b.onclick = () => showArchive(a.id).catch(error => fail('deb-archive-summary', error));
       return b;
     }));
-    $('deb-provenance').textContent = `All four archive indexes passed signature verification against pinned Debian archive keys, and each index matched the SHA-256 hash in its signed metadata. Security assessment collected ${l.provenance.assessed_at}; ${fmt(l.provenance.unknown_assessments)} source-version assessments are unknown.`;
+    $('deb-provenance').textContent = `All four archive indexes passed signature verification against pinned Debian archive keys, and each index matched the SHA-256 hash in its signed metadata. The security assessments were collected at ${l.provenance.assessed_at}, and ${fmt(l.provenance.unknown_assessments)} source-version assessments are unknown.`;
     void remediation();
     const first = l.advisories[0];
     if (!first) throw Error('No advisory matches the loaded archive');
@@ -178,7 +178,7 @@ async function showArchive(id) {
   state.archive = id;
   for (const b of $('deb-archives').querySelectorAll('button')) b.setAttribute('aria-selected', String(Number(b.dataset.archive) === id));
   const a = state.loaded.archives[id], r = state.result.summaries[id];
-  $('deb-archive-summary').textContent = `${date(a.date)}: ${fmt(r.direct)} direct matches and ${fmt(r.potential - r.direct)} other package versions with a potential path, across ${plural(r.projects, 'source package')}. ${fmt(a.choice_groups)} requirements in this archive offer more than one candidate.`;
+  $('deb-archive-summary').textContent = `On ${date(a.date)}, the archive has ${fmt(r.direct)} direct matches and ${fmt(r.potential - r.direct)} other package versions with a potential path, across ${plural(r.projects, 'source package')}. ${fmt(a.choice_groups)} requirements in this archive offer more than one candidate.`;
   distanceBars('deb-distance', state.result.histogram.filter(h => h.archive === id).sort((x, y) => x.links - y.links));
   await roots();
   if (state.roots?.rows.length) await explain(state.roots.rows[0].id);
@@ -223,7 +223,7 @@ async function explain(id) {
     });
     $('deb-path').replaceChildren(...nodes);
     const fix = result.source_matches.find(f => f.fixed_version)?.fixed_version;
-    $('deb-path-caption').textContent = `${plural(result.links, 'candidate link')}, each in the source archive, each package in the checked set. Where a requirement lists alternatives, the path shows one; it does not prove which is installed. ${fix ? `Debian records a source fix at ${fix}.` : 'Debian records no fixed source version.'}`;
+    $('deb-path-caption').textContent = `The path has ${plural(result.links, 'candidate link')}. Each link is in the source archive, and each package is in the checked set. Where a requirement lists alternatives, the path shows one; it does not prove which is installed. ${fix ? `Debian records a source fix at ${fix}.` : 'Debian records no fixed source version.'}`;
   } catch (error) { if (token === state.pathRequest) fail('deb-path-caption', error); }
 }
 

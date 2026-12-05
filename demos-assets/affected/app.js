@@ -123,7 +123,7 @@ function explain(id) {
   }
   const links = steps.length - 1;
   $('chain').innerHTML = `<ol class="steps">${steps.map((step, i) => `${i ? '<li class="link" aria-hidden="true">depends on</li>' : ''}<li class="node${i === links ? ' hit' : ''}"><span class="pkg">${pkgName(step)}</span><span class="layer">${i === links ? 'Vulnerable · ' : ''}${layerName(step)}</span></li>`).join('')}</ol>
-    <p class="chain-note">${plural(links, 'dependency link')}, each checked against the dependency list. ${distance[id] === links ? 'No shorter chain exists: a breadth-first search finds the same distance.' : `A breadth-first search finds a chain of ${plural(distance[id], 'link')}.`}</p>`;
+    <p class="chain-note">The chain has ${plural(links, 'dependency link')}, each checked against the dependency list. ${distance[id] === links ? 'No shorter chain exists: a breadth-first search finds the same distance.' : `A breadth-first search finds a chain of ${plural(distance[id], 'link')}.`}</p>`;
 }
 
 async function check() {
@@ -141,7 +141,7 @@ async function check() {
       <div><dt>to check, in your browser</dt><dd class="accent" id="fig-check">${ms(checked.checkMs)}</dd></div>
       <div><dt>checked a second time</dt><dd id="fig-replay">${checked.confirmed ? 'Same result' : 'Different result'}</dd></div>
     </dl>
-    <p class="verdict-line forged"><b class="tag ${rejected.accepted ? '' : 'refuted'}">${rejected.accepted ? 'Accepted' : 'Rejected'}</b><span>A forged copy that leaves out <strong>${pkgName(omitted)}</strong>, claiming it is safe${rejected.accepted ? ', was accepted' : ', was rejected: applying the rules to the claimed set derives a package outside it'}, in ${ms(rejected.checkMs)}.</span></p>`
+    <p class="verdict-line forged"><b class="tag ${rejected.accepted ? '' : 'refuted'}">${rejected.accepted ? 'Accepted' : 'Rejected'}</b><span>A forged copy leaves out <strong>${pkgName(omitted)}</strong>, claiming it is safe. ${rejected.accepted ? `The checker accepted it in ${ms(rejected.checkMs)}.` : `The checker rejected it in ${ms(rejected.checkMs)}: applying the rules to the claimed set derives a package outside it.`}</span></p>`
     : `<p class="verdict-line"><b class="tag refuted">Rejected</b><span>The checker did not accept this certificate.</span></p>`;
   if (checked.accepted && checked.confirmed && !rejected.accepted) document.documentElement.dataset.checked = 'true';
   $('check').disabled = false;

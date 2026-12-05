@@ -121,7 +121,7 @@
         <div><dt>fewer cycles</dt><dd>1.15×</dd></div>
         <div><dt>rows per measured pair</dt><dd>65,536,000</dd></div>
       </dl>
-      <figcaption>Nine rotated old and new pairs, each evaluating the same rows with identical work and outcome checksums.</figcaption>
+      <figcaption>The measurement used nine rotated old and new pairs, each evaluating the same rows with identical work and outcome checksums.</figcaption>
     </figure>
     <p class="src">Source: core kernel <code>crates/plan/src/scalar/vm.rs</code>, kernel registry row <code>campaign-plan-vm</code>. The measurement is recorded in a private measurement report, not in the public evidence.</p>
     <p>A second example comes from the fleet capacity search behind the Evolve races <span class="src-tag">private</span>. It decoded each capacity coordinate with a division and a remainder for every key and every option. The change keeps the coordinates as digits that step forward with the key, and picks a fixed-width copy of the loop once per run for one to four active resources, so the digits stay in registers. Every model kept identical trial counts and witnesses.</p>
@@ -131,7 +131,7 @@
         <line class="ref" x1="380" y1="20" x2="380" y2="166"/><text class="t sm" x="380" y="180" text-anchor="middle">1.00</text>
         <text class="t sm" x="162" y="34" text-anchor="end">Profiles, 128 jobs × 32</text><rect class="bar-after" x="170" y="24" width="113.4" height="14" rx="2"/><text class="t sm" x="289.4" y="35">0.54</text><text class="t sm" x="162" y="58" text-anchor="end">Inference, 288 jobs</text><rect class="bar-after" x="170" y="48" width="126.0" height="14" rx="2"/><text class="t sm" x="302.0" y="59">0.60</text><text class="t sm" x="162" y="82" text-anchor="end">Affinity, 192 jobs</text><rect class="bar-after" x="170" y="72" width="134.4" height="14" rx="2"/><text class="t sm" x="310.4" y="83">0.64</text><text class="t sm" x="162" y="106" text-anchor="end">CPU and GPU, 216 jobs</text><rect class="bar-after" x="170" y="96" width="136.5" height="14" rx="2"/><text class="t sm" x="312.5" y="107">0.65</text><text class="t sm" x="162" y="130" text-anchor="end">CPU and GPU, 72 jobs</text><rect class="bar-after" x="170" y="120" width="138.6" height="14" rx="2"/><text class="t sm" x="314.6" y="131">0.66</text><text class="t sm" x="162" y="154" text-anchor="end">Synthetic, three resources</text><rect class="bar-after" x="170" y="144" width="161.7" height="14" rx="2"/><text class="t sm" x="337.7" y="155">0.77</text>
       </svg>
-      <figcaption>Interleaved A/B against a kept baseline binary, decided by instruction counts; four-thread runs give the same ratios and peak memory is unchanged.</figcaption>
+      <figcaption>This interleaved A/B ran against a kept baseline binary and was decided by instruction counts. Four-thread runs give the same ratios, and peak memory is unchanged.</figcaption>
     </figure>
     <p class="src">Source: private <code>src/resource_capacity_search.rs</code>; measurements in the private fused-kernel implementation report and the A/B script <code>analysis/fused-kernel/ab_general_search.py</code>. Not in the public evidence.</p>
   </section>
@@ -254,7 +254,7 @@
   <section class="part" id="losses" aria-labelledby="h-losses">
     <h2 id="h-losses"><span class="n">13</span>Predict the losses, then publish them</h2>
     <p>A suite chosen only from wins says little. Ergodis predicts where it should lose before measuring, publishes those rows beside the wins, and explains each loss’s mechanism. A measured result is never called a floor or a hard limit.</p>
-    <p>The negative-control tier wrote down six predictions before any run: three shapes Ergodis should lose on and three it should win. Five landed as predicted. In the losing scheduling shape the time per examined transition rose in step with the retained frontier, the signature of a dominance scan that compares each state with the whole frontier, not of a large search; a branch-and-bound route with a checked dual bound now handles that shape. The one miss, a subset-sum shape predicted to lose, won.</p>
+    <p>The negative-control tier wrote down six predictions before any run: three shapes Ergodis should lose on and three it should win. Five landed as predicted. In the losing scheduling shape, the time per examined transition rose in step with the retained frontier. That is the signature of a dominance scan that compares each state with the whole frontier, not of a large search. A branch-and-bound route with a checked dual bound now handles that shape. The one miss, a subset-sum shape predicted to lose, won.</p>
     <figure class="perf-fig split">
       <div class="table-wrap"><table class="perf-table grid6">
         <thead><tr><th scope="col">Shape</th><th scope="col">Predicted</th><th scope="col">Measured</th></tr></thead>

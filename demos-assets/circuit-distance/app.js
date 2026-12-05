@@ -42,11 +42,11 @@ function renderComparison(states, radius) {
   let text;
   if (best) {
     const what = best.status.startsWith('No') ? `proved that no ${radius} or fewer faults cause an undetected logical error` : `found ${best.status.toLowerCase().replace(/^yes, /, '')}`;
-    text = `Only Ergodis answered. ${best.arm === 'evolved' ? 'With the checked retraction it' : 'Searching the full model it'} ${what} in ${formatElapsedTime(best.seconds)}${best.arm === 'evolved' ? ', a time that includes finding and checking the retraction, and it returns that retraction for the check above' : ''}; ${others}.`;
+    text = `Only Ergodis answered. ${best.arm === 'evolved' ? 'With the checked retraction, it' : 'Searching the full model, it'} ${what} in ${formatElapsedTime(best.seconds)}.${best.arm === 'evolved' ? ' That time includes finding and checking the retraction, which the search returns for the check above.' : ''} ${others}.`;
   } else {
     text = `${others}${runs.length && runs.every(r => r.terminal) ? '; this run did not answer it either' : runs.length ? '; this run is still searching' : ''}.`;
   }
-  $('comparison-verdict').textContent = `${text} ${CLOCK_SCOPE}.`;
+  $('comparison-verdict').textContent = `${text} The browser times include JSON encoding and decoding.`;
   $('fig-others').textContent = `0 of ${recorded.length}`;
 }
 
@@ -128,7 +128,7 @@ $('run').onclick = async () => {
     $('rows').replaceChildren();
     for (const arm of ['evolved', 'baseline']) { rows[arm] = raceResultRow(document, arm, ARM.evolved); rows[arm].row.firstChild.textContent = ARM[arm]; $('rows').append(rows[arm].row); }
     const setup = problemSetupTimings(owned);
-    $('setup').textContent = `Loading the model and preparing both searches took ${formatElapsedTime(setup.setup_ms / 1000)}, before the clock starts. Finding and checking the retraction is on the clock.`;
+    $('setup').textContent = `Loading the model and preparing both searches took ${formatElapsedTime(setup.setup_ms / 1000)} before the clock started. Finding and checking the retraction is on the clock.`;
     $('results').hidden = false; $('figures').hidden = false; $('status').textContent = 'Searching…';
     for (const arm of ['baseline', 'evolved']) { points.push({arm, x: 0, y: n, work: 0}); emit(arm, n, 'Searching…', 0); }
     await Promise.all(owned.map(async (s, index) => {

@@ -59,7 +59,7 @@ function recorder() {
 
 function hadamardRace(order, opts) {
   return {
-    kind: 'hadamard', clockScope: 'Current runs include complete matrix output; JSON conversion and independent checking are separate. Saved records retain their recorded boundary', order, ...opts,
+    kind: 'hadamard', clockScope: 'Current runs time the complete matrix output, but not JSON conversion or independent checking. Saved records keep the timing boundary they were recorded with', order, ...opts,
     chart: {title: 'Candidates checked', yScale: 'log', yMax: 1e11, yTicks: [0, 1e3, 1e6, 1e9, 1e11], xMin: 0.001, xMax: opts.cap ?? 10},
     avoidedLabel: 'candidates ruled out without checking them',
     async run(rec, signal) {
@@ -101,7 +101,7 @@ async function loadBenchmark(id, name) {
 
 function codeRace(benchmark, qubits, opts) {
   return {
-    kind: 'code', clockScope: 'Current runs include complete support and orbit-premise output; JSON conversion and independent checking are separate. Saved records retain their recorded boundary', benchmark, qubits, radius: 20, ...opts,
+    kind: 'code', clockScope: 'Current runs time the complete support and orbit-premise output, but not JSON conversion or independent checking. Saved records keep the timing boundary they were recorded with', benchmark, qubits, radius: 20, ...opts,
     chart: {title: 'Starting qubits still to search', yScale: 'log', yMax: qubits, yTicks: [0, 1, 10, 100, qubits], xMin: 0.0005, xMax: opts.cap ?? 1},
     avoidedLabel: 'starting qubits skipped as equivalent',
     async run(rec, signal) {
@@ -175,7 +175,7 @@ function codeRace(benchmark, qubits, opts) {
 
 function fleetRaceFor({workload, target, structural = true, steps = 25, extras = null, compileNote = false, classNote = false, learn = false}) {
   return {
-  kind: 'fleet', clockScope: 'Complete dense output; JSON conversion and checking separate', speed: 1 / 30, extras, learn, fleetOptions: {workload, target, structural, steps},
+  kind: 'fleet', clockScope: 'The times include the complete dense output, but not JSON conversion or checking', speed: 1 / 30, extras, learn, fleetOptions: {workload, target, structural, steps},
   chart: {title: 'Unanswered pool sizes', yScale: 'linear', yMax: 625, yTicks: [0, 125, 250, 375, 500, 625], xMin: 0.001, xMax: 1},
   avoidedLabel: 'pool sizes answered without solving them',
   async run(rec, signal) {
@@ -243,7 +243,7 @@ const fleetRace = fleetRaceFor({workload: 'inference-288', target: 240});
 
 /** The payoff of a run that started from an earlier run's compiled bounds. */
 function learnedPayoff(raw, run) {
-  if(!raw.warm_start.discovery_enabled)return `${spell(raw.warm_start.rechecked_rules)} retained bounds rechecked; discovery is off. Full source witnesses are checked in every run.`;
+  if(!raw.warm_start.discovery_enabled)return `The run rechecked ${spell(raw.warm_start.rechecked_rules)} retained bounds, with discovery switched off. Full source witnesses are checked in every run.`;
   const fresh = raw.discovery.filter(e => e.origin !== 'retained'), better = fresh.filter(e => e.status === 'admitted');
   const proved = fresh.filter(e => e.status === 'checked-no-gain').length, refuted = fresh.filter(e => e.status === 'rejected').length;
   const solved = raw.queries?.length ?? 0, feasible = (raw.queries ?? []).filter(q => q.scheduled >= raw.target).length;
@@ -290,7 +290,7 @@ const agentRace = {
 function reuseRace(order, opts) {
   const k = Math.log2(order);
   return {
-    kind: 'reuse', clockScope: 'clock includes JSON', order, ...opts,
+    kind: 'reuse', clockScope: 'The times include JSON conversion', order, ...opts,
     armLabels: {evolved: 'Reusing the construction', baseline: 'Search without it'},
     chart: {title: 'Verified matrix yet? The reused family counts only once it is re-checked at the new size', yScale: 'linear', yMax: 1, yTicks: [0, 1], yLabels: {0: 'verified', 1: 'not yet'}, left: 76, xMin: 0.0005, xMax: opts.cap},
     avoidedLabel: 'signs fixed by the reused construction, all checked',
@@ -388,16 +388,16 @@ const RACES = [
     framing: 'Each of 288 inference jobs can run on a CPU or a GPU worker. Which of 625 pool sizes, 25 CPU sizes by 25 GPU sizes, can run at least 240 of them? Every pool size is its own scheduling problem.',
     race: fleetRace},
   {id: 'theorems', card: ['Synthesize theorems', 'Interlocking bounds, tightened as it runs'],
-    framing: 'Which mixes of CPU and GPU slots can run at least 160 of 192 mixed jobs? Evolve proves inequalities about the jobs themselves, tightens their coefficients generation by generation, and each proved one rules out a slice of the 625 pool sizes.',
+    framing: 'Which mixes of CPU and GPU slots can run at least 160 of 192 mixed jobs? Evolve proves inequalities about the jobs themselves and tightens their coefficients generation by generation. Each proved inequality rules out a slice of the 625 pool sizes.',
     race: theoremsRace},
   {id: 'load-types', card: ['Collapse jobs into load types', '216 jobs, three kinds, one budget surface'],
     framing: 'The same question for 216 CPU or GPU jobs and a target of 108. Evolve notices that the jobs come in only a few load types, and proves bounds that answer most pool sizes without solving them.',
     race: loadTypesRace},
   {id: 'access-equivalent', card: ['Reduce an access audit', 'Equivalent accounts, proved from the facts'],
-    framing: 'Who can reach what, across an organisation of 51,707 accounts, nested groups and roles: a Datalog evaluation of 340,346 derived rows with a certificate the core checker verifies. Evolve proposes which argument positions hold an entity, the check refutes the ones a rule would break, and accounts with the same memberships and roles are evaluated once. The result is expanded back to a certificate over the original facts and checked like any other.',
+    framing: 'The question is who can reach what in an organisation of 51,707 accounts with nested groups and roles. Answering it takes a Datalog evaluation that derives 340,346 rows, with a certificate that the core checker verifies. Evolve proposes which argument positions hold an entity, the check refutes the ones a rule would break, and Ergodis evaluates accounts with the same memberships and roles only once. The result is expanded back into a certificate over the original facts and checked like any other.',
     race: reductionRace('equivalent', {speed: 1 / 10, cap: 4})},
   {id: 'access-symmetric', card: ['Find symmetric teams', '50,000 people through a handful of units'],
-    framing: 'Who can reach which of 34 tools in a company of 50,000 people: 1,187 teams across six departments, each department’s role issuing its working tools on top of the company’s, with team managers, engineers on call and contractors. Plain evaluation derives every person’s access, about 860,000 rows. Evolve renames groups, roles and tools to find people who are the same once their teams and departments are matched, and the check proves each match as a map on the person’s cone of groups, roles and tools, in both directions. Only the representatives are evaluated; the result is expanded to a certificate over the original facts and checked like any other. Both sides pay every step, including the search; run it again to reuse the admitted reduction, which stays bound to these facts. It pays on a first query because many teams here share one shape of access; with few repeated teams, the search would cost more than it saves.',
+    framing: 'The question is who can reach which of 34 tools in a company of 50,000 people. The company has 1,187 teams across six departments, with team managers, engineers on call and contractors, and each department’s role issues its working tools on top of the company’s. Plain evaluation derives every person’s access, about 860,000 rows. Evolve renames groups, roles and tools to find people who become identical once their teams and departments are matched. The check proves each match as a map, in both directions, on the person’s cone of groups, roles and tools. Ergodis evaluates only the representatives, then expands the result to a certificate over the original facts and checks it like any other. Both sides pay for every step, including the search. Running the race again reuses the admitted reduction, which stays bound to these facts. The reduction pays off on a first query because many teams here share one shape of access; with few repeated teams, the search would cost more than it saves.',
     race: reductionRace('symmetric', {speed: 1 / 10, cap: 4, model: '/ergodis/demos-assets/evolve/company-model.js'})},
   {id: 'agent', card: ['Be the agent', 'Propose shortcuts; watch them checked'],
     framing: 'Some of these statements about the 144-qubit code are true symmetries and some are not. Evolve’s own discovery is switched off, so the Evolve side can only use what you propose, and only once the check has proved it.',
@@ -521,7 +521,7 @@ function panelMarkup(spec) {
   return `<section class="race-panel" data-race="${spec.id}" aria-labelledby="t-${spec.id}" hidden>
     <h2 id="t-${spec.id}">${spec.card[0]}</h2>
     <p class="framing">${spec.framing}</p>
-    ${r.clockScope ? `<p class="muted race-clock">Timing: ${r.clockScope}.</p>` : ''}
+    ${r.clockScope ? `<p class="muted race-clock">${r.clockScope}.</p>` : ''}
     ${r.agent ? `<fieldset class="conjectures"><legend>Your conjectures</legend><p class="conj-intro">You play the agent: tick the conjectures to hand to Evolve. They are checked before the timed search starts. Only symmetries proved safe can shorten the search.</p><ul>${CONJECTURES.map(c => `<li><label><input type="checkbox" value="${c.id}"${c.checked ? ' checked' : ''}> <span>${c.label}</span></label><span class="verdict" data-verdict="${c.id}"></span></li>`).join('')}</ul></fieldset>` : ''}
     <div class="race-actions">
       <button class="primary" type="button" data-role="start">Start the race</button>
@@ -764,10 +764,10 @@ async function runRace(spec) {
         : `Both searches took about the same time: ${seconds(arms.evolved.t)} with Evolve, ${seconds(arms.baseline.t)} without.`;
     } else if (arms.evolved.done) head = race.armLabels ? `${race.armLabels.evolved}: ${seconds(arms.evolved.t)}. ${race.armLabels.baseline}: unresolved at the ${seconds(arms.baseline.t)} cap.` : `With Evolve: ${seconds(arms.evolved.t)}. Without Evolve: unresolved at the ${seconds(arms.baseline.t)} cap.`;
     else head = `Neither search finished within ${seconds(arms.evolved.t)}.`;
-    if(race.kind==='fleet'&&rec.history?.length){const first=rec.history[0].raw.baseline.solve_elapsed_s,control=raw.baseline.solve_elapsed_s,learned=[...rec.history].reverse().find(r=>r.seriesKind==='learned');head+=` Search control rerun: ${seconds(control)}, first run ${seconds(first)} (${((control/first-1)*100).toFixed(1)}% drift).`;if(race.compiled){head=`Compiled shortcuts: ${seconds(raw.solve_elapsed_s)}${learned?` against ${seconds(learned.raw.solve_elapsed_s)} reusing learned shortcuts, ${raw.solve_elapsed_s>learned.raw.solve_elapsed_s?'slower':'faster'} by ${seconds(Math.abs(raw.solve_elapsed_s-learned.raw.solve_elapsed_s))}`:''}. Kernel emission and loading finish before this race. Retained proof checks finish before the race. Table construction, witness checks and browser first-use costs are included. Search control rerun: ${seconds(control)}, first run ${seconds(first)} (${((control/first-1)*100).toFixed(1)}% drift).`; }}
+    if(race.kind==='fleet'&&rec.history?.length){const first=rec.history[0].raw.baseline.solve_elapsed_s,control=raw.baseline.solve_elapsed_s,learned=[...rec.history].reverse().find(r=>r.seriesKind==='learned');head+=` The plain search, rerun as a control, took ${seconds(control)}, against ${seconds(first)} on the first run, a drift of ${((control/first-1)*100).toFixed(1)}%.`;if(race.compiled){head=`With compiled shortcuts, the search took ${seconds(raw.solve_elapsed_s)}${learned?`, against ${seconds(learned.raw.solve_elapsed_s)} when reusing learned shortcuts, so it was ${raw.solve_elapsed_s>learned.raw.solve_elapsed_s?'slower':'faster'} by ${seconds(Math.abs(raw.solve_elapsed_s-learned.raw.solve_elapsed_s))}`:''}. Kernel emission and loading, and the retained proof checks, finish before this race. The times include table construction, witness checks and browser first-use costs. The plain search, rerun as a control, took ${seconds(control)}, against ${seconds(first)} on the first run, a drift of ${((control/first-1)*100).toFixed(1)}%.`; }}
     role(root, 'payoff').textContent = `${head} ${summary.payoffTail}`.trim();
     if (summary.shortcuts) fillShortcuts(role(root, 'shortcuts'), summary.shortcuts); else role(root, 'shortcuts').textContent = '';
-    role(root, 'setup').textContent = Number.isFinite(rec.setupMs) ? `Problem setup before both searches start: ${formatMs(rec.setupMs)}, not counted in these times.` : '';
+    role(root, 'setup').textContent = Number.isFinite(rec.setupMs) ? `Problem setup took ${formatMs(rec.setupMs)} before both searches started and is not counted in these times.` : '';
     role(root, 'result').hidden = false;
     if (summary.matrix) paintMatrix(root, summary.matrix, raw.order);
     if (summary.published) showPublished(root, race, summary.published);

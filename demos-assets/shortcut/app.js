@@ -94,7 +94,7 @@ function scanFrame() {
   $('scan-status').textContent = `${plural(plan.reads.length, 'read')}: ${plan.repairs ? 'a valid repair' : 'misses'}.`;
   if (scanIndex < 48) { scanTimer = setTimeout(scanFrame, reduceMotion() ? 40 : 140); return; }
   stopScan();
-  $('scan-status').textContent = `48 tried, ${scanValid ? plural(scanValid, 'repair') : 'no repairs'} found. Only ${validRepairs} of all 65,536 plans are repairs, and a plain search must try every plan to know which is cheapest.`;
+  $('scan-status').textContent = `The search tried 48 plans and found ${scanValid ? plural(scanValid, 'repair') : 'no repairs'}. Only ${validRepairs} of all 65,536 plans are repairs, and a plain search must try every plan to know which is cheapest.`;
 }
 $('scan-run').addEventListener('click', () => {
   if (scanTimer) { stopScan(); $('scan-status').textContent = 'Paused.'; return; }
@@ -166,7 +166,7 @@ async function runChecks() {
       if (!shown.repairs || solved.coverage !== 'CompleteFiniteProblem' || solved.cost !== full.cost) throw Error('the proved-safe solve does not cover the full problem');
       checked.safe = { kind: shortcut.kind, parameters: spec.initial_candidate.parameters, solved, checkMs };
       tag = '<b class="tag admitted">Proved safe</b>';
-      verdict = `Every valid repair survives: ${count(PLANS)} plans become ${count(solved.retained_labels ** RACKS)}, same ${solved.cost}-read answer.`;
+      verdict = `Every valid repair survives: ${count(PLANS)} plans become ${count(solved.retained_labels ** RACKS)}, with the same ${solved.cost}-read answer.`;
       caption = 'The cheapest repair, still allowed';
     } else {
       cards.push(`<article class="check"><h3><b class="tag">Not checked</b> ${shortcut.title}</h3><p class="verdict">The check did not finish, so the shortcut is not used.</p></article>`);
@@ -291,7 +291,7 @@ async function race() {
   $('bar-unprepared').style.width = `${100 * unprepared / top}%`;
   $('bar-prepared').style.width = `${Math.max(0.5, 100 * prepared / top)}%`;
   const prep = checked.checkMs + kernel.compileMs, saving = unprepared - prepared;
-  $('race-note').textContent = `Same ${kernel.answer.cost}-read repair. Preparing (checks and compile) took ${ms(prep)}${saving > 0 ? ` and pays for itself after about ${count(Math.ceil(prep / saving))} failures on this stripe` : ''}. Unprepared: median of five solves; prepared: lookup plus replay.`;
+  $('race-note').textContent = `Both give the same ${kernel.answer.cost}-read repair. Preparing, which covers the checks and the compile, took ${ms(prep)}${saving > 0 ? ` and pays for itself after about ${count(Math.ceil(prep / saving))} failures on this stripe` : ''}. The unprepared time is the median of five solves; the prepared time is a lookup plus a replay.`;
   $('race').hidden = false;
   $('race-run').disabled = false;
 }
@@ -315,7 +315,7 @@ $('compile-run').addEventListener('click', async () => {
     $('compile-status').textContent = `Compiled in ${ms(kernel.compileMs)}. Racing…`;
     renderKernel();
     await race();
-    $('compile-status').textContent = `Compiled in ${ms(kernel.compileMs)}; matches exhaustive search for all 256 lost-bit patterns.`;
+    $('compile-status').textContent = `Compiled in ${ms(kernel.compileMs)}; the table matches an exhaustive search for all 256 lost-bit patterns.`;
     $('compile-run').hidden = true; $('race-run').hidden = false;
     document.documentElement.dataset.compiled = 'true';
   } catch (error) {

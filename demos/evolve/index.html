@@ -18,9 +18,9 @@
   </header>
 
   <ol class="read-strip" aria-label="How to read a race">
-    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two searches, one exact solver.</strong> Dashed runs without Evolve; solid runs with it.</span></li>
+    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two searches, one exact solver.</strong> The dashed line is the search without Evolve; the solid line is the search with it.</span></li>
     <li><span class="glyph"><i class="dot"></i></span><span><strong>A dot is a proved shortcut.</strong> It switches in only after the check proves it safe.</span></li>
-    <li><span class="glyph"><i class="clock"></i></span><span><strong>Replayed slowly, timed for real.</strong> Every number is measured time.</span></li>
+    <li><span class="glyph"><i class="clock"></i></span><span><strong>Replayed slowly, timed for real.</strong> Every number is a measured time.</span></li>
   </ol>
 
   <div class="race-cards" role="radiogroup" aria-label="Choose a race" id="race-cards"></div>
@@ -33,7 +33,7 @@
         <li><strong>Check.</strong> A separate checker tests each proposal against the original problem. A counterexample refutes it; otherwise it is proved safe and a certificate records why.</li>
         <li><strong>Use.</strong> A proved-safe shortcut switches into the running search at its next safe point, without a restart, so the answer is exactly the one the plain search finds.</li>
       </ol>
-      <p>The <a href="/ergodis/demos/shortcut">Check a shortcut</a> chapter follows one shortcut through the check, and <a href="/ergodis/demos/evolve-smt">Evolve on SMT problems</a> runs the same Propose → Check → Use loop live in WebAssembly over linear integer cuts, scheduling symmetry breaking, and CEGIS invariant synthesis. The quantum code races use the search explained in <a href="/ergodis/demos/how-it-works#css">How it is solved</a>.</p>
+      <p>The <a href="/ergodis/demos/shortcut">Check a shortcut</a> chapter follows one shortcut through the check, and <a href="/ergodis/demos/evolve-smt">Evolve on SMT problems</a> runs the same propose, check and use loop live in WebAssembly on three kinds of shortcut: linear integer cuts, symmetry breaking for scheduling, and invariant synthesis guided by counterexamples. The quantum code races use the search explained in <a href="/ergodis/demos/how-it-works#css">How it is solved</a>.</p>
     </div>
   </details>
 
@@ -43,7 +43,7 @@
       <li>Times are from one run in your browser, measured once both searches are ready; problem setup is shown separately. They vary between runs and machines. The animation replays the measured run more slowly.</li>
       <li>A search stopped at its time cap is unresolved: it has not found an answer within the cap, which says nothing about whether one exists.</li>
       <li>The Hadamard races search one structured family of matrices and stop at the first one that works.</li>
-      <li>The construction race searches a restricted grammar of axis factorizations. The grammar is declared; the factor entries are not supplied. Its answer is proved to satisfy every equation, not to be the only kind of answer.</li>
+      <li>The construction race searches a restricted grammar of axis factorizations. The page declares the grammar but does not supply the factor entries. Its answer is proved to satisfy every equation, not to be the only kind of answer.</li>
       <li>At 128 × 128 the page builds the reused family itself, because the structure-discovery module does not accept a source that large; the matrix is then checked with the same independent row-orthogonality check as the Hadamard races. The two sides of that race run one after the other, each timed from its own start.</li>
       <li>The quantum code certificates replay the error found and every symmetry used. They do not repeat the exhaustive search showing that no lighter error exists.</li>
       <li>The pool-sizing jobs are a modelled workload. Both sides build the same capacity table first, which limits the time Evolve can save there.</li>

@@ -48,7 +48,7 @@
 
   <section id="scene-search" class="part scene">
     <h2>Without structure, a search tries plan after plan</h2>
-    <p>XOR the reads, reject plans that miss, keep the cheapest repair so far.</p>
+    <p>For each plan, the search XORs the reads, rejects the plan if it misses the lost block, and keeps the cheapest repair found so far.</p>
     <div class="scene-actions"><button id="scan-run" type="button" class="primary">Watch the first 48 plans</button></div>
     <p class="scan-counter"><strong id="scan-count">0</strong> of 65,536 plans tried</p>
     <p id="scan-status" class="status" role="status"></p>
@@ -106,7 +106,7 @@
   <section class="part" aria-labelledby="check-heading">
     <h2 id="check-heading">What was checked</h2>
     <p class="check-line"><span class="no-tag">Refuted</span><span>Each counterexample is replayed: its XOR rebuilds the block.</span></p>
-    <p class="check-line"><span class="ok-tag">Proved safe</span><span>Checked against all 65,536 plans; the smaller solve’s repair is replayed.</span></p>
+    <p class="check-line"><span class="ok-tag">Proved safe</span><span>The shortcut was checked against all 65,536 plans, and the smaller solve’s repair is replayed.</span></p>
     <p class="check-line"><span class="ok-tag">Compiled</span><span>All 256 lost-bit patterns match an exhaustive search before use.</span></p>
   </section>
 
@@ -114,9 +114,9 @@
     <h2 id="compare-heading">Compared with other approaches</h2>
     <div class="edge">
       <div><h3>A planner, heuristic or general solver</h3>
-        <p>A planner with a built-in rule, a learned heuristic, or a general solver given the rule as a constraint: each trusts the shortcut. With “never read global parity” each returns a 5-read repair and reports nothing wrong.</p></div>
+        <p>A planner with a built-in rule, a learned heuristic and a general solver given the rule as a constraint all trust the shortcut. With “never read global parity” each returns a 5-read repair and reports nothing wrong.</p></div>
       <div class="ours"><h3>Ergodis</h3>
-        <p>Treats every shortcut, from a human or an agent, a heuristic or its own search, as a claim to check. A refutation comes with the repair it would lose; only proved-safe shortcuts shrink the search.</p></div>
+        <p>Ergodis treats every shortcut, whether it comes from a human, an agent, a heuristic or its own search, as a claim to check. A refutation comes with the repair it would lose; only proved-safe shortcuts shrink the search.</p></div>
     </div>
   </section>
 

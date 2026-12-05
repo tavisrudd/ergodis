@@ -247,7 +247,7 @@ function renderPlan() {
   $('npm-plan-answer').textContent = `With a budget of ${fmt(changes * CHANGE_STEP)} package-version changes and ${plural(majors, 'major-version upgrade')}, Ergodis upgrades ${fmt(s.answer.scheduled)} of ${fmt(p.jobs.length)} affected projects; cheapest-first upgrades ${fmt(s.greedy)}. `
     + (s.wins ? `Across the ${fmt(s.cells)} budgets on the map, the exact choice upgrades more projects at ${fmt(s.wins)}, by up to ${fmt(s.maxGap)}.` : `At every one of the ${fmt(s.cells)} budgets on the map both upgrade the same number of projects; the table still proves that number is the most possible.`);
   $('npm-selected-title').textContent = `${plural(s.answer.scheduled, 'upgrade')} within this budget`;
-  $('npm-selected-summary').textContent = gap > 0 ? `${plural(gap, 'more project')} than cheapest-first.` : gap === 0 ? 'The same count as cheapest-first.' : '';
+  $('npm-selected-summary').textContent = gap > 0 ? `That is ${plural(gap, 'more project')} than cheapest-first.` : gap === 0 ? 'That is the same count as cheapest-first.' : '';
   $('npm-usage').replaceChildren(...[[0, 'Package-version changes', CHANGE_STEP], [1, 'Major-version upgrades', 1]].map(([i, label, scale]) => {
     const row = el('div'), bar = el('div', undefined, 'bar'), fill = el('span');
     fill.style.width = `${s.capacity[i] ? 100 * s.replayed.used[i] / s.capacity[i] : 0}%`;

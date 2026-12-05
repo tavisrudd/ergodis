@@ -79,7 +79,7 @@ function drawLayout() {
   $('layout-note').textContent = layout.kind === 'torus'
     ? `The code lives on a ${layout.cols} × ${layout.rows} grid that wraps around at its edges, like a torus. Each cell holds one qubit from each half of the code, and every check touches six qubits in the same pattern, shifted cell by cell.`
     : layout.kind === 'toric' ? `A ${layout.cols} × ${layout.rows} toric code: qubits sit on the edges of a grid that wraps around. Its distance equals the grid size.`
-    : 'Qubits in index order; no regular layout was found in these checks.';
+    : 'The qubits are drawn in index order, because the page found no regular layout in these checks.';
   const legend = document.querySelector('.dot-legend');
   legend.querySelector('.left').parentElement.hidden = layout.kind === 'grid';
   legend.querySelector('.right').parentElement.hidden = layout.kind === 'grid';

@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>A dependency is vulnerable. Which packages does it reach?</h1>
-    <p><strong>Problem class:</strong> recursive relational logic, the queries Datalog engines such as Soufflé and SQL engines such as DuckDB answer, here with completeness proofs. Two rules return every affected package in a generated registry of <span id="intro-packages">a quarter of a million</span> packages. A certificate proves every other package safe, and an independent check confirms it in your browser.</p>
+    <p><strong>Problem class:</strong> recursive relational logic, the kind of query that Datalog engines such as Soufflé and SQL engines such as DuckDB answer. Ergodis also proves the answer complete. The demo generates a registry of <span id="intro-packages">a quarter of a million</span> packages, and two rules find every package that the vulnerable one reaches. A certificate proves every other package safe, and an independent check confirms it in your browser.</p>
   </header>
 
   <section class="answer-part" aria-label="Mark a package vulnerable">
@@ -48,14 +48,14 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
 
   <section class="part demo" aria-labelledby="check-heading">
     <h2 id="check-heading">Check the certificate</h2>
-    <p>An independent checker that shares no code with the evaluator follows every derivation, then applies both rules to the claimed set and requires every result to be in it. If it accepts, the list is exact: a package left off would be a rule result outside the set. The page then checks a forged copy that leaves one package out.</p>
+    <p>An independent checker that shares no code with the evaluator follows every derivation, then applies both rules to the claimed set and checks that every result is already in it. If it accepts, the list is exact: a package left off would be a rule result outside the set. The page then checks a forged copy that leaves one package out.</p>
     <div class="primary-actions"><button id="check" class="primary" type="button" disabled>Check the certificate</button></div>
     <div id="verdict" class="verdict-panel" aria-live="polite"></div>
   </section>
 
   <section class="part demo scaling" aria-labelledby="ladder-heading">
     <h2 id="ladder-heading">How does it scale in your browser?</h2>
-    <p>The same query on registries of growing size, each generated, evaluated and checked in its own worker while the page stays usable.</p>
+    <p>The page runs the same query on registries of growing size. Each registry is generated, evaluated and checked in its own worker, so the page stays usable.</p>
     <div class="ladder-controls"><button id="ladder-stop" type="button" disabled>Stop</button><p id="ladder-status" class="status" role="status">Waiting for the first answer…</p></div>
     <div id="ladder" class="ladder-wrap"></div>
     <p id="ladder-summary" class="status"></p>
@@ -74,8 +74,8 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
     <ul class="limits">
       <li>A breadth-first search finds the same affected set, and this page runs one to confirm it. What Ergodis adds is the certificate that proves the rest safe.</li>
       <li>The registry is generated. The <a href="/ergodis/demos/real-dependencies">real dependency data</a> chapter runs the same rules on npm and Debian graphs.</li>
-      <li>The program reaches the evaluator as a prepared source of at most 8 MiB. This registry's is <span id="limit-bytes">a few MiB</span>, so a registry of more than about <span id="limit-packages">a third of a million</span> packages like it does not fit.</li>
-      <li>Each derived relation is sized before evaluation, up to 16,777,216 rows, and one instance's whole workspace stays within 64 MiB.</li>
+      <li>The evaluator accepts a prepared program source of at most 8 MiB. This registry's source is <span id="limit-bytes">a few MiB</span>, so a similar registry of more than about <span id="limit-packages">a third of a million</span> packages does not fit.</li>
+      <li>The evaluator sizes each derived relation before evaluation, up to 16,777,216 rows, and one instance's whole workspace stays within 64 MiB.</li>
       <li>Here the check takes longer than the evaluation it confirms.</li>
       <li>The page runs Ergodis compiled to WebAssembly, which is typically slower than the native builds measured on the Benchmarks page.</li>
     </ul>

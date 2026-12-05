@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>Who can reach the production database, and who cannot?</h1>
-    <p>Four rules over <span id="intro-accounts">tens of thousands of</span> generated accounts, in groups nested up to <span id="intro-depth">five</span> levels deep, give the exact access list for each of eight systems. The certificate proves that everyone else cannot get in.</p>
+    <p>The demo generates <span id="intro-accounts">tens of thousands of</span> accounts in groups nested up to <span id="intro-depth">five</span> levels deep. From four access rules, Ergodis computes exactly who can reach each of eight systems, and a certificate proves that no one else can.</p>
   </header>
 
   <section class="answer-part" aria-label="Audit a system against its policy">
@@ -50,14 +50,14 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
 
   <section class="part demo" aria-labelledby="check-heading">
     <h2 id="check-heading">Check the certificate</h2>
-    <p>An independent checker that shares no code with the evaluator follows every derivation, then applies all four rules to the claimed relations and requires every result to be in them. If it accepts, the access lists for all eight systems are exact. The page then checks a forged copy that hides one account.</p>
+    <p>An independent checker that shares no code with the evaluator follows every derivation, then applies all four rules to the claimed relations and checks that every result is already among them. If it accepts, the access lists for all eight systems are exact. The page then checks a forged copy that hides one account.</p>
     <div class="primary-actions"><button id="check" class="primary" type="button" disabled>Check the certificate</button></div>
     <div id="verdict" class="verdict-panel" aria-live="polite"></div>
   </section>
 
   <section class="part demo" aria-labelledby="fix-heading">
     <h2 id="fix-heading">What is the smallest fix?</h2>
-    <p>A fix must remove every production-database violation and keep every access right the company needs, such as on-call responders reaching the database. Evolve proposes sets drawn from eight candidate edits. Each set is evaluated with a fifth rule that collects the required rights still held, and its certificate is checked.</p>
+    <p>A fix must remove every production-database violation and keep every access right the company needs, such as on-call responders reaching the database. Evolve proposes sets drawn from eight candidate edits. Ergodis evaluates each set with a fifth rule that collects the required rights the edited organisation still holds, and checks the certificate.</p>
     <pre class="rules" aria-label="The fifth rule"><code>kept(U, X) :- required(U, X), can_access(U, X).</code></pre>
     <dl class="figures" aria-live="polite">
       <div><dt>edit sets evaluated and checked</dt><dd id="fix-trials">…</dd></div>
@@ -86,17 +86,17 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
       <li>The rules are positive. A policy that says "not" is applied on the page to the certified lists, not inside the rules.</li>
-      <li>Evolve searches the eight listed edits. The separate repair check must cover all 66,094 original facts of this frozen organisation, at unit deletion cost and with the policy and required rights fixed, before it can establish a minimum. A refused check establishes no minimum. Unequal costs, rule changes, other organisations and least collateral loss are outside that check. Its complete support families and certificates use additional bounded storage; exhausting a bound refuses the minimum claim.</li>
+      <li>Evolve searches the eight listed edits. A separate repair check establishes a minimum only when it covers all 66,094 original facts of this frozen organisation, with every deletion costing one and the policy and required rights held fixed. A refused check establishes no minimum. That check does not cover unequal costs, rule changes, other organisations or least collateral loss. Its complete support families and certificates need extra storage within fixed bounds, and if a bound runs out, the check refuses to claim a minimum.</li>
       <li>The organisation is generated, with two planted misconfigurations.</li>
-      <li>The program reaches the evaluator as a prepared source of at most 8 MiB; this one is <span id="limit-bytes">a few hundred KiB</span>.</li>
-      <li>Each derived relation is sized before evaluation, here <span id="limit-rows">one row per possible membership</span>, and one instance's evaluation workspace stays within 64 MiB. With the fix search's extra relation, that memory, not the source size, limits the organisation on this page.</li>
+      <li>The evaluator accepts a prepared program source of at most 8 MiB; this one is <span id="limit-bytes">a few hundred KiB</span>.</li>
+      <li>The evaluator sizes each derived relation before evaluation (here, <span id="limit-rows">one row per possible membership</span>), and one instance's evaluation workspace stays within 64 MiB. With the extra relation that the fix search adds, this memory limit, not the source size, sets the largest organisation the page can use.</li>
       <li>The page runs Ergodis compiled to WebAssembly, which is typically slower than the native builds measured on the Benchmarks page.</li>
     </ul>
   </section>
 
   <details class="part coda" id="coda">
     <summary><h2>What is the cheapest way in?</h2></summary>
-    <p>Reaching a system is one question; how cheaply an attacker can reach it is another. Give each step from a phished laptop an estimate in hours, and the cheapest effort to every system is a minimum defined in terms of itself, over a graph with cycles. Ergodis checks the values with an independent verifier before each update commits, and keeps them current as the graph changes. Soufflé 2.5 refuses this rule as aggregation inside a recursive cycle.</p>
+    <p>Reaching a system is one question; how cheaply an attacker can reach it is another. If each step from a phished laptop has an estimated cost in hours, the cheapest effort to reach each system is a minimum defined in terms of itself, over a graph with cycles. Ergodis keeps these values current as the graph changes, and an independent verifier checks them before each update commits. Soufflé 2.5 rejects this rule because it aggregates inside a recursive cycle.</p>
     <pre class="rules" aria-label="The recursive rule"><code>cost(laptop) = 0.
 cost(Y) = min over X of cost(X) + step(X, Y).</code></pre>
     <div class="primary-actions"><button id="cut" type="button" disabled>Rotate the deploy key pasted in the wiki</button></div>

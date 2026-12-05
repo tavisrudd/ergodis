@@ -14,11 +14,11 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>How strong is the circuit?</h1>
-    <p>Decoding explains one run and code distance measures the code on paper; this chapter asks the same question of the full measurement circuit, where faults can strike any gate, wire or measurement. <span id="question">Can up to five faults cause a logical error that no detector sees?</span></p>
+    <p>The decoding chapter explains one run, and the code distance chapter measures the code on paper. This chapter asks the same question of the full measurement circuit, where a fault can strike any gate, wire or measurement. <span id="question">Can up to five faults cause a logical error that no detector sees?</span></p>
   </header>
 
   <section class="answer-part" aria-label="Run the bounded search">
-    <p class="model-note">The circuit measures the 72-qubit code from the previous chapter for six rounds. Its fault model lists 17,244 possible single faults and 432 detectors. The code alone needs six errors for an undetected logical error; this asks whether the circuit that runs it is as strong.</p>
+    <p class="model-note">The circuit measures the 72-qubit code from the previous chapter for six rounds. Its fault model lists 17,244 possible single faults and 432 detectors. The code alone needs six errors for an undetected logical error; this search asks whether the circuit that runs it is as strong.</p>
     <div class="control-row">
       <label>Faults <input id="radius" type="number" value="5" min="1" max="8"></label>
       <label>Time budget, seconds <input id="limit" type="number" value="30" min="1" max="120"></label>
@@ -37,7 +37,7 @@
       <h2 class="chart-title">Roots still to explore</h2>
       <p class="legend"><span class="race-key control">Search on the full model</span><span class="race-key">Checked retraction, then search</span></p>
       <div id="chart" class="race-chart"></div>
-      <p class="status">The search grows every candidate set from one starting fault, called a root. A root is done when every set of up to the chosen number of faults that starts from it has been tried. Roots differ in cost, so the count is exact coverage, not a time estimate.</p>
+      <p class="status">The search grows every candidate set from one starting fault, called a root. A root is done when every set of up to the chosen number of faults that starts from it has been tried. Roots differ in cost, so the count measures exact coverage and does not estimate the time left.</p>
       <details class="more"><summary>Candidate sets checked</summary><div id="workchart" class="race-chart"></div></details>
     </div>
   </section>
@@ -68,7 +68,7 @@
         <tr data-solver="CP-SAT" data-limit="30"><td>CP-SAT</td><td>Recorded, native</td><td>Unresolved at 30 s</td></tr>
       </tbody>
     </table></div>
-    <p class="status">The recorded solvers ran natively on the same host class with the same 30-second budget. <a href="/ergodis/circuit-benchmark-results.json" target="_blank" rel="noopener">Recorded results</a>. More comparisons are on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
+    <p class="status">The recorded solvers ran natively on the same host class with the same 30-second budget, and <a href="/ergodis/circuit-benchmark-results.json" target="_blank" rel="noopener">their results</a> are recorded in JSON. More comparisons are on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
   </section>
 
   <section class="part" aria-labelledby="limits-heading">

@@ -62,11 +62,11 @@ function repairPlan(c, r) {
     return `<td class="num">${counts[i].ways[k]}</td>`;
   }).join('')}<td class="num">${counts[i].skipped}</td></tr>`).join('');
   $('r-plan').innerHTML = `<h3>${answer.scheduled} of ${owner.length} repairs</h3>
-    <p>With ${net} GB of network transfer and ${disk} minutes of disk time. No plan finishes more.</p>
+    <p>No plan finishes more repairs with ${net} GB of network transfer and ${disk} minutes of disk time.</p>
     <div class="whatif"><button type="button" data-dc="1" data-dr="0"${at(1, 0) === null ? ' disabled' : ''}>Add ${STEPS[0]} GB</button><button type="button" data-dc="0" data-dr="1"${at(0, 1) === null ? ' disabled' : ''}>Add ${STEPS[1]} disk minutes</button></div>
     <p class="effect">${effect(at(1, 0), `${STEPS[0]} more GB`)} ${effect(at(0, 1), `${STEPS[1]} more minutes`)}</p>
     <table class="methods"><tr><th>Repair</th><th class="num">Local</th><th class="num">Mixed</th><th class="num">Remote</th><th class="num">Skipped</th></tr>${rowsHtml}</table>
-    ${missing.length ? `<p class="footnote">n/a: ${[...new Set(missing)].join('; ')}. It is not a zero.</p>` : ''}
+    ${missing.length ? `<p class="footnote">n/a marks a way a repair cannot run, not a zero: ${[...new Set(missing)].join('; ')}.</p>` : ''}
     <div class="usage">${[['Network', used[0], net, 'GB'], ['Disk time', used[1], disk, 'min']].map(([name, value, cap, unit]) => `<div><span>${name}: ${value} of ${cap} ${unit} used</span><span class="bar"><span style="width:${cap ? Math.min(100, 100 * value / cap) : 0}%"></span></span></div>`).join('')}</div>
     <p class="badge">Plan replayed: it fits both budgets and finishes ${answer.scheduled} repairs.</p>`;
 }
@@ -126,7 +126,7 @@ async function prepareRepairs() {
     $('r-query').textContent = ms(result.query_output_ms);
     $('r-checked').textContent = replayed === repairAnswers.length && result.witnesses_verified ? 'All' : `${count(replayed)} of ${count(repairAnswers.length)}`;
     $('r-solves').innerHTML = `A solver answers one budget per run: this map would take <strong>${count(repairAnswers.length)}</strong> separate solves.`;
-    $('r-status').textContent = `One table, ${count(repairAnswers.length)} exact answers, each with its own plan.`;
+    $('r-status').textContent = `One table gives ${count(repairAnswers.length)} exact answers, each with its own plan.`;
     $('r-result').hidden = false;
     drawRepairMap();
     document.documentElement.dataset.ready = 'true';
@@ -285,11 +285,11 @@ function rolloutPlan(c, r) {
   };
   const ordinary = p.ordinary.length;
   $('o-plan').innerHTML = `<h3>${gap ? `${p.lower}–${p.rounds}` : p.rounds} rounds</h3>
-    <p>With ${budgetName(budget)}. No plan can take fewer than ${plural(p.bound, 'round')}: ${escape(p.reason)}. ${proof}</p>
+    <p>The budget is ${budgetName(budget)}. No plan can take fewer than ${plural(p.bound, 'round')}: ${escape(p.reason)}. ${proof}</p>
     <div class="whatif"><button type="button" data-dc="1" data-dr="0"${neighbour(0) ? '' : ' disabled'}>Add one runner</button><button type="button" data-dc="0" data-dr="1"${neighbour(1) ? '' : ' disabled'}>Add one deploy slot</button></div>
     <p class="effect">${effect(0)} ${effect(1)}</p>
     <p>Ready-order scheduling takes ${plural(ordinary, 'round')}; the Ergodis plan takes ${p.rounds}. ${ordinary > p.rounds ? `A different order saves ${plural(ordinary - p.rounds, 'round')}.` : 'Here the simple order is already as short.'} ${chain.length === p.rounds ? `A chain of ${chain.length} tasks that must run one after another sets this length, so more resources cannot shorten it.` : ''}</p>
-    <p class="badge">${p.problem === null ? `Both schedules replayed: every task runs once, after its dependencies, within ${budgetName(budget)}.` : `Replay failed: ${escape(p.problem)}.`}</p>`;
+    <p class="badge">${p.problem === null ? `Both schedules pass replay: every task runs once, after its dependencies, within ${budgetName(budget)}.` : `Replay failed: ${escape(p.problem)}.`}</p>`;
   $('o-schedules').innerHTML = `<h3>The two schedules, round by round</h3>
     <div class="task-legend"><span><i data-kind="rebuild"></i>Rebuild</span><span><i data-kind="deploy"></i>Redeploy</span></div>
     <div class="schedule-pair"><div><h4>Ready order · ${plural(ordinary, 'round')}</h4>${schedule(p.ordinary)}</div><div><h4>Ergodis · ${plural(p.rounds, 'round')}</h4>${schedule(p.batches)}</div></div>`;

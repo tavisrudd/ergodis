@@ -37,7 +37,7 @@ async function reuse() {
     const { result } = await client.surface(budgets());
     $('reuse-map').innerHTML = heatmapSvg(result.answers).svg;
     const each = 1000 * result.query_output_ms / result.answers.length;
-    $('reuse-note').textContent = `Prepared once in ${ms(result.build_ms)}, then ${count(result.answers.length)} budgets at about ${each < 10 ? each.toFixed(1) : Math.round(each)} µs each, every plan replayed.`;
+    $('reuse-note').textContent = `Preparation took ${ms(result.build_ms)}; the table then answered ${count(result.answers.length)} budgets at about ${each < 10 ? each.toFixed(1) : Math.round(each)} µs each, and every plan was replayed.`;
   } finally { client.close(); }
 }
 
@@ -55,7 +55,7 @@ async function check() {
         const kept = (await composer.compose(compositionRequest(label => !label.values[shortcut.kind]))).result.cost;
         rows.push(`<div class="verdict refuted"><b>Refuted</b><span>${escape(shortcut.title)}</span><small>It loses the cheapest repair: trusting it costs ${kept} reads instead of ${best}.</small></div>`);
       } else if (transition.outcome === 'Admitted') {
-        rows.push(`<div class="verdict admitted"><b>Proved safe</b><span>${escape(shortcut.title)}</span><small>All ${count(PLANS)} read plans checked; the search shrinks with the same answer.</small></div>`);
+        rows.push(`<div class="verdict admitted"><b>Proved safe</b><span>${escape(shortcut.title)}</span><small>All ${count(PLANS)} read plans were checked; the search shrinks and gives the same answer.</small></div>`);
       } else rows.push(`<div class="verdict"><b>Unchecked</b><span>${escape(shortcut.title)}</span><small>The check did not finish within its budget.</small></div>`);
     }
     $('check-verdicts').innerHTML = rows.join('');

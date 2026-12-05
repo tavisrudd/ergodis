@@ -111,12 +111,12 @@
     <p class="eyebrow">Refinement types</p>
     <h1>Check Liquid refinement types in your browser</h1>
     <p class="lede">
-      This page checks refinement-type obligations in a browser WebAssembly (WASM) worker. An obligation
-      can combine linear integer arithmetic
-      (<code>len(append(xs, ys)) == len(xs) + len(ys)</code>, <code>2*mid &lt;= lo + hi</code>,
-      <code>bal_a' + bal_b' == bal_a + bal_b</code>), integer difference bounds, uninterpreted measures
-      and Boolean connectives: the SMT-LIB logic <code>QF_UFLIA</code>, quantifier-free linear integer
-      arithmetic with uninterpreted functions. The solver for all of <code>QF_UFLIA</code> and its
+      This page checks refinement-type obligations in a WebAssembly (WASM) worker in your browser. An
+      obligation can combine linear integer arithmetic, integer difference bounds, uninterpreted measures
+      and Boolean connectives, which together make up the SMT-LIB logic <code>QF_UFLIA</code>:
+      quantifier-free linear integer arithmetic with uninterpreted functions. Typical obligations are
+      <code>len(append(xs, ys)) == len(xs) + len(ys)</code>, <code>2*mid &lt;= lo + hi</code> and
+      <code>bal_a' + bal_b' == bal_a + bal_b</code>. The solver for all of <code>QF_UFLIA</code> and its
       independent certificate verifier add about 155 KiB gzipped to the WebAssembly bundle.
     </p>
   </header>
@@ -236,8 +236,8 @@
         </div>
         <p class="err-msg" id="smt-err" hidden></p>
         <p class="muted" style="margin-top:.75rem">
-          Runs <code>runSmtLib</code> in the WebAssembly worker with Ergodis's CDCL(T) solver: conflict-driven
-          clause learning over theory solvers. It learns Boolean clauses at the first unique implication point (1-UIP)
+          The button runs <code>runSmtLib</code> in the WebAssembly worker with Ergodis's CDCL(T) solver,
+          which performs conflict-driven clause learning over theory solvers. It learns Boolean clauses at the first unique implication point (1-UIP)
           and uses an incremental exact-rational simplex and congruence closure for equality with uninterpreted
           functions (EUF). Every unsat certificate and sat model is independently checked.
         </p>
@@ -257,18 +257,18 @@
   <details>
     <summary>What this kernel decides, and where Z3 is still needed</summary>
     <p class="muted">
-      This kernel decides <code>QF_UFLIA</code> (uninterpreted functions + linear integer arithmetic).
+      This kernel decides <code>QF_UFLIA</code>, linear integer arithmetic with uninterpreted functions.
       Tabs 1–3 check single obligations by case splitting, with exact-rational Dual Simplex, integer
       branch-and-bound, and an optimized <code>QF_UFIDL</code> difference-logic fast path. Tab 4 runs
-      incremental SMT-LIB2 (<code>push</code>/<code>pop</code>) through CDCL(T) search: activity-ordered
-      decisions with restarts, one incremental exact simplex per input checked after every propagation,
-      Farkas conflict lemmas, and integer splits that move to a row's integer part when one term keeps
-      splitting. Every <code>unsat</code> answer is checked by an independent verifier that replays the
+      incremental SMT-LIB2 scripts, with <code>push</code> and <code>pop</code>, through a CDCL(T) search.
+      The search orders decisions by activity and restarts, keeps one incremental exact simplex per input
+      and checks it after every propagation, learns Farkas conflict lemmas, and moves an integer split to
+      a row's integer part when one term keeps splitting. Every <code>unsat</code> answer is checked by an independent verifier that replays the
       theory lemmas, the splits and the learned-clause trace, and every <code>sat</code> model is checked
       too. The whole core WebAssembly bundle is about 754 KiB gzipped, of which
       <code>ergodis-ufidl</code> adds about 155 KiB. Unsupported input, such as <code>div</code>, <code>mod</code> or integers
-      beyond 64 bits, is refused rather than answered. Quantifiers, arrays, bitvectors, strings, and nonlinear
-      arithmetic remain outside scope (use Z3), and Z3 also still decides many integer-heavy
+      beyond 64 bits, is refused rather than answered. Quantifiers, arrays, bitvectors, strings and nonlinear
+      arithmetic are out of scope; use Z3 for them. Z3 also still decides many integer-heavy
       <code>QF_UFLIA</code> problems that this kernel cannot.
     </p>
   </details>
@@ -528,7 +528,7 @@
         id: 'bsearch',
         label: 'Binary search',
         title: 'Binary search midpoint & array bounds',
-        desc: 'Proves the midpoint stays inside [lo, hi] and safely indexes arr[mid] via QF_UFLIA Dual Simplex.',
+        desc: 'The solver proves, with QF_UFLIA dual simplex, that the midpoint stays inside [lo, hi] and safely indexes arr[mid].',
         bugLabel: 'Inject buggy midpoint (mid = hi + 1)',
         fixLabel: 'Fix midpoint (mid = floor((lo + hi) / 2))',
         linesOk: [
@@ -559,7 +559,7 @@
         id: 'ledger',
         label: 'Ledger transfer & fee split',
         title: 'Ledger conservation of funds & fee rounding',
-        desc: 'Requires general linear arithmetic (QF_LIA): proves total balance is conserved and net >= fee.',
+        desc: 'This example needs general linear arithmetic (QF_LIA). The solver proves that the total balance is conserved and that net >= fee.',
         bugLabel: 'Inject fee bug (drop 2*fee <= amt)',
         fixLabel: 'Restore fee bound (2*fee <= amt)',
         linesOk: [
@@ -591,7 +591,7 @@
         id: 'stencil',
         label: 'Compiler bounds-check elimination',
         title: 'JIT loop bounds-check elimination',
-        desc: 'Proves every array access in dst[i] = src[i] + src[i+1] is safe so the compiler can delete all 3 runtime checks.',
+        desc: 'The solver proves that every array access in dst[i] = src[i] + src[i+1] is safe, so the compiler can delete all 3 runtime checks.',
         bugLabel: 'Inject off-by-one (len(src) == n)',
         fixLabel: 'Fix precondition (len(src) == n + 1)',
         linesOk: [
@@ -746,7 +746,7 @@
         id: 'midpoint',
         label: 'midpoint(lo, hi)',
         title: 'Inferring bounds on binary-search midpoint',
-        desc: 'Tests 6 candidate qualifiers against 0 <= lo <= hi and 2*v <= lo + hi <= 2*v + 1.',
+        desc: 'Ergodis tests 6 candidate qualifiers against 0 <= lo <= hi and 2*v <= lo + hi <= 2*v + 1.',
         code: 'fun midpoint(lo, hi) -> {v: Int | ???}:\n  # pre: 0 <= lo && lo <= hi\n  # body: floor((lo + hi) / 2)',
         assumptions: '0 <= lo\nlo <= hi\n2*v <= lo + hi\nlo + hi <= 2*v + 1',
         qualifiers: ['v >= 0', 'v >= lo', 'v <= hi', 'v < hi', '2*v <= lo + hi', 'v == lo'],
@@ -794,7 +794,7 @@
       document.getElementById('infer-quals').innerHTML = rowsHtml.join('');
       document.getElementById('infer-type').textContent = `{ v | ${kept.join(' && ') || 'true'} }`;
       document.getElementById('infer-timing').textContent =
-        `Checked ${curInfer.qualifiers.length} qualifiers in ${totalMs.toFixed(1)} ms total (${kept.length} proved & verified, ${curInfer.qualifiers.length - kept.length} refuted with counterexamples).`;
+        `Checked ${curInfer.qualifiers.length} qualifiers in ${totalMs.toFixed(1)} ms total (${kept.length} proved and verified, ${curInfer.qualifiers.length - kept.length} refuted with counterexamples).`;
     }
 
     // =========================================================================
@@ -978,7 +978,7 @@
       {
         id: 'cdcl_diamond',
         label: 'CDCL(T) Boolean + LIA diamond',
-        desc: 'Combines Boolean disjunctions with linear integer bounds so the CDCL(T) loop learns 1-UIP theory lemmas instead of brute-force case splitting.',
+        desc: 'This script combines Boolean disjunctions with linear integer bounds, so the CDCL(T) loop learns 1-UIP theory lemmas instead of splitting cases by brute force.',
         script: `; CDCL(T) Boolean + linear integer arithmetic diamond
 (set-logic QF_UFLIA)
 (declare-const a Int)
@@ -1011,7 +1011,7 @@
       {
         id: 'lease_bmc',
         label: 'Mini BMC: lease fencing',
-        desc: '2-step bounded model check of a distributed lease protocol: proves stale writes are rejected with fencing tokens (unsat), then shows a concrete stale-write bug when the guard is removed (sat).',
+        desc: 'This script runs a 2-step bounded model check of a distributed lease protocol. It proves that fencing tokens reject stale writes (unsat), then shows a concrete stale-write bug when the guard is removed (sat).',
         script: `; Bounded model check (2 steps): distributed lease fencing
 (set-logic QF_UFLIA)
 (declare-const expA Int)
@@ -1047,7 +1047,7 @@
       {
         id: 'schedule_uf',
         label: 'Scheduling + uninterpreted cost',
-        desc: 'Non-overlapping job scheduling with Boolean ordering choices, integer deadlines, and uninterpreted function congruence.',
+        desc: 'This script schedules jobs without overlap, using Boolean ordering choices, integer deadlines and uninterpreted function congruence.',
         script: `; Non-overlapping 2-job schedule + uninterpreted cost(job)
 (set-logic QF_UFLIA)
 (declare-const s1 Int)

@@ -45,7 +45,7 @@
   </section>
 
   <section id="scene-rollout" role="tabpanel" aria-labelledby="tab-rollout" hidden>
-    <p class="scene-intro">A core library is vulnerable. Every affected package must be rebuilt after the affected packages it depends on, and every affected service redeployed after its rebuild. Rebuilds need a build runner, redeploys a deploy slot, and each task takes one round. How many rounds does the rollout take?</p>
+    <p class="scene-intro">A core library is vulnerable. Every affected package must be rebuilt after the affected packages it depends on, and every affected service redeployed after its rebuild. Each rebuild needs a build runner, each redeploy needs a deploy slot, and every task takes one round. How many rounds does the rollout take?</p>
     <div class="rollout-controls">
       <label for="teams">Teams <input id="teams" type="range" min="0" max="2" step="1" value="0"></label><output id="teams-value" for="teams">1</output>
       <label for="services">Services per team <input id="services" type="range" min="0" max="8" step="1" value="2"></label><output id="services-value" for="services">6</output>
@@ -75,8 +75,8 @@
   <section class="part">
     <h2>What was checked</h2>
     <ul class="limits">
-      <li>Every plan on both maps was replayed in this page against the original input: for the repairs, each repair runs at most once and the plan fits both budgets; for the rollout, every task runs once, after the tasks it depends on, within the round's runners and slots.</li>
-      <li>For the rollout, each lower bound was recomputed here. A plan is called shortest only when it meets that bound or the exact search ruled out every shorter plan.</li>
+      <li>This page replays every plan on both maps against the original input. For the repairs, the replay confirms that each repair runs at most once and that the plan fits both budgets. For the rollout, it confirms that every task runs once, after the tasks it depends on, within that round's runners and slots.</li>
+      <li>For the rollout, this page also recomputes each lower bound. A plan is called shortest only when it meets that bound or the exact search ruled out every shorter plan.</li>
       <li>The rollout's tasks come from the certified affected set: a package is rebuilt only if the certificate derives it as affected.</li>
     </ul>
   </section>
@@ -91,7 +91,7 @@
     <h2>Limits</h2>
     <ul class="limits">
       <li>The repair table pays off when there are few kinds of load. Here 240 repairs come in three kinds; thousands of distinct loads would make the table large.</li>
-      <li>Two, or at most three, resources vary. Each added resource multiplies the number of budgets to prepare.</li>
+      <li>The method handles two, or at most three, varying resources. Each added resource multiplies the number of budgets to prepare.</li>
       <li>For one budget, a direct solve is cheaper than preparing every budget.</li>
       <li>The rollout's exact search takes up to <span id="limit-tasks">63</span> tasks and keeps up to <span id="limit-states">524,288</span> sets of finished tasks. Past either limit, each budget gets a replayed schedule and a lower bound, shown as a range.</li>
     </ul>

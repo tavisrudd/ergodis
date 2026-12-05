@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question start-hero">
     <h1>An exact, structure-compiling solver and reasoning engine in Rust, with independent verification.</h1>
-    <p>Ergodis is an exact solver and reasoning engine in Rust. It covers problems usually split across <strong>MILP / CP-SAT</strong> (mixed-integer linear programming and constraint programming, for discrete optimization and scheduling), <strong>Datalog</strong> (recursive graph queries and policy audits) and <strong>structured SAT / SMT</strong> (Boolean satisfiability and satisfiability modulo theories), as well as algebraic domains such as coding theory and quantum error correction. It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables and clauses, and proves every proposed shortcut safe before the search uses it. Each answer comes back in the original problem’s terms, with a certificate that an independent checker verifies.</p>
+    <p>Ergodis is an exact solver and reasoning engine in Rust. It covers problems that are usually split across several kinds of tool: <strong>mixed-integer linear programming (MILP)</strong> and <strong>constraint programming</strong> solvers such as CP-SAT for discrete optimization and scheduling, <strong>Datalog</strong> engines for recursive graph queries and policy audits, and <strong>Boolean satisfiability (SAT)</strong> and <strong>satisfiability modulo theories (SMT)</strong> solvers for structured constraint problems. It also covers algebraic domains such as coding theory and quantum error correction. It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables and clauses, and proves every proposed shortcut safe before the search uses it. Each answer comes back in the original problem’s terms, with a certificate that an independent checker verifies.</p>
     <div class="hero-actions">
       <a class="hero-cta primary" href="/ergodis/demos/repair">Start the interactive tour →</a>
       <a class="hero-cta" href="/ergodis/docs">Docs</a>
@@ -223,7 +223,7 @@
 
   <section class="part" aria-labelledby="measured-heading">
     <h2 id="measured-heading">Selected comparisons</h2>
-    <p>Timed from loaded input to answer on the same machine and inputs, computed live from the benchmark data (losses included).</p>
+    <p>Each time runs from loaded input to answer, on the same machine and inputs. The page computes these rows live from the benchmark data, losses included.</p>
     <div id="measured" class="measured"><p class="idea-note">Loading comparisons…</p></div>
     <p class="measured-link"><a href="/ergodis/demos/benchmarks">Every comparison, with charts and method →</a></p>
   </section>

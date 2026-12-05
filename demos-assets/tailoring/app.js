@@ -502,7 +502,7 @@ function body(key) {
   const [qi, li] = key.split(':').map(Number), mark = markOf(qi, li);
   const verdict = li === 0 || !trusted() || r.independent ? '' : r.wrong
     ? `<p class="verdict wrong">Wrong if trusted: the original problem’s answer is ${r.truth.toLowerCase()}.</p>`
-    : '<p class="verdict">Agrees with level 1, but nothing proves it: the shortcut was refuted.</p>';
+    : '<p class="verdict">This answer agrees with level 1, but nothing proves it: the shortcut was refuted.</p>';
   return `<p class="answer-big"><b class="mark ${mark}" aria-hidden="true">${MARK[mark]}</b>${r.answer}</p>
     ${r.detail ? `<p>${r.detail}</p>` : ''}${verdict}<p class="answer-cost">${r.costLine}</p>`;
 }
@@ -552,7 +552,7 @@ const allKeys = (levels = [0, 1, 2, 3]) => QUESTIONS.flatMap((_, qi) => levels.m
 
 $('run-all').addEventListener('click', () => guarded(async () => {
   await runCells(allKeys(), 'Asking');
-  $('ledger-status').textContent = `Every answerable cell asked; ${[...results.values()].filter(r => !r.error).length} answered.`;
+  $('ledger-status').textContent = `Every answerable cell has been asked, and ${[...results.values()].filter(r => !r.error).length} answered.`;
   document.documentElement.dataset.allRun = 'true';
 }));
 
@@ -595,7 +595,7 @@ function renderCards() {
     $('level-4-text').textContent = `The cheapest cost and every cheapest plan for ${patterns}, at these read costs.${by}`;
     $('size-4').textContent = t ? `${keys} entries · ${count(t.stored)} plans · ${bytes(t.bytes)}` : `${keys} entries · …`;
   } else {
-    $('level-4-text').textContent = `For ${patterns}, the read counts by fragment kind of each plan no other plan beats on every kind, so any cost per kind is minimised at lookup.${by}`;
+    $('level-4-text').textContent = `The read counts by fragment kind for ${patterns}, kept for every plan that no other plan beats on every kind, so lookup can minimise any cost per kind.${by}`;
     $('size-4').textContent = t ? `${keys} entries · ${count(t.stored)} count mixes · ${bytes(t.bytes)}` : `${keys} entries · …`;
   }
   $('legend-wrong').hidden = !trusted();
@@ -603,8 +603,8 @@ function renderCards() {
     ? 'A refuted shortcut trusted anyway carries no guarantee: an answer that agrees with the original problem does so by luck, for this block and these costs only.'
     : 'A shortcut’s proof names one lost block and one cost setting, so a new block or new costs repeat the check. The check never reads costs, so here it always passes again.';
   $('close-tail').textContent = trusted()
-    ? 'the cells marked wrong show the answers a refuted shortcut gives when it is trusted anyway.'
-    : 'the last two rows show the wrong answers a tailored search gives when asked anyway.';
+    ? 'The cells marked wrong show the answers a refuted shortcut gives when it is trusted anyway.'
+    : 'The last two rows show the wrong answers a tailored search gives when asked anyway.';
   renderChecked(t);
 }
 
@@ -662,7 +662,7 @@ async function prepare({ changedShortcut }) {
   selected = '0:3';
   renderLedger();
   $('answer').innerHTML = panel('0:3', body('0:3'));
-  $('ledger-status').textContent = trusted() ? 'Every answerable cell asked as if the shortcut were trusted. Select any cell.' : 'Question 1 asked at every level, and the table’s column refreshed. Select any cell.';
+  $('ledger-status').textContent = trusted() ? 'Every answerable cell has been asked as if the shortcut were trusted. Select any cell.' : 'Question 1 has been asked at every level, and the table’s column has been refreshed. Select any cell.';
 }
 document.querySelector('.choices').addEventListener('click', event => {
   const chip = event.target.closest('button.pick');
@@ -695,7 +695,7 @@ try {
   });
   selected = '0:3'; renderLedger();
   $('answer').innerHTML = panel('0:3', body('0:3'));
-  $('ledger-status').textContent = 'Question 1 asked at every level. Select any cell.';
+  $('ledger-status').textContent = 'Question 1 has been asked at every level. Select any cell.';
   $('run-all').disabled = false;
   document.documentElement.dataset.ready = 'true';
   // The other shortcuts' verdicts, for their chips.

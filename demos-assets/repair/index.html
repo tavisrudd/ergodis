@@ -14,8 +14,8 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>Which fragments should you read to rebuild a lost block?</h1>
-    <p class="timing-scope">Live composition timing: clock includes JSON.</p>
-    <p><strong>Problem class:</strong> exact discrete optimization over linear constraints, usually given to a mixed-integer linear programming (MILP) solver or a SAT solver with XOR constraints. A disk failed. Each surviving disk holds two parity fragments, and the lost block is the XOR of some set of them. The read plans multiply with every disk; by compiling the linear structure up front, the exact search for the cheapest plan grows only linearly.</p>
+    <p class="timing-scope">The live timings on this page include JSON conversion.</p>
+    <p><strong>Problem class:</strong> exact discrete optimization over linear constraints, usually given to a mixed-integer linear programming (MILP) solver or a SAT solver with XOR constraints. A disk failed. Each surviving disk holds two parity fragments, and the lost block is the XOR of some set of them. The number of read plans multiplies with every disk, but Ergodis compiles the linear structure up front, so its exact search for the cheapest plan grows only linearly.</p>
   </header>
 
   <section class="demo" aria-labelledby="stripe-heading">
@@ -44,7 +44,7 @@
 
   <section class="part" aria-labelledby="scaling-heading">
     <h2 id="scaling-heading">How fast do plans and steps grow?</h2>
-    <p>Both lines count on the same logarithmic scale; each step up the axis is ten times more. Read plans multiply by four with every disk added. Ergodis never lists them: it tracks the eight-bit XOR a partial plan has built so far, so its steps grow with the number of disks times 256 patterns.</p>
+    <p>Both lines share one logarithmic scale, so each step up the axis is ten times more. Read plans multiply by four with every disk added. Ergodis never lists them: it tracks the eight-bit XOR a partial plan has built so far, so its steps grow with the number of disks times 256 patterns.</p>
     <div class="legend"><span><span class="swatch" style="background:var(--c-muted)"></span>Possible read plans</span><span><span class="swatch" style="background:var(--c-accent)"></span>Search steps Ergodis took</span></div>
     <div id="scaling" class="chart"><p class="status">Solving every stripe size…</p></div>
     <details class="more"><summary>Table view</summary><table id="scaling-table" class="methods"></table></details>
@@ -62,11 +62,11 @@
     <h2 id="compare-heading">Compared with other solvers</h2>
     <div class="edge">
       <div><h3>A general solver</h3>
-        <p>Models each fragment as a yes-or-no variable with eight XOR constraints, then searches: it branches on fragments, prunes, and must rule out every cheaper combination before it can call an answer the minimum.</p>
+        <p>A general solver models each fragment as a yes-or-no variable with eight XOR constraints, then searches: it branches on fragments, prunes, and must rule out every cheaper combination before it can call an answer the minimum.</p>
         <ul><li>Its work depends on how well branching and pruning go, so it can vary sharply between instances.</li><li>Proving the minimum is often the expensive part.</li></ul></div>
       <div class="ours"><h3>Ergodis</h3>
-        <p>Notices that every partial plan leaves only one of 256 possible XOR patterns. It folds the disks in one at a time, keeping the cheapest way to reach each pattern, so it never branches.</p>
-        <ul><li>Work is a fixed product: <span id="edge-disks">64</span> disks × 256 patterns × 4 read choices. You can predict it before running.</li><li>The finished table is the proof of the minimum, and it hands back the plan that attains it.</li></ul></div>
+        <p>Ergodis notices that every partial plan leaves only one of 256 possible XOR patterns. It folds the disks in one at a time, keeping the cheapest way to reach each pattern, so it never branches.</p>
+        <ul><li>The work is a fixed product: <span id="edge-disks">64</span> disks × 256 patterns × 4 read choices. You can predict it before running.</li><li>The finished table is the proof of the minimum, and it hands back the plan that attains it.</li></ul></div>
     </div>
     <div class="claim" data-claim="application-operations" data-row="Graph-code search, lift 50,000" data-relation="related" data-note="Both solvers prove that a large graph code has no nonzero error of weight four, an XOR problem of the same kind as this stripe."></div>
   </section>

@@ -58,7 +58,7 @@ async function load() {
     figures('figures', [['Projects', fmt(t.repositories)], ['Project versions', fmt(t.snapshots)], ['Package version entries', fmt(t.components)], ['Dependency links', fmt(t.edges)]]);
     $('lead').textContent = `Loaded ${fmt(t.repositories)} projects at ${fmt(t.snapshots)} versions: ${fmt(t.components)} package version entries and ${fmt(t.edges)} dependency links, with publish dates for ${fmt(t.dated)} entries.`;
     $('rates-answer').textContent = `Deprecated versions match a known advisory ${times(ratio('deprecated'))} as often as the average entry. Old versions do not, across packages: stale entries match ${times(ratio('stale'))} as often, and dormant packages ${times(ratio('dormant'))}. `
-      + `Within one package age does tell: where a package's oldest and newest pinned versions match at different rates, the oldest matches more often in ${fmt(w.older)} of ${fmt(w.older + w.newer)} packages. `
+      + `Within one package, age does tell: where a package's oldest and newest pinned versions match at different rates, the oldest matches more often in ${fmt(w.older)} of ${fmt(w.older + w.newer)} packages. `
       + 'Dormant and fresh code point at threats an advisory cannot show: abandonment, takeover and hijacked releases.';
     table('rates', rates.map(r => ({signal: LABELS[r.signal], entries: fmt(r.entries), 'share of dated entries': r.signal === 'all' ? '100%' : pct(r.entries / base.entries),
       'match an advisory': pct(r.advisory_rate), 'compared with all': r.signal === 'all' ? '' : times(ratio(r.signal))})),
@@ -95,7 +95,7 @@ async function run() {
     const result = state.result = await state.db.call('check', {bit: mask, certificate: answer.certificate});
     const inv = result.inventory, carrying = inv.filter(r => r.carrying), direct = inv.reduce((a, r) => a + r.direct, 0), directCarrying = inv.reduce((a, r) => a + r.direct_carrying, 0);
     $('carry-answer').textContent = `${plural(seeds, 'package version entry is a concern', 'package version entries are concerns')}; through ${fmt(directCarrying)} of ${fmt(direct)} direct dependencies they reach ${fmt(carrying.length)} of ${fmt(inv.length)} project versions. `
-      + `Ergodis evaluated the rules over ${fmt(links)} dependency links in ${ms(answer.evaluateMs)} and the certificate checked in ${ms(checked.checkMs)} on this device, so changing the policy gives a new proved answer at once.`;
+      + `Ergodis evaluated the rules over ${fmt(links)} dependency links in ${ms(answer.evaluateMs)}, and the certificate check took ${ms(checked.checkMs)} on this device, so changing the policy gives a new proved answer at once.`;
     figures('carry-figures', [['Concerns', fmt(seeds), true], ['Entries depending on one', fmt(result.carrying - seeds)], ['Project versions reached', `${fmt(carrying.length)} of ${fmt(inv.length)}`],
       ['Direct dependencies bringing one in', `${fmt(directCarrying)} of ${fmt(direct)}`], ['Rules evaluated', ms(answer.evaluateMs)]]);
     checks('checks', [
@@ -136,7 +136,7 @@ async function attribute(snapshot) {
 async function explain(row) {
   const nodes = await state.db.call('chain', {bit: state.mask, start: row.component});
   const last = nodes.length - 1;
-  $('path-caption').textContent = `${row.name} @ ${row.version}: a shortest chain to a concern, ${plural(last, 'link')}. Each link is in the original graph and each entry is in the checked set.`;
+  $('path-caption').textContent = `A shortest chain from ${row.name} @ ${row.version} to a concern has ${plural(last, 'link')}. Each link is in the original graph and each entry is in the checked set.`;
   $('path').replaceChildren(...nodes.map((n, i) => {
     // Name and role share the grid row; the details take a full-width second line.
     const li = el('li', undefined, i === last ? 'node hit' : 'node'), detail = [`published ${day(n.published)}`];
@@ -187,9 +187,9 @@ function renderPlan() {
   figures('plan-figures', [['Upgraded by Ergodis', fmt(s.answer.scheduled), true], ['Upgraded cheapest-first', fmt(s.greedy)], ['Projects that can halve their concerns', fmt(p.jobs.length)], ['Projects that cannot', fmt(p.stuck)]]);
   $('plan-answer').textContent = `Within ${fmt(changes * CHANGE_STEP)} package-version changes and ${plural(majors, 'major-version upgrade')}, Ergodis upgrades ${fmt(s.answer.scheduled)} of ${fmt(p.jobs.length)} projects that can halve their concerns, and the table proves no plan upgrades more; cheapest-first upgrades ${fmt(s.greedy)}. `
     + `One table built in ${ms(f.surfaceMs)} answers all ${fmt(f.grid.length)} budgets on the map. `
-    + (f.wins ? `At ${fmt(f.wins)} of them the exact choice upgrades more projects than cheapest-first, by up to ${plural(f.maxGap, 'project')}; at the rest both reach the most possible.` : 'At every one cheapest-first happens to reach the most possible; only the table proves it.');
+    + (f.wins ? `At ${fmt(f.wins)} of them the exact choice upgrades more projects than cheapest-first, by up to ${plural(f.maxGap, 'project')}; at the rest both reach the most possible.` : 'At every one, cheapest-first happens to reach the most possible, but only the table proves it.');
   $('selected-title').textContent = `${plural(s.answer.scheduled, 'upgrade')} within this budget`;
-  $('selected-summary').textContent = gap > 0 ? `${plural(gap, 'more project')} than cheapest-first.` : 'The same count as cheapest-first.';
+  $('selected-summary').textContent = gap > 0 ? `That is ${plural(gap, 'more project')} than cheapest-first.` : 'That is the same count as cheapest-first.';
   $('usage').replaceChildren(...[[0, 'Package-version changes', CHANGE_STEP], [1, 'Major-version upgrades', 1]].map(([i, label, scale]) => {
     const row = el('div'), bar = el('div', undefined, 'bar'), fill = el('span');
     fill.style.width = `${s.capacity[i] ? 100 * s.replayed.used[i] / s.capacity[i] : 0}%`;

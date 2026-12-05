@@ -55,7 +55,7 @@ async function evaluate() {
   state = { result, read, summary };
   $('fig-evaluate').textContent = ms(result.evaluateMs);
   $('limit-bytes').textContent = size(result.sourceBytes);
-  $('audit-status').textContent = `${plural(result.certificate.fact_count, 'fact')} in; the rules derive ${count(summary.member)} group memberships and ${count(summary.can_access)} access rights. A separate walk of the group nesting on this page finds the same access rights.${result.firstLoad ? ` The Datalog module downloaded and started in ${ms(result.moduleMs)}.` : ''}`;
+  $('audit-status').textContent = `${plural(result.certificate.fact_count, 'input fact')}, from which the rules derive ${count(summary.member)} group memberships and ${count(summary.can_access)} access rights. A separate walk of the group nesting on this page finds the same access rights.${result.firstLoad ? ` The Datalog module downloaded and started in ${ms(result.moduleMs)}.` : ''}`;
   render();
   $('check').disabled = false;
 }
@@ -78,6 +78,7 @@ function render() {
   const violators = [...routes.keys()].sort((a, b) => routes.get(b).groups.length - routes.get(a).groups.length || name(a).localeCompare(name(b)));
   $('fig-reach').textContent = count(reach);
   $('fig-violations').textContent = count(violators.length);
+  $('fig-violations').className = violators.length ? 'bad' : 'good';
   $('fig-unable').textContent = count(org.users - reach);
   $('categories').innerHTML = `<tr><th>Accounts</th><th class="num">All</th><th class="num">Can reach</th><th class="num">Cannot</th></tr>${CATEGORIES.map((c, i) => `<tr${policy.has(c.key) ? ' class="allowed"' : can[i] ? ' class="breach"' : ''}><td>${c.name}${policy.has(c.key) ? ' <b class="tag admitted">allowed</b>' : ''}</td><td class="num">${count(all[i])}</td><td class="num">${count(can[i])}</td><td class="num">${count(all[i] - can[i])}</td></tr>`).join('')}`;
   $('violators-heading').textContent = violators.length ? `${plural(violators.length, 'violation')} of the policy` : 'No violations';
@@ -102,7 +103,7 @@ function explain(user, r) {
   links.push('which grants');
   nodes.push([name(resource), 'System', 'hit']);
   $('route').innerHTML = `<ol class="steps">${nodes.map(([label, kind, cls], i) => `${i ? `<li class="link" aria-hidden="true">${links[i - 1]}</li>` : ''}<li class="node${cls ? ` ${cls}` : ''}"><span class="pkg">${escape(label)}</span><span class="layer">${kind}</span></li>`).join('')}</ol>
-    <p class="chain-note">${plural(r.groups.length ? r.groups.length + 2 : 2, 'step')}, each checked against the input facts: ${r.groups.length ? `${r.groups.length > 1 ? 'one membership, then nesting facts' : 'one membership'}, ` : ''}a role assignment and a grant. The policy does not allow ${categoryNames(org.categories[user]).map(n => n.toLowerCase()).join(' or ')}.</p>`;
+    <p class="chain-note">The route has ${plural(r.groups.length ? r.groups.length + 2 : 2, 'step')}, each checked against the input facts: ${r.groups.length ? `${r.groups.length > 1 ? 'one membership, then nesting facts' : 'one membership'}, ` : ''}a role assignment and a grant. The policy does not allow ${categoryNames(org.categories[user]).map(n => n.toLowerCase()).join(' or ')}.</p>`;
 }
 
 async function check() {
@@ -125,7 +126,7 @@ async function check() {
       <div><dt>checked a second time</dt><dd id="fig-replay">${checked.confirmed ? 'Same result' : 'Different result'}</dd></div>
     </dl>
     <p class="status">Keep the program and the certificate with the audit, and anyone can check it again later and get the same result.</p>
-    <p class="verdict-line forged"><b class="tag ${rejected.accepted ? '' : 'refuted'}">${rejected.accepted ? 'Accepted' : 'Rejected'}</b><span>A forged copy that hides <strong>${escape(name(hiddenUser))}</strong>, claiming they cannot reach the ${what}${rejected.accepted ? ', was accepted' : ', was rejected: applying the rules to the claimed lists derives an access right outside them'}, in ${ms(rejected.checkMs)}.</span></p>`
+    <p class="verdict-line forged"><b class="tag ${rejected.accepted ? '' : 'refuted'}">${rejected.accepted ? 'Accepted' : 'Rejected'}</b><span>A forged copy hides <strong>${escape(name(hiddenUser))}</strong>, claiming they cannot reach the ${what}. ${rejected.accepted ? `The checker accepted it in ${ms(rejected.checkMs)}.` : `The checker rejected it in ${ms(rejected.checkMs)}: applying the rules to the claimed lists derives an access right outside them.`}</span></p>`
     : `<p class="verdict-line"><b class="tag refuted">Rejected</b><span>The checker did not accept this certificate.</span></p>`;
   if (checked.accepted && checked.confirmed && !rejected.accepted) document.documentElement.dataset.checked = 'true';
   $('check').disabled = false;
@@ -244,7 +245,7 @@ async function oneThread() {
     loses.length ? `Soufflé is faster than Ergodis ${where(loses)}` : '',
     level.length ? `${loses.length ? 'elsewhere ' : ''}Soufflé's median is lower ${where(level)}, but the observed ranges overlap, so the two are level` : '',
   ].filter(Boolean).join('; ');
-  $('one-thread').textContent = `Timing answers alone, with one thread each, ${parts}.${best ? ' With each engine at its best measured thread count, Ergodis has the lowest median at every size.' : ''} Building the complete certificate adds to the Ergodis time.`;
+  $('one-thread').textContent = `When each engine computes answers alone on one thread, ${parts}.${best ? ' With each engine at its best measured thread count, Ergodis has the lowest median at every size.' : ''} Building the complete certificate adds to the Ergodis time.`;
 }
 
 // Going further: the cheapest route, defined recursively. Evaluated when opened.

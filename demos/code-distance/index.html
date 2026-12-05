@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>How strong is the code?</h1>
-    <p><strong>Problem class:</strong> exact minimum-weight logical error in quantum low-density parity-check (LDPC) codes, normally formulated as mixed-integer linear programming in Gurobi or as SAT. Decoding explains the faults in one run; code distance asks how many qubit errors it takes to fool the code at all: the smallest set that no parity check notices but that still changes the stored data. The next chapter asks the same of the full circuit that runs the code.</p>
+    <p><strong>Problem class:</strong> exact minimum-weight logical error in quantum low-density parity-check (LDPC) codes, normally formulated as mixed-integer linear programming in Gurobi or as SAT. Decoding explains the faults in one run. Code distance asks how many qubit errors it takes to fool the code at all, meaning the smallest set of errors that no parity check notices but that still changes the stored data. The next chapter asks the same question of the full circuit that runs the code.</p>
   </header>
 
   <section class="answer-part" aria-label="Find the code distance">
@@ -63,7 +63,7 @@
     <p>A distance has two halves, and they are proved differently.</p>
     <ul class="proof-halves">
       <li><strong>At most <span class="d">d</span>.</strong> The highlighted error is the witness: anyone can confirm with two matrix products that no parity check notices it and that it changes a logical value. Checking it here proves the distance is at most its size.</li>
-      <li><strong>At least <span class="d">d</span>.</strong> The search tried every smaller set of errors and found none that goes unnoticed. That half rests on the exhaustive search in this run; symmetries it used are each checked again below, but the page does not issue a separate certificate for the search itself.</li>
+      <li><strong>At least <span class="d">d</span>.</strong> The search tried every smaller set of errors and found none that goes unnoticed. That half rests on the exhaustive search in this run. Each symmetry the search used is checked again below, but the page does not issue a separate certificate for the search itself.</li>
     </ul>
     <div class="primary-actions"><button id="verify" type="button" disabled>Check the witness and symmetries</button><button id="download" type="button" disabled>Download the evidence</button></div>
     <p id="verification" class="status" role="status">Find the distance first.</p>

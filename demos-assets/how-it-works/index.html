@@ -18,14 +18,14 @@
   </header>
 
   <ol class="hw-method" aria-label="The method">
-    <li><strong>Start from the whole problem</strong><span>Every choice and every combination, exactly as stated: a scheduling grid, a recursive Datalog query, a finite-field code or a structured SAT instance.</span></li>
+    <li><strong>Start from the whole problem</strong><span>Ergodis takes every choice and every combination exactly as stated, whether the problem is a scheduling grid, a recursive Datalog query, a finite-field code or a structured SAT instance.</span></li>
     <li><strong>Keep only what the question needs</strong><span>Compile symmetries, linear spans, and equivalent states into a compact representation, and check the reduction independently before search.</span></li>
-    <li><strong>Run an optimized kernel, then check it</strong><span>Answer from what was kept in native code or browser WebAssembly, and verify the witness and certificate without trusting the solver.</span></li>
+    <li><strong>Run an optimized kernel, then check it</strong><span>Compute the answer from what was kept, in native code or in browser WebAssembly, then verify the witness and certificate without trusting the solver.</span></li>
   </ol>
 
   <section class="hw-arch" aria-labelledby="hw-arch-h">
     <h2 id="hw-arch-h">Architecture and trust boundary</h2>
-    <p class="hw-arch-lede">Ergodis separates <em>proposal</em> (discovery and heuristics) from <em>mathematical authority</em>. Only the independent verifier is in the trusted computing base (TCB): the code an accepted answer depends on being correct. The verifier crate (<code>ergodis-verify</code>) depends only on the wire contract and never imports the solver or host runtime, so a bug in a search kernel, a heuristic or an Evolve proposal can slow a search but cannot get a wrong answer accepted.</p>
+    <p class="hw-arch-lede">Ergodis separates the parts that <em>propose</em>, such as discovery and heuristics, from the part that holds <em>mathematical authority</em>. Only the independent verifier is in the trusted computing base (TCB), the code that must be correct for an accepted answer to be correct. The verifier crate (<code>ergodis-verify</code>) depends only on the wire contract and never imports the solver or host runtime, so a bug in a search kernel, a heuristic or an Evolve proposal can slow a search but cannot get a wrong answer accepted.</p>
     <figure class="hw-arch-fig">
       <svg class="hw-arch-svg" viewBox="0 0 920 270" role="img" aria-labelledby="hw-arch-title hw-arch-desc">
         <title id="hw-arch-title">Ergodis four-layer architecture and independent verifier boundary</title>
@@ -81,7 +81,7 @@
 
   <section class="hw-index" aria-labelledby="index-h">
     <h2 id="index-h">Pick an example</h2>
-    <p class="hw-index-lede">Four problems, the same three steps. Each one shows a different thing worth keeping.</p>
+    <p class="hw-index-lede">The four problems below follow the same three steps, and each shows a different kind of structure worth keeping.</p>
     <div class="hw-cards" id="cards"></div>
   </section>
 

@@ -54,7 +54,7 @@ async function solveSelected() {
     const years = planExponent(disks) - 9 - Math.log10(3.156e7);
     $('repair-status').innerHTML = years > 0
       ? `Listing every plan at a billion per second would take ${formatPower(years)} years.`
-      : 'Small enough to list every plan, but Ergodis does not need to.';
+      : 'This stripe is small enough to list every plan, but Ergodis does not need to.';
     renderDisks(fragments, plan.reads);
     renderProof(plan);
   } catch (error) { if (mine === request) $('repair-status').textContent = `Could not solve: ${error.message}`; }
