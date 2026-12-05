@@ -7,189 +7,71 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Evolve + SMT (QF_UFLIA) · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/evolve/page.css">
   <style>
-    .step-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 1.1rem 0 1.25rem; padding: 0; list-style: none; }
-    @media (max-width: 760px) { .step-strip { grid-template-columns: 1fr; } }
-    .step-strip li { border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface); padding: .75rem .9rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
-    .step-strip strong { display: block; color: var(--c-text); margin-bottom: .2rem; font-size: var(--c-fs-meta); text-transform: uppercase; letter-spacing: .06em; }
-
-    .tab-bar { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--c-border); margin: 1.1rem 0 1rem; }
-    .tab-bar button { border: 0; border-bottom: 2.5px solid transparent; border-radius: 0; background: none; padding: .6rem 1rem; font-size: var(--c-fs-small); font-weight: 500; color: var(--c-text-2); cursor: pointer; }
-    .tab-bar button:hover { color: var(--c-text); }
-    .tab-bar button[aria-selected="true"] { color: var(--c-text); border-bottom-color: var(--c-accent); font-weight: 650; }
-    .tab-panel[hidden] { display: none; }
-
-    .ev-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.25rem; margin: 1rem 0; align-items: start; }
-    @media (max-width: 860px) { .ev-grid { grid-template-columns: 1fr; } }
-    .ev-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.15rem; }
-    .ev-card h2 { margin: 0 0 .45rem; font-size: var(--c-fs-h2); }
-
-    .badge { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .6rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
-    .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
-    .badge.bad { border-color: #dc2626; color: #b91c1c; background: rgba(220, 38, 38, .1); }
-    .badge.info { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-soft); }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-eg-theme="paper"]) .badge.ok { color: #4ade80; border-color: #4ade80; }
-      :root:not([data-eg-theme="paper"]) .badge.bad { color: #f87171; border-color: #f87171; }
-    }
-    :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
-    :root[data-eg-theme="instrument"] .badge.bad { color: #f87171; border-color: #f87171; }
-
-    .race-box { display: grid; gap: .75rem; margin: .75rem 0; }
-    .race-row { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem .9rem; background: var(--c-surface-2); }
-    .race-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; margin-bottom: .45rem; }
-    .race-label { font-weight: 650; font-size: var(--c-fs-small); }
-    .race-nums { font: var(--c-fs-meta) var(--c-mono); color: var(--c-text-2); }
-    .bar-track { height: 12px; border-radius: 999px; background: var(--c-surface); border: 1px solid var(--c-border); overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 999px; transition: width .35s ease; }
-    .bar-fill.plain { background: repeating-linear-gradient(45deg, #64748b, #64748b 6px, #94a3b8 6px, #94a3b8 12px); }
-    .bar-fill.evolve { background: var(--c-accent); }
-
-    .prop-list { display: grid; gap: .55rem; margin: .75rem 0; }
-    .prop-item { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .65rem .8rem; background: var(--c-surface-2); }
-    .prop-item.admitted { border-color: #16a34a; background: rgba(22, 163, 74, .06); }
-    .prop-item.refuted { border-color: #dc2626; background: rgba(220, 38, 38, .06); }
-    .prop-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
-    .prop-formula { font: 600 var(--c-fs-meta) var(--c-mono); }
-    .prop-detail { font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text-2); margin-top: .35rem; white-space: pre-wrap; }
-
-    .proof-box { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem .9rem; white-space: pre-wrap; overflow-x: auto; color: var(--c-text); margin: .6rem 0; }
-    .tamper-out { margin-top: .65rem; padding: .65rem .85rem; border-radius: var(--c-radius); border: 1px solid #dc2626; background: rgba(220, 38, 38, .08); font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text); }
-    .cegis-log { display: grid; gap: .6rem; margin-top: .75rem; }
-    .cegis-step { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .85rem; background: var(--c-surface-2); }
-    .cegis-step.win { border-color: #16a34a; background: rgba(22, 163, 74, .07); }
-    .cegis-step.fail { border-color: #dc2626; background: rgba(220, 38, 38, .06); }
-    .cegis-step.pruned { opacity: .65; }
-    .controls { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; margin: .75rem 0; }
+    .event-detail { margin-top: .75rem; max-width: 46rem; padding: .75rem .95rem; border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface); font: var(--c-fs-meta)/1.55 var(--c-mono); white-space: pre-wrap; color: var(--c-text); }
+    .event-detail.refuted { border-color: var(--c-bad); background: rgba(220, 38, 38, .06); }
+    .event-detail.proved { border-color: var(--c-accent); background: var(--c-accent-soft); }
+    .tamper-box { margin-top: .6rem; padding: .6rem .85rem; border-radius: var(--c-radius); border: 1px solid var(--c-bad); background: rgba(220, 38, 38, .08); font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text); white-space: pre-wrap; }
   </style>
 <script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
-<body>
-<main class="page">
+<body><main class="demo-page">
   <nav data-tour></nav>
-  <header>
-    <p class="eyebrow">Discovered shortcuts · Evolve + QF_UFLIA in browser WASM</p>
-    <h1>Evolve + SMT: proved shortcuts for linear arithmetic</h1>
-    <p class="lede">
-      Untrusted shortcut discovery — whether Evolve or an LLM proposer — can suggest integer cuts,
-      symmetry-breaking orders, or inductive invariants. Nothing enters the solver until
-      <code>ergodis-ufidl</code> proves it safe with an independently verified Farkas or negative-cycle
-      certificate; unsound proposals are rejected immediately with concrete counterexample models.
-      Every solve below runs live in your browser's WebAssembly worker.
-    </p>
+  <header class="question">
+    <h1>Can Evolve discover shortcuts for SMT?</h1>
+    <p><strong>Design principle: untrusted discovery paired with an independent checker.</strong> Evolve — or you, playing the agent — proposes integer cuts, symmetry orders, or linear invariants over <code>QF_UFLIA</code>. Nothing may enter the solver until <code>ergodis-ufidl</code> proves it safe with a solver-free Farkas or negative-cycle certificate; unsound proposals are refuted with concrete counterexamples.</p>
   </header>
 
-  <ol class="step-strip">
-    <li><strong>1. Propose (untrusted)</strong>Evolve suggests candidate integer cuts, symmetry orders, or loop invariants from the problem structure.</li>
-    <li><strong>2. Check (solver-free TCB)</strong><code>ergodis-ufidl</code> proves or refutes each candidate, and <code>verifyUfidlJson</code> checks every certificate independently.</li>
-    <li><strong>3. Use (race)</strong>Admitted shortcuts enter the exact solve and collapse branches and Dual Simplex pivots with zero risk to soundness.</li>
+  <ol class="read-strip" aria-label="How to read a race">
+    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two solves, one exact SMT kernel.</strong> Dashed runs plain <code>QF_UFLIA</code>; solid runs with Evolve's proved shortcuts.</span></li>
+    <li><span class="glyph"><i class="dot"></i></span><span><strong>A dot is a checked proposal.</strong> Dark rings are proved safe; red rings were refuted before they could touch the search.</span></li>
+    <li><span class="glyph"><i class="clock"></i></span><span><strong>Replayed slowly, timed for real.</strong> Every number is measured in your browser. The solves take microseconds, so the replay runs thousands of times slower.</span></li>
   </ol>
 
-  <div class="tab-bar" role="tablist" aria-label="Evolve SMT scenarios">
-    <button type="button" role="tab" id="tab-cuts" aria-selected="true" aria-controls="panel-cuts">1. Odd-cycle integer cuts (race)</button>
-    <button type="button" role="tab" id="tab-sym" aria-selected="false" aria-controls="panel-sym">2. Symmetry breaking (scheduling)</button>
-    <button type="button" role="tab" id="tab-cegis" aria-selected="false" aria-controls="panel-cegis">3. Live CEGIS invariant synthesis</button>
-  </div>
+  <div class="race-cards" role="radiogroup" aria-label="Choose an SMT race" id="race-cards"></div>
+  <div id="race-panels"></div>
 
-  <!-- TAB 1: Odd-cycle clique cuts -->
-  <section id="panel-cuts" class="tab-panel" role="tabpanel" aria-labelledby="tab-cuts">
-    <div class="ev-grid">
-      <section class="ev-card">
-        <h2>Problem: 3 disjoint conflict triangles</h2>
-        <p class="muted">
-          Nine nonnegative integers <code>a..k</code> form three conflict triangles
-          (<code>a+b&lt;=1, b+c&lt;=1, a+c&lt;=1</code>, etc.). Every constraint has <code>gcd = 1</code>,
-          so the linear relaxation gives <code>0.5</code> per variable (<code>sum = 4.5 &gt; 3</code>) and
-          forces integer branch-and-bound. Evolve proposes local clique cuts — plus one over-tight bad cut.
-        </p>
-        <div class="controls">
-          <button id="cuts-run-btn" class="primary" type="button">Run live race in WASM</button>
-          <button id="cuts-tamper-btn" class="secondary" type="button" hidden>Tamper admitted Farkas proof</button>
-        </div>
-        <div id="cuts-proposals" class="prop-list"></div>
-        <div id="cuts-tamper-out" class="tamper-out" hidden></div>
-      </section>
-
-      <section class="ev-card">
-        <h2>Measured branch &amp; pivot race</h2>
-        <div id="cuts-race" class="race-box">
-          <p class="muted">Running live WASM race…</p>
-        </div>
-        <div id="cuts-proof-wrap"></div>
-      </section>
+  <details class="how"><summary>How Evolve + SMT works</summary>
+    <div class="how-body">
+      <ol class="how-steps">
+        <li><strong>Propose.</strong> Evolve (or an external heuristic / LLM) suggests a linear cut, symmetry-breaking inequality, or candidate inductive invariant.</li>
+        <li><strong>Check.</strong> <code>ergodis-ufidl</code> checks the proposal in WebAssembly and <code>verifyUfidlJson</code> replays the Farkas or negative-cycle proof without invoking the solver. A counterexample immediately rejects an unsafe proposal.</li>
+        <li><strong>Use.</strong> Admitted shortcuts enter the exact <code>QF_UFLIA</code> solve, collapsing branch-and-bound splits and Dual Simplex pivots while preserving exact soundness.</li>
+      </ol>
+      <p>See also <a href="/ergodis/demos/evolve">Evolve in action</a> (discrete scheduling and quantum-code races) and <a href="/ergodis/demos/liquid">Liquid refinement types &amp; SMT-LIB2</a> (editable <code>QF_UFLIA</code> playground).</p>
     </div>
+  </details>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>Times are measured in your browser after a warm-up, so neither side pays for compiling the solver. Each step is run five times and its median time is used. At microsecond scale times still vary between runs and machines, and the browser rounds its clock to a few microseconds, so small differences between the two sides are noise.</li>
+      <li>In the cut and symmetry races, the Evolve side's time includes checking every proposal (solving it and re-checking its certificate, or the symmetry check) plus the final solve. The plain side's time is its solve alone.</li>
+      <li>The solver reports totals, not progress, so each curve changes only at a measured point. In the cut and symmetry races, the Evolve side's “still needs” value after each proved shortcut is measured by re-solving with the shortcuts admitted so far; those extra solves are not counted in its time.</li>
+      <li>The symmetry check compares the constraints after each swap of two adjacent jobs. It proves symmetry for constraints written this way; it does not detect symmetries that only appear after rewriting.</li>
+      <li>The invariant race tries a fixed list of candidates in a fixed order. Keeping counterexamples saves solver calls only when later candidates fail where earlier ones did.</li>
+    </ul>
   </section>
-
-  <!-- TAB 2: Symmetry breaking in 4-job scheduling -->
-  <section id="panel-sym" class="tab-panel" role="tabpanel" aria-labelledby="tab-sym" hidden>
-    <div class="ev-grid">
-      <section class="ev-card">
-        <h2>Problem: 4 identical non-overlapping jobs</h2>
-        <p class="muted">
-          Four jobs of duration <code>3</code> must fit inside deadline <code>11</code> without overlapping
-          (impossible since <code>4 * 3 = 12 &gt; 11</code>). Without symmetry breaking, the solver explores
-          permutations of all 4 jobs. Evolve proposes the canonical order <code>s1 &lt;= s2 &lt;= s3 &lt;= s4</code>.
-        </p>
-        <div class="controls">
-          <button id="sym-run-btn" class="primary" type="button">Run symmetry race in WASM</button>
-        </div>
-        <div id="sym-race" class="race-box">
-          <p class="muted">Running live WASM race…</p>
-        </div>
-      </section>
-
-      <section class="ev-card">
-        <h2>When symmetry breaking is UNSAFE</h2>
-        <p class="muted">
-          What if the proposer tries <code>s1 &lt;= s2</code> on <em>heterogeneous</em> jobs — where Job 1 cannot
-          start before slot <code>3</code> (<code>s1 &gt;= 3</code>) and Job 2 must finish by slot <code>4</code>
-          (<code>s2 + 2 &lt;= 4</code>)? The admission checker tests whether adding <code>s1 &lt;= s2</code>
-          preserves feasibility, and immediately refutes it with a concrete valid schedule it would hide.
-        </p>
-        <div id="sym-unsafe" class="prop-list"></div>
-      </section>
-    </div>
-  </section>
-
-  <!-- TAB 3: Live CEGIS invariant synthesis -->
-  <section id="panel-cegis" class="tab-panel" role="tabpanel" aria-labelledby="tab-cegis" hidden>
-    <div class="ev-grid">
-      <section class="ev-card">
-        <h2>Credit-transfer protocol (CEGIS)</h2>
-        <p class="muted">
-          Synthesize an inductive linear invariant <code>I(x, y)</code> proving <code>x &lt;= 10</code>
-          for a 2-counter transfer machine. Each candidate is checked live against
-          <strong>Init</strong>, <strong>Consecution</strong>, and <strong>Safety</strong> in WASM;
-          counterexamples prune later candidates that violate them.
-        </p>
-        <div class="proof-box">Init:        x == 0 &amp;&amp; y == 10
-Transition:  y &gt;= 1 &amp;&amp; x' == x + 1 &amp;&amp; y' == y - 1
-Safety:      x &lt;= 10</div>
-        <div class="controls">
-          <button id="cegis-run-btn" class="primary" type="button">Run live CEGIS synthesis</button>
-        </div>
-        <p class="muted" id="cegis-summary"></p>
-      </section>
-
-      <section class="ev-card">
-        <h2>Proposer → Checker trace</h2>
-        <div id="cegis-log" class="cegis-log">
-          <p class="muted">Running CEGIS in WASM…</p>
-        </div>
-      </section>
-    </div>
-  </section>
-
-  <p class="muted" style="margin-top:1.25rem">
-    See also <a href="/ergodis/demos/evolve">Evolve in action</a> (discrete scheduling &amp; quantum-code races) and
-    <a href="/ergodis/demos/liquid">Liquid refinement types &amp; SMT-LIB2</a> (editable <code>QF_UFLIA</code> playground).
-  </p>
 
   <nav data-tour-next></nav>
 
   <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
   <script type="module">
-    // --- Compact QF_UFLIA VC parser (same wire contract as /demos/liquid) ---
+    const SVG = 'http://www.w3.org/2000/svg';
+    // Solves here take microseconds to milliseconds, so replay speeds go much slower than on /demos/evolve.
+    const SPEEDS = [[1, 'Real time'], [1 / 1000, '1/1,000'], [1 / 3000, '1/3,000'], [1 / 10000, '1/10,000'], [1 / 30000, '1/30,000']];
+    const speedName = s => s === 1 ? 'real time' : `1/${Math.round(1 / s).toLocaleString('en-US')} speed`;
+
+    function formatTime(ms) {
+      if (!Number.isFinite(ms) || ms <= 0) return '0 µs';
+      if (ms < 1) return `${Math.round(ms * 1000)} µs`;
+      if (ms < 10) return `${ms.toFixed(2)} ms`;
+      return `${ms.toFixed(1)} ms`;
+    }
+
+    // --- Compact QF_UFLIA parser ---
     function tokenize(src) {
       const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-*<>])|(\d+)|([A-Za-z_][A-Za-z0-9_']*))/gy;
       const out = [];
@@ -289,8 +171,8 @@ Safety:      x &lt;= 10</div>
       function mutate(node) {
         if (!node) return 'Mutated proof';
         if (node.node === 'farkas' && node.terms?.length > 0) {
-          node.terms[0].coeff_num = String(Number(node.terms[0].coeff_num) + 1);
-          return `Perturbed Farkas multiplier on term 0 to ${node.terms[0].coeff_num}/${node.terms[0].coeff_den}`;
+          node.terms[0].num = String(BigInt(node.terms[0].num) + 1n);
+          return `Changed the first Farkas multiplier to ${node.terms[0].num}/${node.terms[0].den}`;
         }
         if (node.node === 'negative_cycle' && node.edges?.length > 0) {
           node.edges[0].bound += 5;
@@ -304,7 +186,7 @@ Safety:      x &lt;= 10</div>
       return { tampered: copy, desc };
     }
 
-    // --- Shared Web Worker client (reuses /demos-assets/liquid/worker.js) ---
+    // --- Shared Web Worker client ---
     const worker = new Worker('/ergodis/demos-assets/liquid/worker.js', { type: 'module' });
     let nextId = 0;
     const pending = new Map();
@@ -327,135 +209,151 @@ Safety:      x &lt;= 10</div>
     }
 
     let directWasm = null;
-    async function verifyTampered(vc, tamperedCheck) {
+    async function verifyDirect(vc, check) {
       if (!directWasm) {
         const mod = await import('/ergodis/core/pkg/ergodis_wasm.js');
         await mod.default();
         directWasm = mod;
       }
-      try {
-        directWasm.verifyUfidlJson(JSON.stringify(vc), JSON.stringify(tamperedCheck));
-        return { rejected: false, msg: 'Unexpectedly accepted' };
-      } catch (e) {
-        return { rejected: true, msg: String(e) };
+      const t0 = performance.now();
+      directWasm.verifyUfidlJson(JSON.stringify(vc), JSON.stringify(check));
+      return performance.now() - t0;
+    }
+
+    // --- Replay chart: measured time on a logarithmic axis, drawn up to a cursor ---
+    // Same visual grammar as /demos/evolve: step series through measured points
+    // only, finish lines, a cursor, and persistent shortcut rings.
+    function drawChart(host, spec, rec, cursor, speedText, onRing) {
+      const W = Math.max(300, Math.round(host.clientWidth || 640)), narrow = W < 560;
+      const H = narrow ? 300 : 282, L = 54, R = 18, T = 28, B = narrow ? 64 : 46;
+      const pw = W - L - R, ph = H - T - B;
+      const xmin = spec.xMin, xmax = Math.max(rec.endMs * 1.3, xmin * 100);
+      const lx = Math.log10(xmax / xmin);
+      const X = t => L + pw * Math.min(1, Math.max(0, Math.log10(Math.max(t, xmin) / xmin) / lx));
+      const Y = v => T + ph - ph * Math.max(0, Math.min(v, rec.yMax)) / rec.yMax;
+      let svg = host._svg;
+      if (!svg || !host.contains(svg)) {
+        svg = document.createElementNS(SVG, 'svg');
+        host._base = document.createElementNS(SVG, 'g');
+        host._ringLayer = document.createElementNS(SVG, 'g');
+        svg.append(host._base, host._ringLayer);
+        host._rings = new Map(); host._svg = svg;
+        host.replaceChildren(svg);
+      }
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('role', 'group');
+      svg.setAttribute('aria-label', `${spec.yTitle} over measured time, with and without Evolve`);
+      const base = host._base; base.replaceChildren();
+      const node = (name, attrs, text) => {
+        const e = document.createElementNS(SVG, name);
+        for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
+        if (text !== undefined) e.textContent = text;
+        base.append(e); return e;
+      };
+      for (const v of yTicks(rec.yMax)) {
+        const y = Y(v);
+        node('line', { x1: L, x2: W - R, y1: y, y2: y, class: 'grid' });
+        node('text', { x: L - 8, y: y + 4, 'text-anchor': 'end', class: 'tick' }, String(v));
+      }
+      let lastLabel = -Infinity;
+      for (let e = Math.ceil(Math.log10(xmin)); e <= Math.floor(Math.log10(xmax)); e++) {
+        const t = 10 ** e, x = X(t);
+        node('line', { x1: x, x2: x, y1: T + ph, y2: T + ph + 5, class: 'axis' });
+        if (x - lastLabel > 46) { node('text', { x, y: T + ph + 18, 'text-anchor': 'middle', class: 'tick' }, tickTime(t)); lastLabel = x; }
+      }
+      const axisText = `${spec.yTitle} · measured time, logarithmic`;
+      if (narrow) { node('text', { x: L, y: H - 22, class: 'tick' }, axisText); node('text', { x: L, y: H - 4, class: 'speed' }, speedText); }
+      else { node('text', { x: L, y: H - 6, class: 'tick' }, axisText); node('text', { x: W - R, y: H - 6, 'text-anchor': 'end', class: 'speed' }, speedText); }
+      for (const arm of ['baseline', 'evolved']) {
+        const a = rec.arms[arm], pts = a.points.filter(p => p.x <= cursor);
+        if (!pts.length) continue;
+        const stop = Math.min(cursor, a.finish.t);
+        let d = `M${X(pts[0].x).toFixed(1)},${Y(pts[0].y).toFixed(1)}`;
+        for (const p of pts.slice(1)) d += `H${X(p.x).toFixed(1)}V${Y(p.y).toFixed(1)}`;
+        d += `H${X(stop).toFixed(1)}`;
+        node('path', { d, class: `series ${arm}` });
+      }
+      const fired = rec.events.filter(e => e.t <= cursor);
+      const shown = new Set();
+      for (const e of fired) {
+        let ring = host._rings.get(e.key);
+        if (!ring) {
+          ring = document.createElementNS(SVG, 'g');
+          ring.setAttribute('tabindex', '0'); ring.setAttribute('role', 'button');
+          for (const [cls, r] of [['event-hit', 13], ['event-ring', 7]]) { const c = document.createElementNS(SVG, 'circle'); c.setAttribute('r', r); c.setAttribute('class', cls); ring.append(c); }
+          const num = document.createElementNS(SVG, 'text'); num.setAttribute('y', 3.5); num.setAttribute('text-anchor', 'middle'); num.setAttribute('class', 'event-num'); num.textContent = '•'; ring.append(num);
+          const open = () => { host._selected = ring._event.key; markSelected(host); host._onRing?.(ring._event); };
+          ring.addEventListener('click', open);
+          ring.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+          host._rings.set(e.key, ring); host._ringLayer.append(ring);
+        }
+        host._onRing = onRing;
+        ring._event = e; shown.add(e.key);
+        ring.setAttribute('transform', `translate(${X(e.t).toFixed(1)},${Y(e.y).toFixed(1)})`);
+        ring.setAttribute('class', `event${e.refuted ? ' refuted' : ''}${host._selected === e.key ? ' selected' : ''}`);
+        ring.setAttribute('aria-label', `${e.title}. Show the details`);
+      }
+      for (const [key, ring] of host._rings) if (!shown.has(key)) { ring.remove(); host._rings.delete(key); }
+      // The latest event's label sits in a band above the plot, joined to its ring.
+      const latest = fired.at(-1);
+      if (latest) {
+        const x = X(latest.t), y = Y(latest.y), labelY = T - 14;
+        const width = Math.min(W - L - R, latest.title.length * (narrow ? 6.2 : 6.8));
+        node('line', { x1: x, x2: x, y1: labelY + 3, y2: y - 8, class: 'leader' });
+        node('text', { x: L, y: labelY, class: 'callout', textLength: latest.title.length * 6.8 > W - L - R ? width : null, lengthAdjust: 'spacingAndGlyphs' }, latest.title);
+      }
+      for (const arm of ['baseline', 'evolved']) {
+        const f = rec.arms[arm].finish;
+        if (f.t > cursor) continue;
+        const x = X(f.t);
+        node('line', { x1: x, x2: x, y1: T - 4, y2: T + ph, class: `finish ${arm}` });
+      }
+      if (cursor > 0 && cursor < rec.endMs) {
+        const x = X(cursor);
+        node('line', { x1: x, x2: x, y1: T, y2: T + ph, class: 'cursor' });
       }
     }
 
-    // --- Tab switching ---
-    const tabs = [
-      ['tab-cuts', 'panel-cuts'],
-      ['tab-sym', 'panel-sym'],
-      ['tab-cegis', 'panel-cegis'],
-    ];
-    for (const [tid, pid] of tabs) {
-      document.getElementById(tid).addEventListener('click', () => {
-        for (const [t2, p2] of tabs) {
-          document.getElementById(t2).setAttribute('aria-selected', String(t2 === tid));
-          document.getElementById(p2).hidden = t2 !== tid;
-        }
-      });
+    function markSelected(host) {
+      for (const [key, ring] of host._rings ?? []) ring.classList.toggle('selected', key === host._selected);
     }
 
-    // =========================================================================
-    // TAB 1: Odd-cycle clique cuts race
-    // =========================================================================
+    function yTicks(yMax) {
+      if (yMax <= 8) return Array.from({ length: yMax + 1 }, (_, i) => i);
+      const step = Math.ceil(yMax / 4);
+      const ticks = [];
+      for (let v = 0; v < yMax; v += step) ticks.push(v);
+      ticks.push(yMax);
+      return ticks;
+    }
+
+    function tickTime(ms) {
+      if (ms < 1) return `${Math.round(ms * 1000)} µs`;
+      if (ms < 1000) return `${ms} ms`;
+      return `${ms / 1000} s`;
+    }
+
+    /** Value of a step series at time t: the last measured point at or before t. */
+    function stepAt(points, t) {
+      let p = points[0];
+      for (const q of points) { if (q.x <= t) p = q; else break; }
+      return p;
+    }
+
+    // --- Race definitions ---
+    // Every time is measured in this browser: solve and verification times come
+    // from the worker, and the symmetry and pruning checks are timed in place.
+    // A curve changes only at a measured point. The "still needed" values on the
+    // Evolve side are measured by re-solving with the shortcuts admitted so far;
+    // those instrumentation solves are not counted in either arm's time.
     const TRI1 = '0 <= a\n0 <= b\n0 <= c\na + b <= 1\nb + c <= 1\na + c <= 1';
     const TRI2 = '0 <= d\n0 <= e\n0 <= f\nd + e <= 1\ne + f <= 1\nd + f <= 1';
     const TRI3 = '0 <= g\n0 <= h\n0 <= k\ng + h <= 1\nh + k <= 1\ng + k <= 1';
     const BASE_TRI = [TRI1, TRI2, TRI3].join('\n');
     const GOAL_TRI = 'a + b + c + d + e + f + g + h + k <= 3';
 
-    async function runCutsRace() {
-      const propEl = document.getElementById('cuts-proposals');
-      const raceEl = document.getElementById('cuts-race');
-      const tamperBtn = document.getElementById('cuts-tamper-btn');
-      const tamperOut = document.getElementById('cuts-tamper-out');
-      tamperOut.hidden = true;
-      raceEl.innerHTML = '<p class="muted">Running plain vs. Evolve-guided QF_UFLIA in WASM…</p>';
-
-      const proposals = [
-        { label: 'Cut 1 (Triangle 1 odd cycle)', sub: TRI1, cut: 'a + b + c <= 1' },
-        { label: 'Cut 2 (Triangle 2 odd cycle)', sub: TRI2, cut: 'd + e + f <= 1' },
-        { label: 'Cut 3 (Triangle 3 odd cycle)', sub: TRI3, cut: 'g + h + k <= 1' },
-        { label: 'Unsound proposal (over-tight)', sub: TRI1, cut: 'a + b + c <= 0' },
-      ];
-
-      const admitted = [];
-      let firstAdmittedRes = null;
-      const propHtml = [];
-      for (const p of proposals) {
-        const res = await checkVc(p.sub, p.cut);
-        if (res.check.status === 'valid' && res.verified) {
-          admitted.push(p.cut);
-          if (!firstAdmittedRes) firstAdmittedRes = res;
-          propHtml.push(`
-            <div class="prop-item admitted">
-              <div class="prop-head">
-                <span class="prop-formula">${p.cut}</span>
-                <span class="badge ok">✓ ADMITTED (verified ${res.verifyMs.toFixed(2)} ms)</span>
-              </div>
-              <div class="prop-detail">${p.label} — proved in ${res.check.stats.simplex_pivots} pivot(s), ${res.check.stats.branches_explored} branch(es)</div>
-            </div>`);
-        } else {
-          propHtml.push(`
-            <div class="prop-item refuted">
-              <div class="prop-head">
-                <span class="prop-formula">${p.cut}</span>
-                <span class="badge bad">✗ REFUTED (counterexample)</span>
-              </div>
-              <div class="prop-detail">${p.label} — rejected before search! Counterexample: ${formatModel(res.vc.terms, res.check.model)}</div>
-            </div>`);
-        }
-      }
-      propEl.innerHTML = propHtml.join('');
-
-      const plain = await checkVc(BASE_TRI, GOAL_TRI);
-      const guided = await checkVc(`${BASE_TRI}\n${admitted.join('\n')}`, GOAL_TRI);
-
-      const maxPivots = Math.max(plain.check.stats.simplex_pivots, guided.check.stats.simplex_pivots, 1);
-      const pPct = Math.round((plain.check.stats.simplex_pivots / maxPivots) * 100);
-      const gPct = Math.max(6, Math.round((guided.check.stats.simplex_pivots / maxPivots) * 100));
-      const ratio = (plain.check.stats.simplex_pivots / Math.max(guided.check.stats.simplex_pivots, 1)).toFixed(1);
-
-      raceEl.innerHTML = `
-        <div class="race-row">
-          <div class="race-row-head">
-            <span class="race-label">Plain QF_UFLIA (no cuts)</span>
-            <span class="race-nums">${plain.check.stats.simplex_pivots} pivots · ${plain.check.stats.branches_explored} branches · ${plain.solveMs.toFixed(2)} ms</span>
-          </div>
-          <div class="bar-track"><div class="bar-fill plain" style="width:${pPct}%"></div></div>
-        </div>
-        <div class="race-row">
-          <div class="race-row-head">
-            <span class="race-label">With Evolve's 3 proved cuts</span>
-            <span class="race-nums">${guided.check.stats.simplex_pivots} pivots · ${guided.check.stats.branches_explored} branch · ${guided.solveMs.toFixed(2)} ms</span>
-          </div>
-          <div class="bar-track"><div class="bar-fill evolve" style="width:${gPct}%"></div></div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.2rem">
-          <span class="badge info">${ratio}× fewer Dual Simplex pivots</span>
-          <span class="badge ok">✓ Main proof verified (${guided.verifyMs.toFixed(2)} ms)</span>
-        </div>`;
-
-      document.getElementById('cuts-proof-wrap').innerHTML =
-        `<p class="muted" style="margin:.6rem 0 .25rem">With the 3 admitted cuts, the global goal closes in <strong>0 integer splits</strong> (pure linear Farkas combination):</p>` +
-        `<div class="proof-box">1·(a+b+c <= 1) + 1·(d+e+f <= 1) + 1·(g+h+k <= 1) + 1·(-(a+..+k) <= -4)  ==>  0 <= -1 (UNSAT)</div>`;
-
-      if (firstAdmittedRes) {
-        tamperBtn.hidden = false;
-        tamperBtn.onclick = async () => {
-          const { tampered, desc } = tamperCheckResult(guided.check);
-          const v = await verifyTampered(guided.vc, tampered);
-          tamperOut.hidden = false;
-          tamperOut.textContent = `Tamper: ${desc}\nSolver-free verifier: ${v.rejected ? 'REJECTED — ' : 'ACCEPTED — '}${v.msg}`;
-        };
-      }
-    }
-
-    // =========================================================================
-    // TAB 2: Symmetry breaking in 4-job scheduling
-    // =========================================================================
-    const SCHED_BASE = [
+    const SCHED_JOBS = ['s1', 's2', 's3', 's4'];
+    const SCHED_LINES = [
       '0 <= s1', '0 <= s2', '0 <= s3', '0 <= s4',
       's1 + 3 <= 11', 's2 + 3 <= 11', 's3 + 3 <= 11', 's4 + 3 <= 11',
       's1 + 3 <= s2 || s2 + 3 <= s1',
@@ -464,156 +362,539 @@ Safety:      x &lt;= 10</div>
       's2 + 3 <= s3 || s3 + 3 <= s2',
       's2 + 3 <= s4 || s4 + 3 <= s2',
       's3 + 3 <= s4 || s4 + 3 <= s3',
-    ].join('\n');
+    ];
+    const SCHED_BASE = SCHED_LINES.join('\n');
+    // Job 1 runs 3 slots and cannot start before slot 3; job 2 runs 2 slots and must end by slot 4.
+    const HETERO_JOBS = ['s1', 's2'];
+    const HETERO_LINES = ['0 <= s1', '0 <= s2', 's1 >= 3', 's2 + 2 <= 4', 's1 + 3 <= s2 || s2 + 2 <= s1'];
 
-    async function runSymRace() {
-      const raceEl = document.getElementById('sym-race');
-      const unsafeEl = document.getElementById('sym-unsafe');
-      raceEl.innerHTML = '<p class="muted">Running 4-job scheduling race in WASM…</p>';
-
-      const plain = await checkVc(SCHED_BASE, 's1 < 0');
-      const guided = await checkVc(`${SCHED_BASE}\ns1 <= s2\ns2 <= s3\ns3 <= s4`, 's1 < 0');
-
-      const maxB = Math.max(plain.check.stats.branches_explored, guided.check.stats.branches_explored, 1);
-      const pPct = Math.round((plain.check.stats.branches_explored / maxB) * 100);
-      const gPct = Math.max(8, Math.round((guided.check.stats.branches_explored / maxB) * 100));
-      const ratio = (plain.check.stats.branches_explored / Math.max(guided.check.stats.branches_explored, 1)).toFixed(1);
-
-      raceEl.innerHTML = `
-        <div class="race-row">
-          <div class="race-row-head">
-            <span class="race-label">Plain QF_UFIDL (all 24 job orders)</span>
-            <span class="race-nums">${plain.check.stats.branches_explored} branches · ${plain.check.stats.idl_runs} IDL runs · ${plain.solveMs.toFixed(2)} ms</span>
-          </div>
-          <div class="bar-track"><div class="bar-fill plain" style="width:${pPct}%"></div></div>
-        </div>
-        <div class="race-row">
-          <div class="race-row-head">
-            <span class="race-label">With symmetry order s1 &lt;= s2 &lt;= s3 &lt;= s4</span>
-            <span class="race-nums">${guided.check.stats.branches_explored} branches · ${guided.check.stats.idl_runs} IDL runs · ${guided.solveMs.toFixed(2)} ms</span>
-          </div>
-          <div class="bar-track"><div class="bar-fill evolve" style="width:${gPct}%"></div></div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.2rem">
-          <span class="badge info">${ratio}× fewer branches</span>
-          <span class="badge ok">✓ Negative-cycle proof verified (${guided.verifyMs.toFixed(2)} ms)</span>
-        </div>`;
-
-      // Unsafe symmetry check: heterogeneous jobs (s1 >= 3, s2 + 2 <= 4, non-overlapping)
-      // Check if every valid schedule satisfies s1 <= s2 (it doesn't!).
-      const hetero = '0 <= s1\n0 <= s2\ns1 >= 3\ns2 + 2 <= 4\ns1 + 3 <= s2 || s2 + 2 <= s1';
-      const badSym = await checkVc(hetero, 's1 <= s2');
-      unsafeEl.innerHTML = `
-        <div class="prop-item refuted">
-          <div class="prop-head">
-            <span class="prop-formula">Proposed symmetry: s1 &lt;= s2</span>
-            <span class="badge bad">✗ REFUTED (unsafe shortcut)</span>
-          </div>
-          <div class="prop-detail">Admitting s1 &lt;= s2 would hide valid schedules!
-Counterexample schedule: ${formatModel(badSym.vc.terms, badSym.check.model)}
-(Job 2 runs at [0, 2], Job 1 runs at [3, 6] — valid, verified in ${badSym.verifyMs.toFixed(2)} ms)</div>
-        </div>`;
+    /** Whether swapping two variables maps the constraint set onto itself.
+     * Disjunctions are compared with their disjuncts sorted. */
+    function invariantUnderSwap(lines, a, b) {
+      const canon = ls => new Set(ls.map(l => l.split('||').map(s => s.trim()).sort().join(' || ')));
+      const swap = l => l.replace(/\b[A-Za-z_]\w*\b/g, v => v === a ? b : v === b ? a : v);
+      const before = canon(lines), after = canon(lines.map(swap));
+      return before.size === after.size && [...before].every(l => after.has(l));
     }
 
-    // =========================================================================
-    // TAB 3: Live CEGIS invariant synthesis
-    // =========================================================================
-    const CEGIS_CANDIDATES = [
-      { id: 'c1', label: 'x <= 5', formula: 'x <= 5', primed: 'x2 <= 5', evalPt: (x, y) => x <= 5 },
-      { id: 'c2', label: 'x + y <= 12 && y >= 0', formula: 'x + y <= 12 && y >= 0', primed: 'x2 + y2 <= 12 && y2 >= 0', evalPt: (x, y) => x + y <= 12 && y >= 0 },
-      { id: 'c3', label: 'x + y <= 9 && y >= 0', formula: 'x + y <= 9 && y >= 0', primed: 'x2 + y2 <= 9 && y2 >= 0', evalPt: (x, y) => x + y <= 9 && y >= 0 },
-      { id: 'c4', label: 'x + y <= 8 && y >= 0', formula: 'x + y <= 8 && y >= 0', primed: 'x2 + y2 <= 8 && y2 >= 0', evalPt: (x, y) => x + y <= 8 && y >= 0 },
-      { id: 'c5', label: 'x + y <= 10 && y >= 0', formula: 'x + y <= 10 && y >= 0', primed: 'x2 + y2 <= 10 && y2 >= 0', evalPt: (x, y) => x + y <= 10 && y >= 0 },
+    /** Check every adjacent transposition of the job variables; together they generate all orders. */
+    function checkJobSymmetry(lines, jobs) {
+      const t0 = performance.now();
+      let broken = null;
+      for (let i = 0; i + 1 < jobs.length && !broken; i++) if (!invariantUnderSwap(lines, jobs[i], jobs[i + 1])) broken = [jobs[i], jobs[i + 1]];
+      return { ok: !broken, broken, ms: performance.now() - t0 };
+    }
+
+    const checkMs = r => r.solveMs + r.verifyMs;
+    const REPS = 5;
+    const median = xs => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+
+    /** Solve and verify REPS times; report the median solve and verification times. */
+    async function timedVc(assumptions, goal) {
+      const runs = [];
+      for (let i = 0; i < REPS; i++) runs.push(await checkVc(assumptions, goal));
+      return { ...runs[0], solveMs: median(runs.map(r => r.solveMs)), verifyMs: median(runs.map(r => r.verifyMs)) };
+    }
+
+    function timedSymmetry(lines, jobs) {
+      const runs = Array.from({ length: REPS }, () => checkJobSymmetry(lines, jobs));
+      return { ...runs[0], ms: median(runs.map(r => r.ms)) };
+    }
+
+    const RACES = [
+      {
+        id: 'cuts',
+        card: ['Odd-cycle integer cuts', '3 conflict triangles · Dual Simplex pivots'],
+        framing: 'Nine nonnegative integers form three conflict triangles (a + b <= 1, b + c <= 1, a + c <= 1, and so on); the goal is to prove their sum is at most 3. The linear relaxation allows 0.5 per variable, so the plain solve must branch. Tick which cuts to propose: a sound odd-cycle cut is proved with a Farkas certificate before the solve may use it, and the over-tight cut is refuted with a counterexample.',
+        yTitle: 'Pivots the exact solve still needs',
+        avoidedLabel: 'Dual Simplex pivots avoided by proved cuts',
+        xMin: 0.01,
+        speed: 1 / 30000,
+        conjectures: [
+          { id: 'c1', label: 'a + b + c <= 1 (triangle 1 odd-cycle cut)', sub: TRI1, cut: 'a + b + c <= 1', checked: true },
+          { id: 'c2', label: 'd + e + f <= 1 (triangle 2 odd-cycle cut)', sub: TRI2, cut: 'd + e + f <= 1', checked: true },
+          { id: 'c3', label: 'g + h + k <= 1 (triangle 3 odd-cycle cut)', sub: TRI3, cut: 'g + h + k <= 1', checked: true },
+          { id: 'bad', label: 'a + b + c <= 0 (over-tight, unsound)', sub: TRI1, cut: 'a + b + c <= 0', checked: true },
+        ],
+        async execute(chosen) {
+          const plain = await timedVc(BASE_TRI, GOAL_TRI);
+          const pPivots = plain.check.stats.simplex_pivots, pTime = plain.solveMs;
+          const events = [], verdicts = {}, certs = [{ name: 'Plain solve', vc: plain.vc, check: plain.check }];
+          const evPts = [{ x: 0, y: pPivots, avoided: 0 }];
+          const admitted = [];
+          let t = 0, need = pPivots;
+          for (const c of chosen) {
+            const res = await timedVc(c.sub, c.cut);
+            t += checkMs(res);
+            if (res.check.status === 'valid' && res.verified) {
+              admitted.push(c.cut);
+              certs.push({ name: `Cut ${c.cut}`, vc: res.vc, check: res.check });
+              need = (await checkVc(`${BASE_TRI}\n${admitted.join('\n')}`, GOAL_TRI)).check.stats.simplex_pivots;
+              evPts.push({ x: t, y: need, avoided: pPivots - need });
+              verdicts[c.id] = { state: 'proved', text: `proved safe · switched in at ${formatTime(t)}` };
+              events.push({
+                key: c.id, t, y: need, refuted: false,
+                title: `Proved cut ${c.cut}`,
+                text: `Proved ${c.cut} in ${formatTime(res.solveMs)} and re-checked its Farkas certificate solver-free in ${formatTime(res.verifyMs)}; with the cuts admitted so far the solve needs ${need} pivots.`,
+                detail: `PROVED CUT: ${c.cut}\nAdmission check: ${res.check.stats.simplex_pivots} pivots, ${res.check.stats.branches_explored} branch(es), ${formatTime(res.solveMs)}\nIndependent verifier: passed in ${formatTime(res.verifyMs)}\nPivots the main solve now needs: ${need} (plain: ${pPivots})`,
+              });
+            } else {
+              const model = formatModel(res.vc.terms, res.check.model);
+              verdicts[c.id] = { state: 'refuted', text: 'refuted · could not change the answer' };
+              events.push({
+                key: c.id, t, y: need, refuted: true,
+                title: `Refuted ${c.cut}`,
+                text: `Refuted ${c.cut} in ${formatTime(res.solveMs)}: ${model} satisfies the triangle but violates the cut, so the search never sees it.`,
+                detail: `REFUTED CUT: ${c.cut}\nCounterexample: ${model}\nThis assignment satisfies every triangle constraint but violates the proposed cut.`,
+              });
+            }
+          }
+          const guided = await timedVc(admitted.length ? `${BASE_TRI}\n${admitted.join('\n')}` : BASE_TRI, GOAL_TRI);
+          const gPivots = guided.check.stats.simplex_pivots;
+          const gTime = t + guided.solveMs;
+          evPts.push({ x: gTime, y: 0, avoided: pPivots - gPivots });
+          certs.push({ name: 'Solve with admitted cuts', vc: guided.vc, check: guided.check });
+          return {
+            arms: {
+              baseline: { points: [{ x: 0, y: pPivots, avoided: 0 }, { x: pTime, y: 0, avoided: 0 }], finish: { t: pTime }, doneText: `${pPivots} pivots · ${plain.check.stats.branches_explored} branches` },
+              evolved: { points: evPts, finish: { t: gTime }, doneText: `${gPivots} pivots · ${guided.check.stats.branches_explored} branch(es) · checks included` },
+            },
+            events, verdicts, yMax: pPivots, endMs: Math.max(pTime, gTime),
+            payoff: admitted.length
+              ? `Evolve finished in ${formatTime(gTime)}, checks included; the plain solve took ${formatTime(pTime)}. ${admitted.length} proved cut(s) took the exact solve from ${pPivots} Dual Simplex pivots and ${plain.check.stats.branches_explored} branches to ${gPivots} pivots and ${guided.check.stats.branches_explored} branch(es), with the same answer.`
+              : `No sound cut was proposed, so both sides ran the full ${pPivots}-pivot search.`,
+            shortcuts: { proposed: chosen.length, proved: admitted.length, refuted: chosen.length - admitted.length, used: admitted.length },
+            certs, primaryCert: { vc: guided.vc, check: guided.check },
+          };
+        },
+      },
+      {
+        id: 'symmetry',
+        card: ['Scheduling symmetry breaking', '4 identical jobs · branches explored'],
+        framing: 'Four identical jobs of 3 slots must run without overlap and finish by slot 11, which is impossible because they need 12 slots. The plain solve explores the job orders one by one. Evolve proposes the order s1 <= s2 <= s3 <= s4; the check proves that swapping any two jobs leaves the constraints unchanged, so the order cannot hide a schedule. The same order on two different jobs fails that check, and the solver shows it would hide a valid schedule.',
+        yTitle: 'Branches the exact solve still needs',
+        avoidedLabel: 'branches skipped as symmetric',
+        xMin: 0.01,
+        speed: 1 / 30000,
+        conjectures: [
+          { id: 'sym_ok', label: 's1 <= s2 <= s3 <= s4 on the four identical jobs', checked: true },
+          { id: 'sym_bad', label: 's1 <= s2 on two different jobs (s1 >= 3, s2 + 2 <= 4)', checked: true },
+        ],
+        async execute(chosen) {
+          const plain = await timedVc(SCHED_BASE, 's1 < 0');
+          const pBranches = plain.check.stats.branches_explored, pTime = plain.solveMs;
+          const events = [], verdicts = {}, certs = [{ name: 'Plain solve', vc: plain.vc, check: plain.check }];
+          const evPts = [{ x: 0, y: pBranches, avoided: 0 }];
+          let t = 0, need = pBranches, useSym = false;
+          for (const c of chosen) {
+            if (c.id === 'sym_ok') {
+              const sym = timedSymmetry(SCHED_LINES, SCHED_JOBS);
+              t += sym.ms;
+              useSym = sym.ok;
+              need = (await checkVc(`${SCHED_BASE}\ns1 <= s2\ns2 <= s3\ns3 <= s4`, 's1 < 0')).check.stats.branches_explored;
+              evPts.push({ x: t, y: need, avoided: pBranches - need });
+              verdicts[c.id] = { state: 'proved', text: `proved safe · switched in at ${formatTime(t)}` };
+              events.push({
+                key: c.id, t, y: need, refuted: false,
+                title: 'Proved order s1 <= s2 <= s3 <= s4',
+                text: `Checked in ${formatTime(sym.ms)} that swapping any two jobs maps the constraints onto themselves, so ordering the start times keeps every answer; the solve now needs ${need} branches.`,
+                detail: `PROVED SYMMETRY: s1 <= s2 <= s3 <= s4\nEach adjacent swap (s1 s2), (s2 s3), (s3 s4) maps the ${SCHED_LINES.length} constraints onto themselves; together the swaps generate every job order.\nBranches the main solve now needs: ${need} (plain: ${pBranches})`,
+              });
+            } else {
+              const sym = timedSymmetry(HETERO_LINES, HETERO_JOBS);
+              const hetero = HETERO_LINES.join('\n');
+              const witness = await timedVc(hetero, 's1 < 0');
+              const forced = await timedVc(hetero, 's1 > s2');
+              t += sym.ms + checkMs(witness) + checkMs(forced);
+              const schedule = formatModel(witness.vc.terms, witness.check.model);
+              verdicts[c.id] = { state: 'refuted', text: 'refuted · could not change the answer' };
+              certs.push({ name: 'Every valid schedule has s1 > s2', vc: forced.vc, check: forced.check });
+              events.push({
+                key: c.id, t, y: need, refuted: true,
+                title: 'Refuted s1 <= s2 on different jobs',
+                text: `Refuted: swapping the two jobs changes the constraints, and the solver proved every valid schedule has s1 > s2 — for example ${schedule} — so s1 <= s2 would remove them all.`,
+                detail: `REFUTED SYMMETRY: s1 <= s2\nSwap (${sym.broken.join(' ')}) does not map the constraints onto themselves.\nA valid schedule: ${schedule}\nProved (${forced.verified ? 'certificate verified' : 'certificate not verified'}): every valid schedule has s1 > s2, so imposing s1 <= s2 would make a solvable problem look unsolvable.`,
+              });
+            }
+          }
+          const guided = await timedVc(useSym ? `${SCHED_BASE}\ns1 <= s2\ns2 <= s3\ns3 <= s4` : SCHED_BASE, 's1 < 0');
+          const gBranches = guided.check.stats.branches_explored;
+          const gTime = t + guided.solveMs;
+          evPts.push({ x: gTime, y: 0, avoided: pBranches - gBranches });
+          certs.push({ name: 'Solve with admitted order', vc: guided.vc, check: guided.check });
+          return {
+            arms: {
+              baseline: { points: [{ x: 0, y: pBranches, avoided: 0 }, { x: pTime, y: 0, avoided: 0 }], finish: { t: pTime }, doneText: `${pBranches} branches` },
+              evolved: { points: evPts, finish: { t: gTime }, doneText: `${gBranches} branches · checks included` },
+            },
+            events, verdicts, yMax: pBranches, endMs: Math.max(pTime, gTime),
+            payoff: useSym
+              ? `Evolve finished in ${formatTime(gTime)}, checks included; the plain solve took ${formatTime(pTime)}. The proved order cut the search from ${pBranches} branches to ${gBranches}, with the same answer: no schedule exists.`
+              : `Without the order, both sides explored all ${pBranches} branches.`,
+            shortcuts: { proposed: chosen.length, proved: useSym ? 1 : 0, refuted: chosen.filter(c => c.id === 'sym_bad').length, used: useSym ? 1 : 0 },
+            certs, primaryCert: { vc: guided.vc, check: guided.check },
+          };
+        },
+      },
+      {
+        id: 'cegis',
+        card: ['Invariant synthesis', 'Credit transfer · candidates checked'],
+        framing: 'Find a linear invariant I(x, y) that proves x <= 10 for a transfer loop: it starts at x = 0, y = 10, and each step with y >= 1 moves one unit from y to x. Each candidate needs three solver checks: Init, Consecution and Safety. The plain search runs them for every candidate in turn. With Evolve, each counterexample is kept, and later candidates that it already rules out are dropped without calling the solver.',
+        yTitle: 'Candidates still to check',
+        avoidedLabel: 'candidates ruled out without the solver',
+        xMin: 0.01,
+        speed: 1 / 10000,
+        conjectures: null,
+        async execute() {
+          const INIT = 'x == 0\ny == 10', STEP = 'y >= 1\nx2 == x + 1\ny2 == y - 1';
+          const cand = (bound, extra = true) => {
+            const f = extra ? `x + y <= ${bound} && y >= 0` : `x <= ${bound}`;
+            return { id: `i${bound}${extra ? 'y' : 'x'}`, label: f, formula: f, primed: f.replace(/\bx\b/g, 'x2').replace(/\by\b/g, 'y2'), holds: (x, y) => extra ? x + y <= bound && y >= 0 : x <= bound };
+          };
+          const candidates = [cand(5, false), cand(12), cand(9), cand(8), cand(7), cand(10)];
+          const n = candidates.length;
+          /** Run Init, Consecution and Safety in order; stop at the first failure. */
+          const checkCandidate = async c => {
+            const init = await timedVc(INIT, c.formula);
+            if (init.check.status !== 'valid') return { failed: 'Init', res: init, ms: checkMs(init) };
+            const step = await timedVc(`${c.formula}\n${STEP}`, c.primed);
+            if (step.check.status !== 'valid') return { failed: 'Consecution', res: step, ms: checkMs(init) + checkMs(step) };
+            const safe = await timedVc(c.formula, 'x <= 10');
+            if (safe.check.status !== 'valid') return { failed: 'Safety', res: safe, ms: checkMs(init) + checkMs(step) + checkMs(safe) };
+            return { failed: null, proofs: { init, step, safe }, ms: checkMs(init) + checkMs(step) + checkMs(safe) };
+          };
+
+          let bTime = 0, bFound = null;
+          const basePts = [{ x: 0, y: n, avoided: 0 }];
+          for (let i = 0; i < n; i++) {
+            const r = await checkCandidate(candidates[i]);
+            bTime += r.ms;
+            basePts.push({ x: bTime, y: n - i - 1, avoided: 0 });
+            if (!r.failed) { bFound = candidates[i]; break; }
+          }
+          if (bFound) basePts[basePts.length - 1].y = 0;
+
+          let eTime = 0, pruned = 0, found = null, primaryCert = null;
+          const cexs = [], evPts = [{ x: 0, y: n, avoided: 0 }], events = [], certs = [];
+          for (let i = 0; i < n; i++) {
+            const c = candidates[i];
+            const times = [];
+            let ruledOut = null;
+            for (let r = 0; r < REPS; r++) {
+              const t0 = performance.now();
+              ruledOut = cexs.find(p => !c.holds(p.x, p.y));
+              times.push(performance.now() - t0);
+            }
+            eTime += median(times);
+            if (ruledOut) {
+              pruned++;
+              evPts.push({ x: eTime, y: n - i - 1, avoided: pruned });
+              events.push({
+                key: c.id, t: eTime, y: n - i - 1, refuted: false,
+                title: `Dropped ${c.label} without the solver`,
+                text: `Dropped ${c.label}: the stored counterexample x = ${ruledOut.x}, y = ${ruledOut.y} already violates it.`,
+                detail: `DROPPED WITHOUT THE SOLVER: ${c.label}\nStored counterexample from Init: x = ${ruledOut.x}, y = ${ruledOut.y}\nThe candidate is false there, so it cannot hold initially.`,
+              });
+              continue;
+            }
+            const r = await checkCandidate(c);
+            eTime += r.ms;
+            if (r.failed) {
+              const model = formatModel(r.res.vc.terms, r.res.check.model);
+              if (r.failed === 'Init') {
+                const vals = Object.fromEntries(r.res.vc.terms.slice(1).map((t, k) => [t.name, r.res.check.model.values[k + 1]]));
+                cexs.push({ x: vals.x ?? 0, y: vals.y ?? 0 });
+              }
+              evPts.push({ x: eTime, y: n - i - 1, avoided: pruned });
+              events.push({
+                key: c.id, t: eTime, y: n - i - 1, refuted: true,
+                title: `${c.label} fails ${r.failed}`,
+                text: `${c.label} fails ${r.failed} at ${model}${r.failed === 'Init' ? '; the counterexample is kept to rule out later candidates' : ''}.`,
+                detail: `FAILS ${r.failed.toUpperCase()}: ${c.label}\nCounterexample: ${model}`,
+              });
+              continue;
+            }
+            found = c;
+            const { init, step, safe } = r.proofs;
+            certs.push(
+              { name: `Init: ${c.label}`, vc: init.vc, check: init.check },
+              { name: `Consecution: ${c.label}`, vc: step.vc, check: step.check },
+              { name: `Safety: ${c.label}`, vc: safe.vc, check: safe.check },
+            );
+            primaryCert = { vc: step.vc, check: step.check };
+            evPts.push({ x: eTime, y: 0, avoided: pruned });
+            events.push({
+              key: c.id, t: eTime, y: 0, refuted: false,
+              title: `Proved invariant ${c.label}`,
+              text: `${c.label} passes Init, Consecution and Safety; all three certificates were re-checked solver-free.`,
+              detail: `PROVED INVARIANT: ${c.label}\nInit, Consecution and Safety each verified solver-free (${formatTime(init.verifyMs + step.verifyMs + safe.verifyMs)} in total).`,
+            });
+            break;
+          }
+          return {
+            arms: {
+              baseline: { points: basePts, finish: { t: bTime }, doneText: `${basePts.length - 1} candidates through the solver` },
+              evolved: { points: evPts, finish: { t: eTime }, doneText: `${evPts.length - 1 - pruned} through the solver · ${pruned} dropped` },
+            },
+            events, verdicts: {}, yMax: n, endMs: Math.max(bTime, eTime),
+            payoff: found
+              ? `Both searches found ${found.label}. With counterexamples kept, Evolve finished in ${formatTime(eTime)} and dropped ${pruned} candidate(s) without the solver; the plain search took ${formatTime(bTime)}.`
+              : 'No candidate passed all three checks.',
+            shortcuts: { proposed: pruned, proved: pruned, refuted: 0, used: pruned },
+            shortcutsText: `Counterexamples kept: <strong>${cexs.length}</strong> · candidates dropped without the solver: <strong>${pruned}</strong> · candidates checked by the solver: <strong>${evPts.length - 1 - pruned}</strong>.`,
+            certs, primaryCert,
+          };
+        },
+      },
     ];
 
-    async function runCegis() {
-      const logEl = document.getElementById('cegis-log');
-      const sumEl = document.getElementById('cegis-summary');
-      logEl.innerHTML = '<p class="muted">Running live CEGIS loop in WASM…</p>';
+    // --- Panels ---
+    const cardsEl = document.getElementById('race-cards');
+    const panelsEl = document.getElementById('race-panels');
+    const panelState = new Map();
+    let busy = false;
 
-      const knownBadInit = [];
-      const steps = [];
-      let totalMs = 0;
+    for (const spec of RACES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'race-card';
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', 'false');
+      btn.dataset.race = spec.id;
+      btn.innerHTML = `<strong>${spec.card[0]}</strong><span>${spec.card[1]}</span>`;
+      btn.addEventListener('click', () => selectRace(spec.id));
+      cardsEl.append(btn);
 
-      for (const cand of CEGIS_CANDIDATES) {
-        // Prune candidates already ruled out by an earlier Init counterexample.
-        const prunedBy = knownBadInit.find(pt => !cand.evalPt(pt.x, pt.y));
-        if (prunedBy) {
-          steps.push(`
-            <div class="cegis-step pruned">
-              <div class="prop-head">
-                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
-                <span class="badge">Pruned by earlier counterexample</span>
-              </div>
-              <div class="prop-detail">Skipped SMT call: already violates Init state (x = ${prunedBy.x}, y = ${prunedBy.y}).</div>
-            </div>`);
-          continue;
-        }
+      const sec = document.createElement('section');
+      sec.className = 'race-panel';
+      sec.dataset.race = spec.id;
+      sec.hidden = true;
+      sec.innerHTML = `
+        <h2>${spec.card[0]}</h2>
+        <p class="framing">${esc(spec.framing)}</p>
+        ${spec.conjectures ? `<fieldset class="conjectures"><legend>Shortcuts to propose (you play Evolve)</legend>
+          <ul>${spec.conjectures.map(c => `<li><label><input type="checkbox" value="${c.id}"${c.checked ? ' checked' : ''}> <span><code>${esc(c.label)}</code></span></label> <span class="verdict" data-verdict="${c.id}"></span></li>`).join('')}</ul>
+        </fieldset>` : ''}
+        <div class="race-actions">
+          <button class="primary" type="button" data-role="start">Start the race</button>
+          <span class="speed-control" role="radiogroup" aria-label="Replay speed" data-role="speeds">${SPEEDS.map(([s, label]) => `<button type="button" role="radio" data-speed="${s}" aria-checked="${s === spec.speed}">${label}</button>`).join('')}</span>
+          <button type="button" data-role="skip" hidden>Skip to end</button>
+          <span class="status" data-role="status" role="status"></span>
+        </div>
+        <div class="live" data-role="live" hidden>
+          <div class="arms" data-role="arms"></div>
+          <p class="avoided"><strong data-role="avoided">0</strong> <span>${spec.avoidedLabel}</span></p>
+          <div class="race-chart" data-role="chart"></div>
+          <div class="event-detail" data-role="event-detail" hidden></div>
+          <ol class="narration" data-role="narration" aria-live="polite"></ol>
+        </div>
+        <div class="result" data-role="result" hidden>
+          <p class="payoff" data-role="payoff"></p>
+          <p class="shortcuts" data-role="shortcuts"></p>
+        </div>
+        <details class="proof" data-role="proof"><summary>See the proof and tamper check</summary>
+          <div class="proof-body">
+            <p class="proof-line">
+              <span data-role="cert-count">Run the race to produce its certificates.</span>
+              <button type="button" data-role="verify" disabled>Re-verify solver-free</button>
+              <button type="button" data-role="tamper" disabled>Tamper with a proof</button>
+              <button type="button" data-role="download" disabled>Download JSON</button>
+            </p>
+            <p class="status" data-role="verify-status" role="status"></p>
+            <div class="tamper-box" data-role="tamper-out" hidden></div>
+          </div>
+        </details>`;
+      panelsEl.append(sec);
 
-        const rInit = await checkVc('x == 0\ny == 10', cand.formula);
-        totalMs += rInit.solveMs + rInit.verifyMs;
-        if (rInit.check.status !== 'valid') {
-          const vals = Object.fromEntries(rInit.vc.terms.slice(1).map((t, i) => [t.name, rInit.check.model.values[i + 1]]));
-          knownBadInit.push({ x: vals.x, y: vals.y });
-          steps.push(`
-            <div class="cegis-step fail">
-              <div class="prop-head">
-                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
-                <span class="badge bad">✗ Failed Init</span>
-              </div>
-              <div class="prop-detail">Counterexample: ${formatModel(rInit.vc.terms, rInit.check.model)} — added to CEGIS pruning set.</div>
-            </div>`);
-          continue;
-        }
-
-        const rStep = await checkVc(`${cand.formula}\ny >= 1\nx2 == x + 1\ny2 == y - 1`, cand.primed);
-        totalMs += rStep.solveMs + rStep.verifyMs;
-        if (rStep.check.status !== 'valid') {
-          steps.push(`
-            <div class="cegis-step fail">
-              <div class="prop-head">
-                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
-                <span class="badge bad">✗ Failed Consecution</span>
-              </div>
-              <div class="prop-detail">Init passed, but transition breaks invariant: ${formatModel(rStep.vc.terms, rStep.check.model)}</div>
-            </div>`);
-          continue;
-        }
-
-        const rSafe = await checkVc(cand.formula, 'x <= 10');
-        totalMs += rSafe.solveMs + rSafe.verifyMs;
-        if (rSafe.check.status !== 'valid') {
-          steps.push(`
-            <div class="cegis-step fail">
-              <div class="prop-head">
-                <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
-                <span class="badge bad">✗ Failed Safety</span>
-              </div>
-              <div class="prop-detail">Inductive, but too weak for x <= 10! Counterexample: ${formatModel(rSafe.vc.terms, rSafe.check.model)}</div>
-            </div>`);
-          continue;
-        }
-
-        steps.push(`
-          <div class="cegis-step win">
-            <div class="prop-head">
-              <span class="prop-formula">I(x, y) ≡ ${cand.label}</span>
-              <span class="badge ok">✓ SYNTHESIZED &amp; VERIFIED (3 Farkas proofs)</span>
-            </div>
-            <div class="prop-detail">Init ✓ (${rInit.verifyMs.toFixed(2)} ms) · Consecution ✓ (${rStep.verifyMs.toFixed(2)} ms) · Safety ✓ (${rSafe.verifyMs.toFixed(2)} ms)</div>
-          </div>`);
-        sumEl.textContent = `Synthesized verified inductive invariant "${cand.label}" in ${totalMs.toFixed(2)} ms total WASM solve + verify time (1 candidate pruned without an SMT call).`;
-        break;
+      const st = { spec, root: sec, speed: spec.speed, rec: null, token: null };
+      panelState.set(spec.id, st);
+      const speeds = role(st, 'speeds');
+      for (const sb of speeds.querySelectorAll('button')) {
+        sb.addEventListener('click', () => {
+          st.speed = Number(sb.dataset.speed);
+          for (const b2 of speeds.querySelectorAll('button')) b2.setAttribute('aria-checked', String(b2 === sb));
+        });
       }
-
-      logEl.innerHTML = steps.join('');
+      role(st, 'start').addEventListener('click', () => runRace(st));
     }
 
-    document.getElementById('cuts-run-btn').addEventListener('click', runCutsRace);
-    document.getElementById('sym-run-btn').addEventListener('click', runSymRace);
-    document.getElementById('cegis-run-btn').addEventListener('click', runCegis);
+    function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function role(st, n) { return st.root.querySelector(`[data-role="${n}"]`); }
 
-    await Promise.all([runCutsRace(), runSymRace(), runCegis()]);
+    function showEventDetail(st, ev) {
+      const box = role(st, 'event-detail');
+      const chart = role(st, 'chart');
+      chart._selected = ev.key; markSelected(chart);
+      box.hidden = false;
+      box.className = `event-detail ${ev.refuted ? 'refuted' : 'proved'}`;
+      box.textContent = ev.detail;
+    }
+
+    function armRows(st, cursor) {
+      const rec = st.rec;
+      role(st, 'arms').innerHTML = ['evolved', 'baseline'].map(arm => {
+        const a = rec.arms[arm], done = a.finish.t <= cursor;
+        const text = done ? `${formatTime(a.finish.t)} · ${a.doneText}` : `searching · ${formatTime(cursor)}`;
+        return `<div class="arm ${arm}"><span class="race-key${arm === 'baseline' ? ' control' : ''}">${arm === 'evolved' ? 'With Evolve' : 'Without Evolve'}</span><strong>${text}</strong></div>`;
+      }).join('');
+    }
+
+    function narrationItem(st, ev) {
+      const li = document.createElement('li');
+      li.className = `narration-link${ev.refuted ? ' refuted' : ''}`;
+      li.textContent = ev.text;
+      li.tabIndex = 0; li.setAttribute('role', 'button');
+      const open = () => showEventDetail(st, ev);
+      li.addEventListener('click', open);
+      li.addEventListener('keydown', k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); open(); } });
+      return li;
+    }
+
+    /** Replay a measured race: at the chosen speed until Evolve finishes, then
+     * the remaining tail is compressed, as on /demos/evolve. */
+    function animate(st) {
+      const rec = st.rec, token = {};
+      st.token = token;
+      const skip = role(st, 'skip'), chart = role(st, 'chart'), narration = role(st, 'narration');
+      let skipped = false;
+      skip.hidden = false;
+      skip.onclick = () => { skipped = true; };
+      narration.replaceChildren();
+      role(st, 'event-detail').hidden = true;
+      chart._selected = null;
+      for (const v of st.root.querySelectorAll('[data-verdict]')) {
+        const chosen = v.dataset.state === 'waiting';
+        v.textContent = chosen ? 'waiting for the check' : '';
+      }
+      const evolvedFinish = rec.arms.evolved.finish.t;
+      let cursor = 0, last = null, narrated = 0;
+      return new Promise(resolve => {
+        const frame = now => {
+          if (st.token !== token) { resolve(); return; }
+          // Seconds of wall time elapsed, converted to measured milliseconds.
+          const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000) * 1000; last = now;
+          let mode;
+          if (skipped) { cursor = rec.endMs; mode = 'skip'; }
+          else if (cursor < evolvedFinish * 1.15 || st.speed === 1) { cursor += dt * st.speed; mode = 'slow'; }
+          else { cursor = Math.max(Math.max(cursor, st.spec.xMin) * 10 ** (dt / 1000 / 1.2 * Math.min(1, st.speed / st.spec.speed)), cursor + dt * st.speed); mode = 'fast'; }
+          const done = cursor >= rec.endMs;
+          if (done) cursor = rec.endMs;
+          const label = done ? 'Replay finished · times are measured' : mode === 'fast' ? 'Fast-forwarding · times are measured' : `Replayed at ${speedName(st.speed)} · times are measured`;
+          drawChart(chart, st.spec, rec, cursor, label, ev => showEventDetail(st, ev));
+          armRows(st, cursor);
+          role(st, 'avoided').textContent = String(stepAt(rec.arms.evolved.points, cursor).avoided);
+          const fired = rec.events.filter(e => e.t <= cursor);
+          while (narrated < fired.length) {
+            const e = fired[narrated++];
+            narration.append(narrationItem(st, e));
+            const chip = st.root.querySelector(`[data-verdict="${e.key}"]`);
+            const v = rec.verdicts[e.key];
+            if (chip && v) { chip.dataset.state = v.state; chip.textContent = v.text; }
+          }
+          if (done) { skip.hidden = true; st.token = null; resolve(); return; }
+          requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
+    }
+
+    let warmed = null;
+    /** Compile and tier up the solver and the symmetry check before anything is timed, so neither side pays for a first call. */
+    function warmUp() {
+      warmed ??= (async () => {
+        for (let i = 0; i < 30; i++) {
+          checkJobSymmetry(SCHED_LINES, SCHED_JOBS);
+          checkJobSymmetry(HETERO_LINES, HETERO_JOBS);
+          await checkVc(BASE_TRI, GOAL_TRI);
+          await checkVc(SCHED_BASE, 's1 < 0');
+          await checkVc(TRI1, 'a + b + c <= 0');
+        }
+      })();
+      return warmed;
+    }
+
+    async function runRace(st) {
+      if (busy) return;
+      busy = true;
+      for (const p of panelState.values()) role(p, 'start').disabled = true;
+      const start = role(st, 'start'), status = role(st, 'status');
+      start.textContent = 'Racing…';
+      role(st, 'result').hidden = true;
+      role(st, 'tamper-out').hidden = true;
+      role(st, 'verify-status').textContent = '';
+      for (const b of ['verify', 'tamper', 'download']) role(st, b).disabled = true;
+      let chosen = [];
+      if (st.spec.conjectures) {
+        const ids = new Set([...st.root.querySelectorAll('.conjectures input:checked')].map(i => i.value));
+        chosen = st.spec.conjectures.filter(c => ids.has(c.id));
+        for (const v of st.root.querySelectorAll('[data-verdict]')) { v.dataset.state = ids.has(v.dataset.verdict) ? 'waiting' : ''; v.textContent = ''; }
+        st.root.querySelectorAll('.conjectures input').forEach(i => { i.disabled = true; });
+      }
+      try {
+        status.textContent = 'Preparing the solver…';
+        await warmUp();
+        status.textContent = 'Running both sides live in WebAssembly…';
+        const rec = await st.spec.execute(chosen);
+        st.rec = rec;
+        status.textContent = '';
+        role(st, 'live').hidden = false;
+        await animate(st);
+        role(st, 'result').hidden = false;
+        role(st, 'payoff').textContent = rec.payoff;
+        role(st, 'shortcuts').innerHTML = rec.shortcutsText ?? `Shortcuts: <strong>${rec.shortcuts.proposed}</strong> proposed · <strong>${rec.shortcuts.proved}</strong> proved · <strong>${rec.shortcuts.refuted}</strong> refuted · <strong>${rec.shortcuts.used}</strong> used in the solve.`;
+        wireProof(st, rec);
+      } catch (e) {
+        status.textContent = `Error: ${e}`;
+      } finally {
+        busy = false;
+        start.textContent = 'Run again';
+        for (const p of panelState.values()) role(p, 'start').disabled = false;
+        st.root.querySelectorAll('.conjectures input').forEach(i => { i.disabled = false; });
+      }
+    }
+
+    function wireProof(st, rec) {
+      role(st, 'cert-count').textContent = `${rec.certs.length} certificate${rec.certs.length === 1 ? '' : 's'} from this run`;
+      role(st, 'verify').disabled = false;
+      role(st, 'tamper').disabled = !rec.primaryCert;
+      role(st, 'download').disabled = false;
+      role(st, 'verify').onclick = async () => {
+        const out = role(st, 'verify-status');
+        out.textContent = 'Re-verifying solver-free…';
+        try {
+          let ms = 0;
+          for (const c of rec.certs) ms += await verifyDirect(c.vc, c.check);
+          out.textContent = `All ${rec.certs.length} certificates verified solver-free in ${formatTime(ms)}.`;
+          out.dataset.state = 'passed';
+        } catch (e) {
+          out.textContent = `Verification failed: ${e}`;
+          out.dataset.state = 'failed';
+        }
+      };
+      role(st, 'tamper').onclick = async () => {
+        const { tampered, desc } = tamperCheckResult(rec.primaryCert.check);
+        const box = role(st, 'tamper-out');
+        box.hidden = false;
+        try {
+          await verifyDirect(rec.primaryCert.vc, tampered);
+          box.textContent = `Tamper: ${desc}\nThe verifier accepted the tampered proof.`;
+        } catch (e) {
+          box.textContent = `Tamper: ${desc}\nSolver-free verifier rejected it: ${e}`;
+        }
+      };
+      role(st, 'download').onclick = () => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(rec.certs, null, 2)], { type: 'application/json' }));
+        const a = document.createElement('a'); a.href = url; a.download = `ergodis-evolve-smt-${st.spec.id}-certificates.json`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+
+    function selectRace(id) {
+      for (const b of cardsEl.querySelectorAll('.race-card')) b.setAttribute('aria-checked', String(b.dataset.race === id));
+      for (const [rid, st] of panelState) st.root.hidden = rid !== id;
+    }
+
+    selectRace(RACES[0].id);
   </script>
 </main>
 </body>
