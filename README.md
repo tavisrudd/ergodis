@@ -40,25 +40,26 @@ a concrete original-space counterexample for the next iteration.
 
 ## How Ergodis compares to other tools
 
-Ergodis is fastest when algebraic, symmetry, or repeated-interface structure
-can be compiled up front, and attaches independent verification to every
-supported family. Where continuous variables or arbitrary side constraints
-dominate, use a general solver directly.
+Ergodis runs on its own or in front of a general-purpose solver as a structure
+detector and compiler. It decides or collapses algebraic, symmetry and
+repeated-interface structure in milliseconds, and fails closed on the rest, so
+Gurobi, CP-SAT, Z3 or Kissat can handle any unstructured residual.
 
-| Capability | Ergodis | Gurobi / HiGHS (MILP) | OR-Tools CP-SAT | Z3 (SMT) | Kissat / CryptoMiniSat (SAT) | Soufflé (Datalog) | DuckDB (SQL) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Discrete optimization & resource scheduling | ✓ | ✓ | ✓ | ◐ | – | – | – |
-| Recursive relational logic (positive Datalog / min-plus) | ✓ | – | – | ◐ | – | ✓ | ◐ |
-| Structured SAT, parity & constraint solving | ◐ (types / routes WIP) | – | ◐ | ✓ | ✓ | – | – |
-| Compiles symmetries, spans & quotients up front | ✓ | ◐ | ◐ | – | – | – | – |
-| Prepare-once, query-many budget surfaces | ✓ | – | – | – | – | – | – |
-| Solver-free certificates (incl. Datalog completeness) | ✓ | – | – | ◐ | ✓ (UNSAT) | – | – |
-| Checked adaptive shortcut discovery (Evolve) | ✓ | – | – | – | – | – | – |
-| Runs natively & in-browser WebAssembly | ✓ | – | – | ◐ | ◐ | – | ✓ |
-| Continuous variables & arbitrary side constraints | – | ✓ | ✓ (int) | ✓ | – | – | – |
-| General unstructured CDCL SAT | ◐ (in progress) | – | – | ✓ | ✓ | – | – |
+| Capability                                        | Ergodis           | Gurobi / HiGHS (MILP) | OR-Tools (CP-SAT) | Z3 (SMT) | Kissat / CMS (SAT) | Soufflé (Datalog) | DuckDB (SQL) |
+| :------------------------------------------------ | :---------------: | :-------------------: | :---------------: | :------: | :----------------: | :---------------: | :----------: |
+| Discrete optimization & resource scheduling       | ✓                 | ✓                     | ✓                 | ◐        | —                  | —                 | —            |
+| Recursive relational logic (Datalog / min-plus)   | ✓                 | —                     | —                 | ◐        | —                  | ✓                 | ◐            |
+| Structured SAT, parity & constraint solving       | ✓                 | —                     | ◐                 | ✓        | ✓                  | —                 | —            |
+| Compiles symmetries, spans & quotients up front   | ✓                 | ◐                     | ◐                 | —        | —                  | —                 | —            |
+| Prepare-once, query-many budget surfaces          | ✓                 | —                     | —                 | —        | —                  | —                 | —            |
+| Solver-free certificates (incl. completeness)     | ✓                 | —                     | —                 | ◐        | ✓ (UNSAT)          | —                 | —            |
+| Checked adaptive shortcut discovery (Evolve)      | ✓                 | —                     | —                 | —        | —                  | —                 | —            |
+| Runs natively & in-browser WebAssembly            | ✓                 | —                     | —                 | ◐        | ◐                  | —                 | ✓            |
+| Continuous variables & arbitrary side constraints | —                 | ✓                     | ✓ (int)           | ✓        | —                  | —                 | —            |
+| General unstructured CDCL SAT                     | ◐ (in progress)   | —                     | —                 | ✓        | ✓                  | —                 | —            |
 
-Legend: `✓` primary strength · `◐` partial / in progress / via encoding · `–` outside scope (use the general solver directly).
+Legend: `✓` primary strength · `◐` partial or via generic encoding · `—` outside
+scope (use the general solver directly).
 
 See [DESIGN.md](DESIGN.md) for the four-layer architecture diagram and trust
 boundary (`ergodis-verify` is a small Rust trusted computing base (TCB)
