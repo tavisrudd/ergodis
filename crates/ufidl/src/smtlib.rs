@@ -1,27 +1,66 @@
-//! Incremental SMT-LIB2 (`QF_UFLIA`) parser and session driver.
+//! Incremental SMT-LIB2 (`QF_UFLIA`) session driver.
 //!
-//! Supports `set-logic`, `set-option`, `declare-const`, `declare-fun`, `assert`,
-//! `push`, `pop`, `check-sat`, `get-model`, and `exit`.
+//! Supports `set-logic`, `set-option`, `set-info`, `declare-sort` (arity 0),
+//! `declare-const`, `declare-fun`, `define-fun`, `assert`, `push`, `pop`,
+//! `check-sat`, `get-model`, and `exit`, with the `:global-declarations`
+//! option. Scripts are read by [`reader::Reader`] and lowered iteratively by
+//! the `lower` module; names resolve through the session's `symbols`
+//! table.
 
 use crate::cdcl::check_vc_cdcl;
-use crate::contract::{
-    Atom, CheckResult, Formula, ModelCertificate, RefinementVc, TermDef, UfidlError,
-};
+use crate::contract::{CheckResult, Formula, ModelCertificate, RefinementVc, TermDef};
 use crate::solver::SolveLimits;
-use crate::verify::verify_result;
+use crate::verify::{verify_result_by, Verdict};
+use lower::{is_reserved, Lowering, Sort, Value};
+use reader::{NodeKind, Reader, NONE};
+pub use refusal::{Refusal, SmtError};
 use std::collections::BTreeMap;
+use std::time::Instant;
+use symbols::{Meaning, Symbols, Templates};
+
+mod lower;
+// Public for the reader benchmark example only; not a stable interface.
+#[doc(hidden)]
+pub mod reader;
+mod refusal;
+mod symbols;
 
 /// An incremental SMT-LIB2 session over `QF_UFLIA`.
+///
+/// Declarations, definitions and assertions persist across
+/// [`SmtSession::run_script`] calls and are scoped by `push` and `pop`.
 pub struct SmtSession {
     terms: Vec<TermDef>,
-    var_ids: BTreeMap<String, u32>,
-    app_ids: BTreeMap<(String, Vec<u32>), u32>,
-    func_arities: BTreeMap<String, usize>,
+    /// Interned applications by function symbol and argument terms.
+    app_ids: BTreeMap<(u32, Vec<u32>), u32>,
+    syms: Symbols,
+    templates: Templates,
+    /// Definitions of the fresh terms lowering introduces. Each defines a new
+    /// term from existing ones, so it is satisfiable whatever the rest of the
+    /// script asserts and stays asserted after `pop`.
+    definitions: Vec<Formula>,
     assertions: Vec<Formula>,
-    /// Stack of assertion counts saved by `(push)`.
-    scopes: Vec<usize>,
     last_model: Option<ModelCertificate>,
     limits: SolveLimits,
+    checking: bool,
+    /// Whether `check-sat` reads the clock. Off by default, because the
+    /// clock is unavailable on some targets, such as browser WebAssembly.
+    timing: bool,
+    times: SmtTimes,
+}
+
+/// Nanoseconds a session has spent in `check-sat`: building the check and
+/// solving it, and independently checking the answers' certificates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SmtTimes {
+    pub solve_ns: u64,
+    pub check_ns: u64,
+}
+
+fn elapsed_ns(start: Option<Instant>) -> u64 {
+    start.map_or(0, |s| {
+        u64::try_from(s.elapsed().as_nanos()).unwrap_or(u64::MAX)
+    })
 }
 
 impl Default for SmtSession {
@@ -34,599 +73,327 @@ impl SmtSession {
     pub fn new(limits: SolveLimits) -> Self {
         Self {
             terms: vec![TermDef::Zero],
-            var_ids: BTreeMap::new(),
             app_ids: BTreeMap::new(),
-            func_arities: BTreeMap::new(),
+            syms: Symbols::new(),
+            templates: Templates::default(),
+            definitions: Vec::new(),
             assertions: Vec::new(),
-            scopes: Vec::new(),
             last_model: None,
             limits,
+            checking: true,
+            timing: false,
+            times: SmtTimes::default(),
         }
     }
 
     /// Execute an SMT-LIB2 script and return all output lines (`sat`, `unsat`, `unknown`, model).
-    pub fn run_script(&mut self, script: &str) -> Result<Vec<String>, UfidlError> {
-        let sexprs = parse_sexprs(script)?;
-        let mut out = Vec::new();
-        for expr in sexprs {
-            let SExpr::List(items) = expr else {
-                return Err(UfidlError(
-                    "Top-level SMT-LIB2 command must be a list".into(),
-                ));
-            };
-            if items.is_empty() {
-                continue;
+    pub fn run_script(&mut self, script: &str) -> Result<Vec<String>, SmtError> {
+        let src = script.as_bytes();
+        if src.len() >= symbols::POOL as usize {
+            return Err(reader::ReadError {
+                code: reader::ReadErrorCode::SourceTooLarge,
+                offset: 0,
             }
-            let cmd = items[0]
-                .as_sym()
-                .ok_or_else(|| UfidlError("Command name must be a symbol".into()))?;
+            .into());
+        }
+        let mut rd = Reader::with_capacity(src.len());
+        if let Err(e) = rd.read(src) {
+            if e.code != reader::ReadErrorCode::SymbolCapacity {
+                return Err(e.into());
+            }
+            // Mostly distinct short names: retry with the table sized for
+            // the most spellings the input can hold.
+            rd = Reader::with_capacities(src.len(), src.len() / 2 + 1);
+            rd.read(src)?;
+        }
+        if self
+            .limits
+            .deadline
+            .is_some_and(|d| std::time::Instant::now() >= d)
+        {
+            return Err(Refusal::Deadline.into());
+        }
+        let templates = std::mem::take(&mut self.templates);
+        let mut low = Lowering::new(&rd, src, templates, self.limits.deadline);
+        let mut out = Vec::new();
+        let res = self.run_commands(&rd, &mut low, &mut out);
+        self.templates = low.finish();
+        match res {
+            Ok(()) => Ok(out),
+            Err(mut e) => {
+                e.output = out;
+                Err(e)
+            }
+        }
+    }
+
+    fn run_commands(
+        &mut self,
+        rd: &Reader,
+        low: &mut Lowering,
+        out: &mut Vec<String>,
+    ) -> Result<(), SmtError> {
+        let mut cmd_node = rd.first();
+        while cmd_node != NONE {
+            let id = cmd_node;
+            let node = rd.node(id);
+            cmd_node = node.next;
+            if rd.kind(id) != NodeKind::List {
+                return Err(low.at(Refusal::Malformed("command"), id));
+            }
+            let args = low.children(node.data);
+            let Some((&head, args)) = args.split_first() else {
+                continue;
+            };
+            let cmd = low.symbol_text(head)?;
             match cmd {
-                "set-logic" | "set-option" | "set-info" => {}
-                "exit" => break,
-                "declare-const" => {
-                    if items.len() != 3 {
-                        return Err(UfidlError("declare-const expects 2 arguments".into()));
+                "set-logic" | "set-info" => {}
+                "set-option" => {
+                    if let [key, value] = args {
+                        if rd.kind(*key) == NodeKind::Keyword
+                            && low.keyword_text(*key) == b":global-declarations"
+                        {
+                            self.syms.set_global(low.symbol_text(*value)? == "true");
+                        }
                     }
-                    let name = items[1]
-                        .as_sym()
-                        .ok_or_else(|| UfidlError("declare-const name must be a symbol".into()))?;
-                    self.intern_var(name);
+                }
+                "exit" => break,
+                "declare-sort" => {
+                    let [name, arity] = args else {
+                        return Err(low.at(Refusal::Malformed("declare-sort"), id));
+                    };
+                    let text = low.symbol_text(*name)?;
+                    if low.numeral(*arity)? != 0 {
+                        return Err(low.at(Refusal::UnsupportedSort(text.into()), id));
+                    }
+                    if is_reserved(text) {
+                        return Err(low.at(Refusal::Redeclared(text.into()), *name));
+                    }
+                    let sym = low.symbol(&mut self.syms, *name)?;
+                    self.syms.declare_sort(sym).map_err(|r| low.at(r, *name))?;
+                }
+                "declare-const" => {
+                    let [name, sort] = args else {
+                        return Err(low.at(Refusal::Malformed("declare-const"), id));
+                    };
+                    let sort = self.sort(low, *sort)?;
+                    self.declare_const(low, *name, sort)?;
                 }
                 "declare-fun" => {
-                    if items.len() != 4 {
-                        return Err(UfidlError("declare-fun expects 3 arguments".into()));
-                    }
-                    let name = items[1]
-                        .as_sym()
-                        .ok_or_else(|| UfidlError("declare-fun name must be a symbol".into()))?;
-                    let SExpr::List(arg_sorts) = &items[2] else {
-                        return Err(UfidlError("declare-fun arg sorts must be a list".into()));
+                    let [name, arg_sorts, sort] = args else {
+                        return Err(low.at(Refusal::Malformed("declare-fun"), id));
                     };
-                    if arg_sorts.is_empty() {
-                        self.intern_var(name);
-                    } else {
-                        self.func_arities.insert(name.to_string(), arg_sorts.len());
+                    let arg_sorts = low.list_children(*arg_sorts)?;
+                    for &s in &arg_sorts {
+                        self.sort(low, s)?;
                     }
+                    let sort = self.sort(low, *sort)?;
+                    if arg_sorts.is_empty() {
+                        self.declare_const(low, *name, sort)?;
+                    } else {
+                        let arity = arg_sorts.len() as u32;
+                        self.declare(low, *name, Meaning::Func { arity, sort })?;
+                    }
+                }
+                "define-fun" => {
+                    let [name, params, sort, body] = args else {
+                        return Err(low.at(Refusal::Malformed("define-fun"), id));
+                    };
+                    let sort = self.sort(low, *sort)?;
+                    let params = low.list_children(*params)?;
+                    let meaning = if params.is_empty() {
+                        let value = low.lower(self, *body)?;
+                        if value.sort() != sort {
+                            return Err(low.at(Refusal::SortMismatch("define-fun body"), id));
+                        }
+                        let value = low.share(self, value);
+                        let pending = low.take_pending();
+                        self.definitions.extend(pending);
+                        Meaning::Def(value)
+                    } else {
+                        let mut syms = Vec::with_capacity(params.len());
+                        for p in params {
+                            let [sym, psort] = low.list_children(p)?[..] else {
+                                return Err(low.at(Refusal::Malformed("define-fun parameter"), p));
+                            };
+                            let psort = self.sort(low, psort)?;
+                            syms.push((low.symbol(&mut self.syms, sym)?, psort));
+                        }
+                        let sym = low.symbol(&mut self.syms, *name)?;
+                        Meaning::Macro(
+                            low.define_macro(&mut self.syms, sym, syms, sort, *body)
+                                .map_err(|e| SmtError {
+                                    offset: Some(rd.node(id).start),
+                                    ..e
+                                })?,
+                        )
+                    };
+                    self.declare(low, *name, meaning)?;
                 }
                 "assert" => {
-                    if items.len() != 2 {
-                        return Err(UfidlError("assert expects 1 argument".into()));
-                    }
-                    let f = self.lower_formula(&items[1])?;
+                    let [f] = args else {
+                        return Err(low.at(Refusal::Malformed("assert"), id));
+                    };
+                    let Value::B(f) = low.lower(self, *f)? else {
+                        return Err(low.at(Refusal::SortMismatch("assert"), id));
+                    };
+                    let pending = low.take_pending();
+                    self.definitions.extend(pending);
                     self.assertions.push(f);
                 }
-                "push" => {
-                    let count = if items.len() == 2 {
-                        items[1]
-                            .as_i64()
-                            .ok_or_else(|| UfidlError("push count must be an integer".into()))?
-                            as usize
-                    } else {
-                        1
+                "push" | "pop" => {
+                    let count = match args {
+                        [] => 1,
+                        [n] => low.numeral(*n)? as u64,
+                        _ => return Err(low.at(Refusal::Malformed("push or pop"), id)),
                     };
-                    for _ in 0..count {
-                        self.scopes.push(self.assertions.len());
-                    }
-                }
-                "pop" => {
-                    let count = if items.len() == 2 {
-                        items[1]
-                            .as_i64()
-                            .ok_or_else(|| UfidlError("pop count must be an integer".into()))?
-                            as usize
+                    if cmd == "push" {
+                        let len = self.assertions.len();
+                        self.syms.push(count, len).map_err(|r| low.at(r, id))?;
                     } else {
-                        1
-                    };
-                    for _ in 0..count {
-                        let len = self
-                            .scopes
-                            .pop()
-                            .ok_or_else(|| UfidlError("pop on empty assertion stack".into()))?;
+                        let len = self.syms.pop(count).map_err(|r| low.at(r, id))?;
                         self.assertions.truncate(len);
                     }
                     self.last_model = None;
                 }
-                "check-sat" => {
-                    let vc = RefinementVc {
-                        terms: self.terms.clone(),
-                        assumptions: self.assertions.clone(),
-                        // Checking satisfiability of `assertions` is checking `assertions => False`.
-                        goal: Formula::False,
-                    };
-                    let res = check_vc_cdcl(&vc, self.limits)?;
-                    match &res {
-                        CheckResult::Valid { .. } => {
-                            // `assertions => False` is valid, so `assertions` is UNSAT.
-                            self.last_model = None;
-                            out.push("unsat".into());
-                        }
-                        CheckResult::Invalid { model, .. } => {
-                            verify_result(&vc, &res)?;
-                            self.last_model = Some(model.clone());
-                            out.push("sat".into());
-                        }
-                        CheckResult::BudgetExceeded { .. } => {
-                            self.last_model = None;
-                            out.push("unknown".into());
-                        }
-                    }
-                }
-                "get-model" => {
-                    let Some(ref model) = self.last_model else {
-                        return Err(UfidlError(
-                            "get-model called without a SAT check-sat".into(),
-                        ));
-                    };
-                    let mut defs = Vec::new();
-                    for (name, &id) in &self.var_ids {
-                        let v = model.values[id as usize];
-                        let val_str = if v < 0 {
-                            format!("(- {})", v.unsigned_abs())
-                        } else {
-                            v.to_string()
-                        };
-                        defs.push(format!("  (define-fun {name} () Int {val_str})"));
-                    }
-                    out.push(format!("(model\n{}\n)", defs.join("\n")));
-                }
+                "check-sat" => out.push(self.check_sat().map_err(|r| low.at(r, id))?),
+                "get-model" => out.push(self.model().map_err(|r| low.at(r, id))?),
                 other => {
-                    return Err(UfidlError(format!(
-                        "Unsupported SMT-LIB2 command '{other}'"
-                    )));
+                    return Err(low.at(Refusal::UnsupportedCommand(other.into()), id));
                 }
             }
         }
-        Ok(out)
+        Ok(())
     }
 
-    fn intern_var(&mut self, name: &str) -> u32 {
-        if let Some(&id) = self.var_ids.get(name) {
-            return id;
+    fn check_sat(&mut self) -> Result<String, Refusal> {
+        let start = self.timing.then(Instant::now);
+        let vc = RefinementVc {
+            terms: self.terms.clone(),
+            assumptions: self
+                .definitions
+                .iter()
+                .chain(&self.assertions)
+                .cloned()
+                .collect(),
+            // Checking satisfiability of `assertions` is checking `assertions => False`.
+            goal: Formula::False,
+        };
+        let res = check_vc_cdcl(&vc, self.limits).map_err(Refusal::SolverCapacity);
+        self.times.solve_ns += elapsed_ns(start);
+        let res = res?;
+        self.last_model = None;
+        if self.checking && !matches!(res, CheckResult::BudgetExceeded { .. }) {
+            let start = self.timing.then(Instant::now);
+            let verdict = verify_result_by(&vc, &res, self.limits.deadline);
+            self.times.check_ns += elapsed_ns(start);
+            // An answer whose check ran out of time is not reported.
+            if verdict.map_err(Refusal::CertificateRejected)? == Verdict::DeadlinePassed {
+                return Ok("unknown".into());
+            }
         }
+        Ok(match &res {
+            // `assertions => False` is valid, so `assertions` is UNSAT.
+            CheckResult::Valid { .. } => "unsat".into(),
+            CheckResult::Invalid { model, .. } => {
+                self.last_model = Some(model.clone());
+                "sat".into()
+            }
+            CheckResult::BudgetExceeded { .. } => "unknown".into(),
+        })
+    }
+
+    /// Whether each answer's certificate is checked before it is reported;
+    /// on by default. Turning it off reports unchecked answers and is meant
+    /// only for timing the solver alone.
+    pub fn set_checking(&mut self, on: bool) {
+        self.checking = on;
+    }
+
+    /// Whether `check-sat` times its solving and checking; off by default.
+    /// Timing needs a clock, which browser WebAssembly does not provide.
+    pub fn set_timing(&mut self, on: bool) {
+        self.timing = on;
+    }
+
+    /// Time spent solving and checking certificates so far; zero unless
+    /// timing is on.
+    pub fn times(&self) -> SmtTimes {
+        self.times
+    }
+
+    fn model(&self) -> Result<String, Refusal> {
+        let Some(ref model) = self.last_model else {
+            return Err(Refusal::NoModel);
+        };
+        let mut defs = Vec::new();
+        for (name, id, sort) in self.syms.constants() {
+            let v = model.values[id as usize];
+            let (sort_name, val) = match sort {
+                Sort::Bool => ("Bool", (v >= 1).to_string()),
+                Sort::Int if v < 0 => ("Int", format!("(- {})", v.unsigned_abs())),
+                Sort::Int => ("Int", v.to_string()),
+            };
+            defs.push(format!("  (define-fun {name} () {sort_name} {val})"));
+        }
+        Ok(format!("(model\n{}\n)", defs.join("\n")))
+    }
+
+    fn sort(&mut self, low: &mut Lowering, node: u32) -> Result<Sort, SmtError> {
+        let text = low.symbol_text(node)?;
+        match text {
+            "Int" => Ok(Sort::Int),
+            "Bool" => Ok(Sort::Bool),
+            _ => {
+                let sym = low.symbol(&mut self.syms, node)?;
+                if self.syms.is_sort(sym) {
+                    Ok(Sort::Int)
+                } else {
+                    Err(low.at(Refusal::UnsupportedSort(text.into()), node))
+                }
+            }
+        }
+    }
+
+    /// Give the symbol at `name` its meaning in the current scope.
+    fn declare(&mut self, low: &mut Lowering, name: u32, meaning: Meaning) -> Result<(), SmtError> {
+        let text = low.symbol_text(name)?;
+        if is_reserved(text) {
+            return Err(low.at(Refusal::Redeclared(text.into()), name));
+        }
+        let sym = low.symbol(&mut self.syms, name)?;
+        self.syms.declare(sym, meaning).map_err(|r| low.at(r, name))
+    }
+
+    fn declare_const(&mut self, low: &mut Lowering, name: u32, sort: Sort) -> Result<(), SmtError> {
+        let term = self.fresh_term(low.symbol_text(name)?.to_string());
+        self.declare(low, name, Meaning::Const { term, sort })
+    }
+
+    /// Add a term that no declaration names, or a declared constant.
+    fn fresh_term(&mut self, name: String) -> u32 {
         let id = self.terms.len() as u32;
-        self.terms.push(TermDef::Var {
-            name: name.to_string(),
-        });
-        self.var_ids.insert(name.to_string(), id);
+        self.terms.push(TermDef::Var { name });
         id
     }
 
-    fn intern_app(&mut self, func: &str, args: Vec<u32>) -> u32 {
-        let key = (func.to_string(), args.clone());
+    fn intern_app(&mut self, func: u32, args: Vec<u32>) -> u32 {
+        let key = (func, args);
         if let Some(&id) = self.app_ids.get(&key) {
             return id;
         }
-        let arg_names: Vec<String> = args
-            .iter()
-            .map(|&a| match &self.terms[a as usize] {
-                TermDef::Zero => "0".into(),
-                TermDef::Var { name } | TermDef::App { name, .. } => name.clone(),
-            })
-            .collect();
-        let display = format!("{func}({})", arg_names.join(", "));
+        let func = self.syms.name(func).to_string();
+        // Arguments are named by term id, so a name's length does not grow
+        // with the nesting of the application.
+        let args: Vec<String> = key.1.iter().map(|a| format!("#{a}")).collect();
         let id = self.terms.len() as u32;
         self.terms.push(TermDef::App {
-            name: display,
-            func: func.to_string(),
-            args,
+            name: format!("{func}({})", args.join(", ")),
+            func,
+            args: key.1.clone(),
         });
         self.app_ids.insert(key, id);
         id
-    }
-
-    fn lower_formula(&mut self, expr: &SExpr) -> Result<Formula, UfidlError> {
-        match expr {
-            SExpr::Sym(s) if s == "true" => Ok(Formula::True),
-            SExpr::Sym(s) if s == "false" => Ok(Formula::False),
-            SExpr::List(items) if !items.is_empty() => {
-                let head = items[0]
-                    .as_sym()
-                    .ok_or_else(|| UfidlError("Formula head must be a symbol".into()))?;
-                match head {
-                    "not" => {
-                        if items.len() != 2 {
-                            return Err(UfidlError("not expects 1 argument".into()));
-                        }
-                        Ok(Formula::Not {
-                            inner: Box::new(self.lower_formula(&items[1])?),
-                        })
-                    }
-                    "and" => {
-                        let mut out = Vec::with_capacity(items.len() - 1);
-                        for it in &items[1..] {
-                            out.push(self.lower_formula(it)?);
-                        }
-                        Ok(Formula::And { items: out })
-                    }
-                    "or" => {
-                        let mut out = Vec::with_capacity(items.len() - 1);
-                        for it in &items[1..] {
-                            out.push(self.lower_formula(it)?);
-                        }
-                        Ok(Formula::Or { items: out })
-                    }
-                    "=>" => {
-                        if items.len() != 3 {
-                            return Err(UfidlError("=> expects 2 arguments".into()));
-                        }
-                        Ok(Formula::Implies {
-                            lhs: Box::new(self.lower_formula(&items[1])?),
-                            rhs: Box::new(self.lower_formula(&items[2])?),
-                        })
-                    }
-                    "ite" => {
-                        if items.len() != 4 {
-                            return Err(UfidlError("ite expects 3 arguments".into()));
-                        }
-                        let c = self.lower_formula(&items[1])?;
-                        let t = self.lower_formula(&items[2])?;
-                        let e = self.lower_formula(&items[3])?;
-                        Ok(Formula::And {
-                            items: vec![
-                                Formula::Implies {
-                                    lhs: Box::new(c.clone()),
-                                    rhs: Box::new(t),
-                                },
-                                Formula::Implies {
-                                    lhs: Box::new(Formula::Not { inner: Box::new(c) }),
-                                    rhs: Box::new(e),
-                                },
-                            ],
-                        })
-                    }
-                    "<=" | "<" | ">=" | ">" | "=" | "distinct" => {
-                        if items.len() != 3 {
-                            return Err(UfidlError(format!("{head} expects 2 arguments")));
-                        }
-                        let lhs = self.lower_linear(&items[1])?;
-                        let rhs = self.lower_linear(&items[2])?;
-                        Ok(build_comparison(head, lhs, rhs))
-                    }
-                    other => Err(UfidlError(format!(
-                        "Unsupported formula operator '{other}'"
-                    ))),
-                }
-            }
-            _ => Err(UfidlError("Expected Boolean formula".into())),
-        }
-    }
-
-    fn lower_bare_term(&mut self, expr: &SExpr) -> Result<u32, UfidlError> {
-        match expr {
-            SExpr::Sym(name) => Ok(self.intern_var(name)),
-            SExpr::Int(0) => Ok(0),
-            SExpr::List(items) if items.len() >= 2 => {
-                let func = items[0].as_sym().ok_or_else(|| {
-                    UfidlError("Function application head must be a symbol".into())
-                })?;
-                let mut args = Vec::with_capacity(items.len() - 1);
-                for it in &items[1..] {
-                    args.push(self.lower_bare_term(it)?);
-                }
-                Ok(self.intern_app(func, args))
-            }
-            _ => Err(UfidlError(
-                "Function arguments must be variables, 0, or nested applications".into(),
-            )),
-        }
-    }
-
-    fn lower_linear(&mut self, expr: &SExpr) -> Result<LinearExpr, UfidlError> {
-        match expr {
-            SExpr::Int(n) => Ok(LinearExpr::constant(*n)),
-            SExpr::Sym(name) => {
-                let id = self.intern_var(name);
-                Ok(LinearExpr::term(id, 1))
-            }
-            SExpr::List(items) if !items.is_empty() => {
-                let head = items[0]
-                    .as_sym()
-                    .ok_or_else(|| UfidlError("Term head must be a symbol".into()))?;
-                match head {
-                    "+" => {
-                        let mut acc = LinearExpr::default();
-                        for it in &items[1..] {
-                            acc.add_assign(&self.lower_linear(it)?);
-                        }
-                        Ok(acc)
-                    }
-                    "-" => {
-                        if items.len() == 2 {
-                            let mut e = self.lower_linear(&items[1])?;
-                            e.negate();
-                            Ok(e)
-                        } else if items.len() >= 3 {
-                            let mut acc = self.lower_linear(&items[1])?;
-                            for it in &items[2..] {
-                                let mut sub = self.lower_linear(it)?;
-                                sub.negate();
-                                acc.add_assign(&sub);
-                            }
-                            Ok(acc)
-                        } else {
-                            Err(UfidlError("- expects at least 1 argument".into()))
-                        }
-                    }
-                    "*" => {
-                        if items.len() != 3 {
-                            return Err(UfidlError("* expects 2 arguments".into()));
-                        }
-                        let a = self.lower_linear(&items[1])?;
-                        let b = self.lower_linear(&items[2])?;
-                        if a.coeffs.is_empty() {
-                            let mut out = b;
-                            out.scale(a.constant);
-                            Ok(out)
-                        } else if b.coeffs.is_empty() {
-                            let mut out = a;
-                            out.scale(b.constant);
-                            Ok(out)
-                        } else {
-                            Err(UfidlError(
-                                "Nonlinear multiplication is outside QF_UFLIA".into(),
-                            ))
-                        }
-                    }
-                    _ => {
-                        let id = self.lower_bare_term(expr)?;
-                        Ok(LinearExpr::term(id, 1))
-                    }
-                }
-            }
-            _ => Err(UfidlError("Expected integer linear expression".into())),
-        }
-    }
-}
-
-#[derive(Default)]
-struct LinearExpr {
-    coeffs: BTreeMap<u32, i64>,
-    constant: i64,
-}
-
-impl LinearExpr {
-    fn constant(c: i64) -> Self {
-        Self {
-            coeffs: BTreeMap::new(),
-            constant: c,
-        }
-    }
-    fn term(id: u32, coeff: i64) -> Self {
-        let mut coeffs = BTreeMap::new();
-        if id != 0 && coeff != 0 {
-            coeffs.insert(id, coeff);
-        }
-        Self {
-            coeffs,
-            constant: 0,
-        }
-    }
-    fn add_assign(&mut self, other: &Self) {
-        self.constant += other.constant;
-        for (&t, &c) in &other.coeffs {
-            *self.coeffs.entry(t).or_insert(0) += c;
-        }
-        self.coeffs.retain(|_, &mut c| c != 0);
-    }
-    fn negate(&mut self) {
-        self.constant = -self.constant;
-        for c in self.coeffs.values_mut() {
-            *c = -*c;
-        }
-    }
-    fn scale(&mut self, k: i64) {
-        self.constant *= k;
-        for c in self.coeffs.values_mut() {
-            *c *= k;
-        }
-        self.coeffs.retain(|_, &mut c| c != 0);
-    }
-}
-
-fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
-    let pairs: Vec<(u32, i64)> = coeffs
-        .iter()
-        .filter(|&(_, &c)| c != 0)
-        .map(|(&t, &c)| (t, c))
-        .collect();
-    match pairs.as_slice() {
-        [(u, 1)] => Formula::Atom {
-            atom: Atom::DiffLe {
-                lhs: *u,
-                rhs: 0,
-                bound,
-            },
-        },
-        [(u, -1)] => Formula::Atom {
-            atom: Atom::DiffLe {
-                lhs: 0,
-                rhs: *u,
-                bound,
-            },
-        },
-        [(u, 1), (v, -1)] => Formula::Atom {
-            atom: Atom::DiffLe {
-                lhs: *u,
-                rhs: *v,
-                bound,
-            },
-        },
-        [(u, -1), (v, 1)] => Formula::Atom {
-            atom: Atom::DiffLe {
-                lhs: *v,
-                rhs: *u,
-                bound,
-            },
-        },
-        _ => Formula::Atom {
-            atom: Atom::LinearLe {
-                terms: pairs,
-                bound,
-            },
-        },
-    }
-}
-
-fn build_comparison(op: &str, mut lhs: LinearExpr, rhs: LinearExpr) -> Formula {
-    let mut neg_rhs = rhs;
-    neg_rhs.negate();
-    lhs.add_assign(&neg_rhs);
-    // Now `lhs.coeffs <= -lhs.constant` corresponds to original `lhs <= rhs`.
-    let bound = -lhs.constant;
-    let mut neg_coeffs = lhs.coeffs.clone();
-    for c in neg_coeffs.values_mut() {
-        *c = -*c;
-    }
-
-    match op {
-        "<=" => make_le(&lhs.coeffs, bound),
-        "<" => make_le(&lhs.coeffs, bound - 1),
-        ">=" => make_le(&neg_coeffs, -bound),
-        ">" => make_le(&neg_coeffs, -bound - 1),
-        "=" | "distinct" => {
-            let pairs: Vec<(u32, i64)> = lhs
-                .coeffs
-                .iter()
-                .filter(|&(_, &c)| c != 0)
-                .map(|(&t, &c)| (t, c))
-                .collect();
-            if bound == 0 {
-                match pairs.as_slice() {
-                    [(u, 1), (v, -1)] | [(v, -1), (u, 1)] => {
-                        return Formula::Atom {
-                            atom: if op == "=" {
-                                Atom::Eq { lhs: *u, rhs: *v }
-                            } else {
-                                Atom::Neq { lhs: *u, rhs: *v }
-                            },
-                        };
-                    }
-                    [(u, 1)] | [(u, -1)] => {
-                        return Formula::Atom {
-                            atom: if op == "=" {
-                                Atom::Eq { lhs: *u, rhs: 0 }
-                            } else {
-                                Atom::Neq { lhs: *u, rhs: 0 }
-                            },
-                        };
-                    }
-                    _ => {}
-                }
-            }
-            if op == "=" {
-                Formula::And {
-                    items: vec![make_le(&lhs.coeffs, bound), make_le(&neg_coeffs, -bound)],
-                }
-            } else {
-                Formula::Or {
-                    items: vec![
-                        make_le(&lhs.coeffs, bound - 1),
-                        make_le(&neg_coeffs, -bound - 1),
-                    ],
-                }
-            }
-        }
-        _ => unreachable!(),
-    }
-}
-
-#[derive(Debug)]
-enum SExpr {
-    Sym(String),
-    Int(i64),
-    List(Vec<SExpr>),
-}
-
-impl SExpr {
-    fn as_sym(&self) -> Option<&str> {
-        match self {
-            Self::Sym(s) => Some(s.as_str()),
-            _ => None,
-        }
-    }
-    fn as_i64(&self) -> Option<i64> {
-        match self {
-            Self::Int(n) => Some(*n),
-            _ => None,
-        }
-    }
-}
-
-fn parse_sexprs(input: &str) -> Result<Vec<SExpr>, UfidlError> {
-    let mut tokens = Vec::new();
-    let bytes = input.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b.is_ascii_whitespace() {
-            i += 1;
-        } else if b == b';' {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
-            }
-        } else if b == b'(' {
-            tokens.push("(".to_string());
-            i += 1;
-        } else if b == b')' {
-            tokens.push(")".to_string());
-            i += 1;
-        } else if b == b'"' {
-            let start = i;
-            i += 1;
-            while i < bytes.len() && bytes[i] != b'"' {
-                i += 1;
-            }
-            if i >= bytes.len() {
-                return Err(UfidlError("Unterminated string literal".into()));
-            }
-            i += 1;
-            tokens.push(input[start..i].to_string());
-        } else {
-            let start = i;
-            while i < bytes.len()
-                && !bytes[i].is_ascii_whitespace()
-                && bytes[i] != b'('
-                && bytes[i] != b')'
-                && bytes[i] != b';'
-            {
-                i += 1;
-            }
-            tokens.push(input[start..i].to_string());
-        }
-    }
-
-    let mut pos = 0;
-    let mut out = Vec::new();
-    while pos < tokens.len() {
-        out.push(parse_one(&tokens, &mut pos)?);
-    }
-    Ok(out)
-}
-
-fn parse_one(tokens: &[String], pos: &mut usize) -> Result<SExpr, UfidlError> {
-    let tok = tokens
-        .get(*pos)
-        .ok_or_else(|| UfidlError("Unexpected end of SMT-LIB2 input".into()))?;
-    if tok == "(" {
-        *pos += 1;
-        let mut items = Vec::new();
-        while *pos < tokens.len() && tokens[*pos] != ")" {
-            items.push(parse_one(tokens, pos)?);
-        }
-        if *pos >= tokens.len() {
-            return Err(UfidlError("Unclosed '(' in SMT-LIB2 input".into()));
-        }
-        *pos += 1;
-        Ok(SExpr::List(items))
-    } else if tok == ")" {
-        Err(UfidlError("Unexpected ')' in SMT-LIB2 input".into()))
-    } else {
-        *pos += 1;
-        if let Ok(n) = tok.parse::<i64>() {
-            Ok(SExpr::Int(n))
-        } else {
-            Ok(SExpr::Sym(tok.clone()))
-        }
     }
 }
 

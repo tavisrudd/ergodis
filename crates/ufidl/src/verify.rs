@@ -1,23 +1,56 @@
 //! Independent, solver-free certificate verifier for `QF_UFIDL`.
 //!
-//! This module depends only on [`crate::contract`] and never imports the solver.
+//! This module depends only on [`crate::contract`] and the clause form that
+//! certificates are written in, and never imports the solver.
 //! Every accepted `Valid` or `Invalid` claim is replayed from scratch using
 //! exact `i128` arithmetic.
 
+use crate::cnf::{lit_not, AtomTable, Lit, TseitinEncoder};
 use crate::contract::{
-    canonicalize_linear, gcd_tighten_linear, to_nnf, Atom, CheckResult, CongruenceStep, CycleEdge,
-    FarkasTerm, Formula, ModelCertificate, RefinementVc, SplitKind, TermDef, UfidlError,
-    UnsatProof,
+    canonicalize_linear, gcd_tighten_linear, negate_atom, to_nnf, validate_atom, validate_premise,
+    Atom, CheckResult, CongruenceStep, CycleEdge, FarkasTerm, Formula, ModelCertificate,
+    RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
 use crate::rat::ExactRat;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
+
+mod rup;
 
 /// Independently verify a [`CheckResult`] against its [`RefinementVc`].
 pub fn verify_result(vc: &RefinementVc, result: &CheckResult) -> Result<(), UfidlError> {
+    verify_result_by(vc, result, None).map(|_| ())
+}
+
+/// Whether a check that may stop at a deadline finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Verified,
+    /// The deadline passed before the check finished; nothing was decided.
+    DeadlinePassed,
+}
+
+/// [`verify_result`] that stops with [`Verdict::DeadlinePassed`] once
+/// `deadline` passes while it checks the lemmas or replays the clause trace
+/// of a CDCL(T) refutation.
+pub fn verify_result_by(
+    vc: &RefinementVc,
+    result: &CheckResult,
+    deadline: Option<Instant>,
+) -> Result<Verdict, UfidlError> {
     vc.validate()?;
     match result {
-        CheckResult::Valid { proof, .. } => verify_unsat(vc, proof),
-        CheckResult::Invalid { model, .. } => verify_model(vc, model),
+        CheckResult::Valid {
+            proof:
+                UnsatProof::CdclTheory {
+                    lemmas,
+                    splits,
+                    rup_clauses,
+                },
+            ..
+        } => verify_cdcl_theory(vc, 0, lemmas, splits, rup_clauses, deadline),
+        CheckResult::Valid { proof, .. } => verify_unsat(vc, proof).map(|()| Verdict::Verified),
+        CheckResult::Invalid { model, .. } => verify_model(vc, model).map(|()| Verdict::Verified),
         CheckResult::BudgetExceeded { .. } => Err(UfidlError(
             "BudgetExceeded carries no proof or counterexample to verify".into(),
         )),
@@ -228,18 +261,11 @@ fn verify_branch(
             verify_negative_cycle(vc, ctx, congruences, edges)
         }
         UnsatProof::Farkas { congruences, terms } => verify_farkas(vc, ctx, congruences, terms),
-        UnsatProof::CdclTheory { lemmas, .. } => {
-            for (idx, lemma) in lemmas.iter().enumerate() {
-                let mut lctx = BranchContext::default();
-                for atom in &lemma.premises {
-                    lctx.add_nnf(&Formula::Atom { atom: atom.clone() });
-                }
-                verify_branch(vc, &lctx, &lemma.proof, depth + 1).map_err(|e| {
-                    UfidlError(format!("CdclTheory lemma {idx} failed verification: {e}"))
-                })?;
-            }
-            Ok(())
-        }
+        UnsatProof::CdclTheory {
+            lemmas,
+            splits,
+            rup_clauses,
+        } => verify_cdcl_theory(vc, depth, lemmas, splits, rup_clauses, None).map(|_| ()),
         UnsatProof::CaseSplit { split, branches } => {
             let branch_formulas: Vec<Formula> = match split {
                 SplitKind::Disjunction { disjuncts } => {
@@ -273,64 +299,12 @@ fn verify_branch(
                         },
                     ]
                 }
-                SplitKind::Trichotomy { lhs, rhs } => {
-                    let n = vc.terms.len() as u32;
-                    if *lhs >= n || *rhs >= n {
-                        return Err(UfidlError(format!(
-                            "Trichotomy split term out of range ({lhs}, {rhs})"
-                        )));
-                    }
-                    vec![
-                        Formula::Atom {
-                            atom: Atom::DiffLe {
-                                lhs: *lhs,
-                                rhs: *rhs,
-                                bound: -1,
-                            },
-                        },
-                        Formula::Atom {
-                            atom: Atom::DiffLe {
-                                lhs: *rhs,
-                                rhs: *lhs,
-                                bound: -1,
-                            },
-                        },
-                        Formula::Atom {
-                            atom: Atom::Eq {
-                                lhs: *lhs,
-                                rhs: *rhs,
-                            },
-                        },
-                    ]
-                }
-                SplitKind::IntegerBranch { term, floor } => {
-                    let n = vc.terms.len() as u32;
-                    if *term >= n {
-                        return Err(UfidlError(format!(
-                            "IntegerBranch term out of range ({term} >= {n})"
-                        )));
-                    }
-                    let ceil_neg = floor
-                        .checked_add(1)
-                        .and_then(i64::checked_neg)
-                        .ok_or_else(|| UfidlError("IntegerBranch floor overflow".into()))?;
-                    vec![
-                        Formula::Atom {
-                            atom: Atom::DiffLe {
-                                lhs: *term,
-                                rhs: 0,
-                                bound: *floor,
-                            },
-                        },
-                        Formula::Atom {
-                            atom: Atom::DiffLe {
-                                lhs: 0,
-                                rhs: *term,
-                                bound: ceil_neg,
-                            },
-                        },
-                    ]
-                }
+                SplitKind::Trichotomy { .. }
+                | SplitKind::IntegerBranch { .. }
+                | SplitKind::LinearBranch { .. } => tautology_atoms(vc, split)?
+                    .into_iter()
+                    .map(|atom| Formula::Atom { atom })
+                    .collect(),
             };
 
             if branches.len() != branch_formulas.len() {
@@ -348,6 +322,139 @@ fn verify_branch(
             Ok(())
         }
     }
+}
+
+/// The atoms of a split that holds for every integer assignment, so its
+/// disjunction is valid: `lhs < rhs`, `rhs < lhs` or `lhs = rhs`, or
+/// `term <= floor` or `term >= floor + 1`, for a term or an integer linear form.
+fn tautology_atoms(vc: &RefinementVc, split: &SplitKind) -> Result<Vec<Atom>, UfidlError> {
+    let n = vc.terms.len() as u32;
+    match *split {
+        SplitKind::LinearBranch { ref terms, floor } => {
+            let le = Atom::LinearLe {
+                terms: terms.clone(),
+                bound: floor,
+            };
+            validate_atom(&le, n)?;
+            let ge = negate_atom(&le);
+            validate_atom(&ge, n)?;
+            Ok(vec![le, ge])
+        }
+        SplitKind::Trichotomy { lhs, rhs } => {
+            if lhs >= n || rhs >= n {
+                return Err(UfidlError(format!(
+                    "Trichotomy split term out of range ({lhs}, {rhs})"
+                )));
+            }
+            Ok(vec![
+                Atom::DiffLe {
+                    lhs,
+                    rhs,
+                    bound: -1,
+                },
+                Atom::DiffLe {
+                    lhs: rhs,
+                    rhs: lhs,
+                    bound: -1,
+                },
+                Atom::Eq { lhs, rhs },
+            ])
+        }
+        SplitKind::IntegerBranch { term, floor } => {
+            if term >= n {
+                return Err(UfidlError(format!(
+                    "IntegerBranch term out of range ({term} >= {n})"
+                )));
+            }
+            let ceil_neg = floor
+                .checked_add(1)
+                .and_then(i64::checked_neg)
+                .ok_or_else(|| UfidlError("IntegerBranch floor overflow".into()))?;
+            Ok(vec![
+                Atom::DiffLe {
+                    lhs: term,
+                    rhs: 0,
+                    bound: floor,
+                },
+                Atom::DiffLe {
+                    lhs: 0,
+                    rhs: term,
+                    bound: ceil_neg,
+                },
+            ])
+        }
+        _ => Err(UfidlError(
+            "CdclTheory splits must be trichotomy, integer-branch or linear-branch splits".into(),
+        )),
+    }
+}
+
+/// Check a CDCL(T) refutation: each lemma's theory proof, then its clause
+/// trace.
+fn verify_cdcl_theory(
+    vc: &RefinementVc,
+    depth: usize,
+    lemmas: &[TheoryLemma],
+    splits: &[SplitKind],
+    rup_clauses: &[Vec<Lit>],
+    deadline: Option<Instant>,
+) -> Result<Verdict, UfidlError> {
+    let n = vc.terms.len() as u32;
+    for (idx, lemma) in lemmas.iter().enumerate() {
+        if passed(deadline) {
+            return Ok(Verdict::DeadlinePassed);
+        }
+        let mut lctx = BranchContext::default();
+        for atom in &lemma.premises {
+            validate_premise(atom, n)
+                .map_err(|e| UfidlError(format!("CdclTheory lemma {idx} premise: {e}")))?;
+            lctx.add_nnf(&Formula::Atom { atom: atom.clone() });
+        }
+        verify_branch(vc, &lctx, &lemma.proof, depth + 1)
+            .map_err(|e| UfidlError(format!("CdclTheory lemma {idx} failed verification: {e}")))?;
+    }
+    verify_clause_trace(vc, lemmas, splits, rup_clauses, deadline)
+}
+
+fn passed(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|d| Instant::now() >= d)
+}
+
+/// Check that the learned clauses of a CDCL(T) certificate refute the
+/// input. The clause database is the clause form of `assumptions /\ !goal`,
+/// each split's disjunction and each lemma's negated premises; every
+/// learned clause must follow from the clauses before it by reverse unit
+/// propagation, and the database must end in a unit-propagation conflict.
+fn verify_clause_trace(
+    vc: &RefinementVc,
+    lemmas: &[TheoryLemma],
+    splits: &[SplitKind],
+    rup_clauses: &[Vec<Lit>],
+    deadline: Option<Instant>,
+) -> Result<Verdict, UfidlError> {
+    let mut table = AtomTable::new();
+    let mut enc = TseitinEncoder::new(&mut table);
+    for a in &vc.assumptions {
+        enc.assert_nnf(&to_nnf(a, false));
+    }
+    enc.assert_nnf(&to_nnf(&vc.goal, true));
+    let mut clauses = enc.clauses;
+    for split in splits {
+        let clause = tautology_atoms(vc, split)?
+            .into_iter()
+            .map(|atom| table.intern(atom))
+            .collect();
+        clauses.push(clause);
+    }
+    for lemma in lemmas {
+        let clause = lemma
+            .premises
+            .iter()
+            .map(|atom| lit_not(table.intern(atom.clone())))
+            .collect();
+        clauses.push(clause);
+    }
+    rup::check(clauses, rup_clauses, deadline)
 }
 
 /// Simple union-find used solely by the independent verifier to check equality

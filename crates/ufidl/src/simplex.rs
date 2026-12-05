@@ -132,7 +132,7 @@ pub fn solve_dual_simplex(
             return SimplexOutcome::Unsat(farkas);
         };
 
-        *pivots_used += 1;
+        *pivots_used = pivots_used.saturating_add(1);
         if *pivots_used > max_pivots {
             return SimplexOutcome::BudgetExceeded;
         }

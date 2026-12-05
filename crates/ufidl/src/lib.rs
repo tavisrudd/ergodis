@@ -7,14 +7,18 @@
 //! combining integer difference bounds (`x - y <= c`), equalities, disequalities,
 //! uninterpreted function applications (`len(xs)`), and Boolean connectives.
 //!
-//! The [`verify`] module depends only on [`contract`] and never imports [`solver`].
+//! The [`verify`] module depends only on [`contract`] and the clause form
+//! certificates are written in, and never imports [`solver`] or [`cdcl`].
 
 pub mod cdcl;
+mod cnf;
 pub mod contract;
 pub mod rat;
 pub mod simplex;
 pub mod smtlib;
 pub mod solver;
+#[cfg(test)]
+mod test_cnf;
 pub mod verify;
 
 pub use cdcl::check_vc_cdcl;
@@ -22,6 +26,6 @@ pub use contract::{
     Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, FarkasTerm, Formula,
     ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
-pub use smtlib::SmtSession;
+pub use smtlib::{Refusal, SmtError, SmtSession, SmtTimes};
 pub use solver::{check_vc, SolveLimits};
-pub use verify::verify_result;
+pub use verify::{verify_result, verify_result_by, Verdict};

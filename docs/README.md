@@ -22,9 +22,10 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
   audits, multi-budget scheduling, and quantum error correction, plus the
   bundled `ergodis demo-app` models.
 - [Datalog & optimization for IDEs and formal methods](datalog-and-ide-analysis.md):
-  browser-native Datalog, `QF_UFLIA` Liquid refinement types (`ergodis-ufidl`),
-  shortest min-plus blame paths, completeness certificates, pairing with Z3,
-  and student/research project ideas.
+  browser-native Datalog, `QF_UFLIA` Liquid refinement types and checked
+  SMT-LIB 2 solving (`ergodis-ufidl`), shortest min-plus blame paths,
+  completeness certificates, pairing with Z3, and student/research project
+  ideas.
 - [Computational mathematics research](computational-mathematics.md):
   producer/verifier supplements, independent `F_2` rank replays alongside
   PARI/GP and SageMath, and Lean 4 proof export from recent algebraic-geometry

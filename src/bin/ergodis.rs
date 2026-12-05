@@ -140,10 +140,28 @@ enum Command {
         support: bool,
     },
     /// Run an incremental SMT-LIB2 (`QF_UFLIA`) script using the CDCL(T) solver and verifier.
+    ///
+    /// The search has no fixed branch budget: it runs until it decides, until
+    /// its learned clauses and proofs would exceed three quarters of the memory
+    /// available at start, or until the optional timeout, and then answers
+    /// `unknown`. Every answer's certificate is checked independently before
+    /// it is printed.
     Smt {
         /// SMT-LIB2 input file, or '-' for standard input.
         #[arg(short, long, default_value = "-")]
         input: PathBuf,
+        /// Seconds from start after which reading and lowering stop and each
+        /// check, or its certificate check, answers `unknown`.
+        #[arg(long)]
+        timeout: Option<f64>,
+        /// Print answers without checking their certificates, for timing the
+        /// solver alone.
+        #[arg(long)]
+        no_check: bool,
+        /// Print `solve_ns=N check_ns=M` on standard error: time spent
+        /// solving and checking certificates, apart from reading and output.
+        #[arg(long)]
+        check_time: bool,
     },
 }
 
@@ -1449,16 +1467,34 @@ fn main() -> Result<()> {
             write_json(&verify_hall(input, &certificate)?)
         }
         Command::RulesCert { input, support } => write_json(&rules_cert(&input, support)?),
-        Command::Smt { input } => {
+        Command::Smt {
+            input,
+            timeout,
+            no_check,
+            check_time,
+        } => {
             let script = read_text(&input)?;
-            let mut session = ergodis_ufidl::SmtSession::default();
-            let lines = session
-                .run_script(&script)
-                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            let timeout = timeout
+                .map(std::time::Duration::try_from_secs_f64)
+                .transpose()
+                .context("--timeout must be a non-negative number of seconds")?;
+            let mut session =
+                ergodis_ufidl::SmtSession::new(ergodis_ufidl::SolveLimits::governed(timeout));
+            session.set_checking(!no_check);
+            session.set_timing(check_time);
+            let result = session.run_script(&script);
+            if check_time {
+                let t = session.times();
+                eprintln!("solve_ns={} check_ns={}", t.solve_ns, t.check_ns);
+            }
+            let (lines, refusal) = match result {
+                Ok(lines) => (lines, None),
+                Err(mut e) => (std::mem::take(&mut e.output), Some(e)),
+            };
             for line in lines {
                 println!("{line}");
             }
-            Ok(())
+            refusal.map_or(Ok(()), |e| Err(anyhow::anyhow!("{e}")))
         }
     }
 }

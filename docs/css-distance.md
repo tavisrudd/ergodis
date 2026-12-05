@@ -154,7 +154,7 @@ coordinate equivalence and mapping any positive witness.
 
 `ergodis binary-linear-distance` takes a sparse JSON input (`label`,
 `coordinate_count`, `generators`) and returns the exact minimum nonzero weight
-and a replayable support. It uses a canonical GF(2) basis and allocation-free
+and a replayable support. It uses a canonical GF(2) basis and optimized
 packed Gray-code enumeration for small spans, switching to exact
 Brouwer--Zimmermann fixed-weight enumeration at rank 24 and above when its
 cost model predicts at least an 8x win (related to

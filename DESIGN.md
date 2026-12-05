@@ -3,7 +3,7 @@
 Ergodis is an exact, structure-compiling solver and reasoning engine. Its public
 interfaces separate four jobs: describing a problem and proposing reductions,
 independently checking what a reduction or answer preserves, compiling an
-executable zero-allocation representation, and running that kernel across native
+optimized executable representation, and running that kernel across native
 or WebAssembly hosts. This separation lets a frontend, discovery loop, or host
 change without changing the mathematical meaning of a solve.
 
@@ -20,7 +20,7 @@ change without changing the mathematical meaning of a solve.
    (**Evolve**) and external heuristics have *proposal authority only*. A
    proposed reduction can restrict an exact search only after an independent
    checker in `ergodis-verify` proves it preserves the stated query.
-3. **Zero-allocation hot kernels.** Cold compilation validates inputs, quotients
+3. **Optimized hot kernels.** Cold compilation validates inputs, quotients
    equivalent states, and presizes caller-owned workspaces. Hot search loops
    perform zero heap allocations, use iterative traversal rather than unbounded
    recursion, and enforce explicit work budgets.
@@ -66,7 +66,7 @@ implemented finite family.
 | `ergodis-verify` | Independent finite checkers and scoped verification records. Depends on `ergodis-contract` and on neither the solver nor a host. |
 | `ergodis-residual-hitting` | Reusable exact residual-hitting-set kernels used by search and verification backends. |
 | `ergodis-sat` | Public conjunctive normal form (CNF) parsing and core Boolean satisfiability (SAT) types. |
-| `ergodis-ufidl` | Proof-producing `QF_UFLIA` / `QF_UFIDL` solver (exact-rational Dual Simplex, zero-alloc difference logic, EUF congruence, CDCL(T) Boolean learning, incremental SMT-LIB2) and independent solver-free verifier. |
+| `ergodis-ufidl` | Proof-producing `QF_UFLIA` / `QF_UFIDL` solver (SMT-LIB 2 frontend with typed refusals, CDCL(T) search over an incremental exact-rational simplex with Farkas conflict lemmas, EUF congruence, an optimized difference-logic path for single obligations) and independent solver-free verifier that checks every `unsat` certificate and `sat` model. |
 | `ergodis-rules` | Finite weighted-rule and Boolean Datalog evaluation with checkable closure certificates. |
 | `ergodis-rel-frontend`, `ergodis-rel-driver` | Bounded Rel source frontend, lowering, and layered demand-driven evaluation driver. |
 | `ergodis-modules`, `ergodis-diagnostic` | Versioned executable-provider ABI, manifests, optional native dynamic loader, and shared structured failure envelopes. |

@@ -119,29 +119,63 @@ For Liquid-style refinement type systems (such as `liquid-shplait` or
 proof-producing `QF_UFLIA` solver and independent solver-free verifier compiled
 to both native Rust (`ergodis smt` CLI and Rust library) and browser WebAssembly
 (`checkUfidlJson`, `verifyUfidlJson`, and `runSmtLib` in `ergodis_wasm`, adding
-~85 KiB gzipped to the WASM bundle):
+about 155 KiB gzipped to the WASM bundle):
 
-- **Zero-allocation `QF_UFIDL` fast path:** Pure difference-logic obligations
-  (`0 <= i`, `i < len(xs)`, `j == i + 1`, `x != 0`) run through a
-  pre-allocated SPFA negative-cycle kernel (`IdlWorkspace`) with EUF congruence
-  closure and Nelson–Oppen trichotomy splits.
-- **Full `QF_UFLIA` via exact-rational Dual Simplex + branch-and-bound:**
-  General linear integer obligations (`len(append(xs, ys)) == len(xs) + len(ys)`,
-  `2*mid <= lo + hi`, `2*x + 3*y == 5`) run Dutertre–de Moura Dual Simplex with
-  Bland's rule, a two-tier exact rational carrier (`i64/u64` inline fast path
-  with automatic `BigInt` promotion), exact integer GCD tightening, and
-  integer branch-and-bound (`IntegerBranch`).
-- **CDCL(T) Boolean learning & incremental SMT-LIB2:** `check_vc_cdcl` layers
-  1-UIP Boolean clause learning and theory-lemma backjumping over the `QF_UFLIA`
-  theory solver, and `SmtSession` (`ergodis smt` / WASM `runSmtLib`) accepts
-  incremental SMT-LIB2 scripts (`declare-const`, `declare-fun`, `assert`,
-  `push`/`pop`, `check-sat`, `get-model`).
+- **SMT-LIB 2 frontend:** `SmtSession` (`ergodis smt` / WASM `runSmtLib`)
+  reads incremental SMT-LIB 2 scripts with an iterative reader
+  (`declare-const`, `declare-fun`, `declare-sort`, `define-fun`, `assert`,
+  `push`/`pop`, `check-sat`, `get-model`, and `:global-declarations`). It lowers
+  `let`, `ite`, Boolean terms (including as function arguments), n-ary
+  `distinct`, chained comparisons, and nested `and`/`or`; `define-fun` and
+  declarations follow `push`/`pop` scoping. Integer literals and literal
+  arithmetic are checked for the signed 64-bit range. Unsupported or over-limit
+  input is refused with a typed reason code rather than answered: undeclared
+  symbols, `div`/`mod`/`abs`, nonlinear products, 64-bit overflow, capacity and
+  nesting limits, and the deadline.
+- **CDCL(T) search:** `check_vc_cdcl` runs a conflict-driven clause-learning
+  Boolean core with two watched literals, 1-UIP clause learning, decisions
+  from an activity heap (VSIDS-style) with saved phases, and Luby restarts.
+  In `ergodis smt`, search limits are sized from the machine — a
+  learned-memory ceiling plus an optional `--timeout` — rather than fixed
+  branch counts; the WASM `runSmtLib` entry point keeps fixed default limits.
+- **Incremental exact simplex for the arithmetic theory:** Each input gets one
+  sparse Dutertre–de Moura simplex tableau over a two-tier exact rational
+  carrier (`i64/u64` inline fast path with automatic `BigInt` promotion).
+  Integer bounds are asserted and retracted with the search trail, and the
+  tableau is checked after every Boolean propagation, not only at a full
+  assignment. The leaving row is the least violated one, with Bland's rule as
+  the fallback. Arithmetic conflicts become Farkas lemmas over the original
+  constraints, and EUF congruence conflicts are explained by exactly the
+  equalities and congruence steps they used. Integer search branches on a
+  single term and switches to branching on a row's integer part when the same
+  term keeps being split; both kinds of split are recorded in the certificate.
+- **Non-CDCL entry point with a `QF_UFIDL` fast path:** `check_vc` decides a
+  single refinement obligation by explicit case splitting. Pure
+  difference-logic obligations (`0 <= i`, `i < len(xs)`, `j == i + 1`,
+  `x != 0`) run through a pre-allocated SPFA negative-cycle kernel
+  (`IdlWorkspace`) with EUF congruence closure and Nelson–Oppen trichotomy
+  splits; general linear obligations (`len(append(xs, ys)) == len(xs) + len(ys)`,
+  `2*mid <= lo + hi`, `2*x + 3*y == 5`) use an exact-rational Dual Simplex with
+  Bland's rule, exact integer GCD tightening, and integer branch-and-bound
+  (`IntegerBranch`).
 - **Independent solver-free verification (`ergodis_ufidl::verify`):** Depends
-  only on the wire contract — never imports Simplex or the solver. Every
+  only on the wire contract — never imports the simplex or the solver. Every
   `Valid` verdict carries a checkable proof tree of negative cycles, Farkas
   multipliers (verifying exact rational cancellation to `0` and strictly
-  negative RHS), congruence steps, case splits, or `CdclTheory` lemmas; every
-  `Invalid` verdict carries a concrete congruent integer counterexample model.
+  negative RHS), congruence steps, case splits, or a `CdclTheory` refutation;
+  every `Invalid` verdict carries a concrete congruent integer counterexample
+  model. For a `CdclTheory` refutation the verifier re-encodes the input,
+  checks each theory lemma (Farkas or negative cycle), checks each recorded
+  integer or trichotomy split, and replays the learned-clause trace by reverse
+  unit propagation. `ergodis smt` checks every `unsat` certificate and every
+  `sat` model by default; `--no-check` skips checking for timing runs, and
+  `--check-time` reports solve and check times separately.
+- **Standard benchmarks:** On the standard SMT-LIB `QF_UFLIA` benchmark set,
+  Ergodis decides a substantial share of files within seconds and agrees with
+  Z3 on every file it decides. Z3 still decides many files that Ergodis cannot,
+  especially integer-heavy families, and files that need integers beyond
+  64 bits are refused. This is an internal check, not a maintained public
+  comparison.
 - **Try it live:** [Liquid refinement types & SMT-LIB2 demo](https://tavisrudd.github.io/ergodis/demos/liquid).
 
 ## Pairing Ergodis with Z3 in a type system
@@ -214,16 +248,18 @@ See [Browser / WebAssembly guide](../wasm/README.md),
    [AI agent cheatsheet](agent-guide.md)) so students see how untrusted
    generators can be safely bounded by an exact verifier.
 
-## Honest current boundaries
+## Current boundaries
 
 - **Positive Datalog in the core WASM module:** `ergodis-datalog-module`
   currently supports positive Boolean Datalog and `ergodis-rules` supports
   nonnegative weighted min-plus rules. General stratified negation is not yet
   exposed in the core WASM Datalog module (bounded scoped negation is under
   active development in `ergodis-rel-frontend` / `ergodis-rel-driver`).
-- **Scoped SMT-LIB2 (`QF_UFLIA` only):** `ergodis smt` and WASM `runSmtLib`
-  support incremental `QF_UFLIA` (`declare-const`, `declare-fun`, `assert`,
-  `push`/`pop`, `check-sat`, `get-model`); pair with Z3 when you need arrays,
-  bitvectors, strings, nonlinear arithmetic, or quantifiers.
+- **Scoped SMT-LIB 2 (`QF_UFLIA` only):** `ergodis smt` and WASM `runSmtLib`
+  support incremental `QF_UFLIA` scripts and refuse, with a reason code,
+  anything outside that fragment or beyond 64-bit integers, including
+  `div`/`mod`/`abs`. On the standard `QF_UFLIA` benchmark set Z3 still decides
+  many integer-heavy files that Ergodis cannot. Pair with Z3 when you need
+  those, or arrays, bitvectors, strings, nonlinear arithmetic, or quantifiers.
 - **License and toolchain:** Public core is `AGPL-3.0` (commercial licensing
   available) and pins Rust `1.95.0` via `rust-toolchain.toml` and `nix/`.

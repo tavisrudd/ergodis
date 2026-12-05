@@ -18,8 +18,8 @@ Every specialized solver built on Ergodis follows the same four-step pattern:
    would flatten away.
 2. **Compile into a compact exact state.** Use Ergodis's core compilers
    (quotients, spans, ZDD support families, Pareto/allocation surfaces, or
-   semi-naive Datalog evaluators) to separate cold preparation from a
-   zero-allocation hot loop.
+   semi-naive Datalog evaluators) to separate cold preparation from an
+   optimized hot loop.
 3. **Keep proposal separate from authority.** Any domain heuristic, symmetry
    finder, or Evolve-discovered shortcut proposes a reduction, but an
    independent checker in `ergodis-verify` must admit it against the canonical

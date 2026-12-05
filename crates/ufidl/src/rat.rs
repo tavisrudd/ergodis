@@ -1,7 +1,7 @@
 //! Two-tier exact rational arithmetic (`Small(i64, u64)` fast path with
 //! automatic promotion to `Big(BigInt, BigInt)` on overflow).
 
-use num_bigint::BigInt;
+use num_bigint::{BigInt, Sign};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
@@ -13,6 +13,29 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 pub enum ExactRat {
     Small { num: i64, den: u64 },
     Big { num: BigInt, den: BigInt },
+}
+
+/// Compare `|num|` with `m * |den|`, multiplying digit by digit from the
+/// least significant end; the most significant differing digit decides.
+fn cmp_magnitude_with_product(num: &BigInt, m: u64, den: &BigInt) -> Ordering {
+    let (mut n, mut d) = (num.iter_u64_digits(), den.iter_u64_digits());
+    let mut carry = 0u64;
+    let mut ord = Ordering::Equal;
+    loop {
+        let (nd, dd) = (n.next(), d.next());
+        if nd.is_none() && dd.is_none() {
+            if carry != 0 {
+                ord = Ordering::Less;
+            }
+            return ord;
+        }
+        let p = u128::from(dd.unwrap_or(0)) * u128::from(m) + u128::from(carry);
+        carry = (p >> 64) as u64;
+        let (nv, pv) = (nd.unwrap_or(0), p as u64);
+        if nv != pv {
+            ord = nv.cmp(&pv);
+        }
+    }
 }
 
 fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
@@ -157,6 +180,36 @@ impl ExactRat {
         }
     }
 
+    /// Compare with the integer `b` without building a rational or
+    /// allocating.
+    pub fn cmp_int(&self, b: i64) -> Ordering {
+        match self {
+            Self::Small { num, den: 1 } => num.cmp(&b),
+            Self::Small { num, den } => i128::from(*num).cmp(&(i128::from(b) * i128::from(*den))),
+            Self::Big { num, den } => match (num.sign(), b.cmp(&0)) {
+                (Sign::NoSign, _) => 0.cmp(&b),
+                (Sign::Minus, Ordering::Less) => {
+                    cmp_magnitude_with_product(num, b.unsigned_abs(), den).reverse()
+                }
+                (Sign::Minus, _) => Ordering::Less,
+                (Sign::Plus, Ordering::Greater) => {
+                    cmp_magnitude_with_product(num, b.unsigned_abs(), den)
+                }
+                (Sign::Plus, _) => Ordering::Greater,
+            },
+        }
+    }
+
+    /// Nearest `f64`, for heuristic choices only.
+    pub fn to_f64(&self) -> f64 {
+        match self {
+            Self::Small { num, den } => *num as f64 / *den as f64,
+            Self::Big { num, den } => {
+                num.to_f64().unwrap_or(f64::NAN) / den.to_f64().unwrap_or(f64::NAN)
+            }
+        }
+    }
+
     fn as_big_pair(&self) -> (BigInt, BigInt) {
         match self {
             Self::Small { num, den } => (BigInt::from(*num), BigInt::from(*den)),
@@ -191,6 +244,9 @@ impl PartialOrd for ExactRat {
 impl Ord for ExactRat {
     fn cmp(&self, other: &Self) -> Ordering {
         match (self, other) {
+            (Self::Small { num: n1, den: d1 }, Self::Small { num: n2, den: d2 }) if d1 == d2 => {
+                n1.cmp(n2)
+            }
             (Self::Small { num: n1, den: d1 }, Self::Small { num: n2, den: d2 }) => {
                 let lhs = i128::from(*n1) * i128::from(*d2);
                 let rhs = i128::from(*n2) * i128::from(*d1);
@@ -240,6 +296,13 @@ impl Add for &ExactRat {
         if rhs.is_zero() {
             return self.clone();
         }
+        if let (ExactRat::Small { num: n1, den: 1 }, ExactRat::Small { num: n2, den: 1 }) =
+            (self, rhs)
+        {
+            if let Some(num) = n1.checked_add(*n2) {
+                return ExactRat::Small { num, den: 1 };
+            }
+        }
         if let (ExactRat::Small { num: n1, den: d1 }, ExactRat::Small { num: n2, den: d2 }) =
             (self, rhs)
         {
@@ -274,6 +337,13 @@ impl Mul for &ExactRat {
     fn mul(self, rhs: &ExactRat) -> ExactRat {
         if self.is_zero() || rhs.is_zero() {
             return ExactRat::ZERO;
+        }
+        if let (ExactRat::Small { num: n1, den: 1 }, ExactRat::Small { num: n2, den: 1 }) =
+            (self, rhs)
+        {
+            if let Some(num) = n1.checked_mul(*n2) {
+                return ExactRat::Small { num, den: 1 };
+            }
         }
         if let (ExactRat::Small { num: n1, den: d1 }, ExactRat::Small { num: n2, den: d2 }) =
             (self, rhs)
@@ -324,3 +394,6 @@ impl fmt::Display for ExactRat {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

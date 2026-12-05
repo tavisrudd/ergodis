@@ -72,6 +72,48 @@ pub enum Formula {
     },
 }
 
+impl Drop for Formula {
+    /// Drops nested subformulas from a heap stack, so dropping a formula of
+    /// any depth never recurses. A formula whose children are all leaves
+    /// returns at once without allocating.
+    fn drop(&mut self) {
+        if !has_compound_child(self) {
+            return;
+        }
+        let mut stack = Vec::new();
+        detach_children(self, &mut stack);
+        while let Some(mut f) = stack.pop() {
+            detach_children(&mut f, &mut stack);
+        }
+    }
+}
+
+fn is_leaf(f: &Formula) -> bool {
+    matches!(f, Formula::True | Formula::False | Formula::Atom { .. })
+}
+
+fn has_compound_child(f: &Formula) -> bool {
+    match f {
+        Formula::Not { inner } => !is_leaf(inner),
+        Formula::And { items } | Formula::Or { items } => items.iter().any(|i| !is_leaf(i)),
+        Formula::Implies { lhs, rhs } => !is_leaf(lhs) || !is_leaf(rhs),
+        _ => false,
+    }
+}
+
+/// Move the children of `f` onto `stack`, leaving leaves in their place.
+fn detach_children(f: &mut Formula, stack: &mut Vec<Formula>) {
+    match f {
+        Formula::Not { inner } => stack.push(std::mem::replace(&mut **inner, Formula::True)),
+        Formula::And { items } | Formula::Or { items } => stack.append(items),
+        Formula::Implies { lhs, rhs } => {
+            stack.push(std::mem::replace(&mut **lhs, Formula::True));
+            stack.push(std::mem::replace(&mut **rhs, Formula::True));
+        }
+        _ => {}
+    }
+}
+
 /// A refinement-type verification condition: `assumptions => goal`.
 ///
 /// The VC is valid iff `And(assumptions) /\ Not(goal)` is unsatisfiable.
@@ -127,6 +169,9 @@ pub enum SplitKind {
     Trichotomy { lhs: u32, rhs: u32 },
     /// Valid integer branch-and-bound split: `term <= floor` or `term >= floor + 1`.
     IntegerBranch { term: u32, floor: i64 },
+    /// Valid integer split on an integer linear form:
+    /// `sum coeff * term <= floor` or `sum coeff * term >= floor + 1`.
+    LinearBranch { terms: Vec<(u32, i64)>, floor: i64 },
 }
 
 /// One independently checkable theory-conflict lemma (`premises => False`)
@@ -160,10 +205,17 @@ pub enum UnsatProof {
         split: SplitKind,
         branches: Vec<UnsatProof>,
     },
-    /// CDCL(T) refutation consisting of independently checkable theory-conflict
-    /// lemmas and RUP-learned Boolean clauses.
+    /// CDCL(T) refutation: independently checkable theory-conflict lemmas,
+    /// the integer splits whose disjunctions were added as clauses, and the
+    /// learned clauses in order, each a reverse-unit-propagation (RUP)
+    /// consequence of the clause form of the input, the negated lemma
+    /// premises, the splits and the clauses before it. Literals are numbered
+    /// by the clause encoding of the input, followed by the split atoms in
+    /// order.
     CdclTheory {
         lemmas: Vec<TheoryLemma>,
+        #[serde(default)]
+        splits: Vec<SplitKind>,
         rup_clauses: Vec<Vec<u32>>,
     },
 }
@@ -283,7 +335,22 @@ fn validate_formula(f: &Formula, n_terms: u32, nodes: &mut usize) -> Result<(), 
     }
 }
 
+/// Validate an input atom: term indices in range, at most
+/// `MAX_LINEAR_TERMS` terms, coefficients within `MAX_COEFF_ABS` and the
+/// bound within `MAX_BOUND_ABS`, so negation and GCD tightening are exact.
 pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError> {
+    validate_atom_within(atom, n_terms, MAX_BOUND_ABS.unsigned_abs())
+}
+
+/// [`validate_atom`] for a certificate's lemma premise. A premise may carry
+/// a split bound beyond `MAX_BOUND_ABS`, so its bound is only kept off
+/// `i64::MIN`, which keeps its negation exact; the other limits are the
+/// input's.
+pub(crate) fn validate_premise(atom: &Atom, n_terms: u32) -> Result<(), UfidlError> {
+    validate_atom_within(atom, n_terms, i64::MAX.unsigned_abs())
+}
+
+fn validate_atom_within(atom: &Atom, n_terms: u32, max_bound: u64) -> Result<(), UfidlError> {
     match atom {
         Atom::DiffLe { lhs, rhs, bound } => {
             if *lhs >= n_terms || *rhs >= n_terms {
@@ -291,9 +358,9 @@ pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError>
                     "DiffLe term index out of range ({lhs}, {rhs} >= {n_terms})"
                 )));
             }
-            if bound.abs() > MAX_BOUND_ABS {
+            if bound.unsigned_abs() > max_bound {
                 return Err(UfidlError(format!(
-                    "DiffLe bound {bound} exceeds maximum magnitude {MAX_BOUND_ABS}"
+                    "DiffLe bound {bound} exceeds maximum magnitude {max_bound}"
                 )));
             }
             Ok(())
@@ -305,9 +372,9 @@ pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError>
                     terms.len()
                 )));
             }
-            if bound.abs() > MAX_BOUND_ABS {
+            if bound.unsigned_abs() > max_bound {
                 return Err(UfidlError(format!(
-                    "LinearLe bound {bound} exceeds maximum magnitude {MAX_BOUND_ABS}"
+                    "LinearLe bound {bound} exceeds maximum magnitude {max_bound}"
                 )));
             }
             for &(term, coeff) in terms {
@@ -316,7 +383,7 @@ pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError>
                         "LinearLe term index {term} out of range (>= {n_terms})"
                     )));
                 }
-                if coeff.abs() > MAX_COEFF_ABS {
+                if coeff.unsigned_abs() > MAX_COEFF_ABS.unsigned_abs() {
                     return Err(UfidlError(format!(
                         "LinearLe coefficient {coeff} exceeds maximum magnitude {MAX_COEFF_ABS}"
                     )));
@@ -360,10 +427,14 @@ pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> (Vec<(u32, i64)>,
         let a = c.unsigned_abs();
         g = if g == 0 { a } else { gcd_u64(g, a) };
     }
-    if g <= 1 {
+    // `g` is `2^63` only when every coefficient is `i64::MIN`, which
+    // validation refuses; such a form is left as it is.
+    let Ok(gi) = i64::try_from(g) else {
+        return (canon, bound);
+    };
+    if gi <= 1 {
         return (canon, bound);
     }
-    let gi = g as i64;
     let tightened: Vec<(u32, i64)> = canon.into_iter().map(|(t, c)| (t, c / gi)).collect();
     (tightened, bound.div_euclid(gi))
 }
@@ -437,16 +508,19 @@ pub fn to_nnf(formula: &Formula, negated: bool) -> Formula {
 }
 
 /// Exact integer negation of a `QF_UFLIA` atom.
+///
+/// The negated bound `-bound - 1` is `!bound`, exact for every `i64`. A
+/// coefficient of `i64::MIN` has no negation; validation refuses it.
 pub fn negate_atom(atom: &Atom) -> Atom {
     match atom {
         Atom::DiffLe { lhs, rhs, bound } => Atom::DiffLe {
             lhs: *rhs,
             rhs: *lhs,
-            bound: -*bound - 1,
+            bound: !*bound,
         },
         Atom::LinearLe { terms, bound } => Atom::LinearLe {
             terms: terms.iter().map(|&(t, c)| (t, -c)).collect(),
-            bound: -*bound - 1,
+            bound: !*bound,
         },
         Atom::Eq { lhs, rhs } => Atom::Neq {
             lhs: *lhs,
@@ -458,3 +532,6 @@ pub fn negate_atom(atom: &Atom) -> Atom {
         },
     }
 }
+
+#[cfg(test)]
+mod tests;

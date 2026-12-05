@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_cnf::XorShift;
 use crate::verify::verify_result;
 
 fn var(name: &str) -> TermDef {
@@ -354,14 +355,8 @@ fn verifier_rejects_tampered_farkas_proof() {
 
 #[test]
 fn differential_fuzz_200_random_uflia_vcs_all_independently_verified() {
-    // Deterministic xorshift64 PRNG (zero external crate needed).
-    let mut seed: u64 = 0x5EED_CAFE_1602_BEEF;
-    let mut next_u64 = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed
-    };
+    let mut rng = XorShift(0x5EED_CAFE_1602_BEEF);
+    let mut next_u64 = || rng.next();
 
     let mut valid_count = 0usize;
     let mut invalid_count = 0usize;

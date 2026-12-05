@@ -19,7 +19,7 @@ storage repair, GPU checkpoint recovery, and exact quantum error-correction
 General-purpose solvers flatten structured models into generic variables,
 clauses, or inequalities. Domain symmetries, linear relations, repeated blocks,
 and parametric budget grids are lost in encoding and have to be rediscovered
-per query. Ergodis compiles that structure up front into zero-allocation native
+per query. Ergodis compiles that structure up front into optimized native
 and WebAssembly (WASM) kernels, then returns an original-space witness with a
 replayable certificate checked by the solver-free `ergodis-verify` crate.
 
@@ -74,7 +74,7 @@ and losses) against these tools.
 | Optimize schedules, capacities, or subset sums | [Modes of use](#modes-of-use) and [Allocation guide](docs/allocation-specializations.md) | Exact assignments, multi-budget surfaces, and replayed optimality certificates |
 | Evaluate recursive rules, Datalog, and Rel | [Rule contracts](docs/rule-contract.md) and [Datalog certificates](docs/datalog-certificates.md) | Graph reachability, policy audits, or weighted min-plus queries with independent completeness certificates |
 | Use Ergodis from AI agents or RLVR loops | [AI agent cheatsheet](docs/agent-guide.md) | Routing table, proposer-verifier loops, counterexample feedback, and language-agnostic CLI templates |
-| Build interactive IDEs, refinement-type checkers, or model checkers | [IDEs & formal methods guide](docs/datalog-and-ide-analysis.md) | Browser-native Datalog slicing, `QF_UFLIA` Liquid refinement types (`ergodis-ufidl`), finite-state safety checking, shortest blame paths, and pairing with Z3 |
+| Build interactive IDEs, refinement-type checkers, or model checkers | [IDEs & formal methods guide](docs/datalog-and-ide-analysis.md) | Browser-native Datalog slicing, `QF_UFLIA` Liquid refinement types and checked SMT-LIB 2 solving (`ergodis-ufidl`), finite-state safety checking, shortest blame paths, and pairing with Z3 |
 | Use Ergodis in computational mathematics research | [Computational math guide](docs/computational-mathematics.md) | Producer/verifier supplements, independent `F_2` rank replays with PARI/GP, and Lean 4 proof export |
 | Specialized algebraic & domain case studies | [Tailoring Ergodis to domains](docs/domain-case-studies.md) and [CSS distance](docs/css-distance.md) | Storage repair, GPU recovery, supply-chain audits, and exact quantum LDPC code distance |
 
@@ -152,7 +152,7 @@ Specialized algebraic and domain-specific surfaces built on the same core:
 | Surface | Use it for |
 | :--- | :--- |
 | `CostTable`, `CompositionTable`, `CompositionTower`, `SmallField` | Labelled min-sum composition, finite-field `GF(p^h)` / `GF(4)` transfer towers, and witness replay |
-| `CompiledCssDistance`, `CompiledBinaryLinearCode`, `ergodis::bp_osd` | Exact bounded quantum CSS and binary linear code distance plus allocation-free BP-OSD search |
+| `CompiledCssDistance`, `CompiledBinaryLinearCode`, `ergodis::bp_osd` | Exact bounded quantum CSS and binary linear code distance plus optimized BP-OSD search |
 | Built-in domain demo models (`ergodis::applications`) | Worked distributed storage, repair-DAG, QC-LDPC, and GPU checkpoint recovery models |
 
 ### Browser / JavaScript and WebAssembly

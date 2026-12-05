@@ -9,16 +9,29 @@ use crate::contract::{
 use crate::simplex::{solve_dual_simplex, LinearRow, SimplexOutcome};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Explicit execution limits for [`check_vc`].
+/// Explicit execution limits for [`check_vc`] and [`crate::check_vc_cdcl`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SolveLimits {
     /// Maximum number of case-split branches explored before returning `BudgetExceeded`.
     pub max_branches: u32,
-    /// Maximum number of IDL relaxations per call.
+    /// Maximum number of IDL relaxations per call of [`check_vc`]. The
+    /// CDCL(T) search ([`crate::check_vc_cdcl`]) has no difference-logic
+    /// pass, ignores this limit and leaves `CheckStats::idl_runs` at zero.
     pub max_idl_runs: u32,
     /// Maximum number of Dual Simplex pivots per call.
     pub max_simplex_pivots: u32,
+    /// Estimated bytes of learned clauses, proof steps and theory lemmas the
+    /// CDCL(T) search may hold before returning `BudgetExceeded`. A ceiling
+    /// that is checked, never reserved.
+    pub max_learned_bytes: u64,
+    /// Time after which the CDCL(T) search returns `BudgetExceeded`. Checked
+    /// before every theory check and every [`DEADLINE_STRIDE`] learned
+    /// clauses.
+    pub deadline: Option<std::time::Instant>,
 }
+
+/// Learned clauses between deadline checks; a power of two.
+pub const DEADLINE_STRIDE: u32 = 256;
 
 impl Default for SolveLimits {
     fn default() -> Self {
@@ -26,8 +39,76 @@ impl Default for SolveLimits {
             max_branches: 4096,
             max_idl_runs: 8192,
             max_simplex_pivots: 8192,
+            max_learned_bytes: u64::MAX,
+            deadline: None,
         }
     }
+}
+
+impl SolveLimits {
+    /// Limits derived from the machine rather than fixed counts: no branch,
+    /// relaxation or pivot cap (the simplex uses Bland's rule, which
+    /// terminates), a learned-memory ceiling of three quarters of the memory
+    /// available now, and an optional deadline. Nothing is reserved up front,
+    /// so small inputs use the memory they need. Where available memory
+    /// cannot be read, the ceiling is [`FALLBACK_LEARNED_BYTES`].
+    pub fn governed(timeout: Option<std::time::Duration>) -> Self {
+        Self::governed_with(available_memory_bytes(), timeout)
+    }
+
+    /// [`SolveLimits::governed`] for a given available memory, `None` when
+    /// it is unknown.
+    pub(crate) fn governed_with(
+        available: Option<u64>,
+        timeout: Option<std::time::Duration>,
+    ) -> Self {
+        Self {
+            max_branches: u32::MAX,
+            max_idl_runs: u32::MAX,
+            max_simplex_pivots: u32::MAX,
+            max_learned_bytes: available.map_or(FALLBACK_LEARNED_BYTES, |a| a / 4 * 3),
+            deadline: timeout.map(|t| std::time::Instant::now() + t),
+        }
+    }
+}
+
+/// Learned-memory ceiling of governed limits when available memory cannot
+/// be read: 1 GiB.
+pub const FALLBACK_LEARNED_BYTES: u64 = 1 << 30;
+
+/// Memory this process may still use: the smaller of `MemAvailable` and the
+/// headroom under its cgroup v2 `memory.max`, read once outside any search.
+fn available_memory_bytes() -> Option<u64> {
+    let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kib: u64 = meminfo
+        .lines()
+        .find_map(|l| l.strip_prefix("MemAvailable:"))?
+        .trim()
+        .trim_end_matches("kB")
+        .trim()
+        .parse()
+        .ok()?;
+    let mut available = kib.saturating_mul(1024);
+    if let Some(dir) = std::fs::read_to_string("/proc/self/cgroup")
+        .ok()
+        .and_then(|c| {
+            c.lines()
+                .find_map(|l| l.strip_prefix("0::").map(str::to_owned))
+        })
+    {
+        let base = format!("/sys/fs/cgroup{}", dir.trim());
+        let read = |f: &str| -> Option<u64> {
+            std::fs::read_to_string(format!("{base}/{f}"))
+                .ok()?
+                .trim()
+                .parse()
+                .ok()
+        };
+        if let (Some(max), Some(current)) = (read("memory.max"), read("memory.current")) {
+            available = available.min(max.saturating_sub(current));
+        }
+    }
+    Some(available)
 }
 
 /// Tiger-style contiguous difference edge: `lhs - rhs <= weight`.
@@ -419,7 +500,7 @@ fn search_branch(
     if depth > MAX_SEARCH_DEPTH {
         return BranchOutcome::BudgetExceeded;
     }
-    stats.branches_explored += 1;
+    stats.branches_explored = stats.branches_explored.saturating_add(1);
     if stats.branches_explored > limits.max_branches {
         return BranchOutcome::BudgetExceeded;
     }
@@ -503,7 +584,7 @@ fn search_branch(
             });
         }
 
-        stats.idl_runs += 1;
+        stats.idl_runs = stats.idl_runs.saturating_add(1);
         if stats.idl_runs > limits.max_idl_runs {
             return BranchOutcome::BudgetExceeded;
         }
