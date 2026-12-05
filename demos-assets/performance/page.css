@@ -1,4 +1,4 @@
-/* How it is made fast: one technique per section, each with a measured
+/* Performance engineering in Ergodis: one technique per section, each with a measured
    example and its source. Layered on showcase.css and the Demos kit; colours
    come from the theme tokens. "Before" marks use the border ink, "after"
    marks the accent, and losses the bad ink. */

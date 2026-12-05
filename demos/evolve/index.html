@@ -14,7 +14,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>Can a solver find its own shortcuts?</h1>
-    <p><strong>Design principle: untrusted discovery paired with an independent checker.</strong> Evolve runs beside an exact solver — and lets external heuristics or agents propose symmetries and reductions — but nothing may restrict the search until an independent checker proves it preserves the exact answer.</p>
+    <p>Evolve runs beside an exact solver and lets external heuristics or agents propose symmetries and reductions. These proposals are untrusted: nothing may restrict the search until an independent checker proves it preserves the exact answer.</p>
   </header>
 
   <ol class="read-strip" aria-label="How to read a race">
@@ -33,7 +33,7 @@
         <li><strong>Check.</strong> A separate checker tests each proposal against the original problem. A counterexample refutes it; otherwise it is proved safe and a certificate records why.</li>
         <li><strong>Use.</strong> A proved-safe shortcut switches into the running search at its next safe point, without a restart, so the answer is exactly the one the plain search finds.</li>
       </ol>
-      <p>The <a href="/ergodis/demos/shortcut">Check a shortcut</a> chapter follows one shortcut through the check, and <a href="/ergodis/demos/evolve-smt">Evolve + SMT (QF_UFLIA)</a> runs the same Propose → Check → Use loop live in WebAssembly over linear integer cuts, scheduling symmetry breaking, and CEGIS invariant synthesis. The quantum code races use the search explained in <a href="/ergodis/demos/how-it-works#css">How it is solved</a>.</p>
+      <p>The <a href="/ergodis/demos/shortcut">Check a shortcut</a> chapter follows one shortcut through the check, and <a href="/ergodis/demos/evolve-smt">Evolve on SMT problems</a> runs the same Propose → Check → Use loop live in WebAssembly over linear integer cuts, scheduling symmetry breaking, and CEGIS invariant synthesis. The quantum code races use the search explained in <a href="/ergodis/demos/how-it-works#css">How it is solved</a>.</p>
     </div>
   </details>
 

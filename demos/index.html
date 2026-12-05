@@ -13,8 +13,8 @@
 <body><main class="demo-page start-page">
   <nav data-tour></nav>
   <header class="question start-hero">
-    <h1>A fast, exact, structure-compiling solver — with proofs you can check.</h1>
-    <p>Ergodis is an exact solver and reasoning engine in Rust for problems usually split across <strong>MILP / CP-SAT</strong> (discrete optimization and scheduling), <strong>Datalog</strong> (recursive graph queries and policy audits), and <strong>structured SAT / SMT</strong> — plus specialized algebraic domains like coding theory and quantum error correction. Instead of flattening structured inputs into generic variables and clauses, it compiles symmetries, linear equations, and repeated blocks up front, proves every proposed shortcut safe before search, and returns an original-space witness with an independently checked certificate.</p>
+    <h1>An exact, structure-compiling solver and reasoning engine in Rust, with independent verification.</h1>
+    <p>Ergodis is an exact solver and reasoning engine in Rust. It covers problems usually split across <strong>MILP / CP-SAT</strong> (mixed-integer linear programming and constraint programming, for discrete optimization and scheduling), <strong>Datalog</strong> (recursive graph queries and policy audits) and <strong>structured SAT / SMT</strong> (Boolean satisfiability and satisfiability modulo theories), as well as algebraic domains such as coding theory and quantum error correction. It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables and clauses, and proves every proposed shortcut safe before the search uses it. Each answer comes back in the original problem’s terms, with a certificate that an independent checker verifies.</p>
     <div class="hero-actions">
       <a class="hero-cta primary" href="/ergodis/demos/repair">Start the interactive tour →</a>
       <a class="hero-cta" href="/ergodis/docs">Docs</a>
@@ -25,12 +25,12 @@
   </header>
 
   <section class="part arch-contrast" aria-labelledby="philosophy-heading">
-    <h2 id="philosophy-heading">Design philosophy: compile structure first, never trust the search</h2>
-    <p class="arch-lede">General solvers accept broad inputs but erase algebraic and relational structure when encoding a problem, then spend exponential time rediscovering it. Ergodis inverts that pipeline and separates <em>proposal</em> from <em>mathematical authority</em>.</p>
+    <h2 id="philosophy-heading">Compile the structure first, then check every shortcut</h2>
+    <p class="arch-lede">General solvers accept broad inputs, but encoding a problem for them erases its algebraic and relational structure, which the search then spends exponential time rediscovering. Ergodis compiles that structure before the search, and keeps the code that <em>proposes</em> shortcuts separate from the independent checker that has <em>mathematical authority</em> over them.</p>
     <figure class="arch-figure">
       <svg class="arch-svg" viewBox="0 0 960 320" role="img" aria-labelledby="phil-svg-title phil-svg-desc">
         <title id="phil-svg-title">Traditional flatten-and-search solvers vs. Ergodis structure compilation</title>
-        <desc id="phil-svg-desc">Top row shows traditional SAT, SMT, MILP, and CP-SAT solvers flattening structured problems into generic variables and clauses before exponential search. Bottom row shows Ergodis recognizing or evolving structure, checking reductions independently, running zero-allocation compiled kernels, and returning a witness with a solver-free certificate.</desc>
+        <desc id="phil-svg-desc">Top row shows traditional SAT, SMT, MILP, and CP-SAT solvers flattening structured problems into generic variables and clauses before exponential search. Bottom row shows Ergodis recognizing or evolving structure, checking reductions independently, running optimized compiled kernels, and returning a witness with a solver-free certificate.</desc>
         <defs>
           <marker id="phil-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
             <path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/>
@@ -84,7 +84,7 @@
 
           <rect x="596" y="178" width="164" height="72" rx="7" class="svg-box"/>
           <text x="606" y="201" class="svg-h">4. Compiled kernel</text>
-          <text x="606" y="220" class="svg-p">Zero-alloc hot loops,</text>
+          <text x="606" y="220" class="svg-p">Optimized hot loops,</text>
           <text x="606" y="236" class="svg-p">native + WASM</text>
           <path d="M760 214 H784" class="svg-arrow" marker-end="url(#phil-arrow)"/>
 
@@ -102,7 +102,7 @@
 
   <section class="part" aria-labelledby="compare-heading">
     <h2 id="compare-heading">How Ergodis compares to other tools</h2>
-    <p class="arch-lede">Ergodis works both standalone and <strong>in front of general-purpose solvers as a structure detector and compiler</strong>: it decides or collapses algebraic, symmetry, and repeated-interface structure in milliseconds, and fails closed cleanly so Gurobi, CP-SAT, Z3, or Kissat handle any unstructured residual.</p>
+    <p class="arch-lede">Ergodis runs on its own or in front of a general-purpose solver as a structure detector and compiler. It decides or collapses algebraic, symmetry and repeated-interface structure in milliseconds, and fails closed on the rest, so Gurobi, CP-SAT, Z3 or Kissat can handle any unstructured residual.</p>
     <div class="table-scroll"><table class="compare-matrix">
       <thead>
         <tr>
@@ -136,16 +136,16 @@
     <h2 id="answers-heading">Three kinds of answer to one question</h2>
     <p class="answers-q">A disk fails in a four-rack stripe with 65,536 possible read plans. The solver you pick decides what you can trust about the answer.</p>
     <ol class="answer-kinds">
-      <li><span class="kind">Heuristic</span><strong>Read 5 fragments</strong><p>Follows a rule of thumb (“never read global parity”) and finds a working plan — missing the true optimum of 2.</p></li>
+      <li><span class="kind">Heuristic</span><strong>Read 5 fragments</strong><p>Follows a rule of thumb (“never read global parity”) and finds a working plan, but misses the true optimum of 2.</p></li>
       <li><span class="kind">Exact solver</span><strong>Read 2. No plan uses fewer.</strong><p>Proves optimality over every plan, but asks you to trust the solver implementation.</p></li>
-      <li class="ours"><span class="kind">Ergodis</span><strong>Read 2. Here is the certificate.</strong><p>Returns a compact record verified by a small, independent checker — no need to trust the solver.</p></li>
+      <li class="ours"><span class="kind">Ergodis</span><strong>Read 2. Here is the certificate.</strong><p>Returns a compact record that a small, independent checker verifies, so you do not have to trust the solver.</p></li>
     </ol>
     <p class="answers-note">Every demo below runs its checker locally in your browser via WebAssembly and states exactly what the certificate covers.</p>
   </section>
 
   <section class="part how-heading" aria-labelledby="ideas-heading">
-    <h2 id="ideas-heading">Four ideas, running live in your browser</h2>
-    <p>Compiled Rust kernels executing locally in WebAssembly workers — no server round-trip.</p>
+    <h2 id="ideas-heading">Four ideas behind Ergodis</h2>
+    <p>The panels below run compiled Rust kernels in WebAssembly workers on your machine, with no server round trip.</p>
   </section>
 
   <section class="ideas" aria-label="Four ideas">
@@ -172,7 +172,7 @@
 
     <article class="idea">
       <h2>Discover shortcuts and prove them safe</h2>
-      <p><strong>Evolve</strong> proposes structure while a solve runs — and external agents can inject conjectures in long-running campaigns. Every proposal is checked before it may restrict the search.</p>
+      <p><strong>Evolve</strong> proposes structure while a solve runs, and in long-running campaigns external agents can add conjectures too. Every proposal is checked before it may restrict the search.</p>
       <ol class="loop-mini" aria-label="How Evolve works">
         <li><strong>Propose</strong><span>a symmetry, repeated pattern, or smaller state</span></li>
         <li><strong>Check</strong><span>proved safe, or refuted with a counterexample</span></li>
@@ -182,7 +182,7 @@
     </article>
 
     <article class="idea">
-      <h2>Refute bad shortcuts and certify full sets</h2>
+      <h2>Refute bad shortcuts and certify complete answers</h2>
       <p>A bad shortcut is refuted with a concrete answer it would lose; a Datalog closure certifies both what is reachable and what is safe.</p>
       <div id="check-verdicts" class="verdicts"><p class="idea-note">Checking two shortcuts…</p></div>
       <dl class="figures proof-figures">
@@ -196,15 +196,15 @@
 
   <section class="standout" aria-label="What sets it apart">
     <article>
-      <h2>Fast against state-of-the-art solvers</h2>
-      <p>Allocation-free search loops, compact state, and every optimization gated by hardware-counter A/B benchmarks against a retained baseline.</p>
+      <h2>Timed against Gurobi, CP-SAT, Z3 and other solvers</h2>
+      <p>Search loops do not allocate, state is compact, and every optimization must pass a hardware-counter A/B benchmark against a retained baseline.</p>
       <p id="tally" class="tally" role="status">Counting measured comparisons…</p>
       <a class="idea-link" href="/ergodis/demos/benchmarks">Every comparison, including the losses</a>
-      <a class="idea-link" href="/ergodis/demos/performance">How it is made fast</a>
+      <a class="idea-link" href="/ergodis/demos/performance">Performance engineering in Ergodis</a>
     </article>
     <article>
-      <h2>Rules, graphs, and algebra in one engine</h2>
-      <p>Datalog engines derive facts but don’t optimize; constraint solvers optimize but don’t run recursive rules. Ergodis does both — for example, certifying every package a vulnerability reaches and immediately scheduling the rebuilds under every budget.</p>
+      <h2>Recursive rules and optimization in one engine</h2>
+      <p>Datalog engines derive facts but do not optimize, and constraint solvers optimize but do not run recursive rules. Ergodis does both: for example, it certifies every package a vulnerability reaches, then schedules the rebuilds under every budget.</p>
       <a class="idea-link" href="/ergodis/demos/budgets#rollout">See it in the rollout example</a>
     </article>
   </section>

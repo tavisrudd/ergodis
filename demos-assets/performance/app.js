@@ -1,4 +1,4 @@
-// How it is made fast: the charts and diagrams. Every number below is copied
+// Performance engineering in Ergodis: the charts and diagrams. Every number below is copied
 // from the tracked source named beside it; charts are redrawn at the width of
 // their container so labels stay legible on narrow screens.
 

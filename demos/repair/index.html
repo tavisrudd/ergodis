@@ -15,7 +15,7 @@
   <header class="question">
     <h1>Which fragments should you read to rebuild a lost block?</h1>
     <p class="timing-scope">Live composition timing: clock includes JSON.</p>
-    <p><strong>Problem class: exact discrete optimization over linear constraints (MILP / SAT-XOR class).</strong> A disk failed. Each surviving disk holds two parity fragments, and the lost block is the XOR of some set of them. The read plans multiply with every disk; by compiling the linear structure up front, the exact search for the cheapest plan grows only linearly.</p>
+    <p><strong>Problem class:</strong> exact discrete optimization over linear constraints, usually given to a mixed-integer linear programming (MILP) solver or a SAT solver with XOR constraints. A disk failed. Each surviving disk holds two parity fragments, and the lost block is the XOR of some set of them. The read plans multiply with every disk; by compiling the linear structure up front, the exact search for the cheapest plan grows only linearly.</p>
   </header>
 
   <section class="demo" aria-labelledby="stripe-heading">

@@ -66,6 +66,11 @@ checker, and existing composition solver; a serialized receipt remains
 untrusted and requires independent replay. It does not make the browser an
 extension loader or expose the Unix control plane.
 
+`checkUfidlJson`, `verifyUfidlJson`, and `runSmtLib` expose `ergodis-ufidl`
+(`QF_UFLIA` refinement-type checking, independent solver-free proof/model
+verification, and incremental SMT-LIB2 `push`/`pop` solving via CDCL(T)) inside
+browser Web Workers.
+
 Native adapter tests use the same Rust library call as the browser:
 
 ```text

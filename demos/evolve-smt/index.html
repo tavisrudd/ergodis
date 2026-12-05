@@ -5,7 +5,7 @@
 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Evolve + SMT (QF_UFLIA) · Ergodis</title>
+  <title>Evolve on SMT problems · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
@@ -21,7 +21,7 @@
   <nav data-tour></nav>
   <header class="question">
     <h1>Can Evolve discover shortcuts for SMT?</h1>
-    <p><strong>Design principle: untrusted discovery paired with an independent checker.</strong> Evolve — or you, playing the agent — proposes integer cuts, symmetry orders, or linear invariants over <code>QF_UFLIA</code>. Nothing may enter the solver until <code>ergodis-ufidl</code> proves it safe with a solver-free Farkas or negative-cycle certificate; unsound proposals are refuted with concrete counterexamples.</p>
+    <p>Evolve, or you playing the agent, proposes integer cuts, symmetry orders or linear invariants over <code>QF_UFLIA</code> (quantifier-free linear integer arithmetic with uninterpreted functions). The proposer is untrusted. Nothing may enter the solver until <code>ergodis-ufidl</code> proves it safe with a solver-free Farkas or negative-cycle certificate, and unsound proposals are refuted with concrete counterexamples.</p>
   </header>
 
   <ol class="read-strip" aria-label="How to read a race">

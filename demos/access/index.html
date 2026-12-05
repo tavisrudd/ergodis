@@ -13,7 +13,7 @@
 <body><main class="demo-page">
   <nav data-tour></nav>
   <header class="question">
-    <h1>Who can reach the production database, and can you prove nobody else can?</h1>
+    <h1>Who can reach the production database, and who cannot?</h1>
     <p>Four rules over <span id="intro-accounts">tens of thousands of</span> generated accounts, in groups nested up to <span id="intro-depth">five</span> levels deep, give the exact access list for each of eight systems. The certificate proves that everyone else cannot get in.</p>
   </header>
 
@@ -95,7 +95,7 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
   </section>
 
   <details class="part coda" id="coda">
-    <summary><h2>Cheapest attack path (incremental weighted rules)</h2></summary>
+    <summary><h2>What is the cheapest way in?</h2></summary>
     <p>Reaching a system is one question; how cheaply an attacker can reach it is another. Give each step from a phished laptop an estimate in hours, and the cheapest effort to every system is a minimum defined in terms of itself, over a graph with cycles. Ergodis checks the values with an independent verifier before each update commits, and keeps them current as the graph changes. Soufflé 2.5 refuses this rule as aggregation inside a recursive cycle.</p>
     <pre class="rules" aria-label="The recursive rule"><code>cost(laptop) = 0.
 cost(Y) = min over X of cost(X) + step(X, Y).</code></pre>

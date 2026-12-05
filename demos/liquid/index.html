@@ -108,22 +108,24 @@
 <main class="page">
   <nav data-tour></nav>
   <header>
-    <p class="eyebrow">Refinement types in browser WASM · QF_UFLIA</p>
-    <h1>Liquid refinement types without Z3</h1>
+    <p class="eyebrow">Refinement types</p>
+    <h1>Check Liquid refinement types in your browser</h1>
     <p class="lede">
-      Check refinement-type obligations combining linear integer arithmetic
+      This page checks refinement-type obligations in a browser WebAssembly (WASM) worker. An obligation
+      can combine linear integer arithmetic
       (<code>len(append(xs, ys)) == len(xs) + len(ys)</code>, <code>2*mid &lt;= lo + hi</code>,
-      <code>bal_a' + bal_b' == bal_a + bal_b</code>), integer difference bounds, uninterpreted measures,
-      and Boolean connectives in a compact browser WebAssembly worker (~85 KiB gzipped for all of
-      <code>QF_UFLIA</code> + independent Farkas/cycle verifier — ~45× smaller than Z3 WASM).
+      <code>bal_a' + bal_b' == bal_a + bal_b</code>), integer difference bounds, uninterpreted measures
+      and Boolean connectives: the SMT-LIB logic <code>QF_UFLIA</code>, quantifier-free linear integer
+      arithmetic with uninterpreted functions. The solver for all of <code>QF_UFLIA</code> and its
+      independent certificate verifier add about 155 KiB gzipped to the WebAssembly bundle.
     </p>
   </header>
 
   <div class="tab-bar" role="tablist" aria-label="Liquid demo modes">
-    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Break it / Fix it (real code)</button>
-    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Liquid type inference (Houdini)</button>
-    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Custom VC &amp; tamper lab</button>
-    <button type="button" role="tab" id="tab-smt" aria-selected="false" aria-controls="panel-smt">4. SMT-LIB2 &amp; CDCL(T)</button>
+    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Break and fix real functions</button>
+    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Infer a Liquid type (Houdini)</button>
+    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Edit an obligation and tamper with its proof</button>
+    <button type="button" role="tab" id="tab-smt" aria-selected="false" aria-controls="panel-smt">4. Run SMT-LIB2 scripts</button>
   </div>
 
   <!-- TAB 1: Break it / Fix it in real functions -->
@@ -137,12 +139,12 @@
         </div>
         <p class="muted" id="fn-desc" style="margin:.35rem 0 .5rem"></p>
         <div id="fn-code" class="code-view"></div>
-        <p class="eyebrow" style="margin-top:.8rem">Verification conditions checked in WASM</p>
+        <p class="eyebrow" style="margin-top:.8rem">Verification conditions</p>
         <div id="fn-vcs" class="vc-list"></div>
       </div>
 
       <div class="liq-card">
-        <h2>Selected obligation proof / counterexample</h2>
+        <h2>Does the selected obligation hold?</h2>
         <div class="verdict-row" id="fn-badges"><span class="badge">Running…</span></div>
         <p class="muted" id="fn-summary"></p>
         <div id="fn-proof"></div>
@@ -172,7 +174,7 @@
       </div>
 
       <div class="liq-card">
-        <h2>Candidate qualifiers (checked individually in WASM)</h2>
+        <h2>Which candidate qualifiers survive?</h2>
         <p class="muted">Every surviving qualifier is backed by an independently verified Farkas or negative-cycle proof; every dropped qualifier shows the concrete counterexample that refuted it.</p>
         <div id="infer-quals" class="qual-grid"></div>
       </div>
@@ -203,7 +205,7 @@
       </section>
 
       <section class="liq-card" aria-labelledby="res-heading">
-        <h2 id="res-heading">Solver &amp; independent verifier</h2>
+        <h2 id="res-heading">The solver’s answer, checked independently</h2>
         <div class="verdict-row" id="verdict-badges"><span class="badge">Running…</span></div>
         <p class="muted" id="verdict-summary"></p>
         <div id="proof-area"></div>
@@ -234,8 +236,10 @@
         </div>
         <p class="err-msg" id="smt-err" hidden></p>
         <p class="muted" style="margin-top:.75rem">
-          Runs <code>runSmtLib</code> directly in the WebAssembly worker using Ergodis's CDCL(T) solver
-          (1-UIP Boolean learning + exact-rational Dual Simplex + EUF congruence closure + verified models).
+          Runs <code>runSmtLib</code> in the WebAssembly worker with Ergodis's CDCL(T) solver: conflict-driven
+          clause learning over theory solvers. It learns Boolean clauses at the first unique implication point (1-UIP)
+          and uses an incremental exact-rational simplex and congruence closure for equality with uninterpreted
+          functions (EUF). Every unsat certificate and sat model is independently checked.
         </p>
       </section>
 
@@ -251,14 +255,21 @@
   </section>
 
   <details>
-    <summary>Scope note: QF_UFLIA + CDCL(T) in Ergodis WASM vs. full Z3</summary>
+    <summary>What this kernel decides, and where Z3 is still needed</summary>
     <p class="muted">
-      This kernel decides <code>QF_UFLIA</code> (uninterpreted functions + linear integer arithmetic via
-      CDCL(T) 1-UIP Boolean learning, exact-rational Dual Simplex, integer branch-and-bound, and a
-      zero-allocation <code>QF_UFIDL</code> fast path) with incremental SMT-LIB2 (<code>push</code>/<code>pop</code>)
-      and solver-free Farkas/cycle certificates in ~703 KiB total gzipped WASM (~85 KiB incremental delta for
-      <code>ergodis-ufidl</code>). Quantifiers, arrays, bitvectors, strings, and nonlinear arithmetic remain
-      outside scope (use Z3).
+      This kernel decides <code>QF_UFLIA</code> (uninterpreted functions + linear integer arithmetic).
+      Tabs 1–3 check single obligations by case splitting, with exact-rational Dual Simplex, integer
+      branch-and-bound, and an optimized <code>QF_UFIDL</code> difference-logic fast path. Tab 4 runs
+      incremental SMT-LIB2 (<code>push</code>/<code>pop</code>) through CDCL(T) search: activity-ordered
+      decisions with restarts, one incremental exact simplex per input checked after every propagation,
+      Farkas conflict lemmas, and integer splits that move to a row's integer part when one term keeps
+      splitting. Every <code>unsat</code> answer is checked by an independent verifier that replays the
+      theory lemmas, the splits and the learned-clause trace, and every <code>sat</code> model is checked
+      too. The whole core WebAssembly bundle is about 754 KiB gzipped, of which
+      <code>ergodis-ufidl</code> adds about 155 KiB. Unsupported input, such as <code>div</code>, <code>mod</code> or integers
+      beyond 64 bits, is refused rather than answered. Quantifiers, arrays, bitvectors, strings, and nonlinear
+      arithmetic remain outside scope (use Z3), and Z3 also still decides many integer-heavy
+      <code>QF_UFLIA</code> problems that this kernel cannot.
     </p>
   </details>
 
@@ -807,7 +818,7 @@
       {
         id: 'bounds-ok',
         label: 'Safe indexing + len congruence',
-        snippet: '// Liquid type: get(xs, i: {v | 0 <= v && v < len(xs)}) when xs == ys\n// Hits the zero-alloc QF_UFIDL fast path + EUF congruence.',
+        snippet: '// Liquid type: get(xs, i: {v | 0 <= v && v < len(xs)}) when xs == ys\n// Hits the optimized QF_UFIDL fast path + EUF congruence.',
         assumptions: '0 <= i\ni < len(xs)\nxs == ys',
         goal: '0 <= i && i < len(ys)',
       },

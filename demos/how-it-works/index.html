@@ -18,9 +18,9 @@
   </header>
 
   <ol class="hw-method" aria-label="The method">
-    <li><strong>Start from the whole problem</strong><span>Every choice, every combination, exactly as stated — whether it is a scheduling grid, a recursive Datalog query, a finite-field code, or a structured SAT instance.</span></li>
+    <li><strong>Start from the whole problem</strong><span>Every choice and every combination, exactly as stated: a scheduling grid, a recursive Datalog query, a finite-field code or a structured SAT instance.</span></li>
     <li><strong>Keep only what the question needs</strong><span>Compile symmetries, linear spans, and equivalent states into a compact representation, and check the reduction independently before search.</span></li>
-    <li><strong>Run a zero-allocation kernel, then check it</strong><span>Answer from what was kept in native code or browser WebAssembly, and verify the witness and certificate without trusting the solver.</span></li>
+    <li><strong>Run an optimized kernel, then check it</strong><span>Answer from what was kept in native code or browser WebAssembly, and verify the witness and certificate without trusting the solver.</span></li>
   </ol>
 
   <section class="hw-arch" aria-labelledby="hw-arch-h">
@@ -29,7 +29,7 @@
     <figure class="hw-arch-fig">
       <svg class="hw-arch-svg" viewBox="0 0 920 270" role="img" aria-labelledby="hw-arch-title hw-arch-desc">
         <title id="hw-arch-title">Ergodis four-layer architecture and independent verifier boundary</title>
-        <desc id="hw-arch-desc">Left stack shows problem models and Evolve proposers, structure-compiling zero-allocation kernels, and native plus WebAssembly hosts. Right dashed box shows the independent verifier TCB that admits reductions before solve and checks certificates after solve without importing the solver.</desc>
+        <desc id="hw-arch-desc">Left stack shows problem models and Evolve proposers, structure-compiling optimized kernels, and native plus WebAssembly hosts. Right dashed box shows the independent verifier TCB that admits reductions before solve and checks certificates after solve without importing the solver.</desc>
         <defs>
           <marker id="hw-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
             <path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/>

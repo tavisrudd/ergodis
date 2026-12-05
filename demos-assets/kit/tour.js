@@ -38,7 +38,7 @@ export const TRACKS = [
   {id: 'further', title: 'Going further', chapters: [
     {route: '/demos/how-it-works', title: 'How it is solved', idea: 'Each family, layer by layer, down to the compiled kernel.'},
     {route: '/demos/tailoring', title: 'What a tailored search can still answer', idea: 'Each tailoring step keeps some questions and rules others out.'},
-    {route: '/demos/performance', title: 'How it is made fast', idea: 'The engineering behind the speed, each technique measured.'},
+    {route: '/demos/performance', title: 'Performance engineering', idea: 'The rules that keep search loops fast, each measured.'},
     {route: '/demos/benchmarks', title: 'Benchmarks', idea: 'Every comparison, wins and losses, one timing rule.'},
     {route: '/demos/play', title: 'Player vs SRE bot', idea: 'Break the storage; a bot repairs it with prepared answers.'},
   ]},
