@@ -25,11 +25,11 @@
 
   <section class="hw-arch" aria-labelledby="hw-arch-h">
     <h2 id="hw-arch-h">Architecture and trust boundary</h2>
-    <p class="hw-arch-lede">Ergodis separates <em>proposal</em> (discovery and heuristics) from <em>mathematical authority</em>. The verifier crate (<code>ergodis-verify</code>) depends only on the wire contract and never imports the solver or host runtime.</p>
+    <p class="hw-arch-lede">Ergodis separates <em>proposal</em> (discovery and heuristics) from <em>mathematical authority</em>. Only the independent verifier is in the trusted computing base (TCB): the code an accepted answer depends on being correct. The verifier crate (<code>ergodis-verify</code>) depends only on the wire contract and never imports the solver or host runtime, so a bug in a search kernel, a heuristic or an Evolve proposal can slow a search but cannot get a wrong answer accepted.</p>
     <figure class="hw-arch-fig">
       <svg class="hw-arch-svg" viewBox="0 0 920 270" role="img" aria-labelledby="hw-arch-title hw-arch-desc">
         <title id="hw-arch-title">Ergodis four-layer architecture and independent verifier boundary</title>
-        <desc id="hw-arch-desc">Left stack shows problem models and Evolve proposers, structure-compiling optimized kernels, and native plus WebAssembly hosts. Right dashed box shows the independent verifier TCB that admits reductions before solve and checks certificates after solve without importing the solver.</desc>
+        <desc id="hw-arch-desc">Left stack shows problem models and Evolve proposers, structure-compiling optimized kernels, and native plus WebAssembly hosts. Right dashed box shows the independent verifier, the trusted computing base, which admits reductions before solve and checks certificates after solve without importing the solver.</desc>
         <defs>
           <marker id="hw-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
             <path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/>
@@ -38,12 +38,12 @@
         <rect x="8" y="10" width="548" height="72" rx="8" class="hw-svg-box"/>
         <text x="22" y="34" class="hw-svg-h">1. Problem models &amp; discovery (untrusted proposers)</text>
         <text x="22" y="54" class="hw-svg-p">Scheduling &amp; optimization · Datalog / Rel · Structured SAT · Algebraic domains · Evolve</text>
-        <text x="22" y="70" class="hw-svg-m">Proposal authority only — cannot restrict an exact search without admission</text>
+        <text x="22" y="70" class="hw-svg-m">Can propose only: nothing restricts an exact search until it is admitted</text>
 
         <rect x="8" y="98" width="548" height="76" rx="8" class="hw-svg-box-accent"/>
         <text x="22" y="122" class="hw-svg-h">2. Structure-compiling exact kernels</text>
         <text x="22" y="142" class="hw-svg-p">Cold compile: quotient states, presize workspaces, build reusable surfaces</text>
-        <text x="22" y="160" class="hw-svg-m">Hot loop: zero heap allocation, iterative search, explicit work budgets, Rayon parallel</text>
+        <text x="22" y="160" class="hw-svg-m">Hot loop: optimized iterative search, explicit work budgets, Rayon parallel</text>
 
         <rect x="8" y="190" width="548" height="68" rx="8" class="hw-svg-box"/>
         <text x="22" y="214" class="hw-svg-h">3. Portable hosts (native Linux x86-64 + browser WebAssembly)</text>
@@ -53,7 +53,7 @@
         <path d="M282 174 V186" class="hw-svg-arrow" marker-end="url(#hw-arrow)"/>
 
         <rect x="614" y="10" width="298" height="248" rx="10" class="hw-svg-tcb"/>
-        <text x="630" y="35" class="hw-svg-h">4. Independent verifier TCB</text>
+        <text x="630" y="35" class="hw-svg-h">4. Independent verifier (TCB)</text>
         <text x="630" y="53" class="hw-svg-warn">Zero dependency on solver or host</text>
 
         <rect x="630" y="68" width="266" height="74" rx="7" class="hw-svg-inner"/>
