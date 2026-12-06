@@ -410,8 +410,8 @@ const RACES = [
 const SVG = 'http://www.w3.org/2000/svg';
 function recordedSeries(rec) {
   const history=(rec.history??[]).filter(r=>r.seriesKind!==rec.seriesKind),colour=kind=>kind==='compiled'?'var(--eg-d3)':kind==='learned'?'var(--eg-d4)':'var(--eg-d1)';
-  if(!history.length)return [{record:rec,arm:'baseline',label:'Search without Evolve',color:'var(--eg-muted)',opacity:1},{record:rec,arm:'evolved',label:rec.seriesKind==='compiled'?'Compiled shortcuts':rec.seriesKind==='learned'?'Learned shortcuts':'First Evolve race',color:colour(rec.seriesKind),opacity:1}];
-  return [{record:history[0],arm:'baseline',label:'Search without Evolve',color:'var(--eg-muted)',opacity:.33},...history.map(record=>({record,arm:'evolved',label:record.seriesKind==='compiled'?'Compiled shortcuts':record.seriesKind==='learned'?'Learned shortcuts':'First Evolve race',color:colour(record.seriesKind),opacity:.33})),{record:rec,arm:'evolved',label:rec.seriesKind==='compiled'?'Compiled shortcuts':'Learned shortcuts',color:colour(rec.seriesKind),opacity:1}];
+  if(!history.length)return [{record:rec,arm:'baseline',label:'Search without Evolve',color:'var(--race-control)',opacity:1},{record:rec,arm:'evolved',label:rec.seriesKind==='compiled'?'Compiled shortcuts':rec.seriesKind==='learned'?'Learned shortcuts':'First Evolve race',color:colour(rec.seriesKind),opacity:1}];
+  return [{record:history[0],arm:'baseline',label:'Search without Evolve',color:'var(--race-control)',opacity:.33},...history.map(record=>({record,arm:'evolved',label:record.seriesKind==='compiled'?'Compiled shortcuts':record.seriesKind==='learned'?'Learned shortcuts':'First Evolve race',color:colour(record.seriesKind),opacity:.33})),{record:rec,arm:'evolved',label:rec.seriesKind==='compiled'?'Compiled shortcuts':'Learned shortcuts',color:colour(rec.seriesKind),opacity:1}];
 }
 
 function drawChart(host, rec, cursor, cfg, speedText) {
@@ -484,13 +484,12 @@ function drawChart(host, rec, cursor, cfg, speedText) {
     const marker=e.clusterCount>1?String(e.clusterCount):'•';if(ring.lastChild.textContent!==marker)ring.lastChild.textContent=marker;
   });
   for (const [key, ring] of host._rings) if (!shown.has(key)) { ring.remove(); host._rings.delete(key); }
-  // The latest shortcut's label sits in its own band above the plot, joined to its
-  // ring by a thin leader, so it never covers rings or lines.
+  // The latest shortcut's label sits in its own band above the plot, so it never
+  // covers rings or lines. The only vertical marks are the arms' finish lines.
   const latest=allMarkers.filter(e=>e._record===rec).at(-1);
   if (latest) {
     const x = X(latest.t), y = Y(latest.y), labelY = T - 14;
     const width = Math.min(W - L - R, latest.title.length * (narrow ? 6.2 : 6.8));
-    node('line', {x1: x, x2: x, y1: labelY + 3, y2: y - 8, class: 'leader'});
     node('text', {x: L, y: labelY, class: 'callout', textLength: latest.title.length * 6.8 > W - L - R ? width : null, lengthAdjust: 'spacingAndGlyphs'}, latest.title);
   }
   for (const {record,arm,color,opacity} of series) {

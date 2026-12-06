@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>README.md</code> (snapshot of release v0.1.0-docs21, built 2026-12-05)</span>
+    <span>Source: <code>README.md</code> (snapshot of release v0.1.0-docs23, built 2026-12-06)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -61,7 +61,7 @@ nix run path:./nix#serve          # http://127.0.0.1:8765/</code></pre>
 <pre><code class="language-sh">git clone https://github.com/tavisrudd/ergodis.git
 cd ergodis
 
-# Capacitated scheduling (check &quot;complete&quot;: true in the JSON output for proved optimality)
+# Capacitated scheduling (&quot;complete&quot;: true means every demand was assigned; it is not an optimality check)
 cargo run --release -- schedule --input examples/data/schedule.json
 
 # Bundled domain demo examples (see docs/domain-case-studies.md for all six)

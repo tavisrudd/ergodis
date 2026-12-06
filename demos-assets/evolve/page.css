@@ -1,10 +1,11 @@
+:root { --race-control: color-mix(in oklab, var(--c-bad) 70%, black); }
 /* Evolve in action: reading strip, race cards, and one race panel at a time. */
 .read-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem 1.5rem; list-style: none; margin: 0 0 1.5rem; padding: .9rem 1.1rem; border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); font-size: var(--c-fs-small); color: var(--c-text-2); }
 .read-strip li { display: flex; gap: .7rem; align-items: flex-start; }
 .read-strip strong { color: var(--c-text); font-weight: 600; }
 .glyph { flex: 0 0 2.2rem; display: grid; gap: 5px; padding-top: .45rem; }
 .glyph .line { display: block; border-top: 2px solid currentColor; flex-shrink: 0; }
-.glyph .line.control { border-top-style: dashed; border-top-color: var(--c-muted); }
+.glyph .line.control { border-top-style: dashed; border-top-color: var(--race-control); }
 .glyph .dot { display: block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--c-text); margin-top: -.15rem; }
 .glyph .clock { display: block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--c-muted); margin-top: -.15rem; position: relative; }
 .glyph .clock::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 4px; border-left: 1.5px solid var(--c-muted); border-bottom: 1.5px solid var(--c-muted); }
@@ -30,7 +31,7 @@
 .arm strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .race-key { display: inline-flex; gap: .55rem; align-items: center; color: var(--c-text-2); white-space: nowrap; }
 .race-key::before { content: ''; display: inline-block; width: 1.5rem; border-top: 2px solid currentColor; flex-shrink: 0; }
-.race-key.control::before { border-top: 2px dashed var(--c-muted); }
+.race-key.control::before { border-top: 2px dashed var(--race-control); }
 .avoided { margin: .8rem 0 .2rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
 .avoided strong { font: 600 22px/1.15 var(--c-font); color: var(--c-accent); font-variant-numeric: tabular-nums; margin-right: .3rem; }
 .race-chart { max-width: 46rem; }
@@ -41,13 +42,13 @@
 .race-chart .speed { fill: var(--c-text-2); font-size: 11px; font-weight: 600; }
 .race-chart .series { fill: none; stroke-width: 2; stroke-linejoin: round; }
 .race-chart .series.evolved { stroke: var(--eg-d1, var(--c-accent)); }
-.race-chart .series.baseline { stroke: var(--c-muted); stroke-dasharray: 6 5; }
+.race-chart .series.baseline { stroke: var(--race-control); stroke-dasharray: 6 5; }
 .race-chart .event-ring { fill: var(--c-bg); stroke: var(--c-text); stroke-width: 1.5; }
 .race-chart .event-num { fill: var(--c-text); font-size: 9.5px; font-weight: 700; }
 .race-chart .callout { fill: var(--c-text); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--c-bg); stroke-width: 4px; }
 .race-chart .finish { stroke-width: 1; opacity: .7; }
 .race-chart .finish.evolved { stroke: var(--eg-d1, var(--c-accent)); }
-.race-chart .finish.baseline { stroke: var(--c-muted); stroke-dasharray: 3 3; }
+.race-chart .finish.baseline { stroke: var(--race-control); stroke-dasharray: 3 3; }
 .race-chart .cap { stroke: var(--c-bad); stroke-dasharray: 2 3; }
 .race-chart .cursor { stroke: var(--c-text-2); stroke-width: 1; opacity: .45; }
 .narration { margin: .5rem 0 0; padding-left: 1.3rem; max-width: 46rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
@@ -188,4 +189,3 @@ html.eg-shell .shortcut-pane { top: 52px; }
 .shortcut-pane .bound-edge.thin { stroke-width: 1; }
 .extras { margin: .6rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; }
 .extras button { padding: .4rem .8rem; font-size: var(--c-fs-small); }
-.race-chart .leader { stroke: var(--c-muted); stroke-width: 1; stroke-dasharray: 2 2; }
