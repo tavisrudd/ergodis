@@ -126,6 +126,16 @@
         <tr><th scope="row">Checked adaptive shortcut discovery (Evolve)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
         <tr class="boundary-row"><th scope="row">Continuous variables &amp; arbitrary side constraints</th><td class="col-ergodis no">—</td><td class="yes">✓</td><td class="yes">✓<small>int</small></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
         <tr class="boundary-row"><th scope="row">General unstructured CDCL SAT</th><td class="col-ergodis part-cell">◐<small>in progress</small></td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr class="repeat-head">
+          <th scope="col">Capability</th>
+          <th scope="col" class="col-ergodis">Ergodis</th>
+          <th scope="col">Gurobi / HiGHS<small>MILP</small></th>
+          <th scope="col">OR-Tools<small>CP-SAT</small></th>
+          <th scope="col">Z3<small>SMT</small></th>
+          <th scope="col">Kissat / CMS<small>SAT</small></th>
+          <th scope="col">Soufflé<small>Datalog</small></th>
+          <th scope="col">DuckDB<small>SQL</small></th>
+        </tr>
         <tr><th scope="row">In-browser WebAssembly build<small>gzip-compressed .wasm</small></th><td class="col-ergodis yes">✓<small>0.77 MB¹</small></td><td class="part-cell">◐<small>HiGHS 1.35 MB²</small></td><td class="part-cell">◐<small>community, 2.65 MB³</small></td><td class="yes">✓<small>9.27 MB</small></td><td class="part-cell">◐<small>community CMS, 4.31 MB⁴</small></td><td class="part-cell">◐<small>source build only⁵</small></td><td class="yes">✓<small>7.64 MB</small></td></tr>
         <tr><th scope="row">Callable as a Lean 4 tactic, proof checked by Lean</th><td class="col-ergodis yes">✓<small>weighted rules⁶</small></td><td class="no">—</td><td class="no">—</td><td class="no">—⁷</td><td class="no">—⁸</td><td class="no">—</td><td class="no">—</td></tr>
         <tr><th scope="row">Proof or certificate formats emitted</th><td class="col-ergodis yes">✓<small>own replayable formats⁹</small></td><td class="no">—</td><td class="part-cell">◐<small>LRAT, pure SAT¹⁰</small></td><td class="yes">✓<small>proof objects, DRAT</small></td><td class="yes">✓<small>DRAT / XLRUP¹¹</small></td><td class="part-cell">◐<small>provenance trees</small></td><td class="no">—</td></tr>
