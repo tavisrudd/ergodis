@@ -447,7 +447,9 @@ function drawChart(host, rec, cursor, cfg, speedText) {
   }
   if (W < 560) { node('text', {x: L, y: H - 22, class: 'tick'}, 'Measured time, logarithmic'); node('text', {x: L, y: H - 4, class: 'speed'}, speedText); }
   else { node('text', {x: L, y: H - 6, class: 'tick'}, 'Measured time, logarithmic'); node('text', {x: W - R, y: H - 6, 'text-anchor': 'end', class: 'speed'}, speedText); }
-  if (cfg.cap) { const x = X(cfg.cap); node('line', {x1: x, x2: x, y1: T - 6, y2: T + ph, class: 'cap'}); node('text', {x: x - 4, y: T + ph - 6, 'text-anchor': 'end', class: 'tick'}, `${cfg.cap} s cap`); }
+  // The cap is drawn only once a shown arm has stopped at it unresolved.
+  const capHit = cfg.cap && series.some(({record, arm}) => { const f = record.arms[arm].finish; return f && !f.done && (record !== rec || f.t <= cursor); });
+  if (capHit) { const x = X(cfg.cap); node('line', {x1: x, x2: x, y1: T - 6, y2: T + ph, class: 'cap'}); node('text', {x: x - 4, y: T + ph - 6, 'text-anchor': 'end', class: 'tick'}, `${cfg.cap} s cap`); }
   for (const {record,arm,color,opacity} of series) {
     const a = record.arms[arm],time=record===rec?cursor:Infinity,pts=a.points.filter(p=>p.x<=time);
     if (!pts.length) continue;
