@@ -217,7 +217,9 @@ fn nested_and_or_chains_flatten_without_proxies() {
 
 #[test]
 fn wide_distinct_is_refused_before_building_its_pairs() {
-    let args: Vec<String> = (0..200).map(|i| format!("x{i}")).collect();
+    // 5794 arguments need 16,782,321 pairs, past the node limit of 2^24;
+    // 5793 would need 16,776,528.
+    let args: Vec<String> = (0..5794).map(|i| format!("x{i}")).collect();
     let decls: String = args
         .iter()
         .map(|a| format!("(declare-const {a} Int) "))

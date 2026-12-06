@@ -73,10 +73,15 @@ impl ExactRat {
             return Self::ZERO;
         }
         if let (Ok(n64), Ok(d64)) = (i64::try_from(n), u64::try_from(d)) {
+            // `g` reaches 2^63 for `i64::MIN / 2^63`, which has no `i64` form,
+            // so the division is done in `i128`; its quotient fits in `i64`.
             let g = gcd_u64(n64.unsigned_abs(), d64);
-            let rn = n64 / (g as i64);
-            let rd = d64 / g;
-            return Self::Small { num: rn, den: rd };
+            if let Ok(rn) = i64::try_from(i128::from(n64) / i128::from(g)) {
+                return Self::Small {
+                    num: rn,
+                    den: d64 / g,
+                };
+            }
         }
         Self::from_big(BigInt::from(n), BigInt::from(d))
     }

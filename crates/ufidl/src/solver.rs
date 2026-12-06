@@ -333,7 +333,10 @@ impl BranchState {
                         .or_insert(*bound);
                 }
                 Atom::LinearLe { terms, bound } => {
-                    let (tight, tb) = gcd_tighten_linear(terms, *bound);
+                    // An overflowing merge keeps the input terms, which the
+                    // exact simplex reads with the same meaning.
+                    let (tight, tb) =
+                        gcd_tighten_linear(terms, *bound).unwrap_or((terms.clone(), *bound));
                     self.linears
                         .entry(tight)
                         .and_modify(|b| *b = (*b).min(tb))
@@ -608,11 +611,13 @@ fn search_branch(
     } else {
         let mut rows: Vec<LinearRow> =
             Vec::with_capacity(state.diffs.len() + state.linears.len() + congruences.len() * 2);
+        // Unit differences cannot overflow; `None` ends the branch as out of budget.
+        let difference = |a: u32, b: u32| canonicalize_linear(&[(a, 1), (b, -1)]);
         for (&(lhs, rhs), &bound) in &state.diffs {
-            rows.push(LinearRow {
-                terms: canonicalize_linear(&[(lhs, 1), (rhs, -1)]),
-                bound,
-            });
+            let Some(terms) = difference(lhs, rhs) else {
+                return BranchOutcome::BudgetExceeded;
+            };
+            rows.push(LinearRow { terms, bound });
         }
         for (terms, &bound) in &state.linears {
             rows.push(LinearRow {
@@ -621,12 +626,18 @@ fn search_branch(
             });
         }
         for step in &congruences {
+            let (Some(ab), Some(ba)) = (
+                difference(step.lhs, step.rhs),
+                difference(step.rhs, step.lhs),
+            ) else {
+                return BranchOutcome::BudgetExceeded;
+            };
             rows.push(LinearRow {
-                terms: canonicalize_linear(&[(step.lhs, 1), (step.rhs, -1)]),
+                terms: ab,
                 bound: 0,
             });
             rows.push(LinearRow {
-                terms: canonicalize_linear(&[(step.rhs, 1), (step.lhs, -1)]),
+                terms: ba,
                 bound: 0,
             });
         }

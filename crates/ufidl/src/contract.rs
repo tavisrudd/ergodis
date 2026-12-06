@@ -4,17 +4,35 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Maximum number of terms admitted in a single verification condition.
-pub const MAX_TERMS: usize = 4096;
-/// Maximum AST nodes admitted in a formula.
-pub const MAX_FORMULA_NODES: usize = 8192;
+/// Term ids and the tableau's column ids derived from them (about ten per
+/// term) stay below the 2^31 tag the tableau reserves. Memory is governed
+/// separately, from the solve limits.
+pub const MAX_TERMS: usize = 1 << 24;
+/// Maximum AST nodes admitted in a formula, keeping variable and literal ids
+/// well inside 32 bits.
+pub const MAX_FORMULA_NODES: usize = 1 << 24;
+/// Maximum nesting depth of a formula, which bounds the recursion of
+/// validation, negation normal form and clause conversion on a 2 MiB thread
+/// stack. The SMT-LIB lowering keeps formulas within half of it.
+pub const MAX_FORMULA_DEPTH: usize = 2048;
 /// Maximum argument arity of an uninterpreted function application.
 pub const MAX_APP_ARITY: usize = 16;
 /// Maximum magnitude allowed on a difference bound `|c|` to prevent `i64` overflow.
 pub const MAX_BOUND_ABS: i64 = 1_000_000_000_000;
-/// Maximum number of terms in a single `LinearLe` constraint.
-pub const MAX_LINEAR_TERMS: usize = 128;
-/// Maximum coefficient magnitude in a `LinearLe` constraint.
-pub const MAX_COEFF_ABS: i64 = 1_000_000_000;
+/// Maximum sum of coefficient magnitudes in a `LinearLe` constraint. Any
+/// merge of its duplicate terms then fits in `i64`, and its value at a model
+/// of `i64` values, at most `2^62 * 2^63`, fits in `i128`.
+pub const MAX_COEFF_SUM: u64 = 1 << 62;
+
+/// Size of a validated verification condition's formulas, which callers use
+/// to estimate the memory a solve needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FormulaSize {
+    /// Formula nodes over the assumptions and the goal.
+    pub nodes: usize,
+    /// Term entries over all `LinearLe` atoms.
+    pub linear_entries: usize,
+}
 
 /// Definition of a term in a `QF_UFIDL` verification condition.
 ///
@@ -262,9 +280,23 @@ impl std::error::Error for UfidlError {}
 impl RefinementVc {
     /// Validate structural invariants and bounds before solving or verifying.
     pub fn validate(&self) -> Result<(), UfidlError> {
-        if self.terms.is_empty() || self.terms.len() > MAX_TERMS {
+        self.validated_size().map(|_| ())
+    }
+
+    /// [`RefinementVc::validate`], returning the size of the formulas.
+    pub fn validated_size(&self) -> Result<FormulaSize, UfidlError> {
+        self.validated_within(MAX_TERMS, MAX_FORMULA_NODES)
+    }
+
+    /// [`RefinementVc::validated_size`] under the given term and node limits.
+    pub(crate) fn validated_within(
+        &self,
+        max_terms: usize,
+        max_nodes: usize,
+    ) -> Result<FormulaSize, UfidlError> {
+        if self.terms.is_empty() || self.terms.len() > max_terms {
             return Err(UfidlError(format!(
-                "Term count {} out of bounds (1..={MAX_TERMS})",
+                "Term count {} out of bounds (1..={max_terms})",
                 self.terms.len()
             )));
         }
@@ -302,42 +334,60 @@ impl RefinementVc {
                 _ => {}
             }
         }
-        let mut nodes = 0usize;
+        let mut size = FormulaSize::default();
         for f in &self.assumptions {
-            validate_formula(f, n, &mut nodes)?;
+            validate_formula(f, n, max_nodes, 1, &mut size)?;
         }
-        validate_formula(&self.goal, n, &mut nodes)?;
-        Ok(())
+        validate_formula(&self.goal, n, max_nodes, 1, &mut size)?;
+        Ok(size)
     }
 }
 
-fn validate_formula(f: &Formula, n_terms: u32, nodes: &mut usize) -> Result<(), UfidlError> {
-    *nodes += 1;
-    if *nodes > MAX_FORMULA_NODES {
+/// Validate `f` at nesting `depth`, counting it into `size`.
+fn validate_formula(
+    f: &Formula,
+    n_terms: u32,
+    max_nodes: usize,
+    depth: usize,
+    size: &mut FormulaSize,
+) -> Result<(), UfidlError> {
+    size.nodes += 1;
+    if size.nodes > max_nodes {
         return Err(UfidlError(format!(
-            "Formula exceeds maximum node bound ({MAX_FORMULA_NODES})"
+            "Formula exceeds maximum node bound ({max_nodes})"
         )));
     }
+    if depth > MAX_FORMULA_DEPTH {
+        return Err(UfidlError(format!(
+            "Formula exceeds maximum depth ({MAX_FORMULA_DEPTH})"
+        )));
+    }
+    let depth = depth + 1;
     match f {
         Formula::True | Formula::False => Ok(()),
-        Formula::Atom { atom } => validate_atom(atom, n_terms),
-        Formula::Not { inner } => validate_formula(inner, n_terms, nodes),
+        Formula::Atom { atom } => {
+            if let Atom::LinearLe { terms, .. } = atom {
+                size.linear_entries += terms.len();
+            }
+            validate_atom(atom, n_terms)
+        }
+        Formula::Not { inner } => validate_formula(inner, n_terms, max_nodes, depth, size),
         Formula::And { items } | Formula::Or { items } => {
             for item in items {
-                validate_formula(item, n_terms, nodes)?;
+                validate_formula(item, n_terms, max_nodes, depth, size)?;
             }
             Ok(())
         }
         Formula::Implies { lhs, rhs } => {
-            validate_formula(lhs, n_terms, nodes)?;
-            validate_formula(rhs, n_terms, nodes)
+            validate_formula(lhs, n_terms, max_nodes, depth, size)?;
+            validate_formula(rhs, n_terms, max_nodes, depth, size)
         }
     }
 }
 
-/// Validate an input atom: term indices in range, at most
-/// `MAX_LINEAR_TERMS` terms, coefficients within `MAX_COEFF_ABS` and the
-/// bound within `MAX_BOUND_ABS`, so negation and GCD tightening are exact.
+/// Validate an input atom: term indices in range, coefficient magnitudes
+/// summing to at most `MAX_COEFF_SUM` and the bound within `MAX_BOUND_ABS`,
+/// so negation, merging, GCD tightening and model evaluation are exact.
 pub(crate) fn validate_atom(atom: &Atom, n_terms: u32) -> Result<(), UfidlError> {
     validate_atom_within(atom, n_terms, MAX_BOUND_ABS.unsigned_abs())
 }
@@ -366,28 +416,26 @@ fn validate_atom_within(atom: &Atom, n_terms: u32, max_bound: u64) -> Result<(),
             Ok(())
         }
         Atom::LinearLe { terms, bound } => {
-            if terms.len() > MAX_LINEAR_TERMS {
-                return Err(UfidlError(format!(
-                    "LinearLe term count {} exceeds maximum {MAX_LINEAR_TERMS}",
-                    terms.len()
-                )));
-            }
             if bound.unsigned_abs() > max_bound {
                 return Err(UfidlError(format!(
                     "LinearLe bound {bound} exceeds maximum magnitude {max_bound}"
                 )));
             }
+            let mut magnitude = 0u64;
             for &(term, coeff) in terms {
                 if term >= n_terms {
                     return Err(UfidlError(format!(
                         "LinearLe term index {term} out of range (>= {n_terms})"
                     )));
                 }
-                if coeff.unsigned_abs() > MAX_COEFF_ABS.unsigned_abs() {
-                    return Err(UfidlError(format!(
-                        "LinearLe coefficient {coeff} exceeds maximum magnitude {MAX_COEFF_ABS}"
-                    )));
-                }
+                magnitude = magnitude
+                    .checked_add(coeff.unsigned_abs())
+                    .filter(|&m| m <= MAX_COEFF_SUM)
+                    .ok_or_else(|| {
+                        UfidlError(format!(
+                            "LinearLe coefficient magnitudes sum past the maximum {MAX_COEFF_SUM}"
+                        ))
+                    })?;
             }
             Ok(())
         }
@@ -404,23 +452,28 @@ fn validate_atom_within(atom: &Atom, n_terms: u32, max_bound: u64) -> Result<(),
 
 /// Canonicalize a linear combination by dropping `term == 0`, summing duplicate
 /// variable coefficients, dropping zero sums, and sorting ascending by term index.
-pub fn canonicalize_linear(terms: &[(u32, i64)]) -> Vec<(u32, i64)> {
+///
+/// `None` when a summed coefficient overflows `i64`; the sums are checked so
+/// a wrapped coefficient never stands for the input form.
+pub fn canonicalize_linear(terms: &[(u32, i64)]) -> Option<Vec<(u32, i64)>> {
     let mut map = std::collections::BTreeMap::<u32, i64>::new();
     for &(term, coeff) in terms {
         if term == 0 || coeff == 0 {
             continue;
         }
-        *map.entry(term).or_insert(0) += coeff;
+        let sum = map.entry(term).or_insert(0);
+        *sum = sum.checked_add(coeff)?;
     }
-    map.into_iter().filter(|&(_, c)| c != 0).collect()
+    Some(map.into_iter().filter(|&(_, c)| c != 0).collect())
 }
 
 /// Exact integer GCD tightening: if all coefficients share `g >= 2`, divide
-/// coefficients by `g` and tighten `bound` to `floor(bound / g)`.
-pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> (Vec<(u32, i64)>, i64) {
-    let canon = canonicalize_linear(terms);
+/// coefficients by `g` and tighten `bound` to `floor(bound / g)`. `None`
+/// when [`canonicalize_linear`] overflows.
+pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> Option<(Vec<(u32, i64)>, i64)> {
+    let canon = canonicalize_linear(terms)?;
     if canon.is_empty() {
-        return (canon, bound);
+        return Some((canon, bound));
     }
     let mut g: u64 = 0;
     for &(_, c) in &canon {
@@ -430,13 +483,13 @@ pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> (Vec<(u32, i64)>,
     // `g` is `2^63` only when every coefficient is `i64::MIN`, which
     // validation refuses; such a form is left as it is.
     let Ok(gi) = i64::try_from(g) else {
-        return (canon, bound);
+        return Some((canon, bound));
     };
     if gi <= 1 {
-        return (canon, bound);
+        return Some((canon, bound));
     }
     let tightened: Vec<(u32, i64)> = canon.into_iter().map(|(t, c)| (t, c / gi)).collect();
-    (tightened, bound.div_euclid(gi))
+    Some((tightened, bound.div_euclid(gi)))
 }
 
 fn gcd_u64(mut a: u64, mut b: u64) -> u64 {

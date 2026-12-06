@@ -127,10 +127,12 @@ impl AtomTable {
 fn canonicalize_atom(atom: Atom) -> Atom {
     match atom {
         Atom::DiffLe { lhs, rhs, bound } => Atom::DiffLe { lhs, rhs, bound },
-        Atom::LinearLe { terms, bound } => {
-            let (t, b) = gcd_tighten_linear(&terms, bound);
-            Atom::LinearLe { terms: t, bound: b }
-        }
+        // A form whose merged coefficients overflow keeps its input terms,
+        // which mean the same; the theory then refuses it as out of budget.
+        Atom::LinearLe { terms, bound } => match gcd_tighten_linear(&terms, bound) {
+            Some((t, b)) => Atom::LinearLe { terms: t, bound: b },
+            None => Atom::LinearLe { terms, bound },
+        },
         Atom::Eq { lhs, rhs } => {
             if lhs <= rhs {
                 Atom::Eq { lhs, rhs }

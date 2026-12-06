@@ -110,7 +110,8 @@ fn agrees_with_from_scratch_simplex_on_random_systems() {
             let terms: Vec<(u32, i64)> = (1..n_terms as u32)
                 .map(|v| (v, rng.below(7) as i64 - 3))
                 .collect();
-            let (terms, bound) = gcd_tighten_linear(&terms, rng.below(13) as i64 - 6);
+            let (terms, bound) =
+                gcd_tighten_linear(&terms, rng.below(13) as i64 - 6).expect("small forms merge");
             trail.push(table.intern(Atom::LinearLe {
                 terms: terms.clone(),
                 bound,
@@ -284,7 +285,7 @@ fn scratch_rows(table: &AtomTable, trail: &[Lit]) -> Vec<LinearRow> {
                 Atom::DiffLe { lhs, rhs, bound } => (vec![(lhs, 1), (rhs, -1)], bound),
                 other => panic!("unexpected atom {other:?}"),
             };
-            let (terms, bound) = gcd_tighten_linear(&terms, bound);
+            let (terms, bound) = gcd_tighten_linear(&terms, bound).expect("small forms merge");
             LinearRow { terms, bound }
         })
         .collect()

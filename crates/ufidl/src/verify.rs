@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 mod rup;
+#[cfg(test)]
+mod tests;
 
 /// Independently verify a [`CheckResult`] against its [`RefinementVc`].
 pub fn verify_result(vc: &RefinementVc, result: &CheckResult) -> Result<(), UfidlError> {
@@ -49,8 +51,8 @@ pub fn verify_result_by(
                 },
             ..
         } => verify_cdcl_theory(vc, 0, lemmas, splits, rup_clauses, deadline),
-        CheckResult::Valid { proof, .. } => verify_unsat(vc, proof).map(|()| Verdict::Verified),
-        CheckResult::Invalid { model, .. } => verify_model(vc, model).map(|()| Verdict::Verified),
+        CheckResult::Valid { proof, .. } => check_unsat(vc, proof).map(|()| Verdict::Verified),
+        CheckResult::Invalid { model, .. } => check_model(vc, model).map(|()| Verdict::Verified),
         CheckResult::BudgetExceeded { .. } => Err(UfidlError(
             "BudgetExceeded carries no proof or counterexample to verify".into(),
         )),
@@ -60,6 +62,13 @@ pub fn verify_result_by(
 /// Independently check that `model` satisfies every assumption, respects
 /// functional congruence on all `App` terms, and falsifies `vc.goal`.
 pub fn verify_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), UfidlError> {
+    vc.validate()?;
+    check_model(vc, model)
+}
+
+/// [`verify_model`] for a validated `vc`, whose limits keep the exact
+/// evaluation in range.
+fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), UfidlError> {
     if model.values.len() != vc.terms.len() {
         return Err(UfidlError(format!(
             "Model length {} does not match term count {}",
@@ -153,13 +162,19 @@ struct BranchContext {
 }
 
 impl BranchContext {
+    /// Record an active constraint. A form whose merged coefficients
+    /// overflow is left out, which only removes justification.
     fn record_linear(&mut self, terms: &[(u32, i64)], bound: i64) {
-        let canon = canonicalize_linear(terms);
+        let Some(canon) = canonicalize_linear(terms) else {
+            return;
+        };
         self.linears
             .entry(canon)
             .and_modify(|b| *b = (*b).min(bound))
             .or_insert(bound);
-        let (tight_terms, tight_bound) = gcd_tighten_linear(terms, bound);
+        let Some((tight_terms, tight_bound)) = gcd_tighten_linear(terms, bound) else {
+            return;
+        };
         self.linears
             .entry(tight_terms)
             .and_modify(|b| *b = (*b).min(tight_bound))
@@ -226,6 +241,12 @@ impl BranchContext {
 
 /// Independently verify an [`UnsatProof`] for `assumptions /\ !goal`.
 pub fn verify_unsat(vc: &RefinementVc, proof: &UnsatProof) -> Result<(), UfidlError> {
+    vc.validate()?;
+    check_unsat(vc, proof)
+}
+
+/// [`verify_unsat`] for a validated `vc`.
+fn check_unsat(vc: &RefinementVc, proof: &UnsatProof) -> Result<(), UfidlError> {
     let mut ctx = BranchContext::default();
     for a in &vc.assumptions {
         ctx.add_nnf(&to_nnf(a, false));
@@ -681,7 +702,11 @@ fn verify_farkas(
                 )));
             }
         }
-        let canon = canonicalize_linear(&ft.terms);
+        let canon = canonicalize_linear(&ft.terms).ok_or_else(|| {
+            UfidlError(format!(
+                "FarkasTerm {idx} coefficients overflow 64 bits when merged"
+            ))
+        })?;
         let justified = match ctx.linears.get(&canon) {
             Some(&active_bound) if active_bound <= ft.bound => true,
             _ => {

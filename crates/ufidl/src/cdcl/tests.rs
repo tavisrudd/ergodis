@@ -475,7 +475,7 @@ fn compensating_terms_are_refuted_by_a_linear_branch() {
             floor: 0,
         },
         SplitKind::LinearBranch {
-            terms: vec![(1, crate::contract::MAX_COEFF_ABS + 1)],
+            terms: vec![(1, i64::MAX)],
             floor: 0,
         },
         SplitKind::LinearBranch {
@@ -605,6 +605,33 @@ fn a_lemma_premise_with_a_minimum_coefficient_is_refused() {
         0,
     ));
     assert!(verify_result(&vc, &cdcl_certificate(forged, Vec::new())).is_err());
+}
+
+#[test]
+fn a_farkas_term_whose_merge_overflows_is_refused() {
+    // `x >= 5 /\ x <= 3` is unsatisfiable, but the second Farkas term is
+    // written as `(MAX + MAX + 3) * x <= 3`. Merged with wrapping 64-bit
+    // addition it reads as `x <= 3`, which the premise justifies; the form
+    // it denotes is not an active constraint.
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x")],
+        assumptions: vec![diff(0, 1, -5), diff(1, 0, 3)],
+        goal: Formula::False,
+    };
+    let x_at_most_three = Atom::DiffLe {
+        lhs: 1,
+        rhs: 0,
+        bound: 3,
+    };
+    let mut lemma = lemma_against_x_at_least_five(x_at_most_three, 3);
+    verify_result(&vc, &cdcl_certificate(vec![lemma.clone()], Vec::new()))
+        .expect("the sound certificate verifies");
+    let UnsatProof::Farkas { terms, .. } = &mut lemma.proof else {
+        unreachable!("the lemma is a Farkas proof");
+    };
+    terms[1].terms = vec![(1, i64::MAX), (1, i64::MAX), (1, 3)];
+    let forged = cdcl_certificate(vec![lemma], Vec::new());
+    assert!(verify_result(&vc, &forged).is_err());
 }
 
 #[test]

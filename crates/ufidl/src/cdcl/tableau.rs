@@ -160,20 +160,21 @@ pub(super) struct Tableau {
 }
 
 /// The normalized form of `atom` and the bounds its positive and negative
-/// literals assert on it, or `None` when a bound does not fit. Input atoms
+/// literals assert on it, or `None` when a bound or a merged coefficient
+/// does not fit. Input atoms
 /// are validated within `MAX_BOUND_ABS`, so only a split atom near the
 /// 64-bit limits can fail, which ends the search as out of budget.
 fn atom_bounds(atom: &Atom) -> Option<(Form, [Side; 2])> {
     let (form, bound, equal_side) = match atom {
         Atom::DiffLe { lhs, rhs, bound } => {
-            (canonicalize_linear(&[(*lhs, 1), (*rhs, -1)]), *bound, None)
+            (canonicalize_linear(&[(*lhs, 1), (*rhs, -1)])?, *bound, None)
         }
         Atom::LinearLe { terms, bound } => {
-            let (t, b) = gcd_tighten_linear(terms, *bound);
+            let (t, b) = gcd_tighten_linear(terms, *bound)?;
             (t, b, None)
         }
-        Atom::Eq { lhs, rhs } => (canonicalize_linear(&[(*lhs, 1), (*rhs, -1)]), 0, Some(0)),
-        Atom::Neq { lhs, rhs } => (canonicalize_linear(&[(*lhs, 1), (*rhs, -1)]), 0, Some(1)),
+        Atom::Eq { lhs, rhs } => (canonicalize_linear(&[(*lhs, 1), (*rhs, -1)])?, 0, Some(0)),
+        Atom::Neq { lhs, rhs } => (canonicalize_linear(&[(*lhs, 1), (*rhs, -1)])?, 0, Some(1)),
     };
     let none = (KIND_NONE, 0);
     if let Some(side) = equal_side {
@@ -739,8 +740,10 @@ impl Tableau {
                 }
             }
         }
-        let terms = canonicalize_linear(&terms);
-        if terms.is_empty() || value.is_integer() {
+        let terms = canonicalize_linear(&terms)?;
+        // The branch negates its form before validating it, and `i64::MIN`
+        // has no negation.
+        if terms.is_empty() || value.is_integer() || terms.iter().any(|&(_, c)| c == i64::MIN) {
             return None;
         }
         Some((terms, value.floor_i64()?))

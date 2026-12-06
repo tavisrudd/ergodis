@@ -8,7 +8,9 @@
 //! table.
 
 use crate::cdcl::check_vc_cdcl;
-use crate::contract::{CheckResult, Formula, ModelCertificate, RefinementVc, TermDef};
+use crate::contract::{
+    Atom, CheckResult, Formula, FormulaSize, ModelCertificate, RefinementVc, TermDef, UfidlError,
+};
 use crate::solver::SolveLimits;
 use crate::verify::{verify_result_by, Verdict};
 use lower::{is_reserved, Lowering, Sort, Value};
@@ -61,6 +63,27 @@ fn elapsed_ns(start: Option<Instant>) -> u64 {
     start.map_or(0, |s| {
         u64::try_from(s.elapsed().as_nanos()).unwrap_or(u64::MAX)
     })
+}
+
+/// Bytes one formula node holds in a boxed tree, rounded up for the vector
+/// slack of `And` and `Or` items.
+const NODE_BYTES: usize = 2 * std::mem::size_of::<Formula>();
+/// Bytes the clause conversion adds per formula node: its atom stored and
+/// indexed, or its Tseitin definition clauses, and watch lists.
+const CLAUSE_BYTES_PER_NODE: usize =
+    2 * std::mem::size_of::<Atom>() + 4 * std::mem::size_of::<Vec<u32>>() + 64;
+/// Bytes of one `LinearLe` term entry.
+const ENTRY_BYTES: usize = std::mem::size_of::<(u32, i64)>();
+
+/// Estimated bytes a `check-sat` holds for its formulas: the session's
+/// assertions, the checked copy and its negation normal form, each a tree
+/// with its linear entries; the clause conversion, whose atoms keep two
+/// more copies of the entries; and both copies of the terms.
+fn formula_bytes(size: FormulaSize, n_terms: usize) -> u64 {
+    let trees = 3 * (size.nodes * NODE_BYTES + size.linear_entries * ENTRY_BYTES);
+    let clauses = size.nodes * CLAUSE_BYTES_PER_NODE + 2 * size.linear_entries * ENTRY_BYTES;
+    let terms = 2 * n_terms * std::mem::size_of::<TermDef>();
+    (trees + clauses + terms) as u64
 }
 
 impl Default for SmtSession {
@@ -266,6 +289,21 @@ impl SmtSession {
         Ok(())
     }
 
+    /// The solve limits left after charging `bytes` of formulas to the
+    /// governed memory budget, or a capacity error when they do not fit.
+    fn limits_after(&self, bytes: u64) -> Result<SolveLimits, UfidlError> {
+        let budget = self.limits.max_learned_bytes;
+        let rest = budget.checked_sub(bytes).ok_or_else(|| {
+            UfidlError(format!(
+                "formulas need about {bytes} bytes, past the memory budget of {budget} bytes"
+            ))
+        })?;
+        Ok(SolveLimits {
+            max_learned_bytes: rest,
+            ..self.limits
+        })
+    }
+
     fn check_sat(&mut self) -> Result<String, Refusal> {
         let start = self.timing.then(Instant::now);
         let vc = RefinementVc {
@@ -279,7 +317,11 @@ impl SmtSession {
             // Checking satisfiability of `assertions` is checking `assertions => False`.
             goal: Formula::False,
         };
-        let res = check_vc_cdcl(&vc, self.limits).map_err(Refusal::SolverCapacity);
+        let res = vc
+            .validated_size()
+            .and_then(|size| self.limits_after(formula_bytes(size, vc.terms.len())))
+            .and_then(|limits| check_vc_cdcl(&vc, limits))
+            .map_err(Refusal::SolverCapacity);
         self.times.solve_ns += elapsed_ns(start);
         let res = res?;
         self.last_model = None;

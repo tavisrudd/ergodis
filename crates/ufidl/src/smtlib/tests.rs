@@ -76,13 +76,26 @@ fn learned_memory_ceiling_returns_unknown() {
     let script = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
                   (declare-const d Int) (assert (distinct a b c d)) \
                   (assert (and (<= 0 a 2) (<= 0 b 2) (<= 0 c 2) (<= 0 d 2))) (check-sat)";
+    // Room for the formulas but not for the tableau's reservation.
     let tight = crate::SolveLimits {
-        max_learned_bytes: 1,
+        max_learned_bytes: 1 << 16,
         ..crate::SolveLimits::governed(None)
     };
     assert_eq!(
         SmtSession::new(tight).run_script(script).expect("runs"),
         ["unknown"]
+    );
+    // No room for the formulas: refused before the search.
+    let none = crate::SolveLimits {
+        max_learned_bytes: 1,
+        ..crate::SolveLimits::governed(None)
+    };
+    let e = SmtSession::new(none)
+        .run_script(script)
+        .expect_err("over budget");
+    assert!(
+        matches!(&e.reason, Refusal::SolverCapacity(m) if m.0.contains("memory budget")),
+        "{e:?}"
     );
     let governed = crate::SolveLimits::governed(None);
     assert_eq!(
@@ -254,12 +267,9 @@ fn deep_nesting_lowers_into_shallow_formulas() {
         .expect("thread")
         .join()
         .expect("no stack overflow");
-    // Proxies keep each formula shallow; the definitions they need exceed
-    // the solver's formula capacity.
-    assert!(
-        matches!(&res, Err(e) if matches!(e.reason, Refusal::SolverCapacity(_))),
-        "{res:?}"
-    );
+    // Proxies keep each formula shallow, so solving and checking the
+    // definitions they need stay within the stack.
+    assert_eq!(res.expect("decided"), ["sat"]);
     let depth = 3_000;
     let script = format!(
         "(declare-const a Bool) (assert {}a{}) (check-sat)",
@@ -437,4 +447,65 @@ fn a_refusal_keeps_the_answers_printed_before_it() {
         .expect_err("y is undeclared");
     assert_eq!(e.reason, Refusal::Undeclared("y".into()));
     assert_eq!(e.output, ["sat"]);
+}
+
+#[test]
+fn formula_memory_is_charged_to_the_budget() {
+    let size = FormulaSize {
+        nodes: 10,
+        linear_entries: 4,
+    };
+    let bytes = formula_bytes(size, 3);
+    let session = |budget| {
+        SmtSession::new(crate::SolveLimits {
+            max_learned_bytes: budget,
+            ..crate::SolveLimits::default()
+        })
+    };
+    let exact = session(bytes).limits_after(bytes).expect("fits");
+    assert_eq!(exact.max_learned_bytes, 0);
+    assert_eq!(
+        session(bytes + 7)
+            .limits_after(bytes)
+            .expect("fits")
+            .max_learned_bytes,
+        7
+    );
+    assert!(session(bytes - 1).limits_after(bytes).is_err());
+}
+
+#[test]
+fn coefficient_sums_up_to_the_limit_are_solved() {
+    // 2^61 + 2^61 = 2^62 is at the limit; one more is past it.
+    let script = |c: &str| {
+        format!(
+            "(declare-const x Int) (declare-const y Int) \
+             (assert (<= (+ (* 2305843009213693952 x) (* {c} y)) 0)) \
+             (assert (>= x 1)) (check-sat)"
+        )
+    };
+    assert_eq!(
+        SmtSession::default()
+            .run_script(&script("2305843009213693952"))
+            .expect("decided"),
+        ["sat"]
+    );
+    let e = SmtSession::default()
+        .run_script(&script("2305843009213693953"))
+        .expect_err("past the limit");
+    assert!(matches!(e.reason, Refusal::SolverCapacity(_)), "{e:?}");
+    // 2^32 coefficients and wide rows, as in standard benchmarks.
+    let xs: Vec<String> = (0..600).map(|i| format!("x{i}")).collect();
+    let decls: String = xs
+        .iter()
+        .map(|x| format!("(declare-const {x} Int) "))
+        .collect();
+    let wide = format!(
+        "{decls}(assert (= (+ {}) (* 4294967296 x0))) (assert (>= x1 1)) (check-sat)",
+        xs.join(" ")
+    );
+    assert_eq!(
+        SmtSession::default().run_script(&wide).expect("decided"),
+        ["sat"]
+    );
 }
