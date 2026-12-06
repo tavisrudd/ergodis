@@ -1,5 +1,5 @@
 use super::*;
-use crate::contract::Formula;
+use crate::contract::{Formula, TermDef};
 use crate::test_cnf::{random_cnf, XorShift};
 use crate::verify::verify_result;
 
@@ -777,9 +777,9 @@ fn split_and_lemma_charges_count_term_lists_at_capacity() {
     assert!(lemma_bytes(&lemma, 2) >= heap + 2 * std::mem::size_of::<TheoryLemma>());
 }
 
-/// A random atom over terms 1..=5 (x, y, z, f(x), f(y)).
-fn random_atom(rng: &mut XorShift) -> Atom {
-    let term = |rng: &mut XorShift| 1 + rng.below(5) as u32;
+/// A random atom over terms `1..=n`.
+fn random_atom(rng: &mut XorShift, n: u64) -> Atom {
+    let term = |rng: &mut XorShift| 1 + rng.below(n) as u32;
     match rng.below(4) {
         0 => Atom::DiffLe {
             lhs: term(rng),
@@ -804,20 +804,21 @@ fn random_atom(rng: &mut XorShift) -> Atom {
     }
 }
 
-/// A random formula of depth at most `depth` with `Or`, `And` and `Not`.
-fn random_formula(rng: &mut XorShift, depth: u32) -> Formula {
+/// A random formula over terms `1..=n` of depth at most `depth` with `Or`,
+/// `And` and `Not`.
+fn random_formula(rng: &mut XorShift, n: u64, depth: u32) -> Formula {
     match if depth == 0 { 0 } else { rng.below(4) } {
         0 => Formula::Atom {
-            atom: random_atom(rng),
+            atom: random_atom(rng, n),
         },
         1 => Formula::Not {
-            inner: Box::new(random_formula(rng, depth - 1)),
+            inner: Box::new(random_formula(rng, n, depth - 1)),
         },
         2 => Formula::Or {
-            items: (0..2).map(|_| random_formula(rng, depth - 1)).collect(),
+            items: (0..2).map(|_| random_formula(rng, n, depth - 1)).collect(),
         },
         _ => Formula::And {
-            items: (0..2).map(|_| random_formula(rng, depth - 1)).collect(),
+            items: (0..2).map(|_| random_formula(rng, n, depth - 1)).collect(),
         },
     }
 }
@@ -834,7 +835,7 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
             assumptions.push(diff(v, 0, 4));
         }
         for _ in 0..2 + rng.below(3) {
-            assumptions.push(random_formula(&mut rng, 2));
+            assumptions.push(random_formula(&mut rng, 5, 2));
         }
         let vc = RefinementVc {
             terms: vec![
@@ -846,7 +847,7 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
                 app("f(y)", "f", vec![2]),
             ],
             assumptions,
-            goal: random_formula(&mut rng, 1),
+            goal: random_formula(&mut rng, 5, 1),
         };
         let cdcl = check_vc_cdcl(&vc, SolveLimits::governed_with(Some(1 << 30), None))
             .expect("cdcl solves");
@@ -867,6 +868,65 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
     assert!(
         valid > 30 && invalid > 30,
         "{valid} valid, {invalid} invalid"
+    );
+}
+
+#[test]
+fn nested_applications_agree_with_the_all_pairs_case_split_solver() {
+    // The case-split solver closes congruence over all application pairs;
+    // CDCL(T) uses the signature table.
+    let mut rng = XorShift(0xc0_6e75_51a7_e5ed);
+    let (mut valid, mut invalid, mut steps) = (0, 0, 0);
+    for round in 0..300 {
+        let mut assumptions = Vec::new();
+        for v in 1..=3 {
+            assumptions.push(diff(0, v, 3));
+            assumptions.push(diff(v, 0, 3));
+        }
+        for _ in 0..2 + rng.below(3) {
+            assumptions.push(random_formula(&mut rng, 8, 2));
+        }
+        let vc = RefinementVc {
+            // 1..=3: x, y, z; 4..=8: f(x), f(y), f(f(x)), g(x, y), g(y, f(x)).
+            terms: vec![
+                TermDef::Zero,
+                var("x"),
+                var("y"),
+                var("z"),
+                app("f(x)", "f", vec![1]),
+                app("f(y)", "f", vec![2]),
+                app("f(f(x))", "f", vec![4]),
+                app("g(x,y)", "g", vec![1, 2]),
+                app("g(y,f(x))", "g", vec![2, 4]),
+            ],
+            assumptions,
+            goal: random_formula(&mut rng, 8, 1),
+        };
+        let cdcl = check_vc_cdcl(&vc, SolveLimits::governed_with(Some(1 << 30), None))
+            .expect("cdcl solves");
+        let split = crate::check_vc(&vc, SolveLimits::default()).expect("case split solves");
+        for res in [&cdcl, &split] {
+            if !matches!(res, CheckResult::BudgetExceeded { .. }) {
+                verify_result(&vc, res)
+                    .unwrap_or_else(|e| panic!("round {round}: {e:?} for {res:?}"));
+            }
+        }
+        match (&cdcl, &split) {
+            (CheckResult::Valid { stats, .. }, CheckResult::Valid { .. }) => {
+                valid += 1;
+                steps += stats.congruence_steps;
+            }
+            (CheckResult::Invalid { stats, .. }, CheckResult::Invalid { .. }) => {
+                invalid += 1;
+                steps += stats.congruence_steps;
+            }
+            (_, CheckResult::BudgetExceeded { .. }) => {}
+            _ => panic!("round {round}: cdcl {cdcl:?} vs case split {split:?}"),
+        }
+    }
+    assert!(
+        valid > 30 && invalid > 30 && steps > 30,
+        "{valid} valid, {invalid} invalid, {steps} congruence steps"
     );
 }
 

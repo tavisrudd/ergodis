@@ -7,16 +7,18 @@ pub use crate::cnf::{
 };
 use crate::contract::{
     negate_atom, to_nnf, validate_atom, Atom, CheckResult, CheckStats, CongruenceStep, FarkasTerm,
-    ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
+    ModelCertificate, RefinementVc, SplitKind, TheoryLemma, UfidlError, UnsatProof,
 };
 use crate::solver::{SolveLimits, DEADLINE_STRIDE};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 mod congruence;
 mod order;
+mod signature;
 mod tableau;
 use congruence::EqualityGraph;
 use order::{luby, VarOrder, RESTART_UNIT};
+use signature::Signatures;
 use tableau::{Conflict, Stop, Tableau};
 
 /// Assign the unassigned `lit` at `level` with `reason` and append it to the
@@ -874,8 +876,7 @@ fn check_theory_conjunction(
     // 1. Congruence closure over the true equalities and the pairs with
     // `a - b <= 0` and `b - a <= 0` both true.
     let Euf {
-        apps,
-        funcs,
+        sigs,
         uf,
         graph,
         congruences,
@@ -905,40 +906,12 @@ fn check_theory_conjunction(
         }
     }
 
-    loop {
-        let mut changed = false;
-        for i in 0..apps.len() {
-            let a = apps[i];
-            let TermDef::App { args: args_a, .. } = &vc.terms[a as usize] else {
-                continue;
-            };
-            for j in i + 1..apps.len() {
-                let b = apps[j];
-                if funcs[i] != funcs[j] || uf.same(a, b) {
-                    continue;
-                }
-                let TermDef::App { args: args_b, .. } = &vc.terms[b as usize] else {
-                    continue;
-                };
-                if args_a.len() == args_b.len()
-                    && args_a
-                        .iter()
-                        .zip(args_b.iter())
-                        .all(|(&xa, &xb)| uf.same(xa, xb))
-                {
-                    uf.union(a, b);
-                    let step = CongruenceStep { lhs: a, rhs: b };
-                    graph.add_step(&step);
-                    congruences.push(step);
-                    stats.congruence_steps += 1;
-                    changed = true;
-                }
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
+    sigs.close(uf, |lhs, rhs| {
+        let step = CongruenceStep { lhs, rhs };
+        graph.add_step(&step);
+        congruences.push(step);
+        stats.congruence_steps += 1;
+    });
 
     // 2. Arithmetic with the congruence equalities, retracted afterwards.
     let mark = theory.mark();
@@ -1055,49 +1028,35 @@ fn check_theory_conjunction(
         };
     }
 
-    // 4. Ackermann congruence check on all App pairs.
-    for i in 0..apps.len() {
-        let a = apps[i];
-        let TermDef::App { args: args_a, .. } = &vc.terms[a as usize] else {
-            continue;
-        };
-        for j in i + 1..apps.len() {
-            let b = apps[j];
-            if funcs[i] != funcs[j] || vals[a as usize] == vals[b as usize] {
-                continue;
-            }
-            let TermDef::App { args: args_b, .. } = &vc.terms[b as usize] else {
-                continue;
+    // 4. Functional consistency: applications with equal symbols and
+    // argument values but different values split on an argument pair that
+    // congruence has not merged.
+    if let Some((i, j)) = sigs.inconsistent(vals) {
+        let pair = sigs
+            .args(i)
+            .iter()
+            .zip(sigs.args(j))
+            .find(|(&xa, &xb)| !uf.same(xa, xb));
+        if let Some((&xa, &xb)) = pair {
+            let lt = table.intern(Atom::DiffLe {
+                lhs: xa,
+                rhs: xb,
+                bound: -1,
+            });
+            let gt = table.intern(Atom::DiffLe {
+                lhs: xb,
+                rhs: xa,
+                bound: -1,
+            });
+            let eq_ab = table.intern(Atom::Eq { lhs: xa, rhs: xb });
+            return TheoryCheck::TautologyClause {
+                clause: vec![lt, gt, eq_ab],
+                split: SplitKind::Trichotomy { lhs: xa, rhs: xb },
             };
-            if args_a.len() == args_b.len()
-                && args_a
-                    .iter()
-                    .zip(args_b.iter())
-                    .all(|(&xa, &xb)| vals[xa as usize] == vals[xb as usize])
-            {
-                if let Some((&xa, &xb)) = args_a
-                    .iter()
-                    .zip(args_b.iter())
-                    .find(|(&xa, &xb)| !uf.same(xa, xb))
-                {
-                    let lt = table.intern(Atom::DiffLe {
-                        lhs: xa,
-                        rhs: xb,
-                        bound: -1,
-                    });
-                    let gt = table.intern(Atom::DiffLe {
-                        lhs: xb,
-                        rhs: xa,
-                        bound: -1,
-                    });
-                    let eq_ab = table.intern(Atom::Eq { lhs: xa, rhs: xb });
-                    return TheoryCheck::TautologyClause {
-                        clause: vec![lt, gt, eq_ab],
-                        split: SplitKind::Trichotomy { lhs: xa, rhs: xb },
-                    };
-                }
-            }
         }
+        // Congruence merged every argument pair, so the two applications
+        // were asserted equal and cannot differ.
+        return TheoryCheck::Internal("congruent applications have different values");
     }
 
     TheoryCheck::Sat
@@ -1105,9 +1064,8 @@ fn check_theory_conjunction(
 
 /// Workspace of the complete-assignment check, sized at setup.
 struct Euf {
-    /// Application terms, and an interned function symbol for each.
-    apps: Vec<u32>,
-    funcs: Vec<u32>,
+    /// Application terms with their symbols and arguments.
+    sigs: Signatures,
     uf: UnionFind,
     graph: EqualityGraph,
     congruences: Vec<CongruenceStep>,
@@ -1123,18 +1081,8 @@ const PLAIN_SPLITS: u32 = 2;
 impl Euf {
     fn new(vc: &RefinementVc, table: &AtomTable) -> Self {
         let n = vc.terms.len();
-        let mut symbols = BTreeMap::new();
-        let (mut apps, mut funcs) = (Vec::new(), Vec::new());
-        for (i, t) in vc.terms.iter().enumerate() {
-            if let TermDef::App { func, .. } = t {
-                let next = symbols.len() as u32;
-                apps.push(i as u32);
-                funcs.push(*symbols.entry(func.as_str()).or_insert(next));
-            }
-        }
         Self {
-            apps,
-            funcs,
+            sigs: Signatures::new(vc),
             uf: UnionFind::new(n),
             graph: EqualityGraph::new(n, table.equalities.len() + table.zero_pairs.len()),
             congruences: Vec::with_capacity(n),

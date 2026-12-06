@@ -45,21 +45,44 @@ detector and compiler. It decides or collapses algebraic, symmetry and
 repeated-interface structure in milliseconds, and fails closed on the rest, so
 Gurobi, CP-SAT, Z3 or Kissat can handle any unstructured residual.
 
-| Capability                                        | Ergodis           | Gurobi / HiGHS (MILP) | OR-Tools (CP-SAT) | Z3 (SMT) | Kissat / CMS (SAT) | Soufflé (Datalog) | DuckDB (SQL) |
-| :------------------------------------------------ | :---------------: | :-------------------: | :---------------: | :------: | :----------------: | :---------------: | :----------: |
-| Discrete optimization & resource scheduling       | ✓                 | ✓                     | ✓                 | ◐        | —                  | —                 | —            |
-| Recursive relational logic (Datalog / min-plus)   | ✓                 | —                     | —                 | ◐        | —                  | ✓                 | ◐            |
-| Structured SAT, parity & constraint solving       | ✓                 | —                     | ◐                 | ✓        | ✓                  | —                 | —            |
-| Compiles symmetries, spans & quotients up front   | ✓                 | ◐                     | ◐                 | —        | —                  | —                 | —            |
-| Prepare-once, query-many budget surfaces          | ✓                 | —                     | —                 | —        | —                  | —                 | —            |
-| Solver-free certificates (incl. completeness)     | ✓                 | —                     | —                 | ◐        | ✓ (UNSAT)          | —                 | —            |
-| Checked adaptive shortcut discovery (Evolve)      | ✓                 | —                     | —                 | —        | —                  | —                 | —            |
-| Runs natively & in-browser WebAssembly            | ✓                 | —                     | —                 | ◐        | ◐                  | —                 | ✓            |
-| Continuous variables & arbitrary side constraints | —                 | ✓                     | ✓ (int)           | ✓        | —                  | —                 | —            |
-| General unstructured CDCL SAT                     | ◐ (in progress)   | —                     | —                 | ✓        | ✓                  | —                 | —            |
+| Capability                                           | Ergodis                                | Gurobi / HiGHS (MILP)   | OR-Tools (CP-SAT)     | Z3 (SMT)                | Kissat / CMS (SAT)         | Soufflé (Datalog)    | DuckDB (SQL)          |
+| :--------------------------------------------------- | :------------------------------------: | :---------------------: | :-------------------: | :---------------------: | :------------------------: | :------------------: | :-------------------: |
+| Discrete optimization & resource scheduling          | ✓                                      | ✓                       | ✓                     | ◐                       | —                          | —                    | —                     |
+| Recursive relational logic (Datalog / min-plus)      | ✓                                      | —                       | —                     | ◐                       | —                          | ✓                    | ◐                     |
+| Structured SAT, parity & constraint solving          | ✓                                      | —                       | ◐                     | ✓                       | ✓                          | —                    | —                     |
+| Compiles symmetries, spans & quotients up front      | ✓                                      | ◐                       | ◐                     | —                       | —                          | —                    | —                     |
+| Prepare-once, query-many budget surfaces             | ✓                                      | —                       | —                     | —                       | —                          | —                    | —                     |
+| Solver-free certificates (incl. completeness)        | ✓                                      | —                       | —                     | ◐                       | ✓ (UNSAT)                  | —                    | —                     |
+| Checked adaptive shortcut discovery (Evolve)         | ✓                                      | —                       | —                     | —                       | —                          | —                    | —                     |
+| Continuous variables & arbitrary side constraints    | —                                      | ✓                       | ✓ (int)               | ✓                       | —                          | —                    | —                     |
+| General unstructured CDCL SAT                        | ◐ (in progress)                        | —                       | —                     | ✓                       | ✓                          | —                    | —                     |
+| In-browser WebAssembly build (gzip-compressed .wasm) | ✓ 0.77 MB¹                             | ◐ HiGHS 1.35 MB²        | ◐ community, 2.65 MB³ | ✓ 9.27 MB               | ◐ community CMS, 4.31 MB⁴  | ◐ source build only⁵ | ✓ 7.64 MB             |
+| Callable as a Lean 4 tactic, proof checked by Lean   | ✓ weighted rules⁶                      | —                       | —                     | —⁷                      | —⁸                         | —                    | —                     |
+| Proof or certificate formats emitted                 | ✓ own replayable formats⁹              | —                       | ◐ LRAT, pure SAT¹⁰    | ✓ proof objects, DRAT   | ✓ DRAT / XLRUP¹¹           | ◐ provenance trees   | —                     |
+| Input formats read                                   | ◐ JSON, SMT-LIB 2 subset¹²             | ✓ MPS, LP               | ✓ protobuf            | ✓ SMT-LIB 2             | ✓ DIMACS                   | ✓ Datalog            | ✓ SQL                 |
+| Incremental solving                                  | ◐ SMT push/pop, Datalog warm start     | ✓ warm start            | ◐ assumptions, hints  | ✓ push/pop, assumptions | ◐ CMS assumptions          | —                    | —                     |
+| Multi-core parallel search                           | ◐ per domain¹³                         | ✓ Gurobi; HiGHS limited | ✓ worker portfolio    | ◐ off by default        | ◐ CMS threads              | ✓ `-j`               | ✓                     |
+| Optimization objectives                              | ◐ min-plus, counts; not general linear | ✓ linear, quadratic     | ✓ linear              | ✓ MaxSMT                | —                          | —                    | —                     |
+| Licence                                              | AGPL-3.0 / commercial                  | proprietary / MIT       | Apache-2.0            | MIT                     | MIT                        | UPL-1.0              | MIT                   |
+| Language bindings                                    | Rust, Python, JS, Lean                 | C, Python, others       | C++, Python, Java, C# | C, Python, JS, others   | C, C++, Python             | C++, CLI             | C, Python, JS, others |
 
 Legend: `✓` primary strength · `◐` partial or via generic encoding · `—` outside
 scope (use the general solver directly).
+
+Notes. Sizes are gzip-compressed (`gzip -9`) `.wasm` files measured in
+December 2026. ¹ The browser package; the Datalog provider module loads
+separately (0.52 MB). ² `highs` on npm, listed in the HiGHS documentation;
+Gurobi has none. ³ `or-tools-wasm` on npm, not published by Google. ⁴
+`@sudoku-studio/cryptominisat` on npm; no Kissat build found. ⁵ An
+interpreter-only Emscripten build exists in the Soufflé repository; releases
+do not ship it. ⁶ `by ergodis` closes weighted-rule goals by kernel-checking
+a support certificate. ⁷ lean-smt replays cvc5 proofs; lean-auto calls Z3
+without Lean-checked proofs. ⁸ Lean's `bv_decide` checks LRAT proofs from
+CaDiCaL. ⁹ Checked by `ergodis-verify` per domain; no DRAT or LRAT. ¹⁰ Only
+for pure SAT models. ¹¹ Kissat writes DRAT; CryptoMiniSat writes XLRUP.
+¹² SMT-LIB 2 covers `QF_UFLIA`/`QF_UFIDL`; DIMACS is library-only. ¹³
+Scheduling, composition, transfer towers and code distance, behind the
+`parallel` feature; browser builds are single-threaded.
 
 See [DESIGN.md](DESIGN.md) for the four-layer architecture diagram and trust
 boundary (`ergodis-verify` is a small Rust trusted computing base (TCB)
