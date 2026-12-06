@@ -1,9 +1,4 @@
 /* How strong is the code: example chips, witness layout, race chart. */
-.model-note { max-width: 46rem; color: var(--c-text-2); margin: .75rem 0; }
-.chips { display: flex; flex-wrap: wrap; gap: .6rem; }
-.chips button { display: grid; gap: .1rem; text-align: left; padding: .55rem .9rem; background: var(--c-surface); }
-.chips button span { color: var(--c-muted); font-size: var(--c-fs-meta); }
-.chips button[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
 .answer-part .figures { margin: 1rem 0 .5rem; }
 .answer-part .primary-actions { margin: .5rem 0; }
 
@@ -19,9 +14,6 @@
 .layout .pinned { stroke: var(--c-text); stroke-width: 3.5; }
 .layout [data-q]:focus-visible { outline: none; stroke: var(--c-text); stroke-width: 3.5; }
 
-.dot-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; font-size: var(--c-fs-meta); color: var(--c-text-2); margin-bottom: .4rem; }
-.dot-legend span { display: inline-flex; align-items: center; white-space: nowrap; }
-.dot-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--c-muted); background: var(--c-surface); margin-right: .4rem; }
 .dot-legend i.w { background: var(--c-accent); border-color: var(--c-accent); }
 .dot-legend i.right { border-radius: 2px; background: var(--c-surface-2); border-color: var(--c-text-2); }
 .dot-legend i.near { border: 2.5px solid var(--c-text); }

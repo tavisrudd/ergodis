@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Does the code do its job? · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/quantum-verification/page.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page qec">
+  <nav data-tour></nav>
+  <header class="question">
+    <h1>Does the code do its job?</h1>
+    <p><strong>Problem class:</strong> verification conditions of quantum error-correction programs, written in quantum Hoare logic as <code>A ⊑ B</code>. A condition holds exactly when the operator <code>A − B</code> has no positive expectation on any state. Here the conditions ask whether a code detects, or corrects, every error up to a chosen weight, and whether a transversal gate acts on the encoded qubits as intended. Ergodis decides each one exactly, or reports it undecided with a reason, and returns a certificate that a separate checker verifies from the condition alone.</p>
+  </header>
+
+  <section class="answer-part" aria-label="Decide a condition">
+    <div class="chips" role="group" aria-label="Code" id="codes"></div>
+    <p id="code-note" class="model-note">Loading the codes…</p>
+    <div class="control-row">
+      <label>Property <select id="property"></select></label>
+      <label id="error-field">Error type <select id="error"><option value="X">X (bit flip)</option><option value="Z">Z (phase flip)</option></select></label>
+      <label id="bound-field">Largest error weight <input id="bound" type="number" min="0" value="2"></label>
+      <label id="gate-field" hidden>Gate <select id="gate"><option value="intended">as designed</option><option value="flipped">one qubit's gate inverted</option></select></label>
+      <label id="logical-field" hidden>Condition <select id="logical"><option value="false">maps the code space to itself</option><option value="true">acts as the stated logical gate</option></select></label>
+      <div class="primary-actions"><button id="run" class="primary" type="button" disabled>Decide</button></div>
+    </div>
+    <p id="hint" class="status"></p>
+    <dl class="figures" aria-live="polite">
+      <div><dt>the condition</dt><dd id="fig-answer" class="accent">…</dd></div>
+      <div><dt>route that decided it</dt><dd id="fig-route">…</dd></div>
+      <div><dt>build, decide and check, in your browser</dt><dd id="fig-time">…</dd></div>
+      <div><dt>independent certificate check</dt><dd id="fig-check">…</dd></div>
+    </dl>
+    <p id="status" class="status" role="status">Preparing…</p>
+
+    <div id="counterexample" hidden>
+      <h2 class="chart-title">The counterexample</h2>
+      <p id="cx-text"></p>
+      <div class="dot-legend" id="cx-legend"><span><i class="e"></i>Error</span><span><i class="c"></i>Decoder's correction</span><span><i class="ec"></i>In both, so they cancel</span><span><i></i>Other qubit</span></div>
+      <div id="layout" class="layout"></div>
+      <pre id="state" class="state" hidden></pre>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="runs-heading">
+    <h2 id="runs-heading">Conditions decided on this page</h2>
+    <div class="table-wrap"><table class="results">
+      <thead><tr><th>Code</th><th>Condition</th><th>Answer</th><th>Route</th><th>Build</th><th>Decide</th><th>Check</th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table></div>
+    <p class="status">Build constructs the condition; decide translates and decides it, including the solver's own check of its certificate; check is the separate checker. Times are the solver module's operation times in the browser's worker, on one thread, and each clock includes writing its JSON result.</p>
+  </section>
+
+  <section class="part" aria-labelledby="how-heading">
+    <h2 id="how-heading">How it is decided</h2>
+    <p>The condition is built from the code's stabilizer generators. For detection and correction it has one classical bit per qubit for the error, and for correction one more per qubit for the decoder's choice, with a bound on their weights. The solver translates the condition into weighted projectors onto signed stabilizer groups. A condition of the detection or correction shape is recognized and decided by Ergodis's exact code distance search; other commuting conditions go to its conflict-driven clause learning modulo theories (CDCL(T)) engine. A difference of two projectors, as in the transversal-gate conditions, is decided in polynomial time: it holds exactly when every generator of the target code's stabilizer group, conjugated by the gate, fixes the source code, one check per generator.</p>
+    <p>No floating point decides anything. An answer that a condition fails carries a counterexample: an error the code misses, or a state on which the gate does not act as stated. An answer that it holds carries a refutation: the exhausted distance search, the engine's proof, or one membership certificate per generator.</p>
+  </section>
+
+  <section class="part" aria-labelledby="check-heading">
+    <h2 id="check-heading">What was checked</h2>
+    <p>After each answer the page runs the checker on the condition and the certificate. The checker translates the condition again without the solver's intermediate results. It replays a counterexample by exact trace evaluation. It replays a distance refutation with a separate exclusion checker, after confirming that the certificate's check rows span the same spaces as the condition's own, and an engine refutation with the engine's proof verifier.</p>
+  </section>
+
+  <section class="part" id="comparison" aria-labelledby="comparison-title">
+    <h2 id="comparison-title">Preliminary comparison with Veri-QEC</h2>
+    <p>
+      Veri-QEC (Huang, Zhou, Fang, Zhao and Ying; Programming Language Design and Implementation, PLDI 2025) verifies quantum
+      error-correcting programs by reducing their verification conditions to
+      satisfiability modulo theories (SMT) queries for the cvc5 and Z3 solvers.
+      The table puts the time Ergodis takes to decide the same properties of the
+      same codes beside the times Veri-QEC reports in its Table 3.
+    </p>
+    <p class="status">
+      This comparison is preliminary. The Veri-QEC column copies the numbers in
+      its paper, measured on its authors' hardware and parallel setup; the
+      paper's surface-code time of 12,799 s comes from a 250-core run. The
+      Ergodis column was measured on one thread of an AMD Ryzen AI 9 HX 370
+      machine with a native release build, deciding both error types, X and Z, with an
+      independent certificate check timed separately. A matched run of both
+      tools on one machine is planned and will replace this table.
+    </p>
+    <div class="table-wrap"><table class="results">
+      <thead>
+        <tr><th scope="col">Code</th><th scope="col">Qubits</th><th scope="col">Property</th><th scope="col">Ergodis decide</th><th scope="col">Ergodis check</th><th scope="col">Veri-QEC, as reported</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Steane [[7,1,3]]</td><td>7</td><td>correction</td><td>&lt; 1 ms</td><td>&lt; 1 ms</td><td>0.095 s</td></tr>
+        <tr><td>Honeycomb [[19,1,5]]</td><td>19</td><td>correction</td><td>1 ms</td><td>&lt; 1 ms</td><td>1.55 s</td></tr>
+        <tr><td>Surface code, d = 11</td><td>121</td><td>correction</td><td>0.14 s</td><td>0.01 s</td><td>12,799 s</td></tr>
+        <tr><td>Reed–Muller, r = 8</td><td>255</td><td>correction</td><td>0.22 s</td><td>0.07 s</td><td>1,869 s</td></tr>
+        <tr><td>Gottesman, r = 8</td><td>256</td><td>correction</td><td>0.44 s</td><td>0.13 s</td><td>587 s</td></tr>
+        <tr><td>3D color [[8,3,2]]</td><td>8</td><td>detection</td><td>&lt; 1 ms</td><td>&lt; 1 ms</td><td>2.88 s</td></tr>
+        <tr><td>Campbell–Howard [[14,6,2]]</td><td>14</td><td>detection</td><td>&lt; 1 ms</td><td>&lt; 1 ms</td><td>3.05 s</td></tr>
+        <tr><td>Hypergraph product [[98,18,4]]</td><td>98</td><td>detection</td><td>0.03 s</td><td>&lt; 0.01 s</td><td>289 s</td></tr>
+        <tr><td>Tanner [[125,53,4]]</td><td>125</td><td>detection</td><td>0.16 s</td><td>0.01 s</td><td>1,668 s</td></tr>
+        <tr><td>Triorthogonal [[200,64,2]]</td><td>200</td><td>detection</td><td>0.08 s</td><td>0.02 s</td><td>145 s</td></tr>
+        <tr><td>Tanner [[343,31]]</td><td>343</td><td>detection</td><td>0.52 s</td><td>0.16 s</td><td>7,086 s</td></tr>
+      </tbody>
+    </table></div>
+    <p class="status">
+      Ergodis checks the detection property for every error weight below the
+      stated distance; Veri-QEC checks the two Tanner codes at exactly that
+      weight. Four codes from Veri-QEC's table are not included in this
+      comparison. The times are for the native solver, not the in-browser
+      module on this page.
+    </p>
+  </section>
+
+  <section class="part" aria-labelledby="limits-heading">
+    <h2 id="limits-heading">Limits</h2>
+    <ul class="limits">
+      <li>Each run checks one error type, X or Z. Mixed errors and measurement faults are outside these conditions.</li>
+      <li>Correction is stated for a decoder that returns any correction with the same syndrome and no larger weight than the error.</li>
+      <li>The solver covers Clifford conditions and differences of two projectors with diagonal T, CS or CCZ gates. Other conditions return undecided with a stated reason.</li>
+      <li>The module runs on one thread in the browser, and surface codes are offered up to distance 15.</li>
+    </ul>
+  </section>
+
+  <footer data-tour-next></footer>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/quantum-verification/app.js"></script>
+</body></html>

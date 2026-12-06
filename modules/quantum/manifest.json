@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "capability": "private.quantum-predicate",
+  "schema": "quantum-condition.v1",
+  "target": "wasm32-unknown-unknown",
+  "artifact": "ee20722d57c5ddab5cd63160e728c9af3c5fb8ac0c5ecf4bfa0275be89d006e9.wasm",
+  "sha256": "ee20722d57c5ddab5cd63160e728c9af3c5fb8ac0c5ecf4bfa0275be89d006e9",
+  "imports": []
+}

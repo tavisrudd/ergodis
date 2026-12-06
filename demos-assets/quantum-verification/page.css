@@ -1,0 +1,26 @@
+/* Does the code do its job: code chips, counterexample layout, run table. */
+.chips { align-items: center; }
+.chips .distance { display: inline-flex; gap: .35rem; align-items: center; font-size: var(--c-fs-small); color: var(--c-text-2); margin-right: .6rem; }
+.control-row { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: end; margin: .75rem 0; }
+.control-row label { display: grid; gap: .3rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.control-row input { width: 7rem; }
+.answer-part .figures { margin: 1rem 0 .5rem; }
+#fig-check[data-state="passed"] { color: var(--c-accent); }
+#fig-check[data-state="failed"] { color: var(--c-bad); }
+
+.chart-title { font-size: var(--c-fs-h3); margin: 1.5rem 0 .3rem; }
+#cx-text { max-width: 46rem; }
+.layout svg { display: block; width: 100%; max-width: 30rem; height: auto; }
+.layout circle { fill: var(--c-surface); stroke: var(--c-muted); stroke-width: 1.5; }
+.layout circle.e { fill: var(--c-accent); stroke: var(--c-accent); }
+.layout circle.c { fill: var(--c-surface-2); stroke: var(--c-text); stroke-width: 2.5; }
+.layout circle.e.c { fill: var(--c-accent); stroke: var(--c-text); stroke-width: 2.5; }
+.dot-legend i.e { background: var(--c-accent); border-color: var(--c-accent); }
+.dot-legend i.c { background: var(--c-surface-2); border: 2.5px solid var(--c-text); }
+.dot-legend i.ec { background: var(--c-accent); border: 2.5px solid var(--c-text); }
+pre.state { font: var(--c-fs-small)/1.5 var(--c-mono); overflow-x: auto; max-width: 46rem; white-space: pre-wrap; }
+
+.table-wrap { overflow-x: auto; }
+table.results { border-collapse: collapse; font-size: var(--c-fs-small); min-width: 40rem; }
+table.results th, table.results td { text-align: left; padding: .3rem .8rem .3rem 0; border-bottom: 1px solid var(--c-border); }
+table.results th { color: var(--c-muted); font-weight: 600; }
