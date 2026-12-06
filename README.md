@@ -205,7 +205,7 @@ and writes structured JSON to standard output:
 git clone https://github.com/tavisrudd/ergodis.git
 cd ergodis
 
-# Capacitated scheduling (check "complete": true in the JSON output for proved optimality)
+# Capacitated scheduling ("complete": true means every demand was assigned; it is not an optimality check)
 cargo run --release -- schedule --input examples/data/schedule.json
 
 # Bundled domain demo examples (see docs/domain-case-studies.md for all six)

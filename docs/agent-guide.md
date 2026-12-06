@@ -48,8 +48,13 @@ cargo build --release --features parallel --bin ergodis
 }
 ```
 
-Check `"complete": true` in the JSON output before treating `"repaired_count"`
-and `"assignment"` as a proved optimum.
+In the JSON output, `"complete": true` means every demand was assigned
+(`"unmatched_demands"` is empty). A partial assignment can still be optimal, for
+example capacity `[1]` with two demands that each need one unit leaves one
+demand unmatched at the maximum. The CLI output carries no optimality flag. To
+confirm that `"repaired_count"` is the maximum, use the scheduling certificate
+checkers `verify_certificate` and `verify_partition`
+(see [verification.md](verification.md)).
 
 **Precedence-DAG scheduling (`ergodis demo-app --input -`):**
 
