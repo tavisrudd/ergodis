@@ -516,9 +516,14 @@ fn prepared_grouping_scanning_and_matrix_kernel_allocate_nothing() {
                 &mut covered,
                 &mut scratch,
             );
-            assert!(
-                check_coverage(&input, &records, &covered, &mut ParityWork::default()).unwrap()
-            );
+            assert!(check_coverage(
+                &input,
+                &records,
+                &covered,
+                &mut ParityWork::default(),
+                |_| true
+            )
+            .unwrap());
             reducer.reset::<true>();
             reducer.insert::<true>(&[3], &mut [1]).unwrap();
             assert!(!reducer.insert::<true>(&[3], &mut [2]).unwrap());
@@ -978,7 +983,7 @@ fn tautology_and_empty_clause_keep_their_meaning_in_every_parity_visit() {
     ] {
         let mut work = ParityWork::default();
         assert_eq!(
-            check_coverage(&input, &[], &covered, &mut work).unwrap(),
+            check_coverage(&input, &[], &covered, &mut work, |_| true).unwrap(),
             complete
         );
         assert_eq!(work.residual_clauses, residual);
@@ -1180,4 +1185,30 @@ fn sorted_mask_sets_preserve_complete_and_partial_recognition() {
             }
         }
     }
+}
+
+#[test]
+fn inputs_beyond_record_variables_refuse_only_when_fitting_clauses_are_affine() {
+    let mut affine = Vec::new();
+    encode_xor(&[1, 2, 3], 1, &mut affine);
+    let mut wide = affine.clone();
+    wide.push(vec![70_000]);
+    let wide = cnf(70_000, &wide);
+    assert!(matches!(
+        certify_parity(&wide, ParityLimits::default()),
+        Err(StructuredSatError::Capacity)
+    ));
+    let mut not_affine = affine;
+    not_affine.push(vec![1, 2]);
+    not_affine.push(vec![-3, 70_000]);
+    let not_affine = cnf(70_000, &not_affine);
+    for mode in [ParityProofMode::Certified, ParityProofMode::ProofFree] {
+        assert!(decide_parity(&not_affine, ParityLimits::default(), mode)
+            .unwrap()
+            .is_none());
+    }
+    assert!(matches!(
+        parity_candidate(&not_affine, ParityLimits::default()),
+        Ok(crate::sat::candidate::Candidate::Miss)
+    ));
 }

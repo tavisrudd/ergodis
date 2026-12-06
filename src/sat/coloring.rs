@@ -185,6 +185,16 @@ impl<'a> Source<'a> {
             .saturating_mul(96)
             .saturating_add(literals.saturating_mul(24))
             .saturating_add((clauses as u64 + 1).saturating_mul(24));
+        // Every clause that is not binary is a domain, and domains own disjoint
+        // variables, so their literals cannot outnumber the variables. Shape
+        // refusals precede the capacity checks, which depend on input size.
+        if stats.tautologies != 0
+            || stats.shortened != 0
+            || stats.normalized_widths[0] != 0
+            || literals.saturating_sub(2 * binary as u64) > variables as u64
+        {
+            return Err(StructuredSatError::Encoding);
+        }
         if variables == 0
             || variables > i32::MAX as u32
             || work > limits.work.min(1 << 27)
@@ -192,9 +202,6 @@ impl<'a> Source<'a> {
             || literals > u32::MAX as u64
         {
             return Err(StructuredSatError::Capacity);
-        }
-        if stats.tautologies != 0 || stats.shortened != 0 || stats.normalized_widths[0] != 0 {
-            return Err(StructuredSatError::Encoding);
         }
         Ok(Self {
             cnf: input,

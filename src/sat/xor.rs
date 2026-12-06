@@ -297,7 +297,11 @@ macro_rules! parity_implementation {
             let Dimensions { variables, clauses } = input.dimensions();
             let n = variables as usize;
             if n >= usize::from(u16::MAX) {
-                return Err(StructuredSatError::Capacity);
+                return if narrow_clauses_are_uncovered(input, limits)? {
+                    Ok((None, ParityWork::default()))
+                } else {
+                    Err(StructuredSatError::Capacity)
+                };
             }
             // Records, row descriptors, ordinal pools, and a clause membership bitmap.
             check_bytes(
@@ -338,7 +342,7 @@ macro_rules! parity_implementation {
             records.retain(|record| covered[record.ordinal as usize]);
             // One retained record per original clause proves complete coverage already.
             if records.len() != clauses as usize
-                && !check_coverage(input, &records, &covered, &mut work)?
+                && !check_coverage(input, &records, &covered, &mut work, |_| true)?
             {
                 return Ok((None, work));
             }
@@ -656,17 +660,22 @@ fn group_clauses(
     }
 }
 
+/// Whether every ungrouped clause accepted by `admit` is implied by a record.
 fn check_coverage(
     input: &Cnf<'_>,
     records: &[ClauseRecord],
     covered: &[bool],
     work: &mut ParityWork,
+    admit: impl Fn(&[i32]) -> bool,
 ) -> Result<bool, StructuredSatError> {
     debug_assert_eq!(covered.len(), input.dimensions().clauses as usize);
     for (clause, &covered) in input.view().clauses().zip(covered) {
         let (false, Some(clause)) = (covered, clause) else {
             continue;
         };
+        if !admit(clause) {
+            continue;
+        }
         work.residual_clauses += 1;
         if !records.iter().any(|record| {
             work.subsumption_comparisons += 1;
@@ -676,6 +685,52 @@ fn check_coverage(
         }
     }
     Ok(true)
+}
+
+/// Decide whether an input with too many variables for clause records is
+/// certainly not affine, grouping only the clauses whose variables fit a record.
+///
+/// A complete group shares one support, so its clauses either all fit or all
+/// fail to fit, and a clause can be implied only by a record whose support it
+/// contains. Grouping the fitting clauses alone therefore yields exactly the
+/// coverage the full recognizer would find for them: one uncovered fitting
+/// clause means the input is not affine. When they are all covered, the other
+/// clauses remain undecided and the caller refuses for capacity.
+#[cold]
+fn narrow_clauses_are_uncovered(
+    input: &Cnf<'_>,
+    limits: ParityLimits,
+) -> Result<bool, StructuredSatError> {
+    let clauses = input.dimensions().clauses as usize;
+    check_bytes(clauses, CLAUSE_WORKSPACE_BYTES, limits.workspace_bytes)?;
+    let narrow = |literals: &[i32]| {
+        literals
+            .iter()
+            .all(|literal| literal.unsigned_abs() < u32::from(u16::MAX))
+    };
+    let mut records = Vec::with_capacity(clauses);
+    for (ordinal, clause) in (0..).zip(input.view().clauses()) {
+        if let Some(literals) = clause.filter(|literals| literals.len() <= 8 && narrow(literals)) {
+            append_fixed(&mut records, &[clause_record!(literals, ordinal)])
+                .map_err(StructuredSatError::from)?;
+        }
+    }
+    let mut rows = Vec::with_capacity(records.len());
+    let mut clause_ids = Vec::with_capacity(records.len());
+    let mut covered = vec![false; clauses];
+    let mut scratch = vec![0_u32; records.len().min(usize::from(u16::MAX)) * 2];
+    group_clauses(
+        &mut records,
+        &mut rows,
+        &mut clause_ids,
+        &mut covered,
+        &mut scratch,
+    );
+    records.retain(|record| covered[record.ordinal as usize]);
+    let mut work = ParityWork::default();
+    Ok(!check_coverage(
+        input, &records, &covered, &mut work, narrow,
+    )?)
 }
 
 fn check_record_assignment(

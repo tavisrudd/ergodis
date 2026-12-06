@@ -323,9 +323,9 @@ fn exact_completion_reserves_its_whole_search_before_allocation() {
 
 #[test]
 fn shared_census_refuses_work_before_allocating_recovery_scratch() {
-    let mut bytes = b"p cnf 1 100001\n".to_vec();
+    let mut bytes = b"p cnf 2 100001\n".to_vec();
     for _ in 0..100001 {
-        bytes.extend_from_slice(b"1 0\n");
+        bytes.extend_from_slice(b"-1 -2 0\n");
     }
     let cnf = Cnf::parse(&bytes, MAX_BYTES).unwrap();
     for work in [1, bytes.len() as u64 * 4 + 200] {
@@ -341,4 +341,29 @@ fn shared_census_refuses_work_before_allocating_recovery_scratch() {
         ));
         assert_eq!(events.allocations + events.reallocations, 0);
     }
+}
+
+#[test]
+fn oversized_non_domain_literals_refuse_shape_before_capacity() {
+    let mut bytes = b"p cnf 3 100001\n".to_vec();
+    for _ in 0..100001 {
+        bytes.extend_from_slice(b"1 2 3 0\n");
+    }
+    let cnf = Cnf::parse(&bytes, MAX_BYTES).unwrap();
+    for limits in [
+        Limits::default(),
+        Limits {
+            work: 1,
+            ..Limits::default()
+        },
+    ] {
+        let (result, events) =
+            ergodis_test_alloc::measure_current_thread_allocations(|| Source::read(&cnf, limits));
+        assert!(matches!(result, Err(StructuredSatError::Encoding)));
+        assert_eq!(events.allocations + events.reallocations, 0);
+    }
+    assert!(matches!(
+        certify(&cnf, Limits::default()),
+        Err(StructuredSatError::Encoding)
+    ));
 }
