@@ -137,6 +137,6 @@
 .compare-matrix td.no { color: var(--c-muted); opacity: .65; }
 .compare-matrix tr.boundary-row th { color: var(--c-text-2); }
 .compare-matrix tr.boundary-row:first-of-type th, .compare-matrix tr.boundary-row:first-of-type td { border-top: 2px solid var(--c-border-2); }
-.compare-legend { margin: .3rem 0 0; font-size: var(--c-fs-meta); color: var(--c-muted); }
+.compare-legend, .compare-notes { margin: .3rem 0 0; font-size: var(--c-fs-meta); color: var(--c-muted); }
 .compare-legend a { color: var(--c-accent); font-weight: 600; text-decoration: none; }
 .compare-legend a:hover { text-decoration: underline; }
