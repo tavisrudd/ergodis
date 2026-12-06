@@ -104,7 +104,7 @@ fn watched_propagation_is_allocation_free_and_complete() {
     // Implication chain x0 -> x1 -> ... -> x63 plus (!x63 | !x0 | x64) and a
     // ternary clause per step, so watches move as the chain fires.
     let n = 66u32;
-    let mut cdcl = CdclState::new(n as usize);
+    let mut cdcl = CdclState::new(n as usize, 0);
     for v in 0..63 {
         cdcl.add_clause(vec![lit_neg(v), lit_pos(v + 1)])
             .expect("clause");
@@ -135,7 +135,7 @@ fn watched_propagation_is_allocation_free_and_complete() {
 
 #[test]
 fn attaching_a_falsified_clause_reports_a_conflict() {
-    let mut cdcl = CdclState::new(2);
+    let mut cdcl = CdclState::new(2, 0);
     cdcl.add_clause(vec![lit_neg(0)]).expect("unit");
     cdcl.add_clause(vec![lit_neg(1)]).expect("unit");
     assert_eq!(cdcl.propagate(), None);
@@ -163,7 +163,7 @@ fn brute_force_sat(n: u32, clauses: &[Vec<Lit>]) -> bool {
 /// Drive the Boolean core alone, adding the `late` clauses one at a time at
 /// random decision levels as the theory loop does with blocking clauses.
 fn cdcl_sat(n: u32, early: &[Vec<Lit>], late: &[Vec<Lit>], rng: &mut XorShift) -> Option<Vec<i8>> {
-    let mut s = CdclState::new(n as usize);
+    let mut s = CdclState::new(n as usize, 0);
     for c in early {
         s.add_clause(c.clone()).ok()?;
     }
@@ -235,7 +235,7 @@ fn boolean_core_agrees_with_brute_force_on_random_cnf() {
 
 #[test]
 fn unit_clause_added_above_level_zero_survives_backjumps() {
-    let mut cdcl = CdclState::new(3);
+    let mut cdcl = CdclState::new(3, 0);
     cdcl.trail_lim.push(cdcl.trail.len());
     cdcl.enqueue(lit_pos(0), None);
     cdcl.trail_lim.push(cdcl.trail.len());
@@ -245,6 +245,53 @@ fn unit_clause_added_above_level_zero_survives_backjumps() {
     assert_eq!(cdcl.propagate(), None);
     assert_eq!(lit_val(&cdcl.assigns, lit_pos(2)), 1);
     assert_eq!(cdcl.levels[2], 0);
+}
+
+/// Verify `proof` with one learned clause removed, or one of its literals
+/// removed or negated, for a sample of at most `limit` such changes. The
+/// replay compares itself with its reference on each, so this checks that
+/// both refuse and accept the same changed certificates; returns how many
+/// were verified and how many refused.
+fn verify_changed_traces(vc: &RefinementVc, proof: &UnsatProof, limit: usize) -> (usize, usize) {
+    let UnsatProof::CdclTheory {
+        lemmas,
+        splits,
+        rup_clauses,
+    } = proof
+    else {
+        return (0, 0);
+    };
+    let mut changed: Vec<Vec<Vec<Lit>>> = Vec::new();
+    for (i, clause) in rup_clauses.iter().enumerate() {
+        let mut without = rup_clauses.clone();
+        without.remove(i);
+        changed.push(without);
+        for j in 0..clause.len() {
+            let mut shorter = rup_clauses.clone();
+            shorter[i].remove(j);
+            changed.push(shorter);
+            let mut negated = rup_clauses.clone();
+            negated[i][j] = lit_not(clause[j]);
+            changed.push(negated);
+        }
+    }
+    let stride = changed.len().div_ceil(limit).max(1);
+    let (mut verified, mut refused) = (0, 0);
+    for rup_clauses in changed.into_iter().step_by(stride) {
+        let bad = CheckResult::Valid {
+            proof: UnsatProof::CdclTheory {
+                lemmas: lemmas.clone(),
+                splits: splits.clone(),
+                rup_clauses,
+            },
+            stats: CheckStats::default(),
+        };
+        match verify_result(vc, &bad) {
+            Ok(()) => verified += 1,
+            Err(_) => refused += 1,
+        }
+    }
+    (verified, refused)
 }
 
 #[test]
@@ -270,6 +317,10 @@ fn unsat_certificates_replay_their_clause_trace() {
     };
     let res = check_vc_cdcl(&vc, SolveLimits::governed_with(Some(1 << 30), None)).expect("solves");
     verify_result(&vc, &res).expect("certificate verifies");
+    if let CheckResult::Valid { proof, .. } = &res {
+        let (_, refused) = verify_changed_traces(&vc, proof, 400);
+        assert!(refused > 0, "no changed trace was refused");
+    }
     let CheckResult::Valid {
         proof:
             UnsatProof::CdclTheory {
@@ -303,6 +354,16 @@ fn unsat_certificates_replay_their_clause_trace() {
         (
             "with only the empty clause",
             tampered(lemmas.clone(), splits.clone(), vec![Vec::new()]),
+        ),
+        (
+            "with a learned literal outside the formula",
+            tampered(
+                lemmas.clone(),
+                splits.clone(),
+                std::iter::once(vec![u32::MAX])
+                    .chain(rup_clauses.iter().cloned())
+                    .collect(),
+            ),
         ),
         (
             "with a forged split",
@@ -403,7 +464,7 @@ fn complete_checks_do_not_allocate_after_setup() {
         .sync(&trail, usize::MAX)
         .and_then(|()| theory.check(&mut stats.simplex_pivots, u32::MAX))
         .expect("bounds are feasible");
-    let mut euf = Euf::new(&vc, &table);
+    let mut euf = Euf::new(&vc, &table, CongruenceMode::Complete);
     let mut check = |table: &mut AtomTable, theory: &mut Tableau, stats: &mut CheckStats| {
         let r = check_theory_conjunction(
             &vc,
@@ -695,7 +756,7 @@ fn complete_check_congruence_conflict_is_a_verified_lemma() {
 
 #[test]
 fn a_theory_clause_false_at_level_zero_refutes() {
-    let mut cdcl = CdclState::new(2);
+    let mut cdcl = CdclState::new(2, 0);
     cdcl.add_clause(vec![lit_pos(0)]).expect("unit");
     assert_eq!(cdcl.propagate(), None);
     assert_eq!(cdcl.add_theory_clause(vec![lit_neg(0)]), Learned::Refuted);
@@ -854,6 +915,7 @@ fn random_formula(rng: &mut XorShift, n: u64, depth: u32) -> Formula {
 fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
     let mut rng = XorShift(0x5eed_cdc1_0bad_f00d);
     let (mut valid, mut invalid) = (0, 0);
+    let (mut changed_verified, mut changed_refused) = (0, 0);
     for round in 0..300 {
         // x, y and z within [-4, 4], f(x) and f(y) free.
         let mut assumptions = Vec::new();
@@ -879,11 +941,23 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
         let cdcl = check_vc_cdcl(&vc, SolveLimits::governed_with(Some(1 << 30), None))
             .expect("cdcl solves");
         let split = crate::check_vc(&vc, SolveLimits::default()).expect("case split solves");
-        for res in [&cdcl, &split] {
+        let early = check_vc_cdcl_with(&vc, SolveLimits::governed_with(Some(1 << 30), None), EARLY)
+            .expect("early congruence solves");
+        assert_eq!(
+            std::mem::discriminant(&cdcl),
+            std::mem::discriminant(&early),
+            "round {round}: {cdcl:?} vs early congruence {early:?}"
+        );
+        for res in [&cdcl, &early, &split] {
             if !matches!(res, CheckResult::BudgetExceeded { .. }) {
                 verify_result(&vc, res)
                     .unwrap_or_else(|e| panic!("round {round}: {e:?} for {res:?}"));
             }
+        }
+        if let CheckResult::Valid { proof, .. } = &cdcl {
+            let (verified, refused) = verify_changed_traces(&vc, proof, 24);
+            changed_verified += verified;
+            changed_refused += refused;
         }
         match (&cdcl, &split) {
             (CheckResult::Valid { .. }, CheckResult::Valid { .. }) => valid += 1,
@@ -896,6 +970,9 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
         valid > 30 && invalid > 30,
         "{valid} valid, {invalid} invalid"
     );
+    // These traces are short and often redundant, so a changed one may
+    // still verify; the replay and its reference agreed on each.
+    assert!(changed_verified + changed_refused > 100);
 }
 
 #[test]
@@ -932,7 +1009,14 @@ fn nested_applications_agree_with_the_all_pairs_case_split_solver() {
         let cdcl = check_vc_cdcl(&vc, SolveLimits::governed_with(Some(1 << 30), None))
             .expect("cdcl solves");
         let split = crate::check_vc(&vc, SolveLimits::default()).expect("case split solves");
-        for res in [&cdcl, &split] {
+        let early = check_vc_cdcl_with(&vc, SolveLimits::governed_with(Some(1 << 30), None), EARLY)
+            .expect("early congruence solves");
+        assert_eq!(
+            std::mem::discriminant(&cdcl),
+            std::mem::discriminant(&early),
+            "round {round}: {cdcl:?} vs early congruence {early:?}"
+        );
+        for res in [&cdcl, &early, &split] {
             if !matches!(res, CheckResult::BudgetExceeded { .. }) {
                 verify_result(&vc, res)
                     .unwrap_or_else(|e| panic!("round {round}: {e:?} for {res:?}"));
@@ -963,8 +1047,8 @@ fn a_theory_conflict_backjumps_one_level_below_its_top() {
         premises: Vec::new(),
         proof: UnsatProof::DirectFalse,
     };
-    let mut cdcl = CdclState::new(4);
-    let mut governor = Governor::new(SolveLimits::default());
+    let mut cdcl = CdclState::new(4, 0);
+    let mut governor = Governor::new(SolveLimits::default(), None);
     let mut lemmas = Vec::new();
     for v in 0..3 {
         cdcl.trail_lim.push(cdcl.trail.len());
@@ -994,4 +1078,495 @@ fn a_theory_conflict_backjumps_one_level_below_its_top() {
     assert_eq!(lit_val(&cdcl.assigns, lit_pos(1)), 0);
     assert_eq!(lit_val(&cdcl.assigns, lit_pos(2)), 0);
     assert_eq!(lemmas.len(), 2);
+}
+
+/// Early congruence closure, other options at their defaults.
+const EARLY: CdclOptions = CdclOptions {
+    congruence: CongruenceMode::Early,
+    seed: 0,
+};
+
+/// Applications over six variables with shared and nested arguments, and
+/// an atom table of equalities and zero differences between the variables.
+fn closure_fixture() -> (RefinementVc, AtomTable, Vec<Lit>) {
+    let mut terms = vec![TermDef::Zero];
+    for i in 1..=6 {
+        terms.push(var(&format!("x{i}")));
+    }
+    for i in 1..=6 {
+        terms.push(app(&format!("f(x{i})"), "f", vec![i]));
+    }
+    // 13..=15: g(x1, x2), g(x3, x4), g(x5, x6); 16, 17: f(f(x1)), f(f(x2)).
+    for (a, b) in [(1, 2), (3, 4), (5, 6)] {
+        terms.push(app(&format!("g(x{a},x{b})"), "g", vec![a, b]));
+    }
+    terms.push(app("f(f(x1))", "f", vec![7]));
+    terms.push(app("f(f(x2))", "f", vec![8]));
+    let vc = RefinementVc {
+        terms,
+        assumptions: Vec::new(),
+        goal: Formula::False,
+    };
+    let mut table = AtomTable::new();
+    let mut lits = Vec::new();
+    for a in 1..=6u32 {
+        for b in a + 1..=6 {
+            if (a + b) % 2 == 0 {
+                lits.push(table.intern(Atom::Eq { lhs: a, rhs: b }));
+            } else {
+                for (lhs, rhs) in [(a, b), (b, a)] {
+                    lits.push(table.intern(Atom::DiffLe { lhs, rhs, bound: 0 }));
+                }
+            }
+        }
+    }
+    (vc, table, lits)
+}
+
+/// Assign and retract the fixture's literals at random for `rounds`,
+/// stepping the kept closure as the search does. With `verify`, compare it
+/// after every step with a closure rebuilt from the assignment, and
+/// require every congruence step to hold in the tableau and to have an
+/// explanation by true literals. `assigns` and `trail` are the caller's
+/// workspace, one entry per literal; nothing else is allocated unless
+/// verifying.
+#[allow(clippy::too_many_arguments)]
+fn drive_closure(
+    vc: &RefinementVc,
+    lits: &[Lit],
+    sigs: &mut Signatures,
+    kept: &mut Closure<true>,
+    theory: &mut Tableau,
+    rng: &mut XorShift,
+    rounds: usize,
+    verify: bool,
+    assigns: &mut [i8],
+    trail: &mut Vec<Lit>,
+) -> u32 {
+    let mut stats = CheckStats::default();
+    for _ in 0..rounds {
+        let mut low = usize::MAX;
+        if !trail.is_empty() && rng.below(4) == 0 {
+            low = rng.below(trail.len() as u64) as usize;
+            for &l in &trail[low..] {
+                assigns[lit_var(l) as usize] = 0;
+            }
+            trail.truncate(low);
+        } else {
+            for _ in 0..1 + rng.below(3) {
+                let l = lits[rng.below(lits.len() as u64) as usize];
+                if assigns[lit_var(l) as usize] == 0 {
+                    assigns[lit_var(l) as usize] = if lit_is_neg(l) { -1 } else { 1 };
+                    trail.push(l);
+                }
+            }
+        }
+        // Every literal is an equality or a zero difference, so all terms
+        // equal is a model and no step conflicts.
+        kept.undo(low);
+        theory
+            .sync(trail, low)
+            .and_then(|()| theory.check(&mut stats.simplex_pivots, u32::MAX))
+            .and_then(|()| {
+                kept.step(
+                    sigs,
+                    trail,
+                    assigns,
+                    theory,
+                    &mut stats,
+                    SolveLimits::default(),
+                )
+            })
+            .expect("equalities are consistent");
+        if !verify {
+            continue;
+        }
+        let n = vc.terms.len() as u32;
+        let mut reference = UnionFind::<false>::new(n as usize);
+        for &l in trail.iter() {
+            let m = kept.merges[l as usize];
+            if m.other == Lit::MAX || lit_val(assigns, m.other) > 0 {
+                reference.union(m.a, m.b);
+            }
+        }
+        Signatures::new(vc).close(&mut reference, |_, _| {});
+        for a in 0..n {
+            for b in 0..n {
+                assert_eq!(
+                    kept.uf.same(a, b),
+                    reference.same(a, b),
+                    "terms {a} and {b}"
+                );
+            }
+        }
+        for (k, step) in kept.congruences.iter().enumerate() {
+            assert!(theory.value(step.lhs) == theory.value(step.rhs));
+            let mut why = BTreeSet::new();
+            kept.graph
+                .explain(vc, &kept.congruences, &BTreeSet::from([k as u32]), &mut why)
+                .expect("explained");
+            assert!(why.iter().all(|&l| lit_val(assigns, l) > 0));
+        }
+    }
+    stats.congruence_steps
+}
+
+#[test]
+fn kept_closure_matches_a_rebuilt_one_under_random_backjumps() {
+    let (vc, table, lits) = closure_fixture();
+    let mut theory = Tableau::new(vc.terms.len(), &table).expect("tableau");
+    let mut sigs = Signatures::new(&vc);
+    let mut kept = Closure::<true>::new(&vc, &mut sigs, 0);
+    kept.track(&table);
+    let mut rng = XorShift(0xc105_0e5e_ed5e_ed01);
+    let (mut assigns, mut trail) = (vec![0i8; lits.len()], Vec::with_capacity(lits.len()));
+    let steps = drive_closure(
+        &vc,
+        &lits,
+        &mut sigs,
+        &mut kept,
+        &mut theory,
+        &mut rng,
+        3000,
+        true,
+        &mut assigns,
+        &mut trail,
+    );
+    assert!(steps > 1000, "{steps} congruence steps");
+}
+
+#[test]
+fn closure_steps_and_retractions_do_not_allocate_after_setup() {
+    let (vc, table, lits) = closure_fixture();
+    let mut theory = Tableau::new(vc.terms.len(), &table).expect("tableau");
+    let mut sigs = Signatures::new(&vc);
+    let mut kept = Closure::<true>::new(&vc, &mut sigs, 0);
+    kept.track(&table);
+    let mut rng = XorShift(0xa110_c5e5_0000_0001);
+    let (mut assigns, mut trail) = (vec![0i8; lits.len()], Vec::with_capacity(lits.len()));
+    // The first rounds add the rows of the congruence equalities, within
+    // the reserved pool.
+    let (steps, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        drive_closure(
+            &vc,
+            &lits,
+            &mut sigs,
+            &mut kept,
+            &mut theory,
+            &mut rng,
+            3000,
+            false,
+            &mut assigns,
+            &mut trail,
+        )
+    });
+    assert_eq!(
+        events,
+        ergodis_test_alloc::AllocationEvents::default(),
+        "Closure::step and Closure::undo must not allocate"
+    );
+    assert!(steps > 1000, "{steps} congruence steps");
+}
+
+#[test]
+fn applications_congruent_before_any_merge_are_closed_in_early_mode() {
+    // Two terms for f(x) with the first below the second: refuted by
+    // congruence alone, with no equality literal to trigger a closure.
+    let vc = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("x"),
+            app("f(x)", "f", vec![1]),
+            app("f(x) again", "f", vec![1]),
+        ],
+        assumptions: vec![diff(2, 3, -1)],
+        goal: Formula::False,
+    };
+    for options in [CdclOptions::default(), EARLY] {
+        let res = check_vc_cdcl_with(&vc, SolveLimits::default(), options).expect("solves");
+        assert!(
+            matches!(res, CheckResult::Valid { .. }),
+            "{options:?}: {res:?}"
+        );
+        verify_result(&vc, &res).expect("certificate verifies");
+    }
+}
+
+#[test]
+fn early_mode_refutes_by_congruence_before_the_assignment_is_complete() {
+    // x = y and f(x) < f(y), with twenty free Boolean choices beside them:
+    // early mode refutes at level 0, before deciding any.
+    let mut assumptions = vec![
+        Formula::Atom {
+            atom: Atom::Eq { lhs: 1, rhs: 2 },
+        },
+        diff(3, 4, -1),
+    ];
+    for k in 0..20 {
+        assumptions.push(Formula::Or {
+            items: vec![diff(5, 0, k), diff(0, 5, -k - 1)],
+        });
+    }
+    let vc = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("x"),
+            var("y"),
+            app("f(x)", "f", vec![1]),
+            app("f(y)", "f", vec![2]),
+            var("w"),
+        ],
+        assumptions,
+        goal: Formula::False,
+    };
+    let res = check_vc_cdcl_with(&vc, SolveLimits::default(), EARLY).expect("solves");
+    verify_result(&vc, &res).expect("certificate verifies");
+    let CheckResult::Valid { stats, .. } = res else {
+        panic!("expected a refutation, got {res:?}");
+    };
+    assert_eq!(stats.branches_explored, 0);
+}
+
+#[test]
+fn twin_applications_a_literal_merges_first_are_closed_once() {
+    // f(x) twice, with a literal that equates the two terms: when it is
+    // assigned first, closing the twins derives no step, and the closure
+    // must still count them closed until that step is retracted.
+    let vc = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("x"),
+            app("f(x)", "f", vec![1]),
+            app("f(x) again", "f", vec![1]),
+            var("y"),
+            app("f(y)", "f", vec![4]),
+        ],
+        assumptions: Vec::new(),
+        goal: Formula::False,
+    };
+    let mut table = AtomTable::new();
+    let lits = vec![
+        table.intern(Atom::Eq { lhs: 2, rhs: 3 }),
+        table.intern(Atom::Eq { lhs: 1, rhs: 4 }),
+        table.intern(Atom::Eq { lhs: 3, rhs: 5 }),
+    ];
+    let mut theory = Tableau::new(vc.terms.len(), &table).expect("tableau");
+    let mut sigs = Signatures::new(&vc);
+    let mut kept = Closure::<true>::new(&vc, &mut sigs, 0);
+    assert!(kept.twins);
+    kept.track(&table);
+    let mut rng = XorShift(0x7715_0000_0000_0001);
+    let (mut assigns, mut trail) = (vec![0i8; lits.len()], Vec::with_capacity(lits.len()));
+    let batches = kept.batches.capacity();
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        drive_closure(
+            &vc,
+            &lits,
+            &mut sigs,
+            &mut kept,
+            &mut theory,
+            &mut rng,
+            2000,
+            false,
+            &mut assigns,
+            &mut trail,
+        )
+    });
+    assert_eq!(
+        events,
+        ergodis_test_alloc::AllocationEvents::default(),
+        "closing twins a literal already merged must not allocate"
+    );
+    assert_eq!(kept.batches.capacity(), batches);
+    drive_closure(
+        &vc,
+        &lits,
+        &mut sigs,
+        &mut kept,
+        &mut theory,
+        &mut rng,
+        2000,
+        true,
+        &mut assigns,
+        &mut trail,
+    );
+}
+
+#[test]
+fn a_closure_step_above_level_zero_conflicts_with_a_verified_lemma() {
+    // f(x) < f(y) holds at level 0; deciding x = y makes the step that
+    // reads it assert f(x) = f(y), which conflicts inside the step.
+    let vc = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            var("x"),
+            var("y"),
+            app("f(x)", "f", vec![1]),
+            app("f(y)", "f", vec![2]),
+        ],
+        assumptions: Vec::new(),
+        goal: Formula::False,
+    };
+    let mut table = AtomTable::new();
+    let less = table.intern(Atom::DiffLe {
+        lhs: 3,
+        rhs: 4,
+        bound: -1,
+    });
+    let equal = table.intern(Atom::Eq { lhs: 1, rhs: 2 });
+    let mut assigns = vec![0i8; table.num_vars()];
+    let assign = |assigns: &mut [i8], l: Lit| {
+        assigns[lit_var(l) as usize] = if lit_is_neg(l) { -1 } else { 1 };
+    };
+    let mut theory = Tableau::new(vc.terms.len(), &table).expect("tableau");
+    let mut sigs = Signatures::new(&vc);
+    let mut kept = Closure::<true>::new(&vc, &mut sigs, 0);
+    kept.track(&table);
+    let mut stats = CheckStats::default();
+    let mut fixpoint = |kept: &mut Closure<true>,
+                        theory: &mut Tableau,
+                        trail: &[Lit],
+                        assigns: &[i8],
+                        low: usize| {
+        kept.undo(low);
+        theory
+            .sync(trail, low)
+            .and_then(|()| theory.check(&mut stats.simplex_pivots, u32::MAX))
+            .and_then(|()| {
+                kept.step(
+                    &mut sigs,
+                    trail,
+                    assigns,
+                    theory,
+                    &mut stats,
+                    SolveLimits::default(),
+                )
+            })
+    };
+    let mut trail = vec![less];
+    assign(&mut assigns, less);
+    assert!(fixpoint(&mut kept, &mut theory, &trail, &assigns, usize::MAX).is_ok());
+    // The decision at level 1.
+    trail.push(equal);
+    assign(&mut assigns, equal);
+    let Err(Stop::Conflict(conflict)) =
+        fixpoint(&mut kept, &mut theory, &trail, &assigns, usize::MAX)
+    else {
+        panic!("the step must conflict");
+    };
+    let (clause, lemma) = theory_conflict(&theory, conflict, &table, |used, lits| {
+        kept.graph.explain(&vc, &kept.congruences, used, lits)
+    })
+    .expect("explained");
+    let mut blocked = clause.clone();
+    blocked.sort_unstable();
+    let mut expected = vec![lit_not(less), lit_not(equal)];
+    expected.sort_unstable();
+    assert_eq!(blocked, expected);
+    let premises = RefinementVc {
+        terms: vc.terms.clone(),
+        assumptions: lemma
+            .premises
+            .iter()
+            .map(|atom| Formula::Atom { atom: atom.clone() })
+            .collect(),
+        goal: Formula::False,
+    };
+    crate::verify::verify_unsat(&premises, &lemma.proof).expect("lemma verifies alone");
+    // Backjumping to level 0 retracts the step and its equality.
+    trail.pop();
+    assigns[lit_var(equal) as usize] = 0;
+    assert!(fixpoint(&mut kept, &mut theory, &trail, &assigns, 1).is_ok());
+    assert!(kept.congruences.is_empty() && kept.batches.is_empty());
+}
+
+/// `n` integers, pairwise distinct, each within `0..=n - 2`: a pigeonhole
+/// refutation that takes several restarts. With `applications`, each
+/// integer `p` also has a free variable `y` and the application `g(y)`,
+/// and neighbouring `y` may be equal, so that the search merges them and
+/// congruence closure derives steps along the way.
+pub(super) fn pigeons(n: u32, applications: bool) -> RefinementVc {
+    let mut terms = vec![TermDef::Zero];
+    let mut assumptions = Vec::new();
+    for i in 1..=n {
+        terms.push(var(&format!("p{i}")));
+        assumptions.push(diff(0, i, 0));
+        assumptions.push(diff(i, 0, i64::from(n) - 2));
+        for j in 1..i {
+            assumptions.push(Formula::Atom {
+                atom: Atom::Neq { lhs: j, rhs: i },
+            });
+        }
+    }
+    if applications {
+        // Terms n + 1..=2n are the y, and 2n + 1..=3n the g(y).
+        for i in 1..=n {
+            terms.push(var(&format!("y{i}")));
+        }
+        for i in 1..=n {
+            terms.push(app(&format!("g(y{i})"), "g", vec![n + i]));
+        }
+        for i in 1..n {
+            assumptions.push(Formula::Or {
+                items: vec![
+                    Formula::Atom {
+                        atom: Atom::Eq {
+                            lhs: n + i,
+                            rhs: n + i + 1,
+                        },
+                    },
+                    diff(i, 0, 0),
+                ],
+            });
+        }
+    }
+    RefinementVc {
+        terms,
+        assumptions,
+        goal: Formula::False,
+    }
+}
+
+#[test]
+fn seeds_change_the_path_and_not_the_answer() {
+    let vc = pigeons(6, false);
+    let limits = SolveLimits::governed_with(Some(1 << 30), None);
+    let run = |seed| {
+        let options = CdclOptions {
+            seed,
+            ..CdclOptions::default()
+        };
+        let res = check_vc_cdcl_with(&vc, limits, options).expect("solves");
+        verify_result(&vc, &res).expect("certificate verifies");
+        assert!(
+            matches!(res, CheckResult::Valid { .. }),
+            "seed {seed}: {res:?}"
+        );
+        res
+    };
+    let plain = run(0);
+    assert_eq!(plain, check_vc_cdcl(&vc, limits).expect("solves"));
+    assert_eq!(run(5), run(5));
+    assert!((1..=4).any(|seed| run(seed) != plain));
+}
+
+#[test]
+fn a_set_cancel_flag_stops_the_search_like_a_passed_deadline() {
+    let vc = pigeons(7, false);
+    let limits = SolveLimits::governed_with(Some(1 << 30), None);
+    let cancel = AtomicBool::new(true);
+    let run = |cancel| solo(&vc, limits, CdclOptions::default(), cancel).expect("runs");
+    let stopped = run(Some(&cancel));
+    let CheckResult::BudgetExceeded { stats } = stopped else {
+        panic!("a cancelled search must stop: {stopped:?}");
+    };
+    let whole = run(None);
+    let CheckResult::Valid { stats: full, .. } = whole else {
+        panic!("expected a refutation, got {whole:?}");
+    };
+    // Cancellation is seen at the first complete assignment or after one
+    // stride of learned clauses, long before the search ends.
+    assert!(stats.branches_explored < full.branches_explored / 4);
+    cancel.store(false, Ordering::Relaxed);
+    assert_eq!(run(Some(&cancel)), whole);
 }

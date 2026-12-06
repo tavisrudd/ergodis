@@ -248,7 +248,7 @@ fn a_passed_deadline_stops_before_the_first_theory_check() {
     };
     let expired = crate::SolveLimits::governed_with(Some(1 << 30), Some(std::time::Duration::ZERO));
     assert!(matches!(
-        check_vc_cdcl(&vc, expired).expect("runs"),
+        crate::check_vc_cdcl(&vc, expired).expect("runs"),
         CheckResult::BudgetExceeded { .. }
     ));
 }
@@ -455,7 +455,7 @@ fn formula_memory_is_charged_to_the_budget() {
         nodes: 10,
         linear_entries: 4,
     };
-    let bytes = formula_bytes(size, 3);
+    let bytes = formula_bytes(size, 3, 1);
     let session = |budget| {
         SmtSession::new(crate::SolveLimits {
             max_learned_bytes: budget,
@@ -508,4 +508,147 @@ fn coefficient_sums_up_to_the_limit_are_solved() {
         SmtSession::default().run_script(&wide).expect("decided"),
         ["sat"]
     );
+}
+
+#[test]
+fn work_is_recorded_on_request_and_identical_for_identical_runs() {
+    let script = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
+                  (assert (distinct a b c)) (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) \
+                  (check-sat)";
+    let mut plain = SmtSession::default();
+    plain.run_script(script).expect("runs");
+    assert_eq!(plain.work(), None);
+    let work = |script: &str| {
+        let mut session = SmtSession::default();
+        session.set_work_recording(true);
+        session.run_script(script).expect("runs");
+        session.work().expect("recorded")
+    };
+    let w = work(script);
+    assert!(w.lemmas + w.learned_clauses > 0, "{w:?}");
+    assert_eq!(w, work(script));
+    let other = work("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)");
+    assert_eq!((other.lemmas, other.learned_clauses), (0, 0));
+    assert_ne!(other.fingerprint, w.fingerprint);
+}
+
+#[test]
+fn a_refused_check_reports_no_work_from_the_check_before_it() {
+    let mut session = SmtSession::new(crate::SolveLimits {
+        max_learned_bytes: 1 << 12,
+        ..crate::SolveLimits::default()
+    });
+    session.set_work_recording(true);
+    session
+        .run_script("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)")
+        .expect("a small check fits");
+    assert!(session.work().is_some());
+    // Enough assertions that the formulas alone exceed the memory budget,
+    // so the next check is refused before it solves.
+    let mut big = String::new();
+    for k in 0..400 {
+        big.push_str(&format!("(assert (or (<= a {k}) (>= a {})))", k + 2));
+    }
+    big.push_str("(check-sat)");
+    session.run_script(&big).expect_err("refused");
+    assert_eq!(session.work(), None);
+}
+
+#[test]
+fn the_work_fingerprint_covers_the_answer_and_not_the_counters() {
+    let model = |values: Vec<i64>, branches_explored| CheckResult::Invalid {
+        model: ModelCertificate { values },
+        stats: CheckStats {
+            branches_explored,
+            ..CheckStats::default()
+        },
+    };
+    let a = SmtWork::of(&model(vec![0, 1], 3));
+    assert_eq!(
+        a.fingerprint,
+        SmtWork::of(&model(vec![0, 1], 9)).fingerprint
+    );
+    assert_ne!(
+        a.fingerprint,
+        SmtWork::of(&model(vec![0, 2], 3)).fingerprint
+    );
+    let exceeded = SmtWork::of(&CheckResult::BudgetExceeded {
+        stats: CheckStats::default(),
+    });
+    assert_ne!(a.fingerprint, exceeded.fingerprint);
+}
+
+#[test]
+fn a_race_charges_each_search_its_own_normal_form_and_clauses() {
+    let script = "(declare-const a Int) (declare-const b Int) \
+                  (assert (or (<= a 0) (>= b 3))) (assert (< a b)) (check-sat)";
+    let run = |budget: u64, race: bool| {
+        let mut session = SmtSession::new(crate::SolveLimits {
+            max_learned_bytes: budget,
+            ..crate::SolveLimits::default()
+        });
+        session.set_race(race);
+        session.run_script(script).map_err(|e| e.reason)
+    };
+    // The least budget that is not refused for its formulas, by bisection.
+    let least = |race: bool| {
+        let (mut refused, mut fits) = (0u64, 1u64 << 30);
+        while fits - refused > 1 {
+            let mid = refused + (fits - refused) / 2;
+            match run(mid, race) {
+                Err(Refusal::SolverCapacity(_)) => refused = mid,
+                _ => fits = mid,
+            }
+        }
+        fits
+    };
+    let (one, two) = (least(false), least(true));
+    // The session's own copies are held once and each search's are not.
+    assert!(one < two && two < 2 * one, "{one} and {two}");
+    let Err(Refusal::SolverCapacity(e)) = run(two - 1, true) else {
+        panic!("a race needs room for both searches' copies");
+    };
+    assert!(e.0.contains("each search of a race"), "{e:?}");
+    let Err(Refusal::SolverCapacity(e)) = run(one - 1, false) else {
+        panic!("one search needs room for its copy");
+    };
+    assert!(!e.0.contains("race"), "{e:?}");
+    assert_eq!(run(1 << 30, true).expect("a race fits"), ["sat"]);
+}
+
+#[test]
+fn a_session_race_answers_and_reports_only_its_latest_check() {
+    let mut session = SmtSession::default();
+    assert_eq!(session.race_report(), None);
+    session.set_race(true);
+    let script = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
+                  (assert (distinct a b c)) (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) \
+                  (check-sat)";
+    assert_eq!(session.run_script(script).expect("runs"), ["unsat"]);
+    let report = session.race_report().expect("a race reports");
+    assert!(
+        report.answered.is_some() && report.thread_ns > 0,
+        "{report:?}"
+    );
+    // A check that is refused leaves no report from the one before.
+    let mut tight = SmtSession::new(crate::SolveLimits {
+        max_learned_bytes: 1 << 20,
+        ..crate::SolveLimits::default()
+    });
+    tight.set_race(true);
+    tight
+        .run_script("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)")
+        .expect("a small check fits");
+    assert!(tight.race_report().is_some());
+    let mut big = String::new();
+    for k in 0..4000 {
+        big.push_str(&format!("(assert (or (<= a {k}) (>= a {})))", k + 2));
+    }
+    big.push_str("(check-sat)");
+    tight.run_script(&big).expect_err("refused");
+    assert_eq!(tight.race_report(), None);
+    // A session that stops racing reports no race.
+    session.set_race(false);
+    assert_eq!(session.run_script("(check-sat)").expect("runs"), ["unsat"]);
+    assert_eq!(session.race_report(), None);
 }

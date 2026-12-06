@@ -44,6 +44,13 @@ impl EqualityGraph {
         self.edges.reserve(merges + self.n_terms);
     }
 
+    /// Forget every merge after the first `merges` and every congruence
+    /// step after the first `steps`.
+    pub(super) fn truncate(&mut self, merges: usize, steps: usize) {
+        self.edges.truncate(merges);
+        self.step_edges.truncate(steps);
+    }
+
     fn add(&mut self, a: u32, b: u32, label: Label) {
         self.edges.push((a, b, label));
     }

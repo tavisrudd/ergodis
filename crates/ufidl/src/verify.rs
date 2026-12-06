@@ -475,7 +475,7 @@ fn verify_clause_trace(
             .collect();
         clauses.push(clause);
     }
-    rup::check(clauses, rup_clauses, deadline)
+    rup::check(table.num_vars(), clauses, rup_clauses, deadline)
 }
 
 /// Simple union-find used solely by the independent verifier to check equality

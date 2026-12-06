@@ -170,6 +170,16 @@ about 155 KiB gzipped to the WASM bundle):
   unit propagation. `ergodis smt` checks every `unsat` certificate and every
   `sat` model by default; `--no-check` skips checking for timing runs, and
   `--check-time` reports solve and check times separately.
+  `--congruence early` checks congruence of function applications after
+  every propagation fixpoint instead of only at complete assignments (the
+  default, `--congruence complete`); the answers are the same and the search
+  path differs, so neither is faster on every input. `--seed N` changes how
+  the search breaks ties between equally active variables. Under either
+  option every answer given is the same, while the time, and whether a run
+  ends at a limit with `unknown`, vary. `--race` decides each check with two
+  searches on two threads, one in each congruence mode, and returns the
+  first answer; it may answer sooner but is not certain to, since each
+  search gets half the memory budget and the threads cost time to start.
 - **Standard benchmarks:** On the standard SMT-LIB `QF_UFLIA` benchmark set,
   Ergodis decides a substantial share of files within seconds and agrees with
   Z3 on every file it decides. Z3 still decides many files that Ergodis cannot,

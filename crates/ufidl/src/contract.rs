@@ -67,7 +67,7 @@ pub enum Atom {
 }
 
 /// Quantifier-free Boolean combination of `QF_UFIDL` atoms.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Formula {
     True,
@@ -143,7 +143,7 @@ pub struct RefinementVc {
 }
 
 /// Counterexample model proving a VC is invalid (i.e. `assumptions /\ !goal` is SAT).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ModelCertificate {
     /// Concrete integer assignment for every term `0..terms.len()`, with `values[0] == 0`.
     pub values: Vec<i64>,
@@ -151,14 +151,14 @@ pub struct ModelCertificate {
 
 /// One congruence deduction: `t1 == t2` because both apply the same function
 /// symbol and every argument pair is already equal.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CongruenceStep {
     pub lhs: u32,
     pub rhs: u32,
 }
 
 /// One directed edge `lhs - rhs <= bound` participating in a negative cycle.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CycleEdge {
     pub lhs: u32,
     pub rhs: u32,
@@ -167,7 +167,7 @@ pub struct CycleEdge {
 
 /// One linear inequality weighted by a positive exact rational multiplier `num / den`
 /// in a Farkas-lemma UNSAT proof.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FarkasTerm {
     pub terms: Vec<(u32, i64)>,
     pub bound: i64,
@@ -176,7 +176,7 @@ pub struct FarkasTerm {
 }
 
 /// Justifies a case split in an [`UnsatProof`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SplitKind {
     /// Splitting on an explicit disjunction already active in the current branch.
@@ -194,14 +194,14 @@ pub enum SplitKind {
 
 /// One independently checkable theory-conflict lemma (`premises => False`)
 /// learned during CDCL(T) search.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TheoryLemma {
     pub premises: Vec<Atom>,
     pub proof: UnsatProof,
 }
 
 /// Independently checkable proof that `assumptions /\ !goal` is unsatisfiable.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "node", rename_all = "snake_case")]
 pub enum UnsatProof {
     /// Direct contradiction: `False` is active in the current branch.
@@ -263,6 +263,16 @@ pub enum CheckResult {
     },
     /// Explicit search budget was reached before deciding the VC.
     BudgetExceeded { stats: CheckStats },
+}
+
+impl CheckResult {
+    /// The statistics of the check, whatever its outcome.
+    pub fn stats(&self) -> CheckStats {
+        let (Self::Valid { stats, .. }
+        | Self::Invalid { stats, .. }
+        | Self::BudgetExceeded { stats }) = self;
+        *stats
+    }
 }
 
 /// Errors from input validation, solving, or independent certificate verification.

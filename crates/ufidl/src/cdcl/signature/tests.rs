@@ -24,7 +24,7 @@ fn vc_of(terms: Vec<TermDef>) -> RefinementVc {
 
 /// Congruence closure by comparing every pair of applications until no
 /// pair merges.
-fn all_pairs_closure(vc: &RefinementVc, uf: &mut UnionFind) {
+fn all_pairs_closure(vc: &RefinementVc, uf: &mut UnionFind<false>) {
     let apps: Vec<usize> = (0..vc.terms.len())
         .filter(|&t| matches!(vc.terms[t], TermDef::App { .. }))
         .collect();
@@ -88,16 +88,16 @@ fn signature_closure_matches_all_pairs_closure_even_when_every_lookup_collides()
                 )
             })
             .collect();
-        let start = |uf: &mut UnionFind| {
+        let start = |uf: &mut UnionFind<false>| {
             for &(a, b) in &equalities {
                 uf.union(a, b);
             }
         };
-        let mut reference = UnionFind::new(n);
+        let mut reference = UnionFind::<false>::new(n);
         start(&mut reference);
         all_pairs_closure(&vc, &mut reference);
         for mut sigs in [Signatures::new(&vc), Signatures::with_one_probe_chain(&vc)] {
-            let mut uf = UnionFind::new(n);
+            let mut uf = UnionFind::<false>::new(n);
             start(&mut uf);
             let mut steps = Vec::new();
             sigs.close(&mut uf, |a, b| steps.push((a, b)));
@@ -129,7 +129,7 @@ fn colliding_applications_merge_only_on_matching_symbols_and_classes() {
         app("g", vec![2]),
     ]);
     let mut sigs = Signatures::with_one_probe_chain(&vc);
-    let mut uf = UnionFind::new(vc.terms.len());
+    let mut uf = UnionFind::<false>::new(vc.terms.len());
     uf.union(1, 2);
     let mut steps = Vec::new();
     let passes = sigs.close(&mut uf, |a, b| steps.push((a, b)));

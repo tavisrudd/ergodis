@@ -99,7 +99,11 @@ impl Signatures {
     /// for each merge of application terms `a` and `b` once their arguments
     /// are already merged. Repeats passes until one merges nothing; returns
     /// the number of passes.
-    pub(super) fn close(&mut self, uf: &mut UnionFind, mut merged: impl FnMut(u32, u32)) -> u32 {
+    pub(super) fn close<const UNDO: bool>(
+        &mut self,
+        uf: &mut UnionFind<UNDO>,
+        mut merged: impl FnMut(u32, u32),
+    ) -> u32 {
         let mut passes = 0;
         loop {
             passes += 1;

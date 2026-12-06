@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use ergodis::composition_io::{compose, FieldSpec, MatrixSpec};
 #[cfg(test)]
 use ergodis::composition_io::{ComposeInput, CostEntrySpec, CostTableSpec};
@@ -162,7 +162,39 @@ enum Command {
         /// solving and checking certificates, apart from reading and output.
         #[arg(long)]
         check_time: bool,
+        /// Print the latest check's work on standard error: decisions,
+        /// simplex pivots, congruence steps, the theory lemmas and learned
+        /// clauses of an `unsat` proof, and a hash of the answer with its
+        /// model or proof. A diagnostic for comparing search paths; the
+        /// hash compares only builds made by one compiler release.
+        #[arg(long, hide = true)]
+        work: bool,
+        /// When the search checks congruence of function applications. The
+        /// answers are the same either way; the search path, and so the
+        /// time, differs per input.
+        #[arg(long, value_enum, default_value_t = SmtCongruence::Complete)]
+        congruence: SmtCongruence,
+        /// Seed of the decision order: it breaks ties between equally active
+        /// variables. Two seeds never give different answers, but the search
+        /// path differs, so the time does, and one seed can answer `unknown`
+        /// at a limit another stays within.
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        /// Decide each check with two searches on two threads, returning
+        /// the first answer; each gets half the memory budget and its own
+        /// decision and pivot limits.
+        #[arg(long)]
+        race: bool,
     },
+}
+
+/// Values of `ergodis smt --congruence`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum SmtCongruence {
+    /// At each complete Boolean assignment.
+    Complete,
+    /// After every propagation fixpoint, keeping the closure across checks.
+    Early,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1472,6 +1504,10 @@ fn main() -> Result<()> {
             timeout,
             no_check,
             check_time,
+            work,
+            congruence,
+            seed,
+            race,
         } => {
             let script = read_text(&input)?;
             let timeout = timeout
@@ -1482,10 +1518,44 @@ fn main() -> Result<()> {
                 ergodis_ufidl::SmtSession::new(ergodis_ufidl::SolveLimits::governed(timeout));
             session.set_checking(!no_check);
             session.set_timing(check_time);
+            session.set_work_recording(work);
+            session.set_seed(seed);
+            session.set_race(race);
+            session.set_congruence(match congruence {
+                SmtCongruence::Complete => ergodis_ufidl::CongruenceMode::Complete,
+                SmtCongruence::Early => ergodis_ufidl::CongruenceMode::Early,
+            });
             let result = session.run_script(&script);
             if check_time {
                 let t = session.times();
                 eprintln!("solve_ns={} check_ns={}", t.solve_ns, t.check_ns);
+                // The latest check's race alone; the line above is the
+                // session's total.
+                if let Some(r) = session.race_report() {
+                    let [first, second] = r.arms;
+                    eprintln!(
+                        "race answered={:?} thread_ns={} first_decisions={} first_pivots={} \
+                         second_decisions={} second_pivots={}",
+                        r.answered,
+                        r.thread_ns,
+                        first.branches_explored,
+                        first.simplex_pivots,
+                        second.branches_explored,
+                        second.simplex_pivots
+                    );
+                }
+            }
+            if let Some(w) = session.work() {
+                eprintln!(
+                    "decisions={} pivots={} congruence_steps={} lemmas={} learned_clauses={} \
+                     fingerprint={:016x}",
+                    w.stats.branches_explored,
+                    w.stats.simplex_pivots,
+                    w.stats.congruence_steps,
+                    w.lemmas,
+                    w.learned_clauses,
+                    w.fingerprint
+                );
             }
             let (lines, refusal) = match result {
                 Ok(lines) => (lines, None),

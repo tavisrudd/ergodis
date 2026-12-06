@@ -154,3 +154,13 @@ fn transfer_reproduces_the_paper_gf4_separation() {
     assert!(output.comparison.all_scalar_escape_costs_equal);
     assert!(output.comparison.gamma_values_differ);
 }
+
+#[test]
+fn smt_race_is_a_flag_that_is_off_by_default() {
+    let race_of = |args: &[&str]| match Cli::try_parse_from(args).expect("parses").command {
+        Command::Smt { race, .. } => race,
+        other => panic!("expected the smt command, got {other:?}"),
+    };
+    assert!(!race_of(&["ergodis", "smt"]));
+    assert!(race_of(&["ergodis", "smt", "--race"]));
+}

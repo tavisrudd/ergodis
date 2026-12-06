@@ -31,30 +31,59 @@ pub(super) struct VarOrder {
     pos: Vec<u32>,
     /// Whether each variable last took its negative literal.
     negative: Vec<bool>,
+    /// Seed of the tie-breaking start activities; 0 for none.
+    seed: u64,
+}
+
+/// Start activity of `var` under a nonzero `seed`: a hash of both, in
+/// `[0, 1e-6)`, far below one bump, so that it orders only variables no
+/// conflict has told apart.
+fn start_activity(seed: u64, var: usize) -> f64 {
+    let mut z = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ var as u64;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    (z >> 11) as f64 * (1e-6 / (1u64 << 53) as f64)
 }
 
 impl VarOrder {
-    /// Order over `n` variables, all unassigned with zero activity and a
-    /// positive saved phase.
-    pub(super) fn new(n: usize) -> Self {
+    /// Order over `n` variables, all unassigned with a positive saved
+    /// phase. Their activity is zero, so that ties go to the lower index,
+    /// unless `seed` is nonzero: then each starts with a small activity
+    /// drawn from the seed, which orders the ties another way. See
+    /// [`VarOrder::grow`] for variables added later.
+    pub(super) fn new(n: usize, seed: u64) -> Self {
         let mut order = Self {
             activity: Vec::new(),
             inc: 1.0,
             heap: Vec::new(),
             pos: Vec::new(),
             negative: Vec::new(),
+            seed,
         };
         order.grow(n);
         order
     }
 
     /// Extend the order to `n` variables; new variables are unassigned.
+    /// With a nonzero seed a new variable's start activity is scaled by
+    /// the current increment. The increment grows with every conflict and
+    /// shrinks with the activities when they are rescaled, so an unscaled
+    /// start could outweigh real bumps after a rescale; scaled, it stays
+    /// below one millionth of a current bump. A consequence is that
+    /// variables added later start above older ones no conflict has
+    /// bumped, whose starts were scaled by a smaller increment.
     pub(super) fn grow(&mut self, n: usize) {
         let old = self.pos.len();
         if n <= old {
             return;
         }
         self.activity.resize(n, 0.0);
+        if self.seed != 0 {
+            for v in old..n {
+                self.activity[v] = start_activity(self.seed, v) * self.inc;
+            }
+        }
         self.negative.resize(n, false);
         self.pos.resize(n, ABSENT);
         self.heap.reserve_exact(n - self.heap.len());

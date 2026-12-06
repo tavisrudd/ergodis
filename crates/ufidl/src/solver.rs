@@ -10,6 +10,9 @@ use crate::simplex::{solve_dual_simplex, LinearRow, SimplexOutcome};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit execution limits for [`check_vc`] and [`crate::check_vc_cdcl`].
+/// In a race ([`crate::check_vc_cdcl_race`]) the branch and pivot limits
+/// and the deadline apply to each of the two searches, and each may hold
+/// half of `max_learned_bytes`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SolveLimits {
     /// Maximum number of case-split branches explored before returning `BudgetExceeded`.

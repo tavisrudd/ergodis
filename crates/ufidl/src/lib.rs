@@ -21,11 +21,13 @@ pub mod solver;
 mod test_cnf;
 pub mod verify;
 
-pub use cdcl::check_vc_cdcl;
+pub use cdcl::{
+    check_vc_cdcl, check_vc_cdcl_race, check_vc_cdcl_with, CdclOptions, CongruenceMode, RaceReport,
+};
 pub use contract::{
     Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, FarkasTerm, Formula,
     ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
-pub use smtlib::{Refusal, SmtError, SmtSession, SmtTimes};
+pub use smtlib::{Refusal, SmtError, SmtSession, SmtTimes, SmtWork};
 pub use solver::{check_vc, SolveLimits};
 pub use verify::{verify_result, verify_result_by, Verdict};

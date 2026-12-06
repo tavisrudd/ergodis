@@ -7,9 +7,12 @@
 //! the `lower` module; names resolve through the session's `symbols`
 //! table.
 
-use crate::cdcl::check_vc_cdcl;
+use crate::cdcl::{
+    check_vc_cdcl_race, check_vc_cdcl_with, CdclOptions, CongruenceMode, RaceReport,
+};
 use crate::contract::{
-    Atom, CheckResult, Formula, FormulaSize, ModelCertificate, RefinementVc, TermDef, UfidlError,
+    Atom, CheckResult, CheckStats, Formula, FormulaSize, ModelCertificate, RefinementVc, TermDef,
+    UfidlError, UnsatProof,
 };
 use crate::solver::SolveLimits;
 use crate::verify::{verify_result_by, Verdict};
@@ -17,6 +20,7 @@ use lower::{is_reserved, Lowering, Sort, Value};
 use reader::{NodeKind, Reader, NONE};
 pub use refusal::{Refusal, SmtError};
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::time::Instant;
 use symbols::{Meaning, Symbols, Templates};
 
@@ -44,11 +48,18 @@ pub struct SmtSession {
     assertions: Vec<Formula>,
     last_model: Option<ModelCertificate>,
     limits: SolveLimits,
+    options: CdclOptions,
+    /// Whether each check is a race, and what the latest one did.
+    racing: bool,
+    race_report: Option<RaceReport>,
     checking: bool,
     /// Whether `check-sat` reads the clock. Off by default, because the
     /// clock is unavailable on some targets, such as browser WebAssembly.
     timing: bool,
     times: SmtTimes,
+    /// Whether `check-sat` records its work.
+    working: bool,
+    work: Option<SmtWork>,
 }
 
 /// Nanoseconds a session has spent in `check-sat`: building the check and
@@ -75,20 +86,72 @@ const CLAUSE_BYTES_PER_NODE: usize =
 /// Bytes of one `LinearLe` term entry.
 const ENTRY_BYTES: usize = std::mem::size_of::<(u32, i64)>();
 
-/// Estimated bytes a `check-sat` holds for its formulas: the session's
-/// assertions, the checked copy and its negation normal form, each a tree
-/// with its linear entries; the clause conversion, whose atoms keep two
-/// more copies of the entries; and both copies of the terms.
-fn formula_bytes(size: FormulaSize, n_terms: usize) -> u64 {
-    let trees = 3 * (size.nodes * NODE_BYTES + size.linear_entries * ENTRY_BYTES);
+/// Estimated bytes a `check-sat` with `searches` searches holds for its
+/// formulas: the session's assertions and the checked copy, each a tree
+/// with its linear entries, and both copies of the terms, held once; and
+/// for each search its own negation normal form, another such tree, and
+/// its clause conversion, whose atoms keep two more copies of the entries.
+fn formula_bytes(size: FormulaSize, n_terms: usize, searches: usize) -> u64 {
+    let tree = size.nodes * NODE_BYTES + size.linear_entries * ENTRY_BYTES;
     let clauses = size.nodes * CLAUSE_BYTES_PER_NODE + 2 * size.linear_entries * ENTRY_BYTES;
     let terms = 2 * n_terms * std::mem::size_of::<TermDef>();
-    (trees + clauses + terms) as u64
+    (2 * tree + terms + searches * (tree + clauses)) as u64
 }
 
 impl Default for SmtSession {
     fn default() -> Self {
         Self::new(SolveLimits::default())
+    }
+}
+
+/// What the search of one `check-sat` did, for comparing two builds or
+/// strategies on the same input: equal work with an equal fingerprint means
+/// the searches took the same path to the same certificate. A diagnostic,
+/// not a stable interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SmtWork {
+    pub stats: CheckStats,
+    /// Theory lemmas and learned clauses of an `unsat` proof: its theory
+    /// and Boolean conflicts. Zero for other answers.
+    pub lemmas: u64,
+    pub learned_clauses: u64,
+    /// Hash of the answer with its model or proof, without `stats`. It
+    /// comes from the standard library's default hasher, whose algorithm
+    /// may change between compiler releases, so it compares only builds
+    /// made by one release.
+    pub fingerprint: u64,
+}
+
+impl SmtWork {
+    fn of(res: &CheckResult) -> Self {
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        let (lemmas, learned_clauses) = match res {
+            CheckResult::Valid { proof, .. } => {
+                (0u8, proof).hash(&mut hash);
+                match proof {
+                    UnsatProof::CdclTheory {
+                        lemmas,
+                        rup_clauses,
+                        ..
+                    } => (lemmas.len() as u64, rup_clauses.len() as u64),
+                    _ => (0, 0),
+                }
+            }
+            CheckResult::Invalid { model, .. } => {
+                (1u8, model).hash(&mut hash);
+                (0, 0)
+            }
+            CheckResult::BudgetExceeded { .. } => {
+                2u8.hash(&mut hash);
+                (0, 0)
+            }
+        };
+        Self {
+            stats: res.stats(),
+            lemmas,
+            learned_clauses,
+            fingerprint: hash.finish(),
+        }
     }
 }
 
@@ -103,9 +166,14 @@ impl SmtSession {
             assertions: Vec::new(),
             last_model: None,
             limits,
+            options: CdclOptions::default(),
+            racing: false,
+            race_report: None,
             checking: true,
             timing: false,
             times: SmtTimes::default(),
+            working: false,
+            work: None,
         }
     }
 
@@ -294,8 +362,13 @@ impl SmtSession {
     fn limits_after(&self, bytes: u64) -> Result<SolveLimits, UfidlError> {
         let budget = self.limits.max_learned_bytes;
         let rest = budget.checked_sub(bytes).ok_or_else(|| {
+            let whose = if self.racing {
+                "formulas, with a copy for each search of a race,"
+            } else {
+                "formulas"
+            };
             UfidlError(format!(
-                "formulas need about {bytes} bytes, past the memory budget of {budget} bytes"
+                "{whose} need about {bytes} bytes, past the memory budget of {budget} bytes"
             ))
         })?;
         Ok(SolveLimits {
@@ -305,6 +378,8 @@ impl SmtSession {
     }
 
     fn check_sat(&mut self) -> Result<String, Refusal> {
+        self.work = None;
+        self.race_report = None;
         let start = self.timing.then(Instant::now);
         let vc = RefinementVc {
             terms: self.terms.clone(),
@@ -317,18 +392,34 @@ impl SmtSession {
             // Checking satisfiability of `assertions` is checking `assertions => False`.
             goal: Formula::False,
         };
+        // Each search of a race builds its own normal form and clauses.
+        let searches = if self.racing { 2 } else { 1 };
         let res = vc
             .validated_size()
-            .and_then(|size| self.limits_after(formula_bytes(size, vc.terms.len())))
-            .and_then(|limits| check_vc_cdcl(&vc, limits))
+            .and_then(|size| self.limits_after(formula_bytes(size, vc.terms.len(), searches)))
+            .and_then(|limits| {
+                if !self.racing {
+                    return check_vc_cdcl_with(&vc, limits, self.options);
+                }
+                let (res, report) = check_vc_cdcl_race(&vc, limits, self.options)?;
+                self.race_report = Some(report);
+                Ok(res)
+            })
             .map_err(Refusal::SolverCapacity);
         self.times.solve_ns += elapsed_ns(start);
         let res = res?;
         self.last_model = None;
+        if self.working {
+            self.work = Some(SmtWork::of(&res));
+        }
         if self.checking && !matches!(res, CheckResult::BudgetExceeded { .. }) {
             let start = self.timing.then(Instant::now);
             let verdict = verify_result_by(&vc, &res, self.limits.deadline);
             self.times.check_ns += elapsed_ns(start);
+            if verdict.is_err() {
+                // A rejected answer leaves no report of the race behind it.
+                self.race_report = None;
+            }
             // An answer whose check ran out of time is not reported.
             if verdict.map_err(Refusal::CertificateRejected)? == Verdict::DeadlinePassed {
                 return Ok("unknown".into());
@@ -356,6 +447,49 @@ impl SmtSession {
     /// Timing needs a clock, which browser WebAssembly does not provide.
     pub fn set_timing(&mut self, on: bool) {
         self.timing = on;
+    }
+
+    /// When the search runs congruence closure; at complete assignments by
+    /// default. The modes give the same answers by different search paths.
+    pub fn set_congruence(&mut self, mode: CongruenceMode) {
+        self.options.congruence = mode;
+    }
+
+    /// Seed of the search's decision order, which breaks ties between
+    /// equally active variables; 0 by default. Two seeds never give
+    /// different answers, but they take different search paths, so one can
+    /// reach a limit and answer `unknown` where another answers.
+    pub fn set_seed(&mut self, seed: u64) {
+        self.options.seed = seed;
+    }
+
+    /// Whether each `check-sat` is decided by [`check_vc_cdcl_race`]
+    /// instead of one search; off by default. Each of a race's two
+    /// searches gets half the memory budget and its own decision and
+    /// pivot limits.
+    pub fn set_race(&mut self, on: bool) {
+        self.racing = on;
+    }
+
+    /// What the latest `check-sat`'s race did; `None` when it was not a
+    /// race, was refused or failed, or gave an answer whose certificate
+    /// was rejected.
+    pub fn race_report(&self) -> Option<RaceReport> {
+        self.race_report
+    }
+
+    /// Whether each `check-sat` records its work for [`SmtSession::work`];
+    /// off by default. Recording hashes the whole answer after solving,
+    /// outside the solving time.
+    pub fn set_work_recording(&mut self, on: bool) {
+        self.working = on;
+    }
+
+    /// The work of the latest `check-sat`, if it was made with recording on
+    /// and reached an answer or its budget; `None` after one that was
+    /// refused before solving.
+    pub fn work(&self) -> Option<SmtWork> {
+        self.work
     }
 
     /// Time spent solving and checking certificates so far; zero unless

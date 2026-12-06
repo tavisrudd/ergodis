@@ -501,7 +501,8 @@ impl Tableau {
     }
 
     /// Assert `lhs - rhs = 0` for terms proven equal by congruence-closure
-    /// step `step`.
+    /// step `step`, which follows from the literals asserted so far: the
+    /// bound is retracted with the last of them.
     pub(super) fn assert_equal(&mut self, lhs: u32, rhs: u32, step: u32) -> Result<(), Stop> {
         if lhs == rhs {
             return Ok(());
@@ -509,7 +510,7 @@ impl Tableau {
         let (a, b) = (lhs.min(rhs), lhs.max(rhs));
         let (pair, single) = ([(a, 1), (b, -1)], [(b, 1)]);
         let col = self.column(if a == 0 { &single } else { &pair })?;
-        let (pos, why) = (self.head as u32, CONGRUENCE | step);
+        let (pos, why) = ((self.head as u32).saturating_sub(1), CONGRUENCE | step);
         self.assert_bound(col, true, 0, why, pos)?;
         self.assert_bound(col, false, 0, why, pos)
     }

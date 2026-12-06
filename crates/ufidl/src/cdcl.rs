@@ -7,17 +7,20 @@ pub use crate::cnf::{
 };
 use crate::contract::{
     negate_atom, to_nnf, validate_atom, Atom, CheckResult, CheckStats, CongruenceStep, FarkasTerm,
-    ModelCertificate, RefinementVc, SplitKind, TheoryLemma, UfidlError, UnsatProof,
+    ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
 use crate::solver::{SolveLimits, DEADLINE_STRIDE};
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 mod congruence;
 mod order;
+mod race;
 mod signature;
 mod tableau;
 use congruence::EqualityGraph;
 use order::{luby, VarOrder, RESTART_UNIT};
+pub use race::{check_vc_cdcl_race, RaceReport};
 use signature::Signatures;
 use tableau::{Conflict, Stop, Tableau};
 
@@ -70,7 +73,7 @@ struct CdclState {
 }
 
 impl CdclState {
-    fn new(n_vars: usize) -> Self {
+    fn new(n_vars: usize, seed: u64) -> Self {
         Self {
             clauses: Vec::new(),
             assigns: vec![0; n_vars],
@@ -79,7 +82,7 @@ impl CdclState {
             trail: Vec::with_capacity(n_vars),
             trail_lim: Vec::new(),
             qhead: 0,
-            order: VarOrder::new(n_vars),
+            order: VarOrder::new(n_vars, seed),
             rup_trace: Vec::new(),
             watches: vec![Vec::new(); 2 * n_vars],
             occurrences: vec![0; 2 * n_vars],
@@ -410,14 +413,28 @@ impl CdclState {
     }
 }
 
-struct UnionFind {
+/// Union-find over terms. With `UNDO` it can retract its latest unions:
+/// it unites by size without path compression, so each union changes one
+/// parent link. Without, it compresses paths and is reset as a whole.
+struct UnionFind<const UNDO: bool> {
     parent: Vec<u32>,
+    /// With `UNDO`: the size of each root's class, the occurrences of its
+    /// terms as application arguments, and the root each union attached to
+    /// another, in order.
+    size: Vec<u32>,
+    uses: Vec<u32>,
+    merged: Vec<u32>,
 }
 
-impl UnionFind {
+impl<const UNDO: bool> UnionFind<UNDO> {
+    /// Singleton classes of `n` terms, none used as an argument.
     fn new(n: usize) -> Self {
+        let m = if UNDO { n } else { 0 };
         Self {
             parent: (0..n as u32).collect(),
+            size: vec![1; m],
+            uses: vec![0; m],
+            merged: Vec::with_capacity(m),
         }
     }
     fn reset(&mut self) {
@@ -426,6 +443,9 @@ impl UnionFind {
         }
     }
     fn find(&mut self, mut x: u32) -> u32 {
+        if UNDO {
+            return class_root(&self.parent, x);
+        }
         while self.parent[x as usize] != x {
             let p = self.parent[x as usize];
             self.parent[x as usize] = self.parent[p as usize];
@@ -434,23 +454,97 @@ impl UnionFind {
         x
     }
     fn union(&mut self, a: u32, b: u32) -> bool {
-        let ra = self.find(a);
-        let rb = self.find(b);
+        let (mut ra, mut rb) = (self.find(a), self.find(b));
         if ra == rb {
             return false;
+        }
+        if UNDO {
+            if self.size[ra as usize] < self.size[rb as usize] {
+                std::mem::swap(&mut ra, &mut rb);
+            }
+            self.size[ra as usize] += self.size[rb as usize];
+            self.uses[ra as usize] += self.uses[rb as usize];
+            self.merged.push(rb);
         }
         self.parent[rb as usize] = ra;
         true
     }
+    /// Retract every union after the first `unions`.
+    fn undo_to(&mut self, unions: usize) {
+        while self.merged.len() > unions {
+            let Some(rb) = self.merged.pop() else { break };
+            let ra = self.parent[rb as usize] as usize;
+            self.size[ra] -= self.size[rb as usize];
+            self.uses[ra] -= self.uses[rb as usize];
+            self.parent[rb as usize] = rb;
+        }
+    }
+    #[cfg(test)]
     fn same(&mut self, a: u32, b: u32) -> bool {
         self.find(a) == self.find(b)
     }
 }
 
+/// The root of `x`'s class under the parent links `parent`, which it leaves
+/// unchanged.
+fn class_root(parent: &[u32], mut x: u32) -> u32 {
+    while parent[x as usize] != x {
+        x = parent[x as usize];
+    }
+    x
+}
+
+/// When the CDCL(T) search runs congruence closure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CongruenceMode {
+    /// At each complete Boolean assignment, from scratch.
+    #[default]
+    Complete,
+    /// After each propagation fixpoint, kept across checks and retracted
+    /// with the trail, so congruence conflicts are found before the
+    /// assignment is complete.
+    Early,
+}
+
+/// How the CDCL(T) search runs. No two choices give different answers;
+/// they differ in the path the search takes, and so in its time and in
+/// whether it reaches a limit first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CdclOptions {
+    pub congruence: CongruenceMode,
+    /// Seed of the decision order: it breaks ties between variables of
+    /// equal activity. Seed 0 breaks them by variable index.
+    pub seed: u64,
+}
+
+/// Decide a [`RefinementVc`] as [`check_vc_cdcl_with`] does with the default
+/// [`CdclOptions`].
+pub fn check_vc_cdcl(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResult, UfidlError> {
+    check_vc_cdcl_with(vc, limits, CdclOptions::default())
+}
+
 /// Decide a [`RefinementVc`] using full CDCL(T) Boolean learning + `QF_UFLIA`
 /// theory checking, returning either a verified counterexample model or an
 /// independently checkable [`UnsatProof::CdclTheory`].
-pub fn check_vc_cdcl(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResult, UfidlError> {
+pub fn check_vc_cdcl_with(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    options: CdclOptions,
+) -> Result<CheckResult, UfidlError> {
+    solo(vc, limits, options, None)
+}
+
+/// One search from setup to its answer or limit. A set `cancel` flag ends
+/// it as a passed deadline does and is read where the deadline is; a
+/// cancelled search reports [`CheckResult::BudgetExceeded`], as one past
+/// its deadline does, and the caller that set the flag knows which it was.
+fn solo(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    options: CdclOptions,
+    cancel: Option<&AtomicBool>,
+) -> Result<CheckResult, UfidlError> {
     vc.validate()?;
     let n_terms = vc.terms.len();
 
@@ -469,17 +563,22 @@ pub fn check_vc_cdcl(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResu
     let init_clauses = enc.clauses;
     let total_vars = table.num_vars();
 
-    let mut cdcl = CdclState::new(total_vars);
+    let mut cdcl = CdclState::new(total_vars, options.seed);
     let mut stats = CheckStats::default();
     let Ok(mut theory) = Tableau::new(n_terms, &table) else {
         return Ok(CheckResult::BudgetExceeded { stats });
     };
-    let mut euf = Euf::new(vc, &table);
+    // The congruence mode is fixed here for the run.
+    let mut euf = Euf::new(vc, &table, options.congruence);
+    let mut tracked_bytes = 0;
+    if let Congruence::Early(kept) = &mut euf.closure {
+        tracked_bytes = kept.track(&table);
+    }
     let mut theory_lemmas: Vec<TheoryLemma> = Vec::new();
     let mut splits: Vec<SplitKind> = Vec::new();
-    let mut governor = Governor::new(limits);
+    let mut governor = Governor::new(limits, cancel);
     // The tableau's rows, pool and literal tables are reserved up front.
-    if governor.charge(theory.reserved_bytes()) {
+    if governor.charge(theory.reserved_bytes() + tracked_bytes) {
         return Ok(CheckResult::BudgetExceeded { stats });
     }
     let mut restarts = 0u32;
@@ -521,19 +620,40 @@ pub fn check_vc_cdcl(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResu
             continue;
         }
 
-        // Assert the bounds of newly assigned literals and check them.
+        // Assert the bounds of newly assigned literals and check them, then
+        // in early mode the equalities congruence closure derives from them.
         let low = std::mem::replace(&mut cdcl.theory_mark, usize::MAX);
-        let outcome = theory
+        if let Congruence::Early(kept) = &mut euf.closure {
+            kept.undo(low);
+        }
+        let mut outcome = theory
             .sync(&cdcl.trail, low)
             .and_then(|()| theory.check(&mut stats.simplex_pivots, limits.max_simplex_pivots));
+        if let (Congruence::Early(kept), true) = (&mut euf.closure, outcome.is_ok()) {
+            outcome = kept.step(
+                &mut euf.sigs,
+                &cdcl.trail,
+                &cdcl.assigns,
+                &mut theory,
+                &mut stats,
+                limits,
+            );
+        }
         match outcome {
             Ok(()) => {}
             Err(Stop::Exhausted) => return Ok(CheckResult::BudgetExceeded { stats }),
             Err(Stop::Internal(why)) => return Err(internal(why)),
             Err(Stop::Conflict(c)) => {
-                // Bounds asserted from literals need no congruence steps.
+                // Bounds asserted from literals need no congruence steps;
+                // only early mode holds congruence equalities here.
                 let (clause, lemma) =
-                    theory_conflict(&theory, c, &table, |_, _| None).map_err(internal)?;
+                    theory_conflict(&theory, c, &table, |used, lits| match &euf.closure {
+                        Congruence::Early(kept) => {
+                            kept.graph.explain(vc, &kept.congruences, used, lits)
+                        }
+                        Congruence::Complete(_) => None,
+                    })
+                    .map_err(internal)?;
                 conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
                 match learn_theory_conflict(
                     &mut cdcl,
@@ -632,8 +752,11 @@ pub fn check_vc_cdcl(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResu
                 if theory.register(&table).is_err() {
                     return Ok(CheckResult::BudgetExceeded { stats });
                 }
-                let bytes = split_bytes(&split, clause.len(), &table, cdcl.assigns.len())
+                let mut bytes = split_bytes(&split, clause.len(), &table, cdcl.assigns.len())
                     + theory.reserved_bytes().saturating_sub(reserved);
+                if let Congruence::Early(kept) = &mut euf.closure {
+                    bytes += kept.track(&table);
+                }
                 splits.push(split);
                 if governor.charge(bytes) {
                     return Ok(CheckResult::BudgetExceeded { stats });
@@ -676,7 +799,7 @@ enum Learned {
 /// as a conflict.
 fn learn_theory_conflict(
     cdcl: &mut CdclState,
-    governor: &mut Governor,
+    governor: &mut Governor<'_>,
     lemmas: &mut Vec<TheoryLemma>,
     clause: Vec<Lit>,
     lemma: TheoryLemma,
@@ -802,28 +925,34 @@ fn lemma_bytes(lemma: &TheoryLemma, clause_len: usize) -> usize {
 
 /// Learned-memory ceiling and deadline from [`SolveLimits`], charged when a
 /// clause or lemma is learned and checked before each theory check, never
-/// inside propagation.
-struct Governor {
+/// inside propagation. A cancel flag, when there is one, is read wherever
+/// the deadline is.
+struct Governor<'a> {
     bytes: u64,
     max_bytes: u64,
     learned: u32,
     deadline: Option<std::time::Instant>,
+    cancel: Option<&'a AtomicBool>,
 }
 
-impl Governor {
-    fn new(limits: SolveLimits) -> Self {
+impl<'a> Governor<'a> {
+    fn new(limits: SolveLimits, cancel: Option<&'a AtomicBool>) -> Self {
         Self {
             bytes: 0,
             max_bytes: limits.max_learned_bytes,
             learned: 0,
             deadline: limits.deadline,
+            cancel,
         }
     }
 
-    /// Whether the deadline has passed.
+    /// Whether the search was cancelled or the deadline has passed. A
+    /// cancellation only has to be seen eventually, so the load is relaxed.
     fn expired(&self) -> bool {
-        self.deadline
-            .is_some_and(|d| std::time::Instant::now() >= d)
+        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+            || self
+                .deadline
+                .is_some_and(|d| std::time::Instant::now() >= d)
     }
 
     /// Record `bytes` of learned storage; `true` when a limit is reached.
@@ -834,10 +963,7 @@ impl Governor {
             return true;
         }
         self.learned = self.learned.wrapping_add(1);
-        match self.deadline {
-            Some(d) if self.learned & (DEADLINE_STRIDE - 1) == 0 => std::time::Instant::now() >= d,
-            _ => false,
-        }
+        self.learned & (DEADLINE_STRIDE - 1) == 0 && self.expired()
     }
 }
 
@@ -859,8 +985,9 @@ enum TheoryCheck {
 }
 
 /// Check a complete assignment whose arithmetic bounds `theory` holds and
-/// has found feasible: assert the equalities congruence closure derives,
-/// then check integrality, disequalities and functional consistency of the
+/// has found feasible: assert the equalities congruence closure derives
+/// (in early mode [`Closure::step`] has asserted them already), then
+/// check integrality, disequalities and functional consistency of the
 /// resulting values.
 fn check_theory_conjunction(
     vc: &RefinementVc,
@@ -873,58 +1000,26 @@ fn check_theory_conjunction(
 ) -> TheoryCheck {
     let value = |lit: Lit| lit_val(assigns, lit) > 0;
 
-    // 1. Congruence closure over the true equalities and the pairs with
-    // `a - b <= 0` and `b - a <= 0` both true.
     let Euf {
         sigs,
-        uf,
-        graph,
-        congruences,
+        closure,
         vals,
         split_counts,
     } = euf;
-    uf.reset();
-    graph.clear(table.equalities.len() + table.zero_pairs.len());
-    congruences.clear();
-    for &var in &table.equalities {
-        if let Some(&Atom::Eq { lhs, rhs }) = table.atom(var) {
-            if value(lit_pos(var)) {
-                uf.union(lhs, rhs);
-                graph.add_lits(lhs, rhs, lit_pos(var), Lit::MAX);
-            }
-        } else if let Some(&Atom::Neq { lhs, rhs }) = table.atom(var) {
-            if value(lit_neg(var)) {
-                uf.union(lhs, rhs);
-                graph.add_lits(lhs, rhs, lit_neg(var), Lit::MAX);
-            }
-        }
-    }
-    for &(ab, ba, a, b) in &table.zero_pairs {
-        if value(ab) && value(ba) {
-            uf.union(a, b);
-            graph.add_lits(a, b, ab, ba);
-        }
-    }
-
-    sigs.close(uf, |lhs, rhs| {
-        let step = CongruenceStep { lhs, rhs };
-        graph.add_step(&step);
-        congruences.push(step);
-        stats.congruence_steps += 1;
-    });
-
-    // 2. Arithmetic with the congruence equalities, retracted afterwards.
     let mark = theory.mark();
-    let mut outcome = Ok(());
-    for (k, step) in congruences.iter().enumerate() {
-        outcome = theory.assert_equal(step.lhs, step.rhs, k as u32);
-        if outcome.is_err() {
-            break;
+    // 1. Congruence closure over the true equalities and the pairs with
+    // `a - b <= 0` and `b - a <= 0` both true, then
+    // 2. arithmetic with the congruence equalities, retracted afterwards.
+    // Early mode holds both already. The rest reads either closure through
+    // the parts they share.
+    let (outcome, parent, graph, congruences) = match closure {
+        Congruence::Complete(c) => {
+            c.rebuild(assigns, table, sigs, stats);
+            let outcome = c.assert_from(0, theory, stats, limits);
+            (outcome, &c.uf.parent[..], &c.graph, &c.congruences[..])
         }
-    }
-    if outcome.is_ok() {
-        outcome = theory.check(&mut stats.simplex_pivots, limits.max_simplex_pivots);
-    }
+        Congruence::Early(c) => (Ok(()), &c.uf.parent[..], &c.graph, &c.congruences[..]),
+    };
     vals.clear();
     let mut fractional = None;
     if outcome.is_ok() {
@@ -1036,7 +1131,7 @@ fn check_theory_conjunction(
             .args(i)
             .iter()
             .zip(sigs.args(j))
-            .find(|(&xa, &xb)| !uf.same(xa, xb));
+            .find(|(&xa, &xb)| class_root(parent, xa) != class_root(parent, xb));
         if let Some((&xa, &xb)) = pair {
             let lt = table.intern(Atom::DiffLe {
                 lhs: xa,
@@ -1062,33 +1157,311 @@ fn check_theory_conjunction(
     TheoryCheck::Sat
 }
 
-/// Workspace of the complete-assignment check, sized at setup.
+/// An equality of terms `a` and `b` that a true literal makes, once
+/// `other` (the second literal of a zero-difference pair, or [`Lit::MAX`])
+/// is true too.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Merge {
+    a: u32,
+    b: u32,
+    other: Lit,
+}
+const _: () = assert!(size_of::<Merge>() == 12 && align_of::<Merge>() == 4);
+
+/// No merge: the literal is not an equality.
+const NO_MERGE: Merge = Merge {
+    a: u32::MAX,
+    b: u32::MAX,
+    other: Lit::MAX,
+};
+
+/// Run `$body` for every equality and zero-difference pair of `$table`
+/// after the first `$from.0` equalities and `$from.1` pairs, in table
+/// order, with `$lit` bound to its literal, `$a` and `$b` to its terms and
+/// `$other` to the pair's second literal or [`Lit::MAX`]. A pair is given
+/// once, by its first literal. A macro, so that the body is compiled into
+/// each loop with `$other` known for the equalities.
+macro_rules! for_each_merge {
+    ($table:expr, $from:expr, |$lit:ident, $a:ident, $b:ident, $other:ident| $body:block) => {{
+        let (table, from): (&AtomTable, (usize, usize)) = ($table, $from);
+        for &var in &table.equalities[from.0..] {
+            if let Some(&Atom::Eq { lhs, rhs }) = table.atom(var) {
+                let ($lit, $a, $b, $other) = (lit_pos(var), lhs, rhs, Lit::MAX);
+                $body
+            } else if let Some(&Atom::Neq { lhs, rhs }) = table.atom(var) {
+                let ($lit, $a, $b, $other) = (lit_neg(var), lhs, rhs, Lit::MAX);
+                $body
+            }
+        }
+        for &($lit, $other, $a, $b) in &table.zero_pairs[from.1..] $body
+    }};
+}
+
+/// One [`Closure::step`]: it read trail positions `start..len`, after
+/// `merges` unions and `steps` congruence steps. `len` is at least 1, so
+/// that a step over an empty trail is retracted with the first trail
+/// position, as the tableau retracts its bounds.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Batch {
+    start: u32,
+    len: u32,
+    merges: u32,
+    steps: u32,
+}
+const _: () = assert!(size_of::<Batch>() == 16 && align_of::<Batch>() == 4);
+
+/// No batch.
+const NO_BATCH: u32 = u32::MAX;
+
+/// Workspace of the theory checks beyond the tableau, sized at setup.
 struct Euf {
     /// Application terms with their symbols and arguments.
     sigs: Signatures,
-    uf: UnionFind,
-    graph: EqualityGraph,
-    congruences: Vec<CongruenceStep>,
+    closure: Congruence,
     /// Integer value of each term.
     vals: Vec<i64>,
     /// Integer splits on each term so far.
     split_counts: Vec<u32>,
 }
 
+/// The congruence closure of the run's mode.
+enum Congruence {
+    /// Rebuilt at each complete assignment.
+    Complete(Closure<false>),
+    /// Kept across checks and retracted with the trail.
+    Early(Closure<true>),
+}
+
 /// Splits on one term before it branches on its row's integer part.
 const PLAIN_SPLITS: u32 = 2;
 
 impl Euf {
-    fn new(vc: &RefinementVc, table: &AtomTable) -> Self {
+    fn new(vc: &RefinementVc, table: &AtomTable, mode: CongruenceMode) -> Self {
         let n = vc.terms.len();
+        let mut sigs = Signatures::new(vc);
+        let literal_merges = table.equalities.len() + table.zero_pairs.len();
+        let closure = match mode {
+            CongruenceMode::Complete => {
+                Congruence::Complete(Closure::new(vc, &mut sigs, literal_merges))
+            }
+            // Every edge of a kept closure is one union.
+            CongruenceMode::Early => Congruence::Early(Closure::new(vc, &mut sigs, 0)),
+        };
         Self {
-            sigs: Signatures::new(vc),
-            uf: UnionFind::new(n),
-            graph: EqualityGraph::new(n, table.equalities.len() + table.zero_pairs.len()),
-            congruences: Vec::with_capacity(n),
+            sigs,
+            closure,
             vals: Vec::with_capacity(n),
             split_counts: vec![0; n],
         }
+    }
+}
+
+/// A congruence closure over the terms: the classes, why each pair of
+/// terms was merged, and the congruence steps in order. Without `UNDO` it
+/// is rebuilt from an assignment by [`Closure::rebuild`]. With `UNDO` it is
+/// kept across theory checks: [`Closure::step`] extends it with the
+/// equalities of newly assigned literals and [`Closure::undo`] retracts it
+/// with the trail.
+struct Closure<const UNDO: bool> {
+    uf: UnionFind<UNDO>,
+    graph: EqualityGraph,
+    congruences: Vec<CongruenceStep>,
+    /// With `UNDO`: the merge of each literal, for the equalities and
+    /// zero-difference pairs of the atom table counted in `tracked`.
+    merges: Vec<Merge>,
+    tracked: (usize, usize),
+    batches: Vec<Batch>,
+    /// Next trail position [`Closure::step`] reads.
+    head: usize,
+    /// Whether some applications are congruent before any merge.
+    twins: bool,
+    /// The batch that closed those applications, or [`NO_BATCH`] while the
+    /// next step still has to.
+    twins_closed: u32,
+}
+
+impl<const UNDO: bool> Closure<UNDO> {
+    /// A closure with room in its graph for `literal_merges` merges by
+    /// literals beside one per term.
+    fn new(vc: &RefinementVc, sigs: &mut Signatures, literal_merges: usize) -> Self {
+        let n = vc.terms.len();
+        let mut uf = UnionFind::new(n);
+        let mut twins = false;
+        if UNDO {
+            for term in &vc.terms {
+                if let TermDef::App { args, .. } = term {
+                    for &x in args {
+                        uf.uses[x as usize] += 1;
+                    }
+                }
+            }
+            sigs.close(&mut uf, |_, _| twins = true);
+            uf.undo_to(0);
+        }
+        Self {
+            uf,
+            graph: EqualityGraph::new(n, literal_merges),
+            congruences: Vec::with_capacity(n),
+            merges: Vec::new(),
+            tracked: (0, 0),
+            batches: Vec::with_capacity(if UNDO { n + 1 } else { 0 }),
+            head: 0,
+            twins,
+            twins_closed: NO_BATCH,
+        }
+    }
+
+    /// Close under congruence, recording each step.
+    fn close(&mut self, sigs: &mut Signatures, stats: &mut CheckStats) {
+        let Self {
+            uf,
+            graph,
+            congruences,
+            ..
+        } = self;
+        sigs.close(uf, |lhs, rhs| {
+            let step = CongruenceStep { lhs, rhs };
+            graph.add_step(&step);
+            congruences.push(step);
+            stats.congruence_steps += 1;
+        });
+    }
+
+    /// Assert the congruence steps from `first` on in `theory` and check it.
+    fn assert_from(
+        &self,
+        first: usize,
+        theory: &mut Tableau,
+        stats: &mut CheckStats,
+        limits: SolveLimits,
+    ) -> Result<(), Stop> {
+        for (k, step) in self.congruences[first..].iter().enumerate() {
+            theory.assert_equal(step.lhs, step.rhs, (first + k) as u32)?;
+        }
+        theory.check(&mut stats.simplex_pivots, limits.max_simplex_pivots)
+    }
+}
+
+impl Closure<false> {
+    /// Rebuild the closure from the equalities `assigns` makes true.
+    fn rebuild(
+        &mut self,
+        assigns: &[i8],
+        table: &AtomTable,
+        sigs: &mut Signatures,
+        stats: &mut CheckStats,
+    ) {
+        let value = |lit: Lit| lit_val(assigns, lit) > 0;
+        self.uf.reset();
+        self.graph
+            .clear(table.equalities.len() + table.zero_pairs.len());
+        self.congruences.clear();
+        for_each_merge!(table, (0, 0), |lit, a, b, other| {
+            if value(lit) && (other == Lit::MAX || value(other)) {
+                self.uf.union(a, b);
+                self.graph.add_lits(a, b, lit, other);
+            }
+        });
+        self.close(sigs, stats);
+    }
+}
+
+impl Closure<true> {
+    /// Prepare [`Closure::step`] for the equality atoms `table` gained
+    /// since the last call, and return the bytes the literal table grew
+    /// by. Allocates, so it runs at setup and after a split interns atoms,
+    /// never inside a step.
+    fn track(&mut self, table: &AtomTable) -> usize {
+        let reserved = self.merges.capacity();
+        self.merges.resize(2 * table.num_vars(), NO_MERGE);
+        for_each_merge!(table, self.tracked, |lit, a, b, other| {
+            self.merges[lit as usize] = Merge { a, b, other };
+            if other != Lit::MAX {
+                self.merges[other as usize] = Merge { a, b, other: lit };
+            }
+        });
+        self.tracked = (table.equalities.len(), table.zero_pairs.len());
+        (self.merges.capacity() - reserved) * size_of::<Merge>()
+    }
+
+    /// Retract the steps that read trail positions at or after `low`.
+    fn undo(&mut self, low: usize) {
+        while let Some(&batch) = self.batches.last() {
+            if batch.len as usize <= low {
+                break;
+            }
+            self.batches.pop();
+            if self.batches.len() as u32 == self.twins_closed {
+                self.twins_closed = NO_BATCH;
+            }
+            self.uf.undo_to(batch.merges as usize);
+            self.graph
+                .truncate(batch.merges as usize, batch.steps as usize);
+            self.congruences.truncate(batch.steps as usize);
+            self.head = self.head.min(batch.start as usize);
+        }
+        self.head = self.head.min(low);
+    }
+
+    /// Merge the equalities of the literals of `trail` not yet read, close
+    /// under congruence when a merge joins two classes that both hold an
+    /// application argument (no other merge makes two applications
+    /// congruent) or when applications congruent before any merge are
+    /// still open, and assert each new congruence in `theory`, which holds
+    /// the bounds of all of `trail`. Every recorded edge is one union, so
+    /// the union count also counts the graph's edges. Does not allocate:
+    /// every batch but the one that closes those applications holds a
+    /// union, and the terms allow fewer unions than there are terms.
+    fn step(
+        &mut self,
+        sigs: &mut Signatures,
+        trail: &[Lit],
+        assigns: &[i8],
+        theory: &mut Tableau,
+        stats: &mut CheckStats,
+        limits: SolveLimits,
+    ) -> Result<(), Stop> {
+        let open_twins = self.twins && self.twins_closed == NO_BATCH;
+        let mut close = open_twins;
+        if self.head >= trail.len() && !close {
+            return Ok(());
+        }
+        let batch = Batch {
+            start: self.head as u32,
+            len: trail.len().max(1) as u32,
+            merges: self.uf.merged.len() as u32,
+            steps: self.congruences.len() as u32,
+        };
+        for &lit in &trail[self.head..] {
+            let m = self.merges[lit as usize];
+            if m.a == u32::MAX || (m.other != Lit::MAX && lit_val(assigns, m.other) <= 0) {
+                continue;
+            }
+            let (ra, rb) = (self.uf.find(m.a), self.uf.find(m.b));
+            if ra != rb {
+                close |= self.uf.uses[ra as usize] > 0 && self.uf.uses[rb as usize] > 0;
+                self.uf.union(ra, rb);
+                self.graph.add_lits(m.a, m.b, lit, m.other);
+            }
+        }
+        self.head = trail.len();
+        if !close && self.uf.merged.len() as u32 == batch.merges {
+            return Ok(());
+        }
+        if open_twins {
+            self.twins_closed = self.batches.len() as u32;
+        }
+        self.batches.push(batch);
+        if !close {
+            return Ok(());
+        }
+        self.close(sigs, stats);
+        if self.congruences.len() as u32 == batch.steps {
+            return Ok(());
+        }
+        self.assert_from(batch.steps as usize, theory, stats, limits)
     }
 }
 
