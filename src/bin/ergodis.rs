@@ -182,11 +182,6 @@ enum Command {
         /// at a limit another stays within.
         #[arg(long, default_value_t = 0)]
         seed: u64,
-        /// With complete congruence, switch to early congruence at the
-        /// first restart after this many conflicts at complete assignments.
-        /// Sets every check, in place of the plan's choice.
-        #[arg(long, hide = true)]
-        escalate_after: Option<u32>,
         /// Decide each check with two searches on two threads, returning
         /// the first answer; each gets half the memory budget and its own
         /// decision and pivot limits. Needs two threads, so it cannot be
@@ -1533,7 +1528,6 @@ fn main() -> Result<()> {
             work,
             congruence,
             seed,
-            escalate_after,
             race,
             threads,
             plan,
@@ -1548,7 +1542,6 @@ fn main() -> Result<()> {
             options.checking = !no_check;
             options.timing = check_time;
             options.search.seed = seed;
-            options.search.escalate_after = escalate_after;
             options.race = race;
             if race && threads.is_some_and(|t| t.get() < 2) {
                 anyhow::bail!("--race runs two threads, so it needs --threads 2 or more");
@@ -1558,7 +1551,6 @@ fn main() -> Result<()> {
             options.routing = on;
             options.simplify = on;
             options.pinned_congruence = congruence.is_some();
-            options.pinned_escalation = escalate_after.is_some();
             options.search.congruence = match congruence {
                 None | Some(SmtCongruence::Complete) => ergodis_ufidl::CongruenceMode::Complete,
                 Some(SmtCongruence::Early) => ergodis_ufidl::CongruenceMode::Early,

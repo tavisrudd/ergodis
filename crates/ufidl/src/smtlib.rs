@@ -7,7 +7,9 @@
 //! the `lower` module; names resolve through the session's `symbols`
 //! table.
 
-use crate::cdcl::{check_vc_cdcl_race, check_vc_cdcl_with, CdclOptions, RaceReport};
+use crate::cdcl::{
+    check_vc_cdcl_portfolio, check_vc_cdcl_race, check_vc_cdcl_with, CdclOptions, RaceReport,
+};
 use crate::contract::{
     Atom, CheckResult, CheckStats, Formula, FormulaSize, ModelCertificate, RefinementVc, TermDef,
     UfidlError, UnsatProof,
@@ -93,9 +95,6 @@ pub struct SmtOptions {
     /// Whether `search.congruence` is the caller's choice for every check,
     /// so that no class changes it; off by default.
     pub pinned_congruence: bool,
-    /// Whether `search.escalate_after` is the caller's choice for every
-    /// check, so that no class changes it; off by default.
-    pub pinned_escalation: bool,
     /// Whether a class may run a check on a second thread; off by default.
     /// [`SmtOptions::race`] runs two threads whatever this says.
     pub parallel: bool,
@@ -119,7 +118,6 @@ impl SmtOptions {
             routing: true,
             simplify: true,
             pinned_congruence: false,
-            pinned_escalation: false,
             parallel: false,
         }
     }
@@ -625,6 +623,15 @@ impl SmtSession {
                 });
                 match limits {
                     Err(e) => (Err(e), None),
+                    // The portfolio's second search builds its normal form
+                    // only at its first turn and runs under the same
+                    // learned-memory ceiling, so it is charged there.
+                    Ok(limits) if routed.portfolio => {
+                        match check_vc_cdcl_portfolio(vc, limits, routed.search) {
+                            Ok((res, report)) => (Ok(res), Some(report)),
+                            Err(e) => (Err(e), None),
+                        }
+                    }
                     Ok(limits) if !routed.race => {
                         (check_vc_cdcl_with(vc, limits, routed.search), None)
                     }

@@ -54,16 +54,16 @@ fn shared_ite_terms_and_folding_refute_at_lowering_with_a_checked_proof() {
 }
 
 /// A class that sets every search setting a class can set.
-const ESCALATING: Class = Class {
-    name: "escalating",
+const EVERY_SETTING: Class = Class {
+    name: "every-setting",
     priority: 15,
     required: bit::CONSTAPP,
     forbidden: 0,
     settings: Settings {
         route: Route::Search,
-        congruence: Some(CongruenceMode::Complete),
-        escalate_after: Some(128),
+        congruence: Some(CongruenceMode::Early),
         race_with_threads: true,
+        portfolio: true,
     },
 };
 
@@ -80,18 +80,9 @@ fn a_pinned_congruence_keeps_simplification_and_the_other_settings() {
     };
     assert_eq!(answer, SmtAnswer::Unsat);
     assert!(plan.applied && direct);
-    let chains = &ESCALATING;
+    let chains = &EVERY_SETTING;
     let pinned = route(chains, &options);
     assert_eq!(pinned.search, options.search);
-    // A pinned escalation stays while the class sets the mode.
-    let mut escalation = SmtOptions {
-        pinned_escalation: true,
-        ..SmtOptions::default()
-    };
-    escalation.search.escalate_after = Some(7);
-    let routed = route(chains, &escalation);
-    assert_eq!(routed.search.congruence, CongruenceMode::Complete);
-    assert_eq!(routed.search.escalate_after, Some(7));
     let parallel = SmtOptions {
         parallel: true,
         ..options
@@ -130,10 +121,9 @@ fn a_class_sets_only_the_settings_it_names_and_races_only_with_threads() {
     assert_eq!(general.search, caller.search);
     assert_eq!(general.route, Route::Search);
     assert!(!general.race);
-    let chains = &ESCALATING;
+    let chains = &EVERY_SETTING;
     let single = route(chains, &caller);
-    assert_eq!(single.search.congruence, CongruenceMode::Complete);
-    assert_eq!(single.search.escalate_after, Some(128));
+    assert_eq!(single.search.congruence, CongruenceMode::Early);
     assert!(!single.race);
     let parallel = SmtOptions {
         parallel: true,
@@ -182,6 +172,33 @@ fn each_class_takes_its_cube_and_priority_settles_overlaps() {
     );
     // A forbidden bit sends a class's cube elsewhere.
     assert_eq!(name(tabled | bit::SORT), "general");
+}
+
+#[test]
+fn applications_of_constants_take_turns_unless_pinned_or_raced() {
+    let class = class(Signature(bit::CONSTAPP));
+    let caller = SmtOptions::default();
+    let routed = route(class, &caller);
+    assert!(routed.portfolio && !routed.race);
+    assert_eq!(routed.search, caller.search);
+    let pinned = SmtOptions {
+        pinned_congruence: true,
+        ..caller
+    };
+    assert!(!route(class, &pinned).portfolio);
+    let raced = SmtOptions {
+        race: true,
+        ..caller
+    };
+    assert!(!route(class, &raced).portfolio);
+    let off = SmtOptions {
+        routing: false,
+        ..caller
+    };
+    assert!(!route(class, &off).portfolio);
+    for other in CLASSES.iter().filter(|c| c.name != class.name) {
+        assert!(!other.settings.portfolio, "{}", other.name);
+    }
 }
 
 #[test]

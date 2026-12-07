@@ -157,6 +157,10 @@ pub(super) struct Tableau {
     form_start: Vec<u32>,
     /// Slacks ordered by form, for lookup.
     form_order: Vec<u32>,
+    /// Row entries the pivots so far have rewritten, plus the rows scanned
+    /// for an unlisted entering column: a measure of pivoting work that
+    /// follows its instructions where the pivot count alone does not.
+    pivot_work: u64,
 }
 
 /// The normalized form of `atom` and the bounds its positive and negative
@@ -210,6 +214,10 @@ fn normalize(mut form: Form) -> Form {
     }
     form
 }
+
+// The integer path in `Tableau::add_scratch` skips the width test: an
+// `i64` value is never too wide.
+const _: () = assert!(MAX_RAT_BITS >= 64);
 
 fn too_wide(v: &ExactRat) -> bool {
     v.max_bits() > MAX_RAT_BITS
@@ -265,6 +273,7 @@ impl Tableau {
             form_terms: Vec::with_capacity(max_form_terms),
             form_start: Vec::with_capacity(max_rows + 1),
             form_order: Vec::with_capacity(max_rows),
+            pivot_work: 0,
         };
         tableau.form_start.push(0);
         tableau.register(table)?;
@@ -386,6 +395,11 @@ impl Tableau {
             + self.form_start.capacity() * 2 * size_of::<u32>()
     }
 
+    /// The pivoting work so far: row entries rewritten plus rows scanned.
+    pub(super) fn pivot_work(&self) -> u64 {
+        self.pivot_work
+    }
+
     /// Copy row `r` to the scratch row.
     fn copy_to_scratch(&mut self, r: usize) {
         self.scratch_cols.clear();
@@ -403,9 +417,29 @@ impl Tableau {
         }
         let mut zero = false;
         let mut wide = false;
+        let b_int = b.to_i64_exact();
         for (i, &c) in self.scratch_cols.iter().enumerate() {
-            let add = b * &self.scratch_coeffs[i];
             let k = self.slot[c as usize];
+            // Integer coefficients combine in `i64` when the product fits,
+            // and for an existing entry the sum too: the values `Mul` and
+            // `Add` give, and never too wide.
+            if let Some(add) = b_int
+                .zip(self.scratch_coeffs[i].to_i64_exact())
+                .and_then(|(x, y)| x.checked_mul(y))
+            {
+                if k == NONE {
+                    self.slot[c as usize] = self.rows.cols(r).len() as u32;
+                    self.rows.push(r, c, ExactRat::from_i64(add))?;
+                    continue;
+                }
+                let coeff = &mut self.rows.coeffs_mut(r)[k as usize];
+                if let Some(sum) = coeff.to_i64_exact().and_then(|old| old.checked_add(add)) {
+                    zero |= sum == 0;
+                    *coeff = ExactRat::from_i64(sum);
+                    continue;
+                }
+            }
+            let add = b * &self.scratch_coeffs[i];
             if k != NONE {
                 let coeffs = self.rows.coeffs_mut(r);
                 let sum = &coeffs[k as usize] + &add;
@@ -719,6 +753,8 @@ impl Tableau {
         // Every other row holding `j` takes it out, in ascending order as
         // in [`Tableau::update`]; adding the pivot row never adds `j` back.
         // Rows other than `q` keep their entry positions while `q` changes.
+        let row_len = self.scratch_cols.len() as u64;
+        let mut work = row_len;
         match listed {
             Some(n) => {
                 for i in 0..n {
@@ -727,6 +763,7 @@ impl Tableau {
                         self.eliminate(q, p, &theta)?;
                     }
                 }
+                work += n as u64 * row_len;
             }
             None => {
                 for q in 0..self.rows.len() {
@@ -734,8 +771,11 @@ impl Tableau {
                         self.eliminate(q, p, &theta)?;
                     }
                 }
+                // An unlisted column is dense: count every row as rewritten.
+                work += self.rows.len() as u64 * row_len;
             }
         }
+        self.pivot_work += work;
         self.rows.clear_entries_of(j);
         self.enqueue(r as u32);
         Ok(())

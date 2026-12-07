@@ -1,18 +1,20 @@
-//! A race of two CDCL(T) searches over one input, each on a thread of its
-//! own. The searches share nothing but the input, so the answer and its
-//! certificate are exactly those the answering search gives alone.
+//! Two CDCL(T) searches over one input, each on a thread of its own: a
+//! race, in which both run at once, and a portfolio, in which they take
+//! turns so that one runs at any moment. The searches share nothing but
+//! the input, so the answer and its certificate are exactly those the
+//! answering search gives alone.
 
 use super::{solo, CdclOptions, CongruenceMode};
 use crate::contract::{CheckResult, CheckStats, RefinementVc, UfidlError};
 use crate::solver::SolveLimits;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{mpsc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Instant;
 
-/// What a race that ended without an error did. Its arms are, in order,
-/// the search with the caller's options and the search in the other
-/// congruence mode with the next seed.
+/// What a race or portfolio that ended without an error did. Its arms are,
+/// in order, the search with the caller's options and the search in the
+/// other congruence mode with the next seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RaceReport {
     /// The congruence mode of the arm whose answer was returned; `None`
@@ -23,8 +25,9 @@ pub struct RaceReport {
     /// with half of the race's learned-memory ceiling.
     pub arms: [CheckStats; 2],
     /// The elapsed time of the two threads, summed, in nanoseconds. It is
-    /// the processor time of the race only when each thread had a
-    /// processor to itself.
+    /// the processor time of a race only when each thread had a processor
+    /// to itself; for a portfolio, whose threads take turns, it is the
+    /// elapsed time of the whole portfolio.
     pub thread_ns: u64,
 }
 
@@ -38,27 +41,241 @@ fn arms(base: CdclOptions) -> [CdclOptions; 2] {
     let second = CdclOptions {
         congruence: other,
         seed: base.seed.wrapping_add(1),
-        escalate_after: None,
     };
     [base, second]
 }
 
-/// A cancel flag on a cache line of its own, so that the flags of two
-/// threads never share one.
-#[repr(align(64))]
-#[derive(Default)]
-struct CancelFlag(AtomicBool);
-const _: () = assert!(align_of::<CancelFlag>() == 64 && size_of::<CancelFlag>() == 64);
+/// What a search hears from outside: a cancel flag, read where the
+/// deadline is, and for a portfolio arm the turns it shares with the other
+/// arm. On a cache line of its own, so that the controls of two threads
+/// never share one.
+#[repr(C, align(64))]
+pub(in crate::cdcl) struct Control<'t> {
+    cancel: AtomicBool,
+    turns: Option<(&'t Turns, usize)>,
+}
+const _: () = assert!(align_of::<Control<'_>>() == 64 && size_of::<Control<'_>>() == 64);
+
+impl<'t> Control<'t> {
+    pub(in crate::cdcl) fn new(turns: Option<(&'t Turns, usize)>) -> Self {
+        Self {
+            cancel: AtomicBool::new(false),
+            turns,
+        }
+    }
+
+    /// Whether the search was cancelled. A cancellation only has to be
+    /// seen eventually, so the load is relaxed.
+    pub(in crate::cdcl) fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    pub(in crate::cdcl) fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    /// Offer the turn after `work`, at a restart. Returns when the search
+    /// has the turn again, `true` if it is to stop instead. A search that
+    /// takes no turns goes straight on.
+    pub(in crate::cdcl) fn turn(&self, work: Work) -> bool {
+        match self.turns {
+            Some((turns, arm)) => turns.turn(arm, work),
+            None => false,
+        }
+    }
+}
+
+/// Counters a search keeps, read when it offers the turn.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::cdcl) struct Work {
+    pub(in crate::cdcl) decisions: u32,
+    pub(in crate::cdcl) pivot_work: u64,
+    pub(in crate::cdcl) congruence_steps: u32,
+    pub(in crate::cdcl) learned: u32,
+    /// Learned-memory bytes charged so far.
+    pub(in crate::cdcl) bytes: u64,
+}
+
+/// Instructions per counted event, fitted per congruence mode on searches
+/// of both modes, so that one unit of work is about one instruction in
+/// either arm. Complete congruence's cost follows its decisions, pivoting
+/// and learned clauses; early congruence's follows its pivoting, its
+/// congruence steps and its learned clauses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Weights {
+    decision: u64,
+    pivot_work: u64,
+    congruence_step: u64,
+    learned: u64,
+}
+
+const COMPLETE_WEIGHTS: Weights = Weights {
+    decision: 2_388,
+    pivot_work: 272,
+    congruence_step: 0,
+    learned: 28_175,
+};
+
+const EARLY_WEIGHTS: Weights = Weights {
+    decision: 0,
+    pivot_work: 96,
+    congruence_step: 166_605,
+    learned: 34_872,
+};
+
+impl Weights {
+    fn of(mode: CongruenceMode) -> Self {
+        match mode {
+            CongruenceMode::Complete => COMPLETE_WEIGHTS,
+            CongruenceMode::Early => EARLY_WEIGHTS,
+        }
+    }
+
+    fn units(self, w: Work) -> u64 {
+        (u64::from(w.decisions).saturating_mul(self.decision))
+            .saturating_add(w.pivot_work.saturating_mul(self.pivot_work))
+            .saturating_add(u64::from(w.congruence_steps).saturating_mul(self.congruence_step))
+            .saturating_add(u64::from(w.learned).saturating_mul(self.learned))
+    }
+}
+
+/// Work units early congruence spends first, alone: inputs it decides
+/// quickly end here.
+const PROBE: u64 = 300_000_000;
+/// Work units complete congruence then spends alone: inputs it decides by
+/// then cost what they cost alone, plus the probe.
+const HEAD_START: u64 = 1_500_000_000;
+/// After the head start, units of early congruence per unit of complete
+/// congruence.
+const SHARE: u64 = 3;
+
+/// Which arm, of complete congruence (0) and early congruence (1), works
+/// next, from the units each has done and whether each is still open.
+fn next_arm(units: [u64; 2], open: [bool; 2]) -> usize {
+    match open {
+        [_, false] => 0,
+        [false, true] => 1,
+        [true, true] if units[1] < PROBE => 1,
+        [true, true] if units[0] < HEAD_START => 0,
+        [true, true] => {
+            let early = units[1] - PROBE;
+            let complete = units[0] - HEAD_START;
+            usize::from(early < complete.saturating_mul(SHARE))
+        }
+    }
+}
+
+/// The turns two portfolio arms share. The schedule depends only on each
+/// arm's counted work, so a portfolio runs the same way every time.
+pub(in crate::cdcl) struct Turns {
+    state: Mutex<TurnState>,
+    changed: Condvar,
+    weights: [Weights; 2],
+    /// The learned-memory ceiling both arms share.
+    max_bytes: u64,
+}
+
+struct TurnState {
+    /// The arm whose turn it is.
+    holder: usize,
+    units: [u64; 2],
+    bytes: [u64; 2],
+    /// Whether each arm may still run: neither answered, and it has not
+    /// ended at a limit or been dropped.
+    open: [bool; 2],
+}
+
+impl Turns {
+    fn new(weights: [Weights; 2], max_bytes: u64) -> Self {
+        let (units, open) = ([0; 2], [true; 2]);
+        Self {
+            state: Mutex::new(TurnState {
+                holder: next_arm(units, open),
+                units,
+                bytes: [0; 2],
+                open,
+            }),
+            changed: Condvar::new(),
+            weights,
+            max_bytes,
+        }
+    }
+
+    /// The state, also after a thread panicked holding it: every update
+    /// leaves it consistent.
+    fn lock(&self) -> MutexGuard<'_, TurnState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Wait until `arm` has the turn; `true` if it is to stop instead.
+    fn wait<'g>(&self, mut state: MutexGuard<'g, TurnState>, arm: usize) -> bool {
+        while state.holder != arm && state.open[arm] {
+            state = self
+                .changed
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        !state.open[arm]
+    }
+
+    /// Wait for `arm`'s first turn, before it builds anything; `true` if it
+    /// is never to run.
+    fn start(&self, arm: usize) -> bool {
+        self.wait(self.lock(), arm)
+    }
+
+    /// Record `arm`'s work and pass the turn when the schedule says so.
+    /// Early congruence is dropped once the two arms' learned memory
+    /// reaches the ceiling, and complete congruence goes on alone.
+    fn turn(&self, arm: usize, work: Work) -> bool {
+        let mut state = self.lock();
+        state.units[arm] = self.weights[arm].units(work);
+        state.bytes[arm] = work.bytes;
+        if state.open[1] && state.bytes[0].saturating_add(state.bytes[1]) >= self.max_bytes {
+            state.open[1] = false;
+        }
+        let next = next_arm(state.units, state.open);
+        if next != state.holder {
+            state.holder = next;
+            self.changed.notify_all();
+        }
+        self.wait(state, arm)
+    }
+
+    /// `arm` ended: with an answer or an error, which ends the other arm
+    /// too, or at a limit, which leaves the other to go on alone.
+    fn finish(&self, arm: usize, conclusive: bool) {
+        let mut state = self.lock();
+        state.open[arm] = false;
+        if conclusive {
+            state.open[1 - arm] = false;
+        }
+        state.holder = 1 - arm;
+        self.changed.notify_all();
+    }
+}
+
+/// Ends a portfolio arm's turns when its thread ends without reporting,
+/// so that the other arm is not left waiting for a turn.
+struct FinishOnPanic<'a>(&'a Turns, usize);
+
+impl Drop for FinishOnPanic<'_> {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            self.0.finish(self.1, true);
+        }
+    }
+}
 
 /// Cancels the other arm if this arm's thread panics, so that the calling
 /// thread is not left waiting for a search nobody will answer for. The
 /// panic itself resumes in the calling thread when the threads are joined.
-struct CancelOnPanic<'a>(&'a AtomicBool);
+struct CancelOnPanic<'a>(&'a Control<'a>);
 
 impl Drop for CancelOnPanic<'_> {
     fn drop(&mut self) {
         if thread::panicking() {
-            self.0.store(true, Ordering::Relaxed);
+            self.0.cancel();
         }
     }
 }
@@ -120,22 +337,22 @@ pub fn check_vc_cdcl_race(
         ..limits
     };
     let arms = arms(base);
-    let cancel = [CancelFlag::default(), CancelFlag::default()];
+    let controls = [Control::new(None), Control::new(None)];
     let (send, results) = mpsc::sync_channel(2);
     thread::scope(|scope| {
-        for (i, flag) in cancel.iter().enumerate() {
+        for (i, control) in controls.iter().enumerate() {
             let send = send.clone();
-            let other = &cancel[1 - i].0;
+            let other = &controls[1 - i];
             let spawned = thread::Builder::new().spawn_scoped(scope, move || {
                 let _cancel_other = CancelOnPanic(other);
                 let start = Instant::now();
-                let done = solo(vc, limits, arms[i], Some(&flag.0));
+                let done = solo(vc, limits, arms[i], Some(control));
                 // The receiver lives until both threads have ended.
                 let _ = send.send((i, done, start.elapsed()));
             });
             if let Err(e) = spawned {
                 // Stop an arm already started; the scope waits for it.
-                cancel[0].0.store(true, Ordering::Relaxed);
+                controls[0].cancel();
                 return Err(UfidlError(format!("a race could not start a thread: {e}")));
             }
         }
@@ -145,7 +362,7 @@ pub fn check_vc_cdcl_race(
         while let Ok((i, done, time)) = results.recv() {
             thread_ns += u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
             if first.is_none() && !matches!(done, Ok(CheckResult::BudgetExceeded { .. })) {
-                cancel[1 - i].0.store(true, Ordering::Relaxed);
+                controls[1 - i].cancel();
                 first = Some(i);
             }
             outcomes[i] = Some(done);
@@ -156,6 +373,110 @@ pub fn check_vc_cdcl_race(
         };
         conclude(arms, [a, b], first, thread_ns)
     })
+}
+
+/// Decide a [`RefinementVc`] with a portfolio of two searches that take
+/// turns, so that one runs at any moment: complete congruence with the
+/// options `base` on the calling thread, and early congruence with the
+/// next seed on a second thread. The first answer is returned unchanged,
+/// so the answer and its certificate are that search's own.
+///
+/// Early congruence first works alone for a short probe, building its
+/// search only then. Complete congruence then works alone for a head
+/// start, and after that early congruence gets three units of work for
+/// each of complete congruence's. Work is counted from each search's
+/// decisions, pivoting, congruence steps and learned clauses, and turns
+/// pass only at restarts, so the schedule, and with it the answer, is the
+/// same on every run.
+///
+/// Both searches run under `limits.max_learned_bytes` together: complete
+/// congruence may use all of it, and early congruence is dropped once the
+/// two reach it. The deadline applies to the portfolio as a whole;
+/// `limits.max_branches` and `limits.max_simplex_pivots` apply to each
+/// search, so a portfolio may do up to twice the work those limits allow
+/// one search. A search that reaches a limit leaves the other to go on
+/// alone; if both do, the result is [`CheckResult::BudgetExceeded`] with
+/// complete congruence's statistics. An error from either search is the
+/// portfolio's error. Where the second thread cannot start, as in browser
+/// WebAssembly, the result is complete congruence's alone, as
+/// [`super::check_vc_cdcl_with`] gives it.
+pub(crate) fn check_vc_cdcl_portfolio(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    base: CdclOptions,
+) -> Result<(CheckResult, RaceReport), UfidlError> {
+    let complete = CdclOptions {
+        congruence: CongruenceMode::Complete,
+        ..base
+    };
+    let arms = arms(complete);
+    let turns = Turns::new(
+        arms.map(|a| Weights::of(a.congruence)),
+        limits.max_learned_bytes,
+    );
+    let controls = [
+        Control::new(Some((&turns, 0))),
+        Control::new(Some((&turns, 1))),
+    ];
+    let start = Instant::now();
+    thread::scope(|scope| {
+        let early = &controls[1];
+        let turns = &turns;
+        let spawned = thread::Builder::new().spawn_scoped(scope, move || {
+            let _finish = FinishOnPanic(turns, 1);
+            if turns.start(1) {
+                return None;
+            }
+            let done = solo(vc, limits, arms[1], Some(early));
+            turns.finish(1, !matches!(done, Ok(CheckResult::BudgetExceeded { .. })));
+            Some(done)
+        });
+        let Ok(handle) = spawned else {
+            // No second thread: complete congruence alone, unchanged.
+            let done = solo(vc, limits, arms[0], None)?;
+            let report = RaceReport {
+                answered: (!matches!(done, CheckResult::BudgetExceeded { .. }))
+                    .then_some(CongruenceMode::Complete),
+                arms: [done.stats(), CheckStats::default()],
+                thread_ns: elapsed_ns(start),
+            };
+            return Ok((done, report));
+        };
+        let first = {
+            let _finish = FinishOnPanic(turns, 0);
+            let done = if turns.start(0) {
+                // Early congruence answered in its probe.
+                Ok(CheckResult::BudgetExceeded {
+                    stats: CheckStats::default(),
+                })
+            } else {
+                solo(vc, limits, arms[0], Some(&controls[0]))
+            };
+            turns.finish(0, !matches!(done, Ok(CheckResult::BudgetExceeded { .. })));
+            done
+        };
+        let second = match handle.join() {
+            Ok(done) => done,
+            Err(panic) => std::panic::resume_unwind(panic),
+        };
+        let second = second.unwrap_or(Ok(CheckResult::BudgetExceeded {
+            stats: CheckStats::default(),
+        }));
+        let (a, b) = (first?, second?);
+        let answered = [&a, &b]
+            .iter()
+            .position(|r| !matches!(r, CheckResult::BudgetExceeded { .. }));
+        let report = RaceReport {
+            answered: answered.map(|i| arms[i].congruence),
+            arms: [a.stats(), b.stats()],
+            thread_ns: elapsed_ns(start),
+        };
+        Ok((if answered == Some(1) { b } else { a }, report))
+    })
+}
+
+fn elapsed_ns(start: Instant) -> u64 {
+    u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

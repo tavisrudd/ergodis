@@ -35,11 +35,12 @@ pub(super) struct Settings {
     pub(super) route: Route,
     /// The congruence mode, or `None` to keep the caller's.
     pub(super) congruence: Option<CongruenceMode>,
-    /// With complete congruence, the switch to early congruence
-    /// ([`CdclOptions::escalate_after`]).
-    pub(super) escalate_after: Option<u32>,
     /// Race the two congruence modes when the caller allows a second thread.
     pub(super) race_with_threads: bool,
+    /// Decide with the two congruence modes taking turns
+    /// ([`crate::cdcl::check_vc_cdcl_portfolio`]), unless the caller pinned
+    /// the congruence mode or asked for a race.
+    pub(super) portfolio: bool,
 }
 
 /// A registered class of inputs.
@@ -56,8 +57,8 @@ pub(super) struct Class {
 const KEEP: Settings = Settings {
     route: Route::Search,
     congruence: None,
-    escalate_after: None,
     race_with_threads: false,
+    portfolio: false,
 };
 
 /// Bits that mark an input outside every finite-structure class: wide
@@ -107,15 +108,18 @@ pub(super) const CLASSES: [Class; 5] = [
         },
     },
     // Early congruence decides most unsatisfiable inputs of this class in
-    // about half the work and costs some satisfiable ones dearly. No
-    // statistic yet tells the two apart early in the run, so the class keeps
-    // the caller's settings.
+    // about half the work and costs some satisfiable ones dearly, and no
+    // statistic tells the two apart early in the run, so the two modes take
+    // turns.
     Class {
         name: "constant-argument-applications",
         priority: 15,
         required: bit::CONSTAPP,
         forbidden: GENERAL_TRAITS | bit::ITEBOOL,
-        settings: KEEP,
+        settings: Settings {
+            portfolio: true,
+            ..KEEP
+        },
     },
 ];
 
@@ -236,6 +240,9 @@ pub(super) struct Routed {
     pub(super) search: CdclOptions,
     /// Race the two congruence modes ([`crate::cdcl::check_vc_cdcl_race`]).
     pub(super) race: bool,
+    /// Let the two congruence modes take turns
+    /// ([`crate::cdcl::check_vc_cdcl_portfolio`]).
+    pub(super) portfolio: bool,
 }
 
 /// How a check of `class` is decided under the caller's `options`. With
@@ -247,6 +254,7 @@ pub(super) fn route(class: &Class, options: &SmtOptions) -> Routed {
         route: Route::Search,
         search: options.search,
         race: options.race,
+        portfolio: false,
     };
     if !options.routing {
         return routed;
@@ -255,11 +263,9 @@ pub(super) fn route(class: &Class, options: &SmtOptions) -> Routed {
     routed.route = s.route;
     if let (Some(mode), false) = (s.congruence, options.pinned_congruence) {
         routed.search.congruence = mode;
-        if !options.pinned_escalation {
-            routed.search.escalate_after = s.escalate_after;
-        }
     }
     routed.race |= s.race_with_threads && options.parallel;
+    routed.portfolio = s.portfolio && !options.pinned_congruence && !routed.race;
     routed
 }
 

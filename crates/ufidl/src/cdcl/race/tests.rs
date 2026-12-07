@@ -238,11 +238,11 @@ fn each_arm_holds_half_of_the_learned_memory_ceiling() {
 
 #[test]
 fn a_panicking_arm_cancels_the_other() {
-    let other = AtomicBool::new(false);
+    let other = Control::new(None);
     let quiet = CancelOnPanic(&other);
     drop(quiet);
     assert!(
-        !other.load(Ordering::Relaxed),
+        !other.cancelled(),
         "an arm that ends normally cancels nothing"
     );
     let joined = thread::scope(|scope| {
@@ -254,5 +254,111 @@ fn a_panicking_arm_cancels_the_other() {
             .join()
     });
     assert!(joined.is_err());
-    assert!(other.load(Ordering::Relaxed));
+    assert!(other.cancelled());
+}
+
+#[test]
+fn the_schedule_probes_early_then_gives_complete_a_head_start_then_shares() {
+    let open = [true, true];
+    assert_eq!(next_arm([0, 0], open), 1);
+    assert_eq!(next_arm([0, PROBE - 1], open), 1);
+    assert_eq!(next_arm([0, PROBE], open), 0);
+    assert_eq!(next_arm([HEAD_START - 1, PROBE], open), 0);
+    // After the head start, early congruence does SHARE units for each.
+    assert_eq!(next_arm([HEAD_START + 10, PROBE], open), 1);
+    assert_eq!(next_arm([HEAD_START + 10, PROBE + 10 * SHARE - 1], open), 1);
+    assert_eq!(next_arm([HEAD_START + 10, PROBE + 10 * SHARE], open), 0);
+    // A closed arm never has the turn.
+    assert_eq!(next_arm([0, 0], [true, false]), 0);
+    assert_eq!(next_arm([u64::MAX, 0], [false, true]), 1);
+}
+
+#[test]
+fn reaching_the_shared_ceiling_drops_early_congruence() {
+    let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], 1000);
+    let work = |bytes| Work {
+        decisions: 0,
+        pivot_work: 0,
+        congruence_steps: 0,
+        learned: 0,
+        bytes,
+    };
+    assert!(!turns.start(1));
+    // Early congruence keeps its probe turn while under the ceiling.
+    assert!(!turns.turn(1, work(400)));
+    // Complete congruence's bytes bring the sum to the ceiling: early
+    // congruence is dropped and complete congruence keeps the turn.
+    turns.finish(1, false);
+    let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], 1000);
+    assert!(!turns.turn(1, work(400)));
+    {
+        let mut state = turns.lock();
+        state.holder = 0;
+    }
+    assert!(!turns.turn(0, work(600)));
+    assert!(!turns.lock().open[1]);
+    assert!(turns.turn(1, work(400)), "a dropped arm stops");
+    assert!(
+        !turns.turn(0, work(700)),
+        "complete congruence goes on alone"
+    );
+}
+
+/// Each arm's solo result under the portfolio's limits.
+fn alone(vc: &RefinementVc, i: usize) -> CheckResult {
+    let base = CdclOptions::default();
+    check_vc_cdcl_with(vc, limits(), arms(base)[i]).expect("solves")
+}
+
+#[test]
+fn a_portfolio_gives_the_answering_arm_its_solo_result_the_same_way_each_run() {
+    for vc in [pigeons(7, false), pigeons(6, true), hard_unless_early(11)] {
+        let (done, report) =
+            check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default()).expect("runs");
+        verify_result(&vc, &done).expect("certificate verifies");
+        let mode = report.answered.expect("an arm answers");
+        let i = usize::from(mode == CongruenceMode::Early);
+        assert_eq!(done, alone(&vc, i));
+        assert_eq!(report.arms[i], done.stats());
+        let (again, report_again) =
+            check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default()).expect("runs");
+        assert_eq!(
+            (again, report_again.answered, report_again.arms),
+            (done, report.answered, report.arms)
+        );
+    }
+}
+
+#[test]
+fn early_congruence_answering_in_its_probe_leaves_complete_congruence_unbuilt() {
+    let vc = hard_unless_early(11);
+    let (done, report) =
+        check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default()).expect("runs");
+    verify_result(&vc, &done).expect("certificate verifies");
+    assert_eq!(report.answered, Some(CongruenceMode::Early));
+    assert_eq!(report.arms[0], CheckStats::default(), "{report:?}");
+}
+
+#[test]
+fn a_portfolio_arm_at_a_limit_leaves_the_other_to_go_on() {
+    // Early congruence runs out of decisions in its probe on a pigeonhole
+    // it cannot refute quickly; complete congruence then answers alone.
+    let vc = pigeons(6, true);
+    let solo_complete = alone(&vc, 0);
+    let tight = SolveLimits {
+        max_branches: solo_complete.stats().branches_explored + 1,
+        ..limits()
+    };
+    let (done, report) = check_vc_cdcl_portfolio(&vc, tight, CdclOptions::default()).expect("runs");
+    verify_result(&vc, &done).expect("certificate verifies");
+    assert!(report.answered.is_some(), "{report:?}");
+    // An invalid input is an error, as for one search.
+    let invalid = RefinementVc {
+        terms: vec![TermDef::Zero],
+        assumptions: vec![Formula::Atom {
+            atom: Atom::Eq { lhs: 0, rhs: 9 },
+        }],
+        goal: Formula::False,
+    };
+    check_vc_cdcl_portfolio(&invalid, limits(), CdclOptions::default()).expect_err("invalid input");
 }

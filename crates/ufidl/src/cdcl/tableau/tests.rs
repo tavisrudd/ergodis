@@ -394,3 +394,125 @@ fn retraction_agrees_with_from_scratch_solves_under_random_backtracking() {
         "{sat} feasible, {unsat} infeasible"
     );
 }
+
+#[test]
+fn adding_a_scratch_row_agrees_with_the_operators_at_the_i64_limits() {
+    let n_terms = 12;
+    let mut table = AtomTable::new();
+    table.intern(diff(1, 2, 0));
+    let mut t = Tableau::new(n_terms, &table).expect("tableau");
+    let edges = [
+        1,
+        -1,
+        2,
+        -2,
+        3,
+        i64::MAX,
+        i64::MAX - 1,
+        i64::MIN,
+        i64::MIN + 1,
+        i64::MAX / 2 + 1,
+        i64::MIN / 2,
+        1 << 32,
+        -(1 << 32),
+    ];
+    let mut rng = XorShift(0x0add_5c7a_7c40_0001);
+    let pick = |rng: &mut XorShift| match rng.below(6) {
+        0..=2 => ExactRat::from_i64(edges[rng.below(edges.len() as u64) as usize]),
+        3 => ExactRat::from_i64(rng.below(9) as i64 + 1),
+        4 => ExactRat::from_ratio_i128(rng.below(7) as i128 + 1, 2 + rng.below(5) as i128),
+        _ => ExactRat::from_ratio_i128(i128::from(i64::MAX) * (2 + rng.below(3) as i128), 1),
+    };
+    // Cases the integer path must hand back to the operators, or handle.
+    let (mut product_overflow, mut sum_overflow, mut cancelled, mut fractional_old) = (0, 0, 0, 0);
+    for _ in 0..3000 {
+        let b = pick(&mut rng);
+        let mut scratch: Vec<(u32, ExactRat)> = Vec::new();
+        for c in 1..9 {
+            if rng.below(2) == 0 {
+                scratch.push((c, pick(&mut rng)));
+            }
+        }
+        let mut old: Vec<(u32, ExactRat)> = Vec::new();
+        for c in 1..9 {
+            match rng.below(4) {
+                0 => old.push((c, pick(&mut rng))),
+                // The exact negation of the incoming product: cancels to zero.
+                1 => {
+                    if let Some((_, s)) = scratch.iter().find(|(x, _)| *x == c) {
+                        old.push((c, -&(&b * s)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        // What the operators give, zeros dropped.
+        let mut expected: Vec<(u32, ExactRat)> = old.clone();
+        for (c, s) in &scratch {
+            let add = &b * s;
+            match expected.iter_mut().find(|(x, _)| x == c) {
+                Some((_, v)) => *v = &*v + &add,
+                None => expected.push((*c, add)),
+            }
+        }
+        expected.retain(|(_, v)| !v.is_zero());
+        expected.sort_by_key(|(c, _)| *c);
+        // Tally the cases this round reaches.
+        for (c, s) in &scratch {
+            let (Some(x), Some(y)) = (b.to_i64_exact(), s.to_i64_exact()) else {
+                continue;
+            };
+            let Some(p) = x.checked_mul(y) else {
+                product_overflow += 1;
+                continue;
+            };
+            if let Some((_, o)) = old.iter().find(|(x, _)| x == c) {
+                match o.to_i64_exact() {
+                    None => fractional_old += 1,
+                    Some(o) => match o.checked_add(p) {
+                        None => sum_overflow += 1,
+                        Some(0) => cancelled += 1,
+                        Some(_) => {}
+                    },
+                }
+            }
+        }
+        let r = t.rows.add(0, 16).expect("row");
+        for (c, v) in &old {
+            t.rows.push(r, *c, v.clone()).expect("entry");
+        }
+        t.scratch_cols.clear();
+        t.scratch_coeffs.clear();
+        for (c, s) in &scratch {
+            t.scratch_cols.push(*c);
+            t.scratch_coeffs.push(s.clone());
+        }
+        t.add_scratch(r, &b).expect("within width");
+        let mut got: Vec<(u32, ExactRat)> = t
+            .rows
+            .cols(r)
+            .iter()
+            .zip(t.rows.coeffs(r))
+            .map(|(&c, v)| (c, v.clone()))
+            .collect();
+        got.sort_by_key(|(c, _)| *c);
+        assert_eq!(got, expected, "b {b:?}, scratch {scratch:?}, old {old:?}");
+    }
+    assert!(product_overflow > 0 && sum_overflow > 0 && cancelled > 0 && fractional_old > 0);
+}
+
+#[test]
+fn pivot_work_counts_rewritten_entries_only_when_pivoting() {
+    // `x1 + x2 >= 5` and `x1 + x3 <= 100`: the first needs a pivot on a
+    // column the second row also holds.
+    let le = |terms: Vec<(u32, i64)>, bound| Atom::LinearLe { terms, bound };
+    let mut table = AtomTable::new();
+    let goal = table.intern(le(vec![(1, -1), (2, -1)], -5));
+    let other = table.intern(le(vec![(1, 1), (3, 1)], 100));
+    let mut t = Tableau::new(4, &table).expect("tableau");
+    assert!(run(&mut t, &[other], usize::MAX).is_none());
+    assert_eq!(t.pivot_work(), 0, "a satisfied bound needs no pivot");
+    assert!(run(&mut t, &[other, goal], 1).is_none());
+    // The pivot row has two entries, and at least the pivot row is written.
+    assert!(t.pivot_work() >= 2, "{}", t.pivot_work());
+}

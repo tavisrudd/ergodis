@@ -1154,23 +1154,7 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
             std::mem::discriminant(&early),
             "round {round}: {cdcl:?} vs early congruence {early:?}"
         );
-        // Complete congruence that switches to early at its first restart.
-        let escalating = CdclOptions {
-            escalate_after: Some(round % 2),
-            ..CdclOptions::default()
-        };
-        let escalated = check_vc_cdcl_with(
-            &vc,
-            SolveLimits::governed_with(Some(1 << 30), None),
-            escalating,
-        )
-        .expect("escalating search solves");
-        assert_eq!(
-            std::mem::discriminant(&cdcl),
-            std::mem::discriminant(&escalated),
-            "round {round}: {cdcl:?} vs escalated {escalated:?}"
-        );
-        for res in [&cdcl, &early, &escalated, &split] {
+        for res in [&cdcl, &early, &split] {
             if !matches!(res, CheckResult::BudgetExceeded { .. }) {
                 verify_result(&vc, res)
                     .unwrap_or_else(|e| panic!("round {round}: {e:?} for {res:?}"));
@@ -1306,7 +1290,6 @@ fn a_theory_conflict_backjumps_one_level_below_its_top() {
 const EARLY: CdclOptions = CdclOptions {
     congruence: CongruenceMode::Early,
     seed: 0,
-    escalate_after: None,
 };
 
 /// Applications over six variables with shared and nested arguments, and
@@ -1777,8 +1760,9 @@ fn seeds_change_the_path_and_not_the_answer() {
 fn a_set_cancel_flag_stops_the_search_like_a_passed_deadline() {
     let vc = pigeons(7, false);
     let limits = SolveLimits::governed_with(Some(1 << 30), None);
-    let cancel = AtomicBool::new(true);
-    let run = |cancel| solo(&vc, limits, CdclOptions::default(), cancel).expect("runs");
+    let cancel = Control::new(None);
+    cancel.cancel();
+    let run = |control| solo(&vc, limits, CdclOptions::default(), control).expect("runs");
     let stopped = run(Some(&cancel));
     let CheckResult::BudgetExceeded { stats } = stopped else {
         panic!("a cancelled search must stop: {stopped:?}");
@@ -1790,38 +1774,5 @@ fn a_set_cancel_flag_stops_the_search_like_a_passed_deadline() {
     // Cancellation is seen at the first complete assignment or after one
     // stride of learned clauses, long before the search ends.
     assert!(stats.branches_explored < full.branches_explored / 4);
-    cancel.store(false, Ordering::Relaxed);
-    assert_eq!(run(Some(&cancel)), whole);
-}
-
-#[test]
-fn complete_congruence_switches_to_early_and_keeps_its_answer() {
-    let vc = pigeons(6, true);
-    let limits = SolveLimits::governed_with(Some(1 << 30), None);
-    let run = |escalate_after| {
-        let options = CdclOptions {
-            escalate_after,
-            ..CdclOptions::default()
-        };
-        let res = check_vc_cdcl_with(&vc, limits, options).expect("solves");
-        verify_result(&vc, &res).expect("certificate verifies");
-        assert!(matches!(res, CheckResult::Valid { .. }), "{res:?}");
-        res.stats()
-    };
-    let complete = run(None);
-    // A threshold the run never reaches leaves its path unchanged.
-    assert_eq!(run(Some(u32::MAX)), complete);
-    // Switching at the first restart changes the path; early congruence
-    // takes congruence steps the complete checks did not.
-    let switched = run(Some(0));
-    assert_ne!(switched, complete);
-    // Early mode ignores the threshold.
-    let early = |escalate_after| {
-        let options = CdclOptions {
-            escalate_after,
-            ..EARLY
-        };
-        check_vc_cdcl_with(&vc, limits, options).expect("solves")
-    };
-    assert_eq!(early(Some(0)), early(None));
+    assert_eq!(run(Some(&Control::new(None))), whole);
 }

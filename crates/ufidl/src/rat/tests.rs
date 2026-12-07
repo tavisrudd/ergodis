@@ -49,6 +49,51 @@ fn big_cmp_int_agrees_with_the_cross_product_and_does_not_allocate() {
 }
 
 #[test]
+fn integer_conversion_and_the_i64_path_agree_with_the_operators() {
+    let mut rng = XorShift(0x51a1_1e57_0000_0001);
+    let edges = [
+        0,
+        1,
+        -1,
+        2,
+        -2,
+        i64::MAX,
+        i64::MAX - 1,
+        i64::MIN,
+        i64::MIN + 1,
+        i64::MAX / 2 + 1,
+        i64::MIN / 2,
+        1 << 32,
+        -(1 << 32),
+    ];
+    for _ in 0..4000 {
+        let pick = |rng: &mut XorShift| match rng.below(5) {
+            0 => ExactRat::from_i64(edges[rng.below(edges.len() as u64) as usize]),
+            1 => ExactRat::from_i64(rng.next() as i64),
+            2 => ExactRat::from_i64(rng.below(41) as i64 - 20),
+            3 => ExactRat::from_ratio_i128(rng.below(41) as i128 - 20, 1 + rng.below(6) as i128),
+            _ => ExactRat::from_big(random_big(rng, 2), BigInt::one()),
+        };
+        let (x, y) = (pick(&mut rng), pick(&mut rng));
+        for v in [&x, &y] {
+            // The reference: an integer whose numerator fits `i64`.
+            let (num, den) = v.as_big_pair();
+            let expected = if den.is_one() { num.to_i64() } else { None };
+            assert_eq!(v.to_i64_exact(), expected, "{v:?}");
+        }
+        // The tableau's integer path: `i64` product and sum where they fit.
+        if let (Some(a), Some(b)) = (x.to_i64_exact(), y.to_i64_exact()) {
+            if let Some(p) = a.checked_mul(b) {
+                assert_eq!(ExactRat::from_i64(p), &x * &y);
+            }
+            if let Some(s) = a.checked_add(b) {
+                assert_eq!(ExactRat::from_i64(s), &x + &y);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_gcd_of_two_to_the_63_keeps_the_sign() {
     // `1/2^63 * i64::MIN` and `(-1/2^63) / (1/2^63)` are both -1; the
     // reduced numerator `i64::MIN / 2^63` must not be read through an `i64`

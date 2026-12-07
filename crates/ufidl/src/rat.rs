@@ -164,13 +164,14 @@ impl ExactRat {
         }
     }
 
+    /// The value when it is an integer that fits `i64`. Every constructor
+    /// leaves values canonical, with the wide form only for values that do
+    /// not fit the `i64` form, so only an `i64`-form integer can answer.
+    #[inline]
     pub fn to_i64_exact(&self) -> Option<i64> {
-        if !self.is_integer() {
-            return None;
-        }
-        match &self.0 {
-            Repr::Small { num, .. } => Some(*num),
-            Repr::Big { num, .. } => num.to_i64(),
+        match self.0 {
+            Repr::Small { num, den: 1 } => Some(num),
+            _ => None,
         }
     }
 

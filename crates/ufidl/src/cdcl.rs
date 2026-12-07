@@ -11,7 +11,6 @@ use crate::contract::{
 };
 use crate::solver::{SolveLimits, DEADLINE_STRIDE};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 mod clauses;
 mod congruence;
@@ -22,7 +21,9 @@ mod tableau;
 use clauses::{ClauseArena, ClauseRef, ClauseTrace};
 use congruence::EqualityGraph;
 use order::{luby, VarOrder, RESTART_UNIT};
+pub(crate) use race::check_vc_cdcl_portfolio;
 pub use race::{check_vc_cdcl_race, RaceReport};
+use race::{Control, Work};
 use signature::Signatures;
 use tableau::{Conflict, Stop, Tableau};
 
@@ -600,12 +601,6 @@ pub struct CdclOptions {
     /// Seed of the decision order: it breaks ties between variables of
     /// equal activity. Seed 0 breaks them by variable index.
     pub seed: u64,
-    /// With [`CongruenceMode::Complete`]: switch to early congruence at
-    /// the first restart after this many conflicts were found at complete
-    /// assignments, keeping every learned clause. Such conflicts are what
-    /// early congruence finds sooner, so their count measures what the
-    /// switch can buy. `None` never switches; ignored in early mode.
-    pub escalate_after: Option<u32>,
 }
 
 /// Decide a [`RefinementVc`] as [`check_vc_cdcl_with`] does with the default
@@ -625,15 +620,17 @@ pub fn check_vc_cdcl_with(
     solo(vc, limits, options, None)
 }
 
-/// One search from setup to its answer or limit. A set `cancel` flag ends
-/// it as a passed deadline does and is read where the deadline is; a
+/// One search from setup to its answer or limit. A `control`'s cancel flag
+/// ends it as a passed deadline does and is read where the deadline is; a
 /// cancelled search reports [`CheckResult::BudgetExceeded`], as one past
 /// its deadline does, and the caller that set the flag knows which it was.
+/// A control that takes turns with another search is offered the turn at
+/// each restart.
 fn solo(
     vc: &RefinementVc,
     limits: SolveLimits,
     options: CdclOptions,
-    cancel: Option<&AtomicBool>,
+    control: Option<&Control<'_>>,
 ) -> Result<CheckResult, UfidlError> {
     vc.validate()?;
     let n_terms = vc.terms.len();
@@ -661,8 +658,7 @@ fn solo(
     let Ok(mut theory) = Tableau::new(n_terms, &table) else {
         return Ok(CheckResult::BudgetExceeded { stats });
     };
-    // The congruence mode is chosen here; complete mode may switch to early
-    // once, at a restart (`CdclOptions::escalate_after`).
+    // The congruence mode is chosen here, once for the run.
     let mut euf = Euf::new(vc, &table, options.congruence);
     let mut tracked_bytes = 0;
     if let Congruence::Early(kept) = &mut euf.closure {
@@ -670,15 +666,9 @@ fn solo(
     }
     let mut theory_lemmas: Vec<TheoryLemma> = Vec::new();
     let mut splits: Vec<SplitKind> = Vec::new();
-    let mut governor = Governor::new(limits, cancel);
+    let mut governor = Governor::new(limits, control);
     let mut restarts = 0u32;
     let mut conflicts_to_restart = RESTART_UNIT;
-    // Conflicts at complete assignments still to be found before the run
-    // switches to early congruence at its next restart.
-    let mut escalate_in = match options.congruence {
-        CongruenceMode::Complete => options.escalate_after,
-        CongruenceMode::Early => None,
-    };
 
     for c in init_clauses {
         match cdcl.add_clause(c) {
@@ -793,20 +783,19 @@ fn solo(
             restarts += 1;
             conflicts_to_restart = luby(restarts) * RESTART_UNIT;
             cdcl.backjump(0);
-            if escalate_in == Some(0) {
-                escalate_in = None;
-                // Complete mode retracts its congruence equalities after
-                // each check, so the tableau holds only the trail's bounds;
-                // the new closure reads the whole trail at its first step.
-                let mut kept = Closure::<true>::new(vc, &mut euf.sigs, 0);
-                let bytes = kept.track(&table);
-                euf.closure = Congruence::Early(kept);
-                if governor.charge(bytes) {
+            // A search that takes turns with another offers the turn here,
+            // at level 0, and goes on when it has the turn again.
+            if let Some(control) = governor.control {
+                let work = Work {
+                    decisions: stats.branches_explored,
+                    pivot_work: theory.pivot_work(),
+                    congruence_steps: stats.congruence_steps,
+                    learned: governor.learned,
+                    bytes: governor.bytes,
+                };
+                if control.turn(work) {
                     return Ok(CheckResult::BudgetExceeded { stats });
                 }
-                // Propagate and let the new closure read the trail before
-                // any decision or complete check.
-                continue;
             }
         }
 
@@ -848,9 +837,6 @@ fn solo(
                 lemma,
             } => {
                 conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
-                if let Some(n) = &mut escalate_in {
-                    *n = n.saturating_sub(1);
-                }
                 match learn_theory_conflict(
                     &mut cdcl,
                     &mut governor,
@@ -1073,31 +1059,31 @@ fn lemma_bytes(lemma: &TheoryLemma) -> usize {
 
 /// Learned-memory ceiling and deadline from [`SolveLimits`], charged when a
 /// clause or lemma is learned and checked before each theory check, never
-/// inside propagation. A cancel flag, when there is one, is read wherever
-/// the deadline is.
+/// inside propagation. A control's cancel flag, when there is one, is read
+/// wherever the deadline is.
 struct Governor<'a> {
     bytes: u64,
     max_bytes: u64,
     learned: u32,
     deadline: Option<std::time::Instant>,
-    cancel: Option<&'a AtomicBool>,
+    control: Option<&'a Control<'a>>,
 }
 
 impl<'a> Governor<'a> {
-    fn new(limits: SolveLimits, cancel: Option<&'a AtomicBool>) -> Self {
+    fn new(limits: SolveLimits, control: Option<&'a Control<'a>>) -> Self {
         Self {
             bytes: 0,
             max_bytes: limits.max_learned_bytes,
             learned: 0,
             deadline: limits.deadline,
-            cancel,
+            control,
         }
     }
 
     /// Whether the search was cancelled or the deadline has passed. A
     /// cancellation only has to be seen eventually, so the load is relaxed.
     fn expired(&self) -> bool {
-        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+        self.control.is_some_and(Control::cancelled)
             || self
                 .deadline
                 .is_some_and(|d| std::time::Instant::now() >= d)
