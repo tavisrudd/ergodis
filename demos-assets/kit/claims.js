@@ -60,6 +60,8 @@ const GROUPS = {
   'datalog:closure': {family: 'datalog', title: 'Every transitive dependency of every package', problem: 'the transitive dependencies of every package', clock: 'process'},
   'datalog:access': {family: 'access', title: 'Access audit as the organisation grows, timed from process start', problem: 'who can reach each system through nested groups', clock: 'process'},
   'access:access': {family: 'access', title: 'Access audit as the organisation grows', problem: 'who can reach each system through nested groups'},
+  'smt:qf-uflia': {family: 'smt', title: 'SMT-LIB QF_UFLIA against Z3, by benchmark family', problem: 'every file of the SMT-LIB 2025 QF_UFLIA set, decided with a checked certificate', unit: 'families'},
+  'smt:qf-uflia-par2': {family: 'smt', title: 'SMT-LIB QF_UFLIA penalized average runtime (PAR-2), all 659 files', problem: 'penalized average runtime across all 659 SMT-LIB 2025 QF_UFLIA files, counting every timeout or refusal as 20 s', unit: 'rows'},
 };
 
 export const FAMILIES = [
@@ -68,6 +70,7 @@ export const FAMILIES = [
   {id: 'budgets', title: 'Rollout schedules for every runner and slot budget'},
   {id: 'datalog', title: 'Positive Datalog over graphs'},
   {id: 'access', title: 'Access audit'},
+  {id: 'smt', title: 'SMT-LIB formulas'},
 ];
 
 const Z3_SLUGS = {'Applications, one cold query': 'applications-cold', 'Applications, eight queries per process': 'applications-batch', 'Repeated and graded choices, one cold query': 'weighted-choices'};
@@ -190,6 +193,36 @@ function normaliseZ3(data) {
   });
 }
 
+// SMT-LIB QF_UFLIA benchmark family groups: decided-file geometric means with
+// 95% confidence intervals, plus PAR-2 across all 659 files (20 s penalty for
+// timeouts and refusals). Z3 at default options is drawn as an unranked reference.
+function normaliseSmt(data) {
+  const arm = (id, label, a, reference = false) => ({id, label, status: a?.status ?? 'ok', ms: a?.ms, interval: a?.interval, note: a?.note, reference, checking: a?.checking_ms_separate});
+  const mapRows = rows => (rows ?? []).map(r => ({label: r.label, human: r.label, files: r.files, both: r.both, arms: [
+    arm('ergodis', 'Ergodis', r.ergodis),
+    arm('z3', 'Z3, proofs on', r.z3),
+    ...(r.z3_default ? [arm('z3_default', 'Z3 at default options', r.z3_default, true)] : []),
+  ]}));
+  const groups = [];
+  if (data.rows?.length) {
+    const key = 'smt:qf-uflia', m = meta(key);
+    groups.push({
+      key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'mean', interval: '95% confidence interval',
+      note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
+      rows: mapRows(data.rows),
+    });
+  }
+  if (data.par2_rows?.length) {
+    const key = 'smt:qf-uflia-par2', m = meta(key);
+    groups.push({
+      key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'PAR-2', interval: null,
+      note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
+      rows: mapRows(data.par2_rows),
+    });
+  }
+  return groups;
+}
+
 const SCALING_ARMS = {
   one: {ergodis: 'Ergodis', souffle_1: 'Soufflé 2.5, one thread', duckdb_1: 'DuckDB, one thread', z3: 'Z3 Datalog, one thread', lower_bound: 'Hand-written C search, one thread', ergodis_proof: 'Ergodis with complete proofs'},
   best: {ergodis_n: 'Ergodis', souffle_n: 'Soufflé 2.5', duckdb_n: 'DuckDB', ergodis_proof_n: 'Ergodis with complete proofs'},
@@ -230,6 +263,7 @@ export const BENCHMARK_ORDER = [
   'matched:precedence-budget-grid',
   'matched:datalog-z3', 'matched:datalog-threads', 'datalog:blast', 'datalog:blast_mid', 'datalog:closure',
   'matched:access-complete-proofs', 'access:access',
+  'smt:qf-uflia', 'smt:qf-uflia-par2',
 ];
 
 /** Outcome counts over every comparison the Benchmarks page shows, and the
@@ -253,6 +287,7 @@ export async function loadComparisons() {
     ['matched-z3-comparisons.json', normaliseZ3],
     ['datalog-scaling.json', d => scalingGroups(d, 'datalog', 'mean')],
     ['access-operation-comparison.json', d => scalingGroups(d, 'access', 'median')],
+    ['smtlib-z3-comparison.json', normaliseSmt],
   ];
   const settled = await Promise.allSettled(sources.map(([name, fn]) => fetchJson(name).then(fn)));
   const groups = [];
@@ -341,7 +376,9 @@ export function rowVerdict(c, group) {
     case 'loss': return `<strong>${name}${name.includes(',') ? ',' : ''} is ${formatRatio(c.ratio)} faster</strong> than Ergodis: ${formatMs(c.best.ms)} against ${formatMs(c.ours.ms)}.`;
     case 'level': return `<strong>Level with ${name}</strong>: ${formatMs(c.ours.ms)} against ${formatMs(c.best.ms)}, and the measured spreads overlap, so neither ${stat} is a clear win.`;
     case 'only': return `<strong>Only Ergodis finished</strong>, in ${formatMs(c.ours.ms)}.`;
-    case 'behind': return `<strong>Ergodis did not finish</strong>; ${name} took ${formatMs(c.best.ms)}.`;
+    case 'behind': return c.ours?.status === 'refused'
+      ? `<strong>Ergodis refused</strong> (${escape(c.ours.note || 'unsupported input')}); ${name} took ${formatMs(c.best.ms)}.`
+      : `<strong>Ergodis did not finish</strong>; ${name} took ${formatMs(c.best.ms)}.`;
     default: {
       if (!c.ours?.budgets) return 'No completed comparison on this input.';
       const rival = c.rivals.filter(a => a.budgets).sort((a, b) => b.budgets[1] - a.budgets[1])[0];
@@ -354,18 +391,23 @@ export function rowVerdict(c, group) {
 export function groupVerdict(group) {
   const s = summariseGroup(group);
   const n = group.rows.length;
+  const plural = group.unit ?? 'inputs';
+  const singular = plural === 'families' ? 'family' : plural === 'rows' ? 'row' : 'input';
   const parts = [];
-  if (s.wins.length) parts.push(`faster on ${s.wins.length === n ? (n === 1 ? 'the input' : `all ${spell(n)} inputs`) : `${spell(s.wins.length)}`} (${ratioRange(s.winRange)})`);
+  if (s.wins.length) parts.push(`faster on ${s.wins.length === n ? (n === 1 ? `the ${singular}` : `all ${spell(n)} ${plural}`) : `${spell(s.wins.length)}`} (${ratioRange(s.winRange)})`);
   if (s.only.length) parts.push(`the only finisher on ${spell(s.only.length)}`);
   if (s.level.length) parts.push(`level on ${spell(s.level.length)}`);
   if (s.losses.length) parts.push(`slower on ${spell(s.losses.length)} (${ratioRange(s.lossRange)} behind)`);
-  if (s.behind.length) parts.push(`unfinished on ${spell(s.behind.length)}`);
+  if (s.behind.length) {
+    const allRefused = s.behind.every(r => r.ours?.status === 'refused');
+    parts.push(`${allRefused ? 'refused' : 'unfinished'} on ${spell(s.behind.length)}`);
+  }
   if (!parts.length) return 'No completed comparison.';
   if (n === 1) return rowVerdict(s.results[0], group);
   if (s.wins.length === n) return `Ergodis is ${parts[0]}.`;
   const list = parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
   const none = s.none.length ? ` On ${spell(s.none.length)}, no solver completed.` : '';
-  return `Across ${spell(n)} inputs, Ergodis is ${list}.${none}`;
+  return `Across ${spell(n)} ${plural}, Ergodis is ${list}.${none}`;
 }
 
 function claimRow(group, wanted) {

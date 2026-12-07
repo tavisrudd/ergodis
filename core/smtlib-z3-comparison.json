@@ -1,0 +1,311 @@
+{
+  "schema": "smt-compare-page.v1",
+  "evidence": "evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl",
+  "raw_sha256": "17f9fc8521557a659e47b151af472ac70163e2ea971fa61c0628854e5cbe637b",
+  "ergodis_revision": "85750c4a",
+  "z3_version": "Z3 version 4.16.0 - 64 bit",
+  "files": 659,
+  "ergodis_decided": 577,
+  "z3_proofs_decided": 606,
+  "z3_default_decided": 614,
+  "rounds": 3,
+  "limit_s": 10.0,
+  "note": "SMT-LIB 2025 non-incremental QF_UFLIA (659 files, 3 rotated rounds, 10 s wall limit, CPU 3). Ergodis solves to an in-memory certificate (checked separately, all 577 accepted); Z3 runs with proofs on, and at default options as an unranked reference.",
+  "rows": [
+    {
+      "label": "TwoSquares (21 files)",
+      "family": "TwoSquares",
+      "files": 21,
+      "both": 21,
+      "ergodis_decided": 21,
+      "z3_decided": 21,
+      "ergodis": {
+        "ms": 0.07023408083464416,
+        "median_ms": 0.066584,
+        "interval": [
+          0.06618365603610825,
+          0.07488442722699265
+        ],
+        "checking_ms_separate": 0.007123
+      },
+      "z3": {
+        "ms": 0.23904997939450764,
+        "median_ms": 0.449256,
+        "interval": [
+          0.14824827686067382,
+          0.3629113422682892
+        ]
+      },
+      "z3_default": {
+        "ms": 0.2224361976801465,
+        "median_ms": 0.43587200000000004,
+        "interval": [
+          0.13478697740104612,
+          0.3643308195587124
+        ]
+      }
+    },
+    {
+      "label": "Wisa (223 files)",
+      "family": "Wisa",
+      "files": 223,
+      "both": 223,
+      "ergodis_decided": 223,
+      "z3_decided": 223,
+      "ergodis": {
+        "ms": 1.6436840188964572,
+        "median_ms": 1.69688,
+        "interval": [
+          1.456253718318329,
+          1.8578763769932682
+        ],
+        "checking_ms_separate": 0.016561
+      },
+      "z3": {
+        "ms": 5.759102025761269,
+        "median_ms": 5.095728,
+        "interval": [
+          5.291924593304766,
+          6.275522719226802
+        ]
+      },
+      "z3_default": {
+        "ms": 3.503991697963386,
+        "median_ms": 3.594693,
+        "interval": [
+          3.1936047043502214,
+          3.8561103287339544
+        ]
+      }
+    },
+    {
+      "label": "wisas (102 of 108 decided)",
+      "family": "wisas",
+      "files": 108,
+      "both": 102,
+      "ergodis_decided": 102,
+      "z3_decided": 107,
+      "ergodis": {
+        "ms": 12.827499578374832,
+        "median_ms": 10.579556,
+        "interval": [
+          8.442747494830845,
+          19.89682303905142
+        ],
+        "checking_ms_separate": 0.031419
+      },
+      "z3": {
+        "ms": 11.137203002300605,
+        "median_ms": 6.319155,
+        "interval": [
+          8.367143392709936,
+          15.433382887682733
+        ]
+      },
+      "z3_default": {
+        "ms": 15.783577801305363,
+        "median_ms": 8.944332,
+        "interval": [
+          11.09841769153091,
+          22.587780226174885
+        ]
+      }
+    },
+    {
+      "label": "Hash (198 files)",
+      "family": "Hash",
+      "files": 198,
+      "both": 198,
+      "ergodis_decided": 198,
+      "z3_decided": 198,
+      "ergodis": {
+        "ms": 1.4716081471722957,
+        "median_ms": 4.389874,
+        "interval": [
+          0.8911582228349039,
+          2.4635149359537247
+        ],
+        "checking_ms_separate": 0.019146
+      },
+      "z3": {
+        "ms": 1.3059329769826131,
+        "median_ms": 1.8315,
+        "interval": [
+          1.0922540837954733,
+          1.5677760698706809
+        ]
+      },
+      "z3_default": {
+        "ms": 0.8983375964676228,
+        "median_ms": 1.563682,
+        "interval": [
+          0.7164509462919043,
+          1.1148279024610712
+        ]
+      }
+    },
+    {
+      "label": "EufLaArithmetic (33 files)",
+      "family": "EufLaArithmetic",
+      "files": 33,
+      "both": 33,
+      "ergodis_decided": 33,
+      "z3_decided": 33,
+      "ergodis": {
+        "ms": 129.5074336442221,
+        "median_ms": 142.228241,
+        "interval": [
+          74.38882007526033,
+          226.4163422110859
+        ],
+        "checking_ms_separate": 35.25069
+      },
+      "z3": {
+        "ms": 11.151007186060358,
+        "median_ms": 9.630764,
+        "interval": [
+          7.8927730037271795,
+          15.495699841834028
+        ]
+      },
+      "z3_default": {
+        "ms": 7.896712048495774,
+        "median_ms": 6.498711,
+        "interval": [
+          5.690385423978903,
+          11.045448006280175
+        ]
+      }
+    },
+    {
+      "label": "Certora (all 76 refused)",
+      "family": "Certora",
+      "files": 76,
+      "both": 0,
+      "ergodis_decided": 0,
+      "z3_decided": 24,
+      "ergodis": {
+        "status": "refused",
+        "note": "all 76 files refused before search (integer literals exceed 64 bits)"
+      },
+      "z3": {
+        "ms": 976.5454772544533,
+        "median_ms": 1786.673318,
+        "interval": [
+          422.63590951898044,
+          2135.7154688987616
+        ],
+        "note": "decided 24 of 76 within 10 s"
+      },
+      "z3_default": {
+        "ms": 1050.159758368827,
+        "median_ms": 2040.24174,
+        "interval": [
+          529.8853751578928,
+          2085.1725445765305
+        ],
+        "note": "decided 32 of 76 within 10 s"
+      }
+    }
+  ],
+  "par2_rows": [
+    {
+      "label": "TwoSquares (21 files)",
+      "family": "TwoSquares",
+      "files": 21,
+      "ergodis": {
+        "ms": 0.071
+      },
+      "z3": {
+        "ms": 0.3515
+      },
+      "z3_default": {
+        "ms": 0.345
+      }
+    },
+    {
+      "label": "Wisa (223 files)",
+      "family": "Wisa",
+      "files": 223,
+      "ergodis": {
+        "ms": 2.5917
+      },
+      "z3": {
+        "ms": 7.2425
+      },
+      "z3_default": {
+        "ms": 4.609
+      }
+    },
+    {
+      "label": "wisas (108 files)",
+      "family": "wisas",
+      "files": 108,
+      "ergodis": {
+        "ms": 1315.7865
+      },
+      "z3": {
+        "ms": 382.5632
+      },
+      "z3_default": {
+        "ms": 349.3452
+      }
+    },
+    {
+      "label": "Hash (198 files)",
+      "family": "Hash",
+      "files": 198,
+      "ergodis": {
+        "ms": 39.7415
+      },
+      "z3": {
+        "ms": 2.3887
+      },
+      "z3_default": {
+        "ms": 1.8977
+      }
+    },
+    {
+      "label": "EufLaArithmetic (33 files)",
+      "family": "EufLaArithmetic",
+      "files": 33,
+      "ergodis": {
+        "ms": 382.4657
+      },
+      "z3": {
+        "ms": 17.8628
+      },
+      "z3_default": {
+        "ms": 12.3565
+      }
+    },
+    {
+      "label": "Certora (76 files)",
+      "family": "Certora",
+      "files": 76,
+      "ergodis": {
+        "ms": 20000.0
+      },
+      "z3": {
+        "ms": 14664.3291
+      },
+      "z3_default": {
+        "ms": 12803.1105
+      }
+    },
+    {
+      "label": "All 659 files",
+      "family": "All",
+      "files": 659,
+      "ergodis": {
+        "ms": 2554.1344
+      },
+      "z3": {
+        "ms": 1757.9526
+      },
+      "z3_default": {
+        "ms": 1536.5466
+      }
+    }
+  ]
+}

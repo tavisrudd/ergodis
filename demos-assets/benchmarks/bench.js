@@ -31,6 +31,8 @@ const METHOD = {
   'datalog:closure': 'The query pairs every package with everything it depends on, directly or indirectly. Soufflé 2.5 is compiled ahead of time, and DuckDB answers with recursive SQL. Thread counts match the core-library group. Times are geometric means with 95% confidence intervals.',
   'matched:access-complete-proofs': 'Times come from seven rounds after loading. Ergodis time includes building a complete proof of every answer; the other engines return the answers only. Soufflé is compiled ahead of time. Independent checking is not included.',
   'access:access': 'Ergodis is drawn twice: once for answers only, and once with a complete proof of every answer. The fastest measured thread count is kept for each engine: Ergodis, Soufflé and DuckDB each tried 1 to 12 threads, with Soufflé as a serial build on one thread and a build compiled with -j above that. Times are medians with observed ranges.',
+  'smt:qf-uflia': 'Every file of the SMT-LIB 2025 non-incremental QF_UFLIA set (659 files in six families), three rotated rounds per file on one pinned CPU whose hyperthread sibling is idle, 10 s wall limit. Ergodis solves to an in-memory answer and certificate (independent checking timed separately, all 577 accepted in median 0.019 ms); dense binary SMT output is not yet implemented. Z3 4.16.0 runs with proofs on as the ranked comparator and at default options as an unranked reference. Times are geometric means over files both Ergodis and Z3 with proofs decide, with 95% bootstrap confidence intervals; Ergodis refuses all 76 Certora files before search because their integer literals exceed 64 bits.',
+  'smt:qf-uflia-par2': 'Penalized average runtime (PAR-2) across all 659 files of the same SMT-LIB 2025 QF_UFLIA run, counting every undecided or refused file as 20 s (twice the 10 s limit). This reflects both solve speed and coverage, including the 76 refused Certora files and five wisas timeouts on Ergodis.',
 };
 // Groups whose clock is not the page's boundary.
 const CLOCK = {
@@ -40,6 +42,7 @@ const FAMILY_INTRO = {
   datalog: 'These groups use positive Datalog: recursive rules without negation or aggregation, evaluated over generated graphs. Every engine returns the same answer. Only Ergodis also returns a certificate for the whole answer, which an independent checker accepts at every size; the other engines return the answer alone.',
   access: 'Only Ergodis can also return a complete proof of who can reach each system; where its time includes that proof, the group says so.',
   budgets: 'One preparation answers all 16 budgets of a schedule; a solver without it solves each budget in turn.',
+  smt: 'These groups come from the standard public SMT-LIB 2025 non-incremental QF_UFLIA benchmark set (659 files across six families), rather than inputs chosen for Ergodis. Across the 577 files both solvers decide, Ergodis is 1.38× faster overall by geometric mean and wins 344–254 head-to-head against Z3 4.16.0 with proofs on, with all 577 certificates independently verified (median check 0.019 ms). Z3 is faster on EufLaArithmetic and decides 24 Certora files that Ergodis refuses because their integers exceed 64 bits.',
 };
 // Groups whose Ergodis time includes work the other solvers do not do: what
 // Ergodis also does inside the timed region.
@@ -134,7 +137,7 @@ function annotation(c) {
     case 'loss': return [`${formatRatio(c.ratio)} slower`, `than ${vs}`];
     case 'level': return ['level', `with ${vs}`];
     case 'only': return ['only Ergodis', 'finished'];
-    case 'behind': return ['Ergodis', 'did not finish'];
+    case 'behind': return c.ours?.status === 'refused' ? ['Ergodis', 'refused'] : ['Ergodis', 'did not finish'];
     default: return ['no solver', 'completed'];
   }
 }
@@ -217,7 +220,7 @@ function table(group) {
     const a = row.arms.find(arm => nameOf(arm) === name);
     if (!a) return '<td>–</td>';
     if (measured(a)) return `<td class="num">${formatMs(a.ms)}${a.interval ? `<small>${formatMs(a.interval[0])}–${formatMs(a.interval[1])}</small>` : ''}${group.scaling && a.threads > 1 ? `<small>${spell(a.threads)} threads</small>` : ''}</td>`;
-    return `<td class="status">${escape(a.budgets ? `${a.budgets[1]} of 16 budgets proved` : a.status === 'bounded' ? 'no optimum within limit' : a.status === 'timeout' ? 'time limit' : a.status === 'oom' ? 'out of memory' : String(a.status).startsWith('not run') ? 'not run' : a.status)}</td>`;
+    return `<td class="status">${escape(a.budgets ? `${a.budgets[1]} of 16 budgets proved` : a.status === 'refused' ? 'refused (>64-bit)' : a.status === 'bounded' ? 'no optimum within limit' : a.status === 'timeout' ? 'time limit' : a.status === 'oom' ? 'out of memory' : String(a.status).startsWith('not run') ? 'not run' : a.status)}</td>`;
   };
   const verdict = c => annotation(c).join(' ');
   return `<div class="table-scroll"><table class="bench-table"><thead><tr><th>Input</th>${arms.map(n => `<th class="num">${escape(n)}</th>`).join('')}<th>Result</th></tr></thead><tbody>${group.rows.map(r => `<tr><td>${escape(r.human)}</td>${arms.map(n => cell(r, n)).join('')}<td>${escape(verdict(compareRow(r)))}</td></tr>`).join('')}</tbody></table></div>`;
@@ -325,18 +328,18 @@ function summary(shown) {
   for (const g of panels) for (const r of summariseGroup(g).results) {
     tally[r.outcome]++; byFamily.get(rowKey(g))[r.outcome]++; if (SPLIT.has(g.family)) byFamily.get(g.family)[r.outcome]++;
     const where = `${g.title}${g.scaling ? `, ${g.panelTitle.toLowerCase()}` : ''}`;
-    if (r.outcome === 'loss') losses.push({g, r, where});
+    if (r.outcome === 'loss' || r.outcome === 'behind') losses.push({g, r, where});
     if (r.outcome === 'level') levels.push({g, r, where});
   }
   const total = Object.values(tally).reduce((a, b) => a + b, 0);
-  const parts = [`faster on ${tally.win}`, tally.only && `the only solver to finish on ${tally.only}`, tally.level && `level on ${tally.level}`, `slower on ${tally.loss}`].filter(Boolean);
+  const parts = [`faster on ${tally.win}`, tally.only && `the only solver to finish on ${tally.only}`, tally.level && `level on ${tally.level}`, `slower on ${tally.loss}`, tally.behind && `refused or unfinished on ${tally.behind}`].filter(Boolean);
   const lead = `<p class="bench-lead">Across ${total} measured comparisons, Ergodis is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.${tally.none ? ` On ${spell(tally.none)}, no solver proved every budget.` : ''} Each input counts once per thread setting.</p>`;
   const rows = rowOrder.map(r => ({...r, t: byFamily.get(r.id)})).filter(({t}) => Object.values(t).some(Boolean));
   // Faster in green, only finisher in big bold green, level in blue, slower in red; zeros muted.
   const cell = (n, kind) => `<td class="num${n ? ` tally-${kind}` : ' tally-zero'}">${n}</td>`;
-  const tbl = `<div class="table-scroll"><table class="bench-table bench-tally"><thead><tr><th>Problem family</th><th class="num">Faster</th><th class="num">Only finisher</th><th class="num">Level</th><th class="num">Slower</th></tr></thead><tbody>${rows.map(({f, t, title, child}) => `<tr${child ? ' class="tally-child"' : ''}><td>${child ? escape(title) : `<a href="#family-${f.id}">${escape(title)}</a>`}</td>${cell(t.win, 'win')}${cell(t.only, 'only')}${cell(t.level, 'level')}${cell(t.loss, 'loss')}</tr>`).join('')}</tbody></table></div>`;
+  const tbl = `<div class="table-scroll"><table class="bench-table bench-tally"><thead><tr><th>Problem family</th><th class="num">Faster</th><th class="num">Only finisher</th><th class="num">Level</th><th class="num">Slower</th>${tally.behind ? '<th class="num">Refused</th>' : ''}</tr></thead><tbody>${rows.map(({f, t, title, child}) => `<tr${child ? ' class="tally-child"' : ''}><td>${child ? escape(title) : `<a href="#family-${f.id}">${escape(title)}</a>`}</td>${cell(t.win, 'win')}${cell(t.only, 'only')}${cell(t.level, 'level')}${cell(t.loss, 'loss')}${tally.behind ? cell(t.behind, 'loss') : ''}</tr>`).join('')}</tbody></table></div>`;
   const item = ({g, r, where}, text, follow = '') => `<li>${text} ${g.scaling ? 'at' : 'on'} ${escape(r.row.human.charAt(0).toLowerCase() + r.row.human.slice(1))} <a href="#${escape(g.anchor)}">(${escape(where)})</a>.${follow}</li>`;
-  const lossList = losses.length ? `<h3>Where it loses</h3><ul class="bench-losses">${losses.map(x => item(x, `${escape(x.r.best.label)}${x.r.best.label.includes(',') ? ',' : ''} is ${formatRatio(x.r.ratio)} faster`, withThreads(x.g, x.r.row))).join('')}</ul>` : '';
+  const lossList = losses.length ? `<h3>Where it loses</h3><ul class="bench-losses">${losses.map(x => x.r.outcome === 'behind' ? item(x, `Ergodis ${x.r.ours?.status === 'refused' ? 'refused' : 'did not finish'} while ${escape(x.r.best.label)} took ${formatMs(x.r.best.ms)}`) : item(x, `${escape(x.r.best.label)}${x.r.best.label.includes(',') ? ',' : ''} is ${formatRatio(x.r.ratio)} faster`, withThreads(x.g, x.r.row))).join('')}</ul>` : '';
   const levelList = levels.length ? `<h3>Level within the measured spread</h3><ul class="bench-losses">${levels.map(x => item(x, `Ergodis and ${escape(x.r.best.label)}: ${formatMs(x.r.ours.ms)} against ${formatMs(x.r.best.ms)}`)).join('')}</ul>` : '';
   return `<h2>Where Ergodis wins and where it loses</h2>${lead}${proofSummary(panels)}${tbl}${lossList}${levelList}`;
 }
