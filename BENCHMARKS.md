@@ -14,6 +14,7 @@ setup.
 - [Negative-control tier](#negative-control-tier)
 - [Datalog against Soufflé](#datalog-against-soufflé)
 - [Official MATA-corpus minimization](#official-mata-corpus-minimization)
+- [SMT-LIB QF_UFLIA against Z3](#smt-lib-qf_uflia-against-z3)
 - [A structured CNF instance, and the suite it was selected from](#a-structured-cnf-instance-and-the-suite-it-was-selected-from)
 - [Exact CSS distance on published quantum LDPC codes](#exact-css-distance-on-published-quantum-ldpc-codes)
 - [Bounded performance evidence](#bounded-performance-evidence)
@@ -58,6 +59,15 @@ solve-stage loss: 111.6 versus CP-SAT's 48.1 ms cold, and 114.4 versus
 The [Datalog comparisons](#datalog-against-soufflé)
 also retain memory, CPU and elapsed-time losses on several queries. Those
 specialized compiled controls have separate measurements from native Z3.
+
+On the SMT-LIB `QF_UFLIA` set, Z3 4.16.0 with proofs on is faster on
+EufLaArithmetic (geometric mean 11.6x faster, ratio 0.09x; 31 of 33 files) and
+on more files in Hash (127 of 198, ratio 0.89x) and `wisas` (57 of 107, ratio
+0.87x). Ergodis refuses all 76 Certora files before search because their
+integer literals exceed 64 bits (Z3 with proofs decides 24), does not finish
+five `wisas` files that Z3 decides within the 10 s limit, and reaches 2,497 MiB
+peak resident memory on its worst `wisas` file (median 4.9 MiB). See
+[the SMT-LIB comparison](#smt-lib-qf_uflia-against-z3).
 
 ## Application-example comparisons
 
@@ -2751,6 +2761,139 @@ scripts/mata-official-ab.sh MATA_ROOT NFA_BENCH_ROOT MATA_COMPARISON_ROOT
 The script checks all three pinned revisions, keeps derived DFAs and builds in
 the cache, and validates `evidence/mata-official-ab.json`, which records the
 full scope, hashes, state-stratified results, and limitations.
+
+## SMT-LIB QF_UFLIA against Z3
+
+`ergodis smt` decides quantifier-free formulas over uninterpreted functions
+and linear integer arithmetic (`QF_UFLIA`) and returns a certificate with each
+answer: a model for `sat`, a refutation for `unsat`. This comparison runs it
+against Z3 4.16.0 on every file of the SMT-LIB 2025 non-incremental
+`QF_UFLIA` benchmark set: 659 files in six families. Both solvers give the
+declared answer on every file they decide, with zero findings (no wrong
+answers, disagreements, crashes, or unstable files), and Ergodis's independent
+checker accepts all 577 certificates it returns.
+
+Ergodis decides 577 files, Z3 with proofs on decides 606, and Z3 at default
+options decides 614. Across the 577 files both Ergodis and Z3 with proofs
+decide, Ergodis is **1.38x faster** overall by geometric mean (median 2.39 ms
+versus 4.21 ms) and wins head-to-head on **344 versus 254** files (8 ties).
+Ergodis is substantially faster on TwoSquares (3.40x) and Wisa (3.50x), near
+parity on Hash (0.89x) and `wisas` (0.87x), and slower on EufLaArithmetic
+(0.09x). It refuses all 76 Certora files before search because they contain
+integer literals wider than 64 bits; Z3 with proofs decides 24 of them.
+
+### Results by family
+
+Times are medians over files both Ergodis and Z3 with proofs decide, in
+milliseconds. The ratio is the geometric mean over those files of Z3 proofs
+time divided by Ergodis time, so a value above one means Ergodis is faster. A
+file is a tie when the ranges of the two solvers' round times overlap. Z3 at
+default options is shown as an unranked reference.
+
+| Family          | Files | Ergodis decided | Z3 proofs decided | Both | Ergodis median | Z3 proofs median | Z3 default median | Z3 proofs / Ergodis | Ergodis faster | Z3 proofs faster | Tied |
+|-----------------|------:|----------------:|------------------:|-----:|---------------:|-----------------:|------------------:|--------------------:|---------------:|-----------------:|-----:|
+| TwoSquares      |    21 |              21 |                21 |   21 |       0.067 ms |         0.449 ms |          0.436 ms |               3.40x |             14 |                4 |    3 |
+| Wisa            |   223 |             223 |               223 |  223 |        1.70 ms |          5.10 ms |           3.59 ms |               3.50x |            212 |               11 |    0 |
+| `wisas`         |   108 |             102 |               107 |  102 |       10.80 ms |          6.35 ms |           9.89 ms |               0.87x |             47 |               57 |    3 |
+| Hash            |   198 |             198 |               198 |  198 |        4.48 ms |          1.84 ms |           1.58 ms |               0.89x |             69 |              127 |    2 |
+| EufLaArithmetic |    33 |              33 |                33 |   33 |         142 ms |          9.63 ms |           6.50 ms |               0.09x |              2 |               31 |    0 |
+| Certora         |    76 |               0 |                24 |    0 |              - |                - |          2,112 ms |                   - |              0 |               24 |    0 |
+| **All**         |   659 |             577 |               606 |  577 |        2.39 ms |          4.21 ms |           3.39 ms |               1.38x |            344 |              254 |    8 |
+
+Penalized average runtime (PAR-2) counts every undecided or refused file as
+twice the 10 s limit (20 s). Over all 659 files it is **2.554 s** for Ergodis
+versus **1.758 s** for Z3 with proofs on (1.537 s for Z3 at default options),
+dominated by the 76 refused Certora files (20.000 s per file on Ergodis versus
+14.664 s on Z3 with proofs).
+
+### Where Z3 is faster
+
+Z3 with proofs on is faster on 31 of 33 EufLaArithmetic files (geometric mean
+ratio 0.09x, roughly 11x faster), on 127 of 198 Hash files (ratio 0.89x), and
+on 57 of 107 decided `wisas` files (ratio 0.87x), including five `wisas` files
+that Ergodis does not finish within the 10 s limit. Ergodis refuses all 76
+Certora files before search; Z3 with proofs decides 24 and times out on 52
+within 10 s.
+
+Peak resident set size (RSS) across all 1,977 rounds: Ergodis median 4.9 MiB
+(5,048 KiB), maximum 2,497.4 MiB on `wisas`; Z3 with proofs median 27.5 MiB
+(28,206 KiB), maximum 508.1 MiB; Z3 at default options median 26.9 MiB
+(27,524 KiB), maximum 545.9 MiB.
+
+### Certificates and checking
+
+Ergodis's certificate is checked in a separate run of each file that any round
+decided, and an answer counts as decided only when that run accepts it.
+Checking accepted all 577 decided files in a median of **0.019 ms** per file
+(95th percentile 16.18 ms) and 1% of solve time overall; on EufLaArithmetic it
+is 26% of solve time (median 35.25 ms). Z3's proofs are not checked here.
+Dense binary SMT certificate output is not yet implemented, so this run
+measures the in-memory certificate boundary only.
+
+### Methodology
+
+Each file runs 3 rounds. A round runs three processes in rotated order, one at
+a time on CPU 3 (whose hyperthread sibling CPU 15 is idle): Ergodis, Z3 with
+proofs on, and Z3 at its default options. The harness runs on the remaining
+CPUs. Every process has the same 10 s wall limit from launch, and Ergodis also
+receives it as `--timeout`. A file counts as decided when most rounds decide
+it.
+
+The clocks start after each solver's runtime is loaded and the script is read:
+
+- Ergodis runs `ergodis smt --no-check --check-time`. Its clock covers solving
+  each `check-sat` to the in-memory answer and its model or refutation.
+  Reading, lowering and output are outside it, and checking is timed in a
+  separate checked run (20 s wall limit).
+- Z3 with proofs on is fed the script through a pipe after
+  `(set-option :produce-proofs true)`. Every command before a `check-sat` is
+  sent and acknowledged first; the clock runs from sending the `check-sat` to
+  reading its answer, including one pipe round trip. Rankings use this clock.
+- Z3 at its default options is timed the same way as an unranked reference.
+
+The host is an AMD Ryzen AI 9 HX 370 on Linux 7.2.14, measured on CPU 3 at the
+`performance` governor (max 5.16 GHz; 1-minute load median 1.86 across 1,977
+rounds, range 1.22 to 3.80). Ergodis is a release build of revision `85750c4a`
+(`rustc 1.95.0`); Z3 is `4.16.0` from the pinned Nix package set, with
+executable hashes recorded in the evidence header.
+
+A wrong answer, a disagreement between solvers, an answer that changes
+between rounds, a crash or a rejected certificate stops the run. None
+occurred.
+
+### What this comparison does not establish
+
+It covers one SMT-LIB logic (`QF_UFLIA`), non-incremental files, one thread
+per solver and one host. Z3 supports far more theories, quantifiers,
+incremental use and proof formats; none of that is measured here. The Ergodis
+clock ends at the in-memory certificate, while Z3's ends at its answer with
+its proof kept in memory, so the ranking compares the work each does to reach
+a proven answer rather than the cost of exporting it.
+
+### Replay
+
+The file list is `evidence/smt-qf-uflia-manifest.json`: paths relative to the
+release root, with the SHA-256 and declared status of each file, and the
+release record (Zenodo record 16740866, archive `QF_UFLIA.tar.zst` with its
+MD5 and SHA-256). Extract that archive under `<release-root>/non-incremental/`,
+build `ergodis` in release mode under the pinned Nix shell, and take Z3 from
+the same pinned package set with
+`nix build --inputs-from path:nix nixpkgs#z3`. Then run:
+
+```text
+python3 -I scripts/smtlib_z3_comparison.py compare \
+  --manifest evidence/smt-qf-uflia-manifest.json --root <release-root> \
+  --ergodis <release-ergodis> --ergodis-revision <revision> --z3 <z3-4.16.0> \
+  --cpu <cpu-with-idle-sibling> --timeout-s 10 --check-timeout-s 20 --rounds 3 \
+  --output <comparison.jsonl>
+python3 -I scripts/smtlib_z3_comparison.py summary <comparison.jsonl> --root <release-root>
+```
+
+`compare` resumes an interrupted run and refuses one whose manifest,
+executables, limits or harness have changed. The measured run is
+`evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl`, with its machine-readable
+summary in `evidence/smtlib-qf-uflia-z3-2026-12-07.json` and web page data
+generated by `scripts/smtlib_z3_page.py`.
 
 ## A structured CNF instance, and the suite it was selected from
 

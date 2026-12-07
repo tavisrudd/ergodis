@@ -118,14 +118,33 @@ listed implementations and controls, not Evolve's discovery cost.
 | GPU MDS checkpoint recovery | 10,000 shards, 64 failures | 0.462 ms | OR-Tools max-flow (58.7 ms) | 127x |
 | QC-LDPC failure search | lift 50,000, weight 4 | 2.55 ms | CryptoMiniSat XOR (712.1 ms) | 280x |
 | IBM gross code `[[144,12,12]]` | exact distance to weight 24 | 1.07 s (1t) / 243 ms (8t) | Gurobi 13.0.2 symmetry-broken MILP (3.78 s, 1t) | ~3.5x (1t) |
+| SMT-LIB `QF_UFLIA` (standard suite) | 577 decided of 659 files | 2.39 ms median (0.019 ms check) | Z3 4.16.0 proofs-on (4.21 ms median) | 1.38x geomean (3.50x Wisa, 3.40x TwoSquares) |
 
-**Where Ergodis loses:** On tightly contended single-budget schedules lacking
-reusable multi-budget structure (e.g., a 36-task contended DAG, 111.6 ms vs.
-CP-SAT's 48.1 ms), general CP-SAT wins; on several Datalog queries, Ergodis
-uses more peak resident memory than Soufflé because it retains witness columns
-for completeness certificates. See [BENCHMARKS.md](BENCHMARKS.md#where-it-loses)
-for all comparison tables (including Datalog vs. Soufflé and Z3), peak RSS,
-protocols, raw evidence links, and exact replay commands.
+**Standard SMT-LIB `QF_UFLIA` status:** On the full 659-file SMT-LIB 2025
+`QF_UFLIA` suite (10 s limit, 3 rotated rounds, in-memory certificate boundary),
+Ergodis decides 577 files with zero wrong answers and 577/577 independently
+verified certificates (median check 0.019 ms), winning 344–254 head-to-head
+against Z3 4.16.0 with proofs on (3.50x faster on Wisa, 3.40x on TwoSquares,
+and near parity on Hash at 0.89x and `wisas` at 0.87x).
+
+**Where Ergodis loses:**
+- **SMT-LIB `QF_UFLIA` gaps:** Z3 with proofs on is ~11x faster on
+  EufLaArithmetic (0.09x, 142 ms vs. 9.63 ms median) and decides 5 `wisas`
+  files where Ergodis times out; Ergodis also refuses all 76 Certora files
+  before search because their integer literals exceed 64 bits (Z3 decides 24),
+  leaving overall PAR-2 at 2.554 s vs. Z3's 1.758 s, and reaches 2.5 GiB peak
+  RSS on its worst `wisas` file (median 4.9 MiB vs. Z3's 27.5 MiB).
+- **Tightly contended single-budget schedules:** On problems lacking reusable
+  multi-budget structure (e.g., a 36-task contended DAG, 111.6 ms vs. CP-SAT's
+  48.1 ms), general CP-SAT wins.
+- **Datalog memory:** On several Datalog queries, Ergodis uses more peak
+  resident memory than Soufflé because it retains witness columns for
+  completeness certificates.
+
+See [BENCHMARKS.md](BENCHMARKS.md) (including [Where it loses](BENCHMARKS.md#where-it-loses)
+and [SMT-LIB QF_UFLIA against Z3](BENCHMARKS.md#smt-lib-qf_uflia-against-z3))
+for full tables, peak RSS, protocols, raw evidence links, and exact replay
+commands.
 
 ## Modes of use
 
