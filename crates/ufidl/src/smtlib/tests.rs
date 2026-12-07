@@ -82,7 +82,9 @@ fn learned_memory_ceiling_returns_unknown() {
         ..crate::SolveLimits::governed(None)
     };
     assert_eq!(
-        SmtSession::new(tight).run_script(script).expect("runs"),
+        SmtSession::new(SmtOptions::new(tight))
+            .run_script(script)
+            .expect("runs"),
         ["unknown"]
     );
     // No room for the formulas: refused before the search.
@@ -90,7 +92,7 @@ fn learned_memory_ceiling_returns_unknown() {
         max_learned_bytes: 1,
         ..crate::SolveLimits::governed(None)
     };
-    let e = SmtSession::new(none)
+    let e = SmtSession::new(SmtOptions::new(none))
         .run_script(script)
         .expect_err("over budget");
     assert!(
@@ -99,7 +101,9 @@ fn learned_memory_ceiling_returns_unknown() {
     );
     let governed = crate::SolveLimits::governed(None);
     assert_eq!(
-        SmtSession::new(governed).run_script(script).expect("runs"),
+        SmtSession::new(SmtOptions::new(governed))
+            .run_script(script)
+            .expect("runs"),
         ["unsat"]
     );
 }
@@ -404,40 +408,69 @@ fn a_passed_deadline_stops_reading_and_lowering() {
         deadline: Some(std::time::Instant::now()),
         ..crate::SolveLimits::default()
     };
-    let e = SmtSession::new(past)
+    let e = SmtSession::new(SmtOptions::new(past))
         .run_script("(declare-const x Int) (assert (> x 0))")
         .expect_err("deadline");
     assert_eq!(e.reason, Refusal::Deadline);
 }
 
+/// The owned parts of one check's record.
+#[derive(Debug)]
+struct Seen {
+    index: u64,
+    answer: Result<SmtAnswer, Refusal>,
+    work: Option<SmtWork>,
+    race: Option<RaceReport>,
+    times: SmtTimes,
+}
+
+/// Run `script` in `session`, keeping each check's record.
+fn run_seen(session: &mut SmtSession, script: &str) -> (Result<Vec<String>, SmtError>, Vec<Seen>) {
+    let mut seen = Vec::new();
+    let out = session.run_script_with(script, &mut |c| {
+        seen.push(Seen {
+            index: c.index,
+            answer: c.answer.map_err(Clone::clone),
+            work: c.result.map(SmtWork::of),
+            race: c.race,
+            times: c.times,
+        })
+    });
+    (out, seen)
+}
+
+const PIGEONS: &str = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
+                       (assert (distinct a b c)) \
+                       (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) (check-sat)";
+
 #[test]
 fn certificate_checking_is_timed_apart_and_can_be_skipped() {
-    let script = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
-                  (assert (distinct a b c)) (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) \
-                  (check-sat)";
-    let mut checked = SmtSession::default();
-    checked.set_timing(true);
-    assert_eq!(checked.run_script(script).expect("runs"), ["unsat"]);
-    let t = checked.times();
+    let timed = SmtOptions {
+        timing: true,
+        ..SmtOptions::default()
+    };
+    let (out, seen) = run_seen(&mut SmtSession::new(timed), PIGEONS);
+    assert_eq!(out.expect("runs"), ["unsat"]);
+    let t = seen[0].times;
     assert!(t.solve_ns > 0 && t.check_ns > 0, "{t:?}");
-    let mut unchecked = SmtSession::default();
-    unchecked.set_timing(true);
-    unchecked.set_checking(false);
-    assert_eq!(unchecked.run_script(script).expect("runs"), ["unsat"]);
-    assert_eq!(unchecked.times().check_ns, 0);
+    let unchecked = SmtOptions {
+        checking: false,
+        ..timed
+    };
+    let (out, seen) = run_seen(&mut SmtSession::new(unchecked), PIGEONS);
+    assert_eq!(out.expect("runs"), ["unsat"]);
+    assert_eq!(seen[0].times.check_ns, 0);
 }
 
 #[test]
 fn a_default_session_does_not_read_the_clock() {
     // Browser WebAssembly has no clock, so timing stays off unless asked for.
-    let mut session = SmtSession::default();
-    assert_eq!(
-        session
-            .run_script("(declare-const x Int) (assert (> x 0)) (check-sat)")
-            .expect("runs"),
-        ["sat"]
+    let (out, seen) = run_seen(
+        &mut SmtSession::default(),
+        "(declare-const x Int) (assert (> x 0)) (check-sat)",
     );
-    assert_eq!(session.times(), SmtTimes::default());
+    assert_eq!(out.expect("runs"), ["sat"]);
+    assert_eq!(seen[0].times, SmtTimes::default());
 }
 
 #[test]
@@ -457,21 +490,29 @@ fn formula_memory_is_charged_to_the_budget() {
     };
     let bytes = formula_bytes(size, 3, 1);
     let session = |budget| {
-        SmtSession::new(crate::SolveLimits {
+        SmtSession::new(SmtOptions::new(crate::SolveLimits {
             max_learned_bytes: budget,
             ..crate::SolveLimits::default()
-        })
+        }))
     };
-    let exact = session(bytes).limits_after(bytes).expect("fits");
+    let exact = session(bytes).limits_after(bytes, false).expect("fits");
     assert_eq!(exact.max_learned_bytes, 0);
     assert_eq!(
         session(bytes + 7)
-            .limits_after(bytes)
+            .limits_after(bytes, false)
             .expect("fits")
             .max_learned_bytes,
         7
     );
-    assert!(session(bytes - 1).limits_after(bytes).is_err());
+    let solo = session(bytes - 1)
+        .limits_after(bytes, false)
+        .expect_err("over");
+    assert!(!solo.0.contains("race"), "{}", solo.0);
+    // A race the plan added is named, though the caller asked for none.
+    let raced = session(bytes - 1)
+        .limits_after(bytes, true)
+        .expect_err("over");
+    assert!(raced.0.contains("race"), "{}", raced.0);
 }
 
 #[test]
@@ -511,47 +552,53 @@ fn coefficient_sums_up_to_the_limit_are_solved() {
 }
 
 #[test]
-fn work_is_recorded_on_request_and_identical_for_identical_runs() {
-    let script = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
-                  (assert (distinct a b c)) (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) \
-                  (check-sat)";
-    let mut plain = SmtSession::default();
-    plain.run_script(script).expect("runs");
-    assert_eq!(plain.work(), None);
+fn each_check_reports_its_answer_and_identical_runs_identical_work() {
+    let mut session = SmtSession::default();
+    let script = format!("{PIGEONS} (push 1) (assert false) (check-sat) (pop 1)");
+    let (out, seen) = run_seen(&mut session, &script);
+    assert_eq!(out.expect("runs"), ["unsat", "unsat"]);
+    let indices: Vec<u64> = seen.iter().map(|s| s.index).collect();
+    assert_eq!(indices, [0, 1]);
+    assert!(seen.iter().all(|s| s.answer == Ok(SmtAnswer::Unsat)));
+    // Indices count the session's checks across scripts.
+    let (_, later) = run_seen(&mut session, "(check-sat)");
+    assert_eq!(later[0].index, 2);
     let work = |script: &str| {
-        let mut session = SmtSession::default();
-        session.set_work_recording(true);
-        session.run_script(script).expect("runs");
-        session.work().expect("recorded")
+        let (out, seen) = run_seen(&mut SmtSession::default(), script);
+        out.expect("runs");
+        seen[0].work.expect("an answer")
     };
-    let w = work(script);
+    let w = work(PIGEONS);
     assert!(w.lemmas + w.learned_clauses > 0, "{w:?}");
-    assert_eq!(w, work(script));
+    assert_eq!(w, work(PIGEONS));
     let other = work("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)");
     assert_eq!((other.lemmas, other.learned_clauses), (0, 0));
     assert_ne!(other.fingerprint, w.fingerprint);
 }
 
 #[test]
-fn a_refused_check_reports_no_work_from_the_check_before_it() {
-    let mut session = SmtSession::new(crate::SolveLimits {
+fn a_refused_check_reports_its_refusal_and_no_result() {
+    let mut session = SmtSession::new(SmtOptions::new(crate::SolveLimits {
         max_learned_bytes: 1 << 12,
         ..crate::SolveLimits::default()
-    });
-    session.set_work_recording(true);
-    session
-        .run_script("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)")
-        .expect("a small check fits");
-    assert!(session.work().is_some());
+    }));
     // Enough assertions that the formulas alone exceed the memory budget,
-    // so the next check is refused before it solves.
-    let mut big = String::new();
+    // so the second check is refused before it solves.
+    let mut script = String::from("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)");
     for k in 0..400 {
-        big.push_str(&format!("(assert (or (<= a {k}) (>= a {})))", k + 2));
+        script.push_str(&format!("(assert (or (<= a {k}) (>= a {})))", k + 2));
     }
-    big.push_str("(check-sat)");
-    session.run_script(&big).expect_err("refused");
-    assert_eq!(session.work(), None);
+    script.push_str("(check-sat)");
+    let (out, seen) = run_seen(&mut session, &script);
+    let e = out.expect_err("refused");
+    assert_eq!(e.output.len(), 1);
+    let [answered, refused] = &seen[..] else {
+        panic!("two checks: {seen:?}");
+    };
+    assert!(answered.answer.is_ok() && answered.work.is_some());
+    assert_eq!(refused.answer, Err(e.reason));
+    assert!(matches!(refused.answer, Err(Refusal::SolverCapacity(_))));
+    assert_eq!(refused.work, None);
 }
 
 #[test]
@@ -583,11 +630,13 @@ fn a_race_charges_each_search_its_own_normal_form_and_clauses() {
     let script = "(declare-const a Int) (declare-const b Int) \
                   (assert (or (<= a 0) (>= b 3))) (assert (< a b)) (check-sat)";
     let run = |budget: u64, race: bool| {
-        let mut session = SmtSession::new(crate::SolveLimits {
-            max_learned_bytes: budget,
-            ..crate::SolveLimits::default()
+        let mut session = SmtSession::new(SmtOptions {
+            race,
+            ..SmtOptions::new(crate::SolveLimits {
+                max_learned_bytes: budget,
+                ..crate::SolveLimits::default()
+            })
         });
-        session.set_race(race);
         session.run_script(script).map_err(|e| e.reason)
     };
     // The least budget that is not refused for its formulas, by bisection.
@@ -617,38 +666,183 @@ fn a_race_charges_each_search_its_own_normal_form_and_clauses() {
 }
 
 #[test]
-fn a_session_race_answers_and_reports_only_its_latest_check() {
-    let mut session = SmtSession::default();
-    assert_eq!(session.race_report(), None);
-    session.set_race(true);
-    let script = "(declare-const a Int) (declare-const b Int) (declare-const c Int) \
-                  (assert (distinct a b c)) (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) \
-                  (check-sat)";
-    assert_eq!(session.run_script(script).expect("runs"), ["unsat"]);
-    let report = session.race_report().expect("a race reports");
+fn a_race_reports_on_each_check_it_runs() {
+    let racing = |limits| SmtOptions {
+        race: true,
+        ..SmtOptions::new(limits)
+    };
+    let (out, seen) = run_seen(
+        &mut SmtSession::new(racing(crate::SolveLimits::default())),
+        PIGEONS,
+    );
+    assert_eq!(out.expect("runs"), ["unsat"]);
+    let report = seen[0].race.expect("a race reports");
     assert!(
         report.answered.is_some() && report.thread_ns > 0,
         "{report:?}"
     );
-    // A check that is refused leaves no report from the one before.
-    let mut tight = SmtSession::new(crate::SolveLimits {
+    // A check that is refused reports no race.
+    let mut script = String::from("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)");
+    for k in 0..4000 {
+        script.push_str(&format!("(assert (or (<= a {k}) (>= a {})))", k + 2));
+    }
+    script.push_str("(check-sat)");
+    let tight = racing(crate::SolveLimits {
         max_learned_bytes: 1 << 20,
         ..crate::SolveLimits::default()
     });
-    tight.set_race(true);
-    tight
-        .run_script("(declare-const a Int) (assert (<= 0 a 1)) (check-sat)")
-        .expect("a small check fits");
-    assert!(tight.race_report().is_some());
-    let mut big = String::new();
-    for k in 0..4000 {
-        big.push_str(&format!("(assert (or (<= a {k}) (>= a {})))", k + 2));
+    let (out, seen) = run_seen(&mut SmtSession::new(tight), &script);
+    assert_eq!(out.expect_err("refused").output.len(), 1);
+    assert!(seen[0].race.is_some());
+    assert!(matches!(seen[1].answer, Err(Refusal::SolverCapacity(_))));
+    assert_eq!(seen[1].race, None);
+    // A session that does not race reports no race.
+    let (out, seen) = run_seen(&mut SmtSession::default(), PIGEONS);
+    assert_eq!(out.expect("runs"), ["unsat"]);
+    assert_eq!(seen[0].race, None);
+}
+
+#[test]
+fn a_checked_answer_is_reported_as_its_verdict_allows() {
+    let decided = || {
+        Ok(CheckResult::Invalid {
+            model: ModelCertificate { values: vec![0] },
+            stats: CheckStats::default(),
+        })
+    };
+    let rejected = || UfidlError("forged".into());
+    assert_eq!(settle(decided(), |_| None).0, Ok(SmtAnswer::Sat));
+    assert_eq!(SmtAnswer::Unknown.to_string(), "unknown");
+    assert_eq!(
+        settle(decided(), |_| Some(Ok(Verdict::Verified))).0,
+        Ok(SmtAnswer::Sat)
+    );
+    // A check that runs out of time reports `unknown` and keeps the result.
+    let (answer, res) = settle(decided(), |_| Some(Ok(Verdict::DeadlinePassed)));
+    assert_eq!(answer, Ok(SmtAnswer::Unknown));
+    assert!(matches!(res, Some(CheckResult::Invalid { .. })));
+    // A rejected certificate is refused and keeps the result.
+    let (answer, res) = settle(decided(), |_| Some(Err(rejected())));
+    assert_eq!(answer, Err(Refusal::CertificateRejected(rejected())));
+    assert!(res.is_some());
+    // A limit is not checked; a solver error has no result.
+    let limit = Ok(CheckResult::BudgetExceeded {
+        stats: CheckStats::default(),
+    });
+    let (answer, res) = settle(limit, |_| panic!("a limit has no certificate"));
+    assert_eq!(answer, Ok(SmtAnswer::Unknown));
+    assert!(res.is_some());
+    let (answer, res) = settle(Err(rejected()), |_| panic!("nothing to check"));
+    assert_eq!(answer, Err(Refusal::SolverCapacity(rejected())));
+    assert!(res.is_none());
+}
+
+#[test]
+fn each_check_of_a_script_is_timed_on_its_own_and_lends_its_input() {
+    let timed = SmtOptions {
+        timing: true,
+        ..SmtOptions::default()
+    };
+    let script = format!("{PIGEONS} (push 1) (assert (= a 0)) (check-sat) (pop 1)");
+    let mut session = SmtSession::new(timed);
+    let mut assumptions = Vec::new();
+    let mut times = Vec::new();
+    let out = session.run_script_with(&script, &mut |c| {
+        assert_eq!(c.vc.goal, Formula::False);
+        assumptions.push(c.vc.assumptions.len());
+        times.push(c.times);
+    });
+    assert_eq!(out.expect("runs"), ["unsat", "unsat"]);
+    // The second check sees the pushed assertion.
+    assert_eq!(assumptions.len(), 2);
+    assert!(assumptions[1] > assumptions[0], "{assumptions:?}");
+    for t in &times {
+        assert!(t.solve_ns > 0 && t.check_ns > 0, "{t:?}");
     }
-    big.push_str("(check-sat)");
-    tight.run_script(&big).expect_err("refused");
-    assert_eq!(tight.race_report(), None);
-    // A session that stops racing reports no race.
-    session.set_race(false);
-    assert_eq!(session.run_script("(check-sat)").expect("runs"), ["unsat"]);
-    assert_eq!(session.race_report(), None);
+}
+
+#[test]
+fn a_failed_command_keeps_the_definitions_of_terms_it_shared() {
+    // A command builds a shared `ite` term and then fails. A later assertion
+    // of the same `ite` gets the same term, which must stay defined. The
+    // condition `c` is a parameterless definition of a compound formula, so
+    // every use of it is the same proxy literal and the term is shared.
+    let decls = "(declare-const x Int) (declare-const p Bool) (declare-const q Bool) \
+                 (define-fun c () Bool (and p q))";
+    let failing = [
+        // An undeclared name after the `ite` in an assertion.
+        "(assert (and (= x (ite p 1 2)) (foo)))",
+        "(assert (and (= x (ite c 1 2)) (foo)))",
+        // The same in a definition's body.
+        "(define-fun d () Int (+ (ite p 1 2) (foo)))",
+        "(define-fun d () Int (+ (ite c 1 2) (foo)))",
+    ];
+    for failed in failing {
+        let mut sess = SmtSession::default();
+        sess.run_script(decls).expect("declares");
+        assert!(sess.run_script(failed).is_err(), "{failed}");
+        let shared = sess.ite_ids.len();
+        assert_eq!(shared, 1, "{failed}");
+        let cond = if failed.contains("ite c") { "c" } else { "p" };
+        let out = sess
+            .run_script(&format!(
+                "(assert (= x (ite {cond} 1 2))) (assert (= x 5)) (check-sat)"
+            ))
+            .expect("runs");
+        assert_eq!(out, ["unsat"], "{failed}");
+        assert_eq!(sess.ite_ids.len(), shared, "the later `ite` is shared");
+    }
+}
+
+/// Whether some session definition mentions term `k`.
+fn defined(sess: &SmtSession, k: u32) -> bool {
+    fn mentions(f: &Formula, k: u32) -> bool {
+        match f {
+            Formula::Atom { atom } => match atom {
+                Atom::Eq { lhs, rhs } | Atom::Neq { lhs, rhs } => *lhs == k || *rhs == k,
+                Atom::DiffLe { lhs, rhs, .. } => *lhs == k || *rhs == k,
+                Atom::LinearLe { terms, .. } => terms.iter().any(|&(t, _)| t == k),
+            },
+            Formula::Not { inner } => mentions(inner, k),
+            Formula::Implies { lhs, rhs } => mentions(lhs, k) || mentions(rhs, k),
+            Formula::And { items } | Formula::Or { items } => items.iter().any(|i| mentions(i, k)),
+            _ => false,
+        }
+    }
+    sess.definitions.iter().any(|f| mentions(f, k))
+}
+
+#[test]
+fn a_deadline_during_lowering_keeps_the_definitions_of_shared_terms() {
+    // Each macro doubles the one before it, so the second conjunct expands
+    // past any deadline a test can wait for, after the `ite` is built.
+    let mut script = String::from(
+        "(declare-const x Int) (declare-const p Bool) (define-fun f0 ((z Int)) Int (+ z 1))",
+    );
+    for i in 1..=30 {
+        script += &format!(
+            " (define-fun f{i} ((z Int)) Int (+ (f{} z) (f{} z)))",
+            i - 1,
+            i - 1
+        );
+    }
+    script += " (assert (and (= x (ite p 1 2)) (= x (f30 x))))";
+    let soon = crate::SolveLimits {
+        deadline: Some(std::time::Instant::now() + std::time::Duration::from_millis(20)),
+        ..crate::SolveLimits::default()
+    };
+    let mut sess = SmtSession::new(SmtOptions::new(soon));
+    let e = sess.run_script(&script).expect_err("stops");
+    // A slow host may run out of expansion budget first; either refusal
+    // comes after the `ite` is built.
+    assert!(
+        matches!(e.reason, Refusal::Deadline | Refusal::ExpansionCapacity),
+        "{e:?}"
+    );
+    // The session refuses every later script once its deadline has passed,
+    // so check the invariant directly: every shared term is defined.
+    assert_eq!(sess.ite_ids.len(), 1);
+    for &k in sess.ite_ids.values() {
+        assert!(defined(&sess, k), "term {k}");
+    }
 }

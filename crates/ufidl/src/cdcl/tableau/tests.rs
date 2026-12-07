@@ -178,6 +178,41 @@ fn assert_check_and_backtrack_do_not_allocate_after_setup() {
 }
 
 #[test]
+fn explaining_a_conflict_allocates_only_its_lists() {
+    // x1 <= x2 - 1 <= ... with 2 * x1 + 3 * x8 at least 40 and x8 at most
+    // 5: a row conflict whose multipliers come from the tableau's rows. They
+    // fit 64 bits; a multiplier past 64 bits is still cloned with its digits.
+    let n_terms = 9;
+    let mut table = AtomTable::new();
+    let mut trail = Vec::new();
+    for v in 1..8 {
+        trail.push(table.intern(diff(v, v + 1, -1)));
+    }
+    trail.push(table.intern(Atom::LinearLe {
+        terms: vec![(1, -2), (8, -3)],
+        bound: -40,
+    }));
+    trail.push(table.intern(diff(8, 0, 5)));
+    let mut t = Tableau::new(n_terms, &table).expect("tableau");
+    let c = run(&mut t, &trail, usize::MAX).expect("2 * x1 + 3 * x8 <= 2 * (5 - 7) + 15 < 40");
+    assert!(matches!(c, Conflict::Row { .. }), "{c:?}");
+    assert_verified(&t, &table, n_terms, c);
+    // The first explanation fills the reason sets; the second inserts
+    // nothing new into them.
+    let (mut lits, mut steps) = (BTreeSet::new(), BTreeSet::new());
+    t.explain(c, &mut lits, &mut steps);
+    let (terms, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        t.explain(c, &mut lits, &mut steps)
+    });
+    assert!(terms.iter().any(|f| f.multiplier != ExactRat::ONE));
+    let lists = 1 + terms.iter().filter(|f| !f.terms.is_empty()).count();
+    assert_eq!(
+        events.allocations, lists as u64,
+        "only the term list and each term's coefficients allocate, never a multiplier"
+    );
+}
+
+#[test]
 fn checks_past_the_bland_threshold_end_with_the_right_answer() {
     // x1 >= 0 and x_v <= x_{v+1} - 1 up a long chain: every chain row
     // starts below its bound, so one check takes more than BLAND_AFTER
@@ -291,6 +326,11 @@ fn scratch_rows(table: &AtomTable, trail: &[Lit]) -> Vec<LinearRow> {
         .collect()
 }
 
+/// Every column's row list holds exactly the rows a scan finds it in.
+fn assert_column_lists_match_a_scan(t: &mut Tableau) {
+    rows::tests::assert_lists_match_a_scan(&mut t.rows, t.cols.len() as u32);
+}
+
 #[test]
 fn retraction_agrees_with_from_scratch_solves_under_random_backtracking() {
     let mut rng = XorShift(0x2545_f491_4f6c_dd1d);
@@ -333,6 +373,7 @@ fn retraction_agrees_with_from_scratch_solves_under_random_backtracking() {
             }
             let got = run(&mut t, &trail, low);
             low = usize::MAX;
+            assert_column_lists_match_a_scan(&mut t);
             let rows = scratch_rows(&table, &trail);
             let mut pivots = 0;
             match (

@@ -33,6 +33,8 @@ pub(super) enum Meaning {
     Func {
         arity: u32,
         sort: Sort,
+        /// The function's slot in the session's census.
+        slot: u32,
     },
     /// A parameterless `define-fun`, already lowered.
     Def(Value),

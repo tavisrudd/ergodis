@@ -14,7 +14,7 @@
 //! Usage: `smtlib_read read|lower|solve ROUNDS FILE...`
 
 use ergodis_ufidl::smtlib::reader::Reader;
-use ergodis_ufidl::{SmtSession, SolveLimits};
+use ergodis_ufidl::{SmtOptions, SmtSession, SolveLimits};
 use std::time::Instant;
 
 fn main() {
@@ -85,7 +85,7 @@ fn main() {
             };
             start = Instant::now();
             for s in &inputs {
-                match SmtSession::new(unbounded).run_script(s) {
+                match SmtSession::new(SmtOptions::new(unbounded)).run_script(s) {
                     Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
                     Err(e) => {
                         failed += 1;

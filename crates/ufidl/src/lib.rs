@@ -28,6 +28,8 @@ pub use contract::{
     Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, FarkasTerm, Formula,
     ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
-pub use smtlib::{Refusal, SmtError, SmtSession, SmtTimes, SmtWork};
+pub use smtlib::{
+    Refusal, SmtAnswer, SmtCheck, SmtError, SmtOptions, SmtPlan, SmtSession, SmtTimes, SmtWork,
+};
 pub use solver::{check_vc, SolveLimits};
 pub use verify::{verify_result, verify_result_by, Verdict};

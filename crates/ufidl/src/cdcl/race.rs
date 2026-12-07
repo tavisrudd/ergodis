@@ -38,6 +38,7 @@ fn arms(base: CdclOptions) -> [CdclOptions; 2] {
     let second = CdclOptions {
         congruence: other,
         seed: base.seed.wrapping_add(1),
+        escalate_after: None,
     };
     [base, second]
 }

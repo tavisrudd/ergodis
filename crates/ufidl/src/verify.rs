@@ -688,8 +688,16 @@ fn verify_farkas(
     let mut rhs_sum = ExactRat::ZERO;
 
     for (idx, ft) in terms.iter().enumerate() {
-        let lambda = ExactRat::parse_pair(&ft.num, &ft.den)
-            .map_err(|e| UfidlError(format!("FarkasTerm {idx} invalid multiplier: {e}")))?;
+        let lambda = &ft.multiplier;
+        // `ExactRat`'s constructors keep it canonical, so this cannot fail
+        // today. It is a second line of defence in trusted checking code,
+        // whose sign test below relies on the form; do not remove it as
+        // unreachable.
+        if !lambda.is_canonical() {
+            return Err(UfidlError(format!(
+                "FarkasTerm {idx} multiplier is not in canonical form"
+            )));
+        }
         if !lambda.is_positive() {
             return Err(UfidlError(format!(
                 "FarkasTerm {idx} multiplier must be strictly positive"
@@ -728,11 +736,11 @@ fn verify_farkas(
         }
 
         for &(t, c) in &canon {
-            let addend = &lambda * &ExactRat::from_i64(c);
+            let addend = lambda * &ExactRat::from_i64(c);
             let entry = var_sums.entry(t).or_insert(ExactRat::ZERO);
             *entry = &*entry + &addend;
         }
-        let rhs_add = &lambda * &ExactRat::from_i64(ft.bound);
+        let rhs_add = lambda * &ExactRat::from_i64(ft.bound);
         rhs_sum = &rhs_sum + &rhs_add;
     }
 

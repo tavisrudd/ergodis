@@ -1,5 +1,6 @@
 use super::*;
 use crate::contract::{Formula, TermDef};
+use crate::rat::ExactRat;
 use crate::test_cnf::{random_cnf, XorShift};
 use crate::verify::verify_result;
 
@@ -99,20 +100,60 @@ fn cdcl_handles_uflia_append_midpoint_and_counterexample() {
     verify_result(&vc_invalid, &r2).expect("counterexample verified");
 }
 
+/// Store `clause`, which must be stored.
+fn store(cdcl: &mut CdclState, clause: Vec<Lit>) -> ClauseRef {
+    match cdcl.add_clause(clause) {
+        Added::Stored(c) => c,
+        other => panic!("clause not stored: {other:?}"),
+    }
+}
+
+#[test]
+fn literal_values_follow_variables_added_mid_search() {
+    let mut cdcl = CdclState::new(2, 0, 0);
+    store(&mut cdcl, vec![lit_neg(0), lit_pos(1)]);
+    cdcl.trail_lim.push(cdcl.trail.len());
+    cdcl.enqueue(lit_pos(0), None);
+    assert_eq!(cdcl.propagate(), None);
+    // A theory clause over new variables grows the state at level 1 and
+    // becomes unit on variable 7.
+    let learned = cdcl.add_theory_clause(vec![lit_neg(1), lit_neg(0), lit_pos(7)]);
+    assert_eq!(learned, Learned::Searching);
+    assert_eq!(cdcl.propagate(), None);
+    assert_eq!(cdcl.values.len(), 16);
+    assert_eq!(cdcl.values[lit_pos(7) as usize], 1);
+    assert!(cdcl.values_mirror_assigns());
+    cdcl.backjump(0);
+    assert_eq!(cdcl.values[lit_pos(7) as usize], 0);
+    assert!(cdcl.values_mirror_assigns());
+}
+
+#[test]
+fn a_full_arena_ends_the_search_over_budget() {
+    let mut cdcl = CdclState::new(3, 0, 0);
+    cdcl.clauses = ClauseArena::with_max_offset(0, 1);
+    store(&mut cdcl, vec![lit_neg(0), lit_pos(1)]);
+    assert_eq!(cdcl.add_clause(vec![lit_neg(1), lit_pos(2)]), Added::Full);
+    assert_eq!(
+        cdcl.add_theory_clause(vec![lit_neg(0), lit_pos(2)]),
+        Learned::OverBudget
+    );
+    cdcl.learned.clear();
+    cdcl.learned.push(lit_pos(2));
+    assert!(!cdcl.add_learned());
+}
+
 #[test]
 fn watched_propagation_is_allocation_free_and_complete() {
     // Implication chain x0 -> x1 -> ... -> x63 plus (!x63 | !x0 | x64) and a
     // ternary clause per step, so watches move as the chain fires.
     let n = 66u32;
-    let mut cdcl = CdclState::new(n as usize, 0);
+    let mut cdcl = CdclState::new(n as usize, 0, 0);
     for v in 0..63 {
-        cdcl.add_clause(vec![lit_neg(v), lit_pos(v + 1)])
-            .expect("clause");
-        cdcl.add_clause(vec![lit_neg(v), lit_pos(65), lit_pos(v + 1)])
-            .expect("clause");
+        store(&mut cdcl, vec![lit_neg(v), lit_pos(v + 1)]);
+        store(&mut cdcl, vec![lit_neg(v), lit_pos(65), lit_pos(v + 1)]);
     }
-    cdcl.add_clause(vec![lit_neg(63), lit_neg(0), lit_pos(64)])
-        .expect("clause");
+    store(&mut cdcl, vec![lit_neg(63), lit_neg(0), lit_pos(64)]);
     let round = |cdcl: &mut CdclState| {
         cdcl.trail_lim.push(cdcl.trail.len());
         cdcl.enqueue(lit_pos(0), None);
@@ -134,14 +175,39 @@ fn watched_propagation_is_allocation_free_and_complete() {
 }
 
 #[test]
+fn conflict_analysis_is_allocation_free() {
+    // Deciding x0 forces x1 and !x1; analysis learns !x0.
+    let mut cdcl = CdclState::new(2, 0, 0);
+    store(&mut cdcl, vec![lit_neg(0), lit_pos(1)]);
+    store(&mut cdcl, vec![lit_neg(0), lit_neg(1)]);
+    let round = |cdcl: &mut CdclState| {
+        cdcl.trail_lim.push(cdcl.trail.len());
+        cdcl.enqueue(lit_pos(0), None);
+        let confl = cdcl.propagate().expect("conflict");
+        assert_eq!(cdcl.analyze(confl), 0);
+        assert_eq!(cdcl.learned, [lit_neg(0)]);
+        cdcl.backjump(0);
+    };
+    round(&mut cdcl);
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for _ in 0..100 {
+            round(&mut cdcl);
+        }
+    });
+    assert_eq!(
+        events,
+        ergodis_test_alloc::AllocationEvents::default(),
+        "CdclState::analyze must not allocate"
+    );
+}
+
+#[test]
 fn attaching_a_falsified_clause_reports_a_conflict() {
-    let mut cdcl = CdclState::new(2, 0);
-    cdcl.add_clause(vec![lit_neg(0)]).expect("unit");
-    cdcl.add_clause(vec![lit_neg(1)]).expect("unit");
+    let mut cdcl = CdclState::new(2, 0, 0);
+    store(&mut cdcl, vec![lit_neg(0)]);
+    store(&mut cdcl, vec![lit_neg(1)]);
     assert_eq!(cdcl.propagate(), None);
-    let idx = cdcl
-        .add_clause(vec![lit_pos(0), lit_pos(1)])
-        .expect("stored");
+    let idx = store(&mut cdcl, vec![lit_pos(0), lit_pos(1)]);
     assert_eq!(cdcl.propagate(), Some(idx));
 }
 
@@ -163,19 +229,34 @@ fn brute_force_sat(n: u32, clauses: &[Vec<Lit>]) -> bool {
 /// Drive the Boolean core alone, adding the `late` clauses one at a time at
 /// random decision levels as the theory loop does with blocking clauses.
 fn cdcl_sat(n: u32, early: &[Vec<Lit>], late: &[Vec<Lit>], rng: &mut XorShift) -> Option<Vec<i8>> {
-    let mut s = CdclState::new(n as usize, 0);
+    let mut s = CdclState::new(n as usize, 0, 0);
     for c in early {
-        s.add_clause(c.clone()).ok()?;
+        if s.add_clause(c.clone()) == Added::Refuted {
+            return None;
+        }
     }
     let mut late = late.iter();
     loop {
+        for (var, &a) in s.assigns.iter().enumerate() {
+            let var = var as u32;
+            assert_eq!(
+                s.values[lit_pos(var) as usize],
+                a,
+                "literal values mirror assigns"
+            );
+            assert_eq!(
+                s.values[lit_neg(var) as usize],
+                -a,
+                "literal values mirror assigns"
+            );
+        }
         if let Some(confl) = s.propagate() {
             if s.decision_level() == 0 {
                 return None;
             }
-            let (learned, bj) = s.analyze(confl);
+            let bj = s.analyze(confl);
             s.backjump(bj);
-            s.add_learned(learned);
+            assert!(s.add_learned(), "arena has room");
             continue;
         }
         let complete = s.assigns.iter().all(|&a| a != 0);
@@ -194,7 +275,9 @@ fn cdcl_sat(n: u32, early: &[Vec<Lit>], late: &[Vec<Lit>], rng: &mut XorShift) -
                 }
                 s.backjump(max - 1);
             }
-            s.add_clause(c).ok()?;
+            if s.add_clause(c) == Added::Refuted {
+                return None;
+            }
             continue;
         }
         if complete {
@@ -208,6 +291,115 @@ fn cdcl_sat(n: u32, early: &[Vec<Lit>], late: &[Vec<Lit>], rng: &mut XorShift) -
             lit_neg(var)
         };
         s.enqueue(lit, None);
+    }
+}
+
+#[test]
+fn learning_charges_the_capacity_arena_and_trace_add() {
+    let mut rng = XorShift(0x2545_f491_4f6c_dd1d);
+    let mut learned = 0;
+    for _ in 0..3000 {
+        let (n, clauses) = random_cnf(&mut rng);
+        let mut s = CdclState::new(n as usize, 0, 0);
+        if clauses
+            .into_iter()
+            .any(|c| s.add_clause(c) == Added::Refuted)
+        {
+            continue;
+        }
+        let start = s.clauses.capacity_bytes();
+        let mut charged = 0;
+        loop {
+            if let Some(confl) = s.propagate() {
+                if s.decision_level() == 0 {
+                    break;
+                }
+                let bj = s.analyze(confl);
+                let len = s.learned.len();
+                charged += s.clause_bytes(len, true, usize::MAX, false);
+                s.rup_trace.push(&s.learned);
+                s.backjump(bj);
+                assert!(s.add_learned(), "arena has room");
+                learned += 1;
+                continue;
+            }
+            let Some(lit) = s.pick_branch_lit() else {
+                break;
+            };
+            s.trail_lim.push(s.trail.len());
+            s.enqueue(lit, None);
+        }
+        let held = s.clauses.capacity_bytes() - start + s.rup_trace.capacity_bytes();
+        assert!(held <= charged, "held {held} bytes, charged {charged}");
+    }
+    assert!(learned >= 10, "the formulas exercise learning: {learned}");
+}
+
+/// Search `clauses` with the Boolean core alone, charging each learned
+/// clause to `governor` as the search does; returns the learned clauses'
+/// least bytes (arena and trace without spare capacity, and watch-list
+/// allowances) and whether the governor refused one.
+fn search_charged(n: u32, clauses: &[Vec<Lit>], governor: &mut Governor<'_>) -> (usize, bool) {
+    let mut s = CdclState::new(n as usize, 0, 0);
+    // A formula its input clauses refute learns nothing.
+    if clauses
+        .iter()
+        .any(|c| s.add_clause(c.clone()) == Added::Refuted)
+    {
+        return (0, false);
+    }
+    let (arena_start, mut watches) = (s.clauses.capacity_bytes(), 0);
+    loop {
+        if let Some(confl) = s.propagate() {
+            if s.decision_level() == 0 {
+                break;
+            }
+            let bj = s.analyze(confl);
+            let (len, room) = (s.learned.len(), governor.room());
+            if governor.charge(s.clause_bytes(len, true, room, false)) {
+                return (0, true);
+            }
+            s.clause_bytes(len, true, room, true);
+            watches += 2 * len * std::mem::size_of::<ClauseRef>();
+            s.rup_trace.push(&s.learned);
+            s.backjump(bj);
+            assert!(s.add_learned(), "arena has room");
+            continue;
+        }
+        let Some(lit) = s.pick_branch_lit() else {
+            break;
+        };
+        s.trail_lim.push(s.trail.len());
+        s.enqueue(lit, None);
+    }
+    let arena = s.clauses.len_bytes().saturating_sub(arena_start);
+    (arena + s.rup_trace.len_bytes() + watches, false)
+}
+
+#[test]
+fn a_ceiling_at_the_least_need_of_a_search_is_enough() {
+    let mut rng = XorShift(0x6a09_e667_f3bc_c908);
+    let mut checked = 0;
+    while checked < 20 {
+        let (n, clauses) = random_cnf(&mut rng);
+        if clauses.iter().any(|c| c.len() < 2) {
+            continue;
+        }
+        let mut unlimited = Governor::new(SolveLimits::default(), None);
+        let (need, refused) = search_charged(n, &clauses, &mut unlimited);
+        assert!(!refused);
+        if need == 0 {
+            continue;
+        }
+        let limits = |bytes: usize| SolveLimits {
+            max_learned_bytes: bytes as u64,
+            ..SolveLimits::default()
+        };
+        let mut exact = Governor::new(limits(need), None);
+        assert_eq!(search_charged(n, &clauses, &mut exact), (need, false));
+        let mut short = Governor::new(limits(need - 1), None);
+        assert!(search_charged(n, &clauses, &mut short).1);
+        checked += 1;
     }
 }
 
@@ -235,12 +427,12 @@ fn boolean_core_agrees_with_brute_force_on_random_cnf() {
 
 #[test]
 fn unit_clause_added_above_level_zero_survives_backjumps() {
-    let mut cdcl = CdclState::new(3, 0);
+    let mut cdcl = CdclState::new(3, 0, 0);
     cdcl.trail_lim.push(cdcl.trail.len());
     cdcl.enqueue(lit_pos(0), None);
     cdcl.trail_lim.push(cdcl.trail.len());
     cdcl.enqueue(lit_pos(1), None);
-    cdcl.add_clause(vec![lit_pos(2)]).expect("unit");
+    store(&mut cdcl, vec![lit_pos(2)]);
     cdcl.backjump(0);
     assert_eq!(cdcl.propagate(), None);
     assert_eq!(lit_val(&cdcl.assigns, lit_pos(2)), 1);
@@ -572,8 +764,7 @@ fn lemma_against_x_at_least_five(premise: Atom, bound: i64) -> TheoryLemma {
     let one = |terms, bound| FarkasTerm {
         terms,
         bound,
-        num: "1".into(),
-        den: "1".into(),
+        multiplier: ExactRat::ONE,
     };
     TheoryLemma {
         premises: vec![
@@ -756,11 +947,11 @@ fn complete_check_congruence_conflict_is_a_verified_lemma() {
 
 #[test]
 fn a_theory_clause_false_at_level_zero_refutes() {
-    let mut cdcl = CdclState::new(2, 0);
-    cdcl.add_clause(vec![lit_pos(0)]).expect("unit");
+    let mut cdcl = CdclState::new(2, 0, 0);
+    store(&mut cdcl, vec![lit_pos(0)]);
     assert_eq!(cdcl.propagate(), None);
     assert_eq!(cdcl.add_theory_clause(vec![lit_neg(0)]), Learned::Refuted);
-    assert_eq!(cdcl.rup_trace.last(), Some(&Vec::new()));
+    assert_eq!(cdcl.rup_trace.last(), Some(&[][..]));
     // A clause with a literal still open only extends the search.
     assert_eq!(
         cdcl.add_theory_clause(vec![lit_neg(0), lit_pos(1)]),
@@ -793,15 +984,33 @@ fn ceiling_limits(ceiling: u64) -> SolveLimits {
 #[test]
 fn split_atoms_reach_the_memory_ceiling_as_budget_exceeded() {
     let vc = parity_split_vc();
-    // The tableau reservation, which the search charges at setup.
+    // The tableau reservation, the input clause arena with its padding
+    // word, and the input clauses' watch lists, which the search charges at
+    // setup.
     let mut table = AtomTable::new();
     let mut enc = TseitinEncoder::new(&mut table);
     for a in &vc.assumptions {
         enc.assert_nnf(&to_nnf(a, false));
     }
-    let setup = Tableau::new(vc.terms.len(), &table)
+    enc.assert_nnf(&to_nnf(&vc.goal, true));
+    let clauses = enc.clauses;
+    let words: usize = clauses.iter().map(|c| c.len() + 1).sum();
+    let mut cdcl = CdclState::new(table.num_vars(), 0, words);
+    for c in clauses {
+        assert!(matches!(cdcl.add_clause(c), Added::Stored(_)));
+    }
+    assert_eq!(cdcl.clauses.capacity_bytes(), 4 * (words + 1));
+    let setup = (Tableau::new(vc.terms.len(), &table)
         .expect("tableau")
-        .reserved_bytes() as u64;
+        .reserved_bytes()
+        + cdcl.clauses.capacity_bytes()
+        + cdcl.watch_bytes()) as u64;
+    // A ceiling below the setup ends the search before it starts.
+    let res = check_vc_cdcl(&vc, ceiling_limits(setup - 8)).expect("no internal error");
+    let CheckResult::BudgetExceeded { stats } = res else {
+        panic!("expected the ceiling to refuse the setup, got {res:?}");
+    };
+    assert_eq!(stats.simplex_pivots, 0);
     // Room for the setup but not for one split atom ends the search.
     let res = check_vc_cdcl(&vc, ceiling_limits(setup + 256)).expect("no internal error");
     let CheckResult::BudgetExceeded { stats } = res else {
@@ -826,24 +1035,23 @@ fn split_and_lemma_charges_count_term_lists_at_capacity() {
         terms: terms.clone(),
         bound: 0,
     };
-    let clause = [table.intern(le.clone()), table.intern(negate_atom(&le))];
+    table.intern(le.clone());
+    table.intern(negate_atom(&le));
     assert_eq!(table.num_vars(), 1);
     let split = SplitKind::LinearBranch {
         terms: terms.clone(),
         floor: 0,
     };
-    assert!(split_bytes(&split, clause.len(), &table, 0) >= 3 * 100 * TERM + 2 * VAR_BYTES);
+    assert!(split_bytes(&split, &table, 0) >= 3 * 100 * TERM + 2 * VAR_BYTES);
     // Nothing new: only the clause and the split.
-    assert!(split_bytes(&split, clause.len(), &table, 1) < 2 * 100 * TERM);
+    assert!(split_bytes(&split, &table, 1) < 2 * 100 * TERM);
 
-    // Premise and Farkas term lists and multiplier strings count at
-    // capacity, not length.
+    // Premise and Farkas term lists count at capacity, not length, and a
+    // multiplier beyond 64 bits by its digits.
     let mut premises = Vec::with_capacity(8);
     premises.push(le);
     let mut farkas_terms = Vec::with_capacity(256);
     farkas_terms.extend_from_slice(&terms);
-    let mut num = String::with_capacity(32);
-    num.push('1');
     let lemma = TheoryLemma {
         premises,
         proof: UnsatProof::Farkas {
@@ -851,8 +1059,7 @@ fn split_and_lemma_charges_count_term_lists_at_capacity() {
             terms: vec![FarkasTerm {
                 terms: farkas_terms,
                 bound: 0,
-                num,
-                den: "1".into(),
+                multiplier: ExactRat::from_i128(1 << 100),
             }],
         },
     };
@@ -860,9 +1067,8 @@ fn split_and_lemma_charges_count_term_lists_at_capacity() {
         + 100 * TERM
         + std::mem::size_of::<FarkasTerm>()
         + 256 * TERM
-        + 32
-        + 1;
-    assert!(lemma_bytes(&lemma, 2) >= heap + 2 * std::mem::size_of::<TheoryLemma>());
+        + 3 * 8;
+    assert!(lemma_bytes(&lemma) >= heap + 2 * std::mem::size_of::<TheoryLemma>());
 }
 
 /// A random atom over terms `1..=n`.
@@ -948,7 +1154,23 @@ fn cdcl_agrees_with_the_case_split_solver_on_random_uflia_vcs() {
             std::mem::discriminant(&early),
             "round {round}: {cdcl:?} vs early congruence {early:?}"
         );
-        for res in [&cdcl, &early, &split] {
+        // Complete congruence that switches to early at its first restart.
+        let escalating = CdclOptions {
+            escalate_after: Some(round % 2),
+            ..CdclOptions::default()
+        };
+        let escalated = check_vc_cdcl_with(
+            &vc,
+            SolveLimits::governed_with(Some(1 << 30), None),
+            escalating,
+        )
+        .expect("escalating search solves");
+        assert_eq!(
+            std::mem::discriminant(&cdcl),
+            std::mem::discriminant(&escalated),
+            "round {round}: {cdcl:?} vs escalated {escalated:?}"
+        );
+        for res in [&cdcl, &early, &escalated, &split] {
             if !matches!(res, CheckResult::BudgetExceeded { .. }) {
                 verify_result(&vc, res)
                     .unwrap_or_else(|e| panic!("round {round}: {e:?} for {res:?}"));
@@ -1047,7 +1269,7 @@ fn a_theory_conflict_backjumps_one_level_below_its_top() {
         premises: Vec::new(),
         proof: UnsatProof::DirectFalse,
     };
-    let mut cdcl = CdclState::new(4, 0);
+    let mut cdcl = CdclState::new(4, 0, 0);
     let mut governor = Governor::new(SolveLimits::default(), None);
     let mut lemmas = Vec::new();
     for v in 0..3 {
@@ -1084,6 +1306,7 @@ fn a_theory_conflict_backjumps_one_level_below_its_top() {
 const EARLY: CdclOptions = CdclOptions {
     congruence: CongruenceMode::Early,
     seed: 0,
+    escalate_after: None,
 };
 
 /// Applications over six variables with shared and nested arguments, and
@@ -1569,4 +1792,36 @@ fn a_set_cancel_flag_stops_the_search_like_a_passed_deadline() {
     assert!(stats.branches_explored < full.branches_explored / 4);
     cancel.store(false, Ordering::Relaxed);
     assert_eq!(run(Some(&cancel)), whole);
+}
+
+#[test]
+fn complete_congruence_switches_to_early_and_keeps_its_answer() {
+    let vc = pigeons(6, true);
+    let limits = SolveLimits::governed_with(Some(1 << 30), None);
+    let run = |escalate_after| {
+        let options = CdclOptions {
+            escalate_after,
+            ..CdclOptions::default()
+        };
+        let res = check_vc_cdcl_with(&vc, limits, options).expect("solves");
+        verify_result(&vc, &res).expect("certificate verifies");
+        assert!(matches!(res, CheckResult::Valid { .. }), "{res:?}");
+        res.stats()
+    };
+    let complete = run(None);
+    // A threshold the run never reaches leaves its path unchanged.
+    assert_eq!(run(Some(u32::MAX)), complete);
+    // Switching at the first restart changes the path; early congruence
+    // takes congruence steps the complete checks did not.
+    let switched = run(Some(0));
+    assert_ne!(switched, complete);
+    // Early mode ignores the threshold.
+    let early = |escalate_after| {
+        let options = CdclOptions {
+            escalate_after,
+            ..EARLY
+        };
+        check_vc_cdcl_with(&vc, limits, options).expect("solves")
+    };
+    assert_eq!(early(Some(0)), early(None));
 }

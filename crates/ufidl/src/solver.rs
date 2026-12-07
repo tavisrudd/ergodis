@@ -655,14 +655,10 @@ fn search_branch(
             SimplexOutcome::Unsat(farkas) => {
                 let terms = farkas
                     .into_iter()
-                    .map(|(row_idx, lambda)| {
-                        let (num, den) = lambda.to_string_pair();
-                        FarkasTerm {
-                            terms: rows[row_idx].terms.clone(),
-                            bound: rows[row_idx].bound,
-                            num,
-                            den,
-                        }
+                    .map(|(row_idx, multiplier)| FarkasTerm {
+                        terms: rows[row_idx].terms.clone(),
+                        bound: rows[row_idx].bound,
+                        multiplier,
                     })
                     .collect();
                 return BranchOutcome::Unsat(UnsatProof::Farkas { congruences, terms });

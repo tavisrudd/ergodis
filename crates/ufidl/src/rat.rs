@@ -6,11 +6,18 @@ use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use std::cmp::Ordering;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
-/// Exact rational number `num / den` kept in lowest terms with `den > 0`.
+/// Exact rational number `num / den`. Its representation is private and
+/// every constructor keeps it canonical: lowest terms, `den > 0`, and
+/// `Small` whenever the value fits, so each value has one form and `Eq` and
+/// `Hash` may compare forms.
 #[derive(Clone, Debug)]
-pub enum ExactRat {
+pub struct ExactRat(Repr);
+
+#[derive(Clone, Debug)]
+enum Repr {
     Small { num: i64, den: u64 },
     Big { num: BigInt, den: BigInt },
 }
@@ -48,21 +55,21 @@ fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
 }
 
 impl ExactRat {
-    pub const ZERO: Self = Self::Small { num: 0, den: 1 };
-    pub const ONE: Self = Self::Small { num: 1, den: 1 };
+    pub const ZERO: Self = Self(Repr::Small { num: 0, den: 1 });
+    pub const ONE: Self = Self(Repr::Small { num: 1, den: 1 });
 
     pub fn from_i64(n: i64) -> Self {
-        Self::Small { num: n, den: 1 }
+        Self(Repr::Small { num: n, den: 1 })
     }
 
     pub fn from_i128(n: i128) -> Self {
         if let Ok(v) = i64::try_from(n) {
-            Self::Small { num: v, den: 1 }
+            Self(Repr::Small { num: v, den: 1 })
         } else {
-            Self::Big {
+            Self(Repr::Big {
                 num: BigInt::from(n),
                 den: BigInt::one(),
-            }
+            })
         }
     }
 
@@ -77,10 +84,10 @@ impl ExactRat {
             // so the division is done in `i128`; its quotient fits in `i64`.
             let g = gcd_u64(n64.unsigned_abs(), d64);
             if let Ok(rn) = i64::try_from(i128::from(n64) / i128::from(g)) {
-                return Self::Small {
+                return Self(Repr::Small {
                     num: rn,
                     den: d64 / g,
-                };
+                });
             }
         }
         Self::from_big(BigInt::from(n), BigInt::from(d))
@@ -101,9 +108,9 @@ impl ExactRat {
             den /= &g;
         }
         if let (Some(n64), Some(d64)) = (num.to_i64(), den.to_u64()) {
-            Self::Small { num: n64, den: d64 }
+            Self(Repr::Small { num: n64, den: d64 })
         } else {
-            Self::Big { num, den }
+            Self(Repr::Big { num, den })
         }
     }
 
@@ -123,37 +130,37 @@ impl ExactRat {
     }
 
     pub fn to_string_pair(&self) -> (String, String) {
-        match self {
-            Self::Small { num, den } => (num.to_string(), den.to_string()),
-            Self::Big { num, den } => (num.to_string(), den.to_string()),
+        match &self.0 {
+            Repr::Small { num, den } => (num.to_string(), den.to_string()),
+            Repr::Big { num, den } => (num.to_string(), den.to_string()),
         }
     }
 
     pub fn is_zero(&self) -> bool {
-        match self {
-            Self::Small { num, .. } => *num == 0,
-            Self::Big { num, .. } => num.is_zero(),
+        match &self.0 {
+            Repr::Small { num, .. } => *num == 0,
+            Repr::Big { num, .. } => num.is_zero(),
         }
     }
 
     pub fn is_positive(&self) -> bool {
-        match self {
-            Self::Small { num, .. } => *num > 0,
-            Self::Big { num, .. } => num.is_positive(),
+        match &self.0 {
+            Repr::Small { num, .. } => *num > 0,
+            Repr::Big { num, .. } => num.is_positive(),
         }
     }
 
     pub fn is_negative(&self) -> bool {
-        match self {
-            Self::Small { num, .. } => *num < 0,
-            Self::Big { num, .. } => num.is_negative(),
+        match &self.0 {
+            Repr::Small { num, .. } => *num < 0,
+            Repr::Big { num, .. } => num.is_negative(),
         }
     }
 
     pub fn is_integer(&self) -> bool {
-        match self {
-            Self::Small { den, .. } => *den == 1,
-            Self::Big { den, .. } => den.is_one(),
+        match &self.0 {
+            Repr::Small { den, .. } => *den == 1,
+            Repr::Big { den, .. } => den.is_one(),
         }
     }
 
@@ -161,37 +168,64 @@ impl ExactRat {
         if !self.is_integer() {
             return None;
         }
-        match self {
-            Self::Small { num, .. } => Some(*num),
-            Self::Big { num, .. } => num.to_i64(),
+        match &self.0 {
+            Repr::Small { num, .. } => Some(*num),
+            Repr::Big { num, .. } => num.to_i64(),
         }
     }
 
     pub fn floor_i64(&self) -> Option<i64> {
-        match self {
-            Self::Small { num, den } => {
+        match &self.0 {
+            Repr::Small { num, den } => {
                 let n = i128::from(*num);
                 let d = i128::from(*den);
                 i64::try_from(n.div_euclid(d)).ok()
             }
-            Self::Big { num, den } => num.div_floor(den).to_i64(),
+            Repr::Big { num, den } => num.div_floor(den).to_i64(),
         }
     }
 
     pub fn max_bits(&self) -> u64 {
-        match self {
-            Self::Small { .. } => 64,
-            Self::Big { num, den } => num.bits().max(den.bits()),
+        match &self.0 {
+            Repr::Small { .. } => 64,
+            Repr::Big { num, den } => num.bits().max(den.bits()),
+        }
+    }
+
+    /// Whether the representation is canonical, as every constructor leaves
+    /// it: `den > 0`, lowest terms, and `Big` only for a value that does not
+    /// fit `Small`. A cold check for the verifier, which must not trust its
+    /// input's invariants.
+    pub fn is_canonical(&self) -> bool {
+        match &self.0 {
+            Repr::Small { num, den } => *den != 0 && gcd_u64(num.unsigned_abs(), *den) == 1,
+            Repr::Big { num, den } => {
+                den.is_positive()
+                    && num.gcd(den).is_one()
+                    && (num.to_i64().is_none() || den.to_u64().is_none())
+            }
+        }
+    }
+
+    /// Bytes of a `Big` value's digits at their length, which is their
+    /// allocation for a freshly built or cloned value; zero for `Small`,
+    /// which owns no heap.
+    pub fn heap_bytes(&self) -> usize {
+        match &self.0 {
+            Repr::Small { .. } => 0,
+            Repr::Big { num, den } => {
+                8 * (num.bits().div_ceil(64) + den.bits().div_ceil(64)) as usize
+            }
         }
     }
 
     /// Compare with the integer `b` without building a rational or
     /// allocating.
     pub fn cmp_int(&self, b: i64) -> Ordering {
-        match self {
-            Self::Small { num, den: 1 } => num.cmp(&b),
-            Self::Small { num, den } => i128::from(*num).cmp(&(i128::from(b) * i128::from(*den))),
-            Self::Big { num, den } => match (num.sign(), b.cmp(&0)) {
+        match &self.0 {
+            Repr::Small { num, den: 1 } => num.cmp(&b),
+            Repr::Small { num, den } => i128::from(*num).cmp(&(i128::from(b) * i128::from(*den))),
+            Repr::Big { num, den } => match (num.sign(), b.cmp(&0)) {
                 (Sign::NoSign, _) => 0.cmp(&b),
                 (Sign::Minus, Ordering::Less) => {
                     cmp_magnitude_with_product(num, b.unsigned_abs(), den).reverse()
@@ -207,26 +241,26 @@ impl ExactRat {
 
     /// Nearest `f64`, for heuristic choices only.
     pub fn to_f64(&self) -> f64 {
-        match self {
-            Self::Small { num, den } => *num as f64 / *den as f64,
-            Self::Big { num, den } => {
+        match &self.0 {
+            Repr::Small { num, den } => *num as f64 / *den as f64,
+            Repr::Big { num, den } => {
                 num.to_f64().unwrap_or(f64::NAN) / den.to_f64().unwrap_or(f64::NAN)
             }
         }
     }
 
     fn as_big_pair(&self) -> (BigInt, BigInt) {
-        match self {
-            Self::Small { num, den } => (BigInt::from(*num), BigInt::from(*den)),
-            Self::Big { num, den } => (num.clone(), den.clone()),
+        match &self.0 {
+            Repr::Small { num, den } => (BigInt::from(*num), BigInt::from(*den)),
+            Repr::Big { num, den } => (num.clone(), den.clone()),
         }
     }
 }
 
 impl PartialEq for ExactRat {
     fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Small { num: n1, den: d1 }, Self::Small { num: n2, den: d2 }) => {
+        match (&self.0, &other.0) {
+            (Repr::Small { num: n1, den: d1 }, Repr::Small { num: n2, den: d2 }) => {
                 n1 == n2 && d1 == d2
             }
             _ => {
@@ -240,6 +274,17 @@ impl PartialEq for ExactRat {
 
 impl Eq for ExactRat {}
 
+/// Consistent with `Eq` because the private representation is canonical:
+/// each value has one form.
+impl Hash for ExactRat {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match &self.0 {
+            Repr::Small { num, den } => (num, den).hash(state),
+            Repr::Big { num, den } => (num, den).hash(state),
+        }
+    }
+}
+
 impl PartialOrd for ExactRat {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
@@ -248,11 +293,11 @@ impl PartialOrd for ExactRat {
 
 impl Ord for ExactRat {
     fn cmp(&self, other: &Self) -> Ordering {
-        match (self, other) {
-            (Self::Small { num: n1, den: d1 }, Self::Small { num: n2, den: d2 }) if d1 == d2 => {
+        match (&self.0, &other.0) {
+            (Repr::Small { num: n1, den: d1 }, Repr::Small { num: n2, den: d2 }) if d1 == d2 => {
                 n1.cmp(n2)
             }
-            (Self::Small { num: n1, den: d1 }, Self::Small { num: n2, den: d2 }) => {
+            (Repr::Small { num: n1, den: d1 }, Repr::Small { num: n2, den: d2 }) => {
                 let lhs = i128::from(*n1) * i128::from(*d2);
                 let rhs = i128::from(*n2) * i128::from(*d1);
                 lhs.cmp(&rhs)
@@ -269,18 +314,18 @@ impl Ord for ExactRat {
 impl Neg for ExactRat {
     type Output = Self;
     fn neg(self) -> Self {
-        match self {
-            Self::Small { num, den } => {
+        match self.0 {
+            Repr::Small { num, den } => {
                 if let Some(neg) = num.checked_neg() {
-                    Self::Small { num: neg, den }
+                    Self(Repr::Small { num: neg, den })
                 } else {
-                    Self::Big {
+                    Self(Repr::Big {
                         num: -BigInt::from(num),
                         den: BigInt::from(den),
-                    }
+                    })
                 }
             }
-            Self::Big { num, den } => Self::from_big(-num, den),
+            Repr::Big { num, den } => Self::from_big(-num, den),
         }
     }
 }
@@ -301,15 +346,15 @@ impl Add for &ExactRat {
         if rhs.is_zero() {
             return self.clone();
         }
-        if let (ExactRat::Small { num: n1, den: 1 }, ExactRat::Small { num: n2, den: 1 }) =
-            (self, rhs)
+        if let (Repr::Small { num: n1, den: 1 }, Repr::Small { num: n2, den: 1 }) =
+            (&self.0, &rhs.0)
         {
             if let Some(num) = n1.checked_add(*n2) {
-                return ExactRat::Small { num, den: 1 };
+                return ExactRat(Repr::Small { num, den: 1 });
             }
         }
-        if let (ExactRat::Small { num: n1, den: d1 }, ExactRat::Small { num: n2, den: d2 }) =
-            (self, rhs)
+        if let (Repr::Small { num: n1, den: d1 }, Repr::Small { num: n2, den: d2 }) =
+            (&self.0, &rhs.0)
         {
             if let (Some(a), Some(b), Some(d)) = (
                 i128::from(*n1).checked_mul(i128::from(*d2)),
@@ -343,15 +388,15 @@ impl Mul for &ExactRat {
         if self.is_zero() || rhs.is_zero() {
             return ExactRat::ZERO;
         }
-        if let (ExactRat::Small { num: n1, den: 1 }, ExactRat::Small { num: n2, den: 1 }) =
-            (self, rhs)
+        if let (Repr::Small { num: n1, den: 1 }, Repr::Small { num: n2, den: 1 }) =
+            (&self.0, &rhs.0)
         {
             if let Some(num) = n1.checked_mul(*n2) {
-                return ExactRat::Small { num, den: 1 };
+                return ExactRat(Repr::Small { num, den: 1 });
             }
         }
-        if let (ExactRat::Small { num: n1, den: d1 }, ExactRat::Small { num: n2, den: d2 }) =
-            (self, rhs)
+        if let (Repr::Small { num: n1, den: d1 }, Repr::Small { num: n2, den: d2 }) =
+            (&self.0, &rhs.0)
         {
             if let (Some(num), Some(den)) = (
                 i128::from(*n1).checked_mul(i128::from(*n2)),
@@ -373,8 +418,8 @@ impl Div for &ExactRat {
         if self.is_zero() {
             return ExactRat::ZERO;
         }
-        if let (ExactRat::Small { num: n1, den: d1 }, ExactRat::Small { num: n2, den: d2 }) =
-            (self, rhs)
+        if let (Repr::Small { num: n1, den: d1 }, Repr::Small { num: n2, den: d2 }) =
+            (&self.0, &rhs.0)
         {
             if let (Some(num), Some(den)) = (
                 i128::from(*n1).checked_mul(i128::from(*d2)),
@@ -391,11 +436,11 @@ impl Div for &ExactRat {
 
 impl fmt::Display for ExactRat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Small { num, den } if *den == 1 => write!(f, "{num}"),
-            Self::Small { num, den } => write!(f, "{num}/{den}"),
-            Self::Big { num, den } if den.is_one() => write!(f, "{num}"),
-            Self::Big { num, den } => write!(f, "{num}/{den}"),
+        match &self.0 {
+            Repr::Small { num, den } if *den == 1 => write!(f, "{num}"),
+            Repr::Small { num, den } => write!(f, "{num}/{den}"),
+            Repr::Big { num, den } if den.is_one() => write!(f, "{num}"),
+            Repr::Big { num, den } => write!(f, "{num}/{den}"),
         }
     }
 }

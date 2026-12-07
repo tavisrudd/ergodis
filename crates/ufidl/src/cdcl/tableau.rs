@@ -253,7 +253,7 @@ impl Tableau {
             n_terms: n_terms as u32,
             cols,
             vals,
-            rows: Rows::with_capacity(max_rows, slots, n_terms as u32),
+            rows: Rows::with_capacity(max_rows, slots, n_terms as u32, max_cols),
             lit_bounds: Vec::with_capacity(max_lits),
             undo: Vec::with_capacity(max_lits + 2 * n_terms),
             queue: Vec::with_capacity(max_rows),
@@ -336,7 +336,7 @@ impl Tableau {
         let r = self.rows.add(col, cap.min(self.n_terms as usize) as u32)?;
         for &(term, c) in form {
             if self.cols[term as usize].row == NONE {
-                self.rows.push(r, term, ExactRat::from_i64(c));
+                self.rows.push(r, term, ExactRat::from_i64(c))?;
             }
         }
         // Express the row over nonbasic columns.
@@ -407,7 +407,7 @@ impl Tableau {
             let add = b * &self.scratch_coeffs[i];
             let k = self.slot[c as usize];
             if k != NONE {
-                let (_, coeffs) = self.rows.entries_mut(r);
+                let coeffs = self.rows.coeffs_mut(r);
                 let sum = &coeffs[k as usize] + &add;
                 zero |= sum.is_zero();
                 wide |= too_wide(&sum);
@@ -415,7 +415,7 @@ impl Tableau {
             } else {
                 wide |= too_wide(&add);
                 self.slot[c as usize] = self.rows.cols(r).len() as u32;
-                self.rows.push(r, c, add);
+                self.rows.push(r, c, add)?;
             }
         }
         for &c in self.rows.cols(r) {
@@ -585,17 +585,34 @@ impl Tableau {
         let target = ExactRat::from_i64(v);
         let delta = &target - &self.vals[col as usize];
         self.vals[col as usize] = target;
+        // Ascending rows enqueue in the order a scan over all rows would.
+        if let Some(n) = self.rows.listed_entries(col) {
+            for i in 0..n {
+                let (r, k) = self.rows.entry_of(col, i);
+                self.update_row(r, k, &delta)?;
+            }
+            return Ok(());
+        }
+        let mut found = 0;
         for r in 0..self.rows.len() {
             if let Some(k) = self.rows.position(r, col) {
-                let b = self.rows.basic(r) as usize;
-                let next = &self.vals[b] + &(&self.rows.coeffs(r)[k] * &delta);
-                if too_wide(&next) {
-                    return Err(Stop::Exhausted);
-                }
-                self.vals[b] = next;
-                self.enqueue(r as u32);
+                self.update_row(r, k, &delta)?;
+                found += 1;
             }
         }
+        self.rows.scanned(col, found)
+    }
+
+    /// Move the basic column of row `r` by `delta` times entry `k`.
+    #[inline(always)]
+    fn update_row(&mut self, r: usize, k: usize, delta: &ExactRat) -> Result<(), Stop> {
+        let b = self.rows.basic(r) as usize;
+        let next = &self.vals[b] + &(&self.rows.coeffs(r)[k] * delta);
+        if too_wide(&next) {
+            return Err(Stop::Exhausted);
+        }
+        self.vals[b] = next;
+        self.enqueue(r as u32);
         Ok(())
     }
 
@@ -681,8 +698,7 @@ impl Tableau {
         // `j = x / a - sum (c / a) * other`.
         let inv = &ExactRat::ONE / &a;
         let neg_inv = -&inv;
-        let (cols, coeffs) = self.rows.entries_mut(r);
-        for (i, coeff) in coeffs.iter_mut().enumerate() {
+        for (i, coeff) in self.rows.coeffs_mut(r).iter_mut().enumerate() {
             *coeff = if i == k {
                 inv.clone()
             } else {
@@ -692,26 +708,52 @@ impl Tableau {
                 return Err(Stop::Exhausted);
             }
         }
-        cols[k] = x;
+        // Sorting `j`'s list rewrites its entries' back indices, so it comes
+        // before entry `k` of row `r` stops being `j`'s.
+        let listed = self.rows.listed_entries(j);
+        self.rows.rename(r, k, x)?;
         self.rows.set_basic(r, j);
         self.cols[x as usize].row = NONE;
         self.cols[j as usize].row = r as u32;
         self.copy_to_scratch(r);
-        for q in 0..self.rows.len() {
-            let Some(p) = self.rows.position(q, j) else {
-                continue;
-            };
-            let b = self.rows.swap_remove(q, p);
-            let basic = self.rows.basic(q) as usize;
-            let next = &self.vals[basic] + &(&b * &theta);
-            if too_wide(&next) {
-                return Err(Stop::Exhausted);
+        // Every other row holding `j` takes it out, in ascending order as
+        // in [`Tableau::update`]; adding the pivot row never adds `j` back.
+        // Rows other than `q` keep their entry positions while `q` changes.
+        match listed {
+            Some(n) => {
+                for i in 0..n {
+                    let (q, p) = self.rows.entry_of(j, i);
+                    if q != r {
+                        self.eliminate(q, p, &theta)?;
+                    }
+                }
             }
-            self.vals[basic] = next;
-            self.add_scratch(q, &b)?;
-            self.enqueue(q as u32);
+            None => {
+                for q in 0..self.rows.len() {
+                    if let Some(p) = self.rows.position(q, j) {
+                        self.eliminate(q, p, &theta)?;
+                    }
+                }
+            }
         }
+        self.rows.clear_entries_of(j);
         self.enqueue(r as u32);
+        Ok(())
+    }
+
+    /// Replace entry `p` of row `q`, the entering column of a pivot that
+    /// moved it by `theta`, with the scratch copy of the pivot row.
+    #[inline(always)]
+    fn eliminate(&mut self, q: usize, p: usize, theta: &ExactRat) -> Result<(), Stop> {
+        let b = self.rows.swap_remove(q, p);
+        let basic = self.rows.basic(q) as usize;
+        let next = &self.vals[basic] + &(&b * theta);
+        if too_wide(&next) {
+            return Err(Stop::Exhausted);
+        }
+        self.vals[basic] = next;
+        self.add_scratch(q, &b)?;
+        self.enqueue(q as u32);
         Ok(())
     }
 
@@ -764,7 +806,7 @@ impl Tableau {
         steps: &mut BTreeSet<u32>,
     ) -> Vec<FarkasTerm> {
         let mut out = Vec::new();
-        let mut add = |col: u32, upper: bool, value: i64, why: u32, mult: &ExactRat| {
+        let mut add = |col: u32, upper: bool, value: i64, why: u32, multiplier: ExactRat| {
             if why & CONGRUENCE != 0 {
                 steps.insert(why & !CONGRUENCE);
             } else {
@@ -779,12 +821,10 @@ impl Tableau {
                     .map(|&(t, c)| (t, sign * c))
                     .collect()
             };
-            let (num, den) = mult.to_string_pair();
             out.push(FarkasTerm {
                 terms,
                 bound: sign * value,
-                num,
-                den,
+                multiplier,
             });
         };
         match conflict {
@@ -793,8 +833,7 @@ impl Tableau {
                 out.push(FarkasTerm {
                     terms: Vec::new(),
                     bound: value,
-                    num: "1".into(),
-                    den: "1".into(),
+                    multiplier: ExactRat::ONE,
                 });
             }
             Conflict::Bound {
@@ -804,11 +843,11 @@ impl Tableau {
                 why,
             } => {
                 let c = self.cols[col as usize];
-                add(col, upper, value, why, &ExactRat::ONE);
+                add(col, upper, value, why, ExactRat::ONE);
                 if upper {
-                    add(col, false, c.lo, c.lo_why, &ExactRat::ONE);
+                    add(col, false, c.lo, c.lo_why, ExactRat::ONE);
                 } else {
-                    add(col, true, c.hi, c.hi_why, &ExactRat::ONE);
+                    add(col, true, c.hi, c.hi_why, ExactRat::ONE);
                 }
             }
             Conflict::Row { row, below } => {
@@ -826,13 +865,13 @@ impl Tableau {
                     }
                 };
                 let (v, why) = bound(basic, !below);
-                add(basic, !below, v, why, &ExactRat::ONE);
+                add(basic, !below, v, why, ExactRat::ONE);
                 for (k, &x) in row_cols.iter().enumerate() {
                     let a = &row_coeffs[k];
                     let upper = below == a.is_positive();
                     let (v, why) = bound(x, upper);
                     let mult = if a.is_negative() { -a } else { a.clone() };
-                    add(x, upper, v, why, &mult);
+                    add(x, upper, v, why, mult);
                 }
             }
         }

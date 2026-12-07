@@ -25,12 +25,8 @@ def sha(path: Path) -> str:
 
 def cpu_controls(cpu: int = 3) -> dict:
     """Observe clock controls without changing them on a shared host."""
-    locations = {
-        "governor": f"/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_governor",
-        "boost": "/sys/devices/system/cpu/cpufreq/boost",
-        "no_turbo": "/sys/devices/system/cpu/intel_pstate/no_turbo",
-    }
-    return {"cpu": cpu, **{name: Path(path).read_text().strip() if Path(path).exists() else None for name, path in locations.items()}}
+    measured = machine_record(cpu)["measured_cpu"]
+    return {name: measured[name] for name in ("cpu", "governor", "boost", "no_turbo")}
 
 
 def retained(path: Path) -> dict:

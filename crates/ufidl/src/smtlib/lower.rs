@@ -17,6 +17,7 @@
 //! - an uninterpreted sort is represented by the integers, which is exact for
 //!   quantifier-free input using only equality and functions on that sort.
 
+use super::census::bit;
 use super::reader::{Node, NodeKind, Reader, NONE};
 use super::refusal::{Refusal, SmtError};
 use super::symbols::{Meaning, Symbols, Template, Templates, POOL};
@@ -58,8 +59,9 @@ enum Op {
     Add,
     Sub,
     Mul,
-    /// A declared function: session symbol, arity and result sort.
-    Func(u32, u32, Sort),
+    /// A declared function: session symbol, arity, result sort and census
+    /// slot.
+    Func(u32, u32, Sort, u32),
     /// A `define-fun` template index.
     Macro(u32),
 }
@@ -115,6 +117,9 @@ pub(super) struct Lowering<'a> {
     budget: u64,
     /// Time after which lowering stops with [`Refusal::Deadline`].
     deadline: Option<std::time::Instant>,
+    /// Share identical integer `ite` terms and fold constant comparisons
+    /// ([`super::SmtOptions::simplify`]).
+    simplify: bool,
     scratch: Vec<u32>,
     pending: Vec<Formula>,
 }
@@ -125,6 +130,7 @@ impl<'a> Lowering<'a> {
         src: &'a [u8],
         templates: Templates,
         deadline: Option<std::time::Instant>,
+        simplify: bool,
     ) -> Self {
         let budget =
             EXPANSION_BASE + EXPANSION_FACTOR * (rd.node_count() + templates.nodes.len()) as u64;
@@ -142,6 +148,7 @@ impl<'a> Lowering<'a> {
             depths: Vec::new(),
             budget,
             deadline,
+            simplify,
             scratch: Vec::new(),
             pending: Vec::new(),
         }
@@ -350,8 +357,12 @@ impl<'a> Lowering<'a> {
                 Frame::Eval(id) => self.eval(sess, id)?,
                 Frame::Apply { op, argc, node } => {
                     let args = self.values.split_off(self.values.len() - argc as usize);
-                    let depths = self.depths.split_off(self.depths.len() - argc as usize);
-                    if let Some((v, d)) = self.apply(sess, op, args, depths, node)? {
+                    // The arguments' depths stay on the stack while `apply`
+                    // reads them, so no vector is split off for them.
+                    let base = self.depths.len() - argc as usize;
+                    let applied = self.apply(sess, op, args, base, node)?;
+                    self.depths.truncate(base);
+                    if let Some((v, d)) = applied {
                         self.values.push(v);
                         self.depths.push(d);
                     }
@@ -398,7 +409,11 @@ impl<'a> Lowering<'a> {
         let node = self.node(id);
         match self.kind(id) {
             NodeKind::Numeral => {
-                let n = self.numeral(id)?;
+                let n = self.numeral(id).inspect_err(|e| {
+                    if matches!(e.reason, Refusal::LiteralRange) {
+                        sess.census.note(bit::WIDE);
+                    }
+                })?;
                 self.values.push(Value::I(LinearExpr::constant(n)));
                 self.depths.push(0);
             }
@@ -543,13 +558,11 @@ impl<'a> Lowering<'a> {
     fn term(&mut self, sess: &mut SmtSession, v: Value) -> Result<u32, Refusal> {
         Ok(match v {
             Value::I(lin) => {
-                if lin.constant == 0 && lin.coeffs.is_empty() {
+                if lin.is_constant() && lin.constant == 0 {
                     return Ok(0);
                 }
-                if lin.constant == 0 && lin.coeffs.len() == 1 {
-                    if let Some((&t, &1)) = lin.coeffs.iter().next() {
-                        return Ok(t);
-                    }
+                if let Some(t) = lin.single_term() {
+                    return Ok(t);
                 }
                 let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
                 self.pending.push(equal(k, lin)?);
@@ -567,15 +580,31 @@ impl<'a> Lowering<'a> {
         })
     }
 
-    /// Apply `op` to evaluated arguments of formula depths `depths`, giving
-    /// the value and its depth. A macro application schedules its body
-    /// instead and returns `None`; the body pushes the value.
+    /// A fresh term `k` for `ite(c, t, e)`, with `c => k = t` and
+    /// `!c => k = e` pending; `equalities(k)` gives `k = t` and `k = e`.
+    fn ite_term(
+        &mut self,
+        sess: &mut SmtSession,
+        c: &Formula,
+        equalities: impl FnOnce(u32) -> Result<(Formula, Formula), Refusal>,
+    ) -> Result<u32, Refusal> {
+        let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
+        let (then, other) = equalities(k)?;
+        self.pending.push(implies(c.clone(), then));
+        self.pending.push(implies(not(c.clone()), other));
+        Ok(k)
+    }
+
+    /// Apply `op` to evaluated arguments whose formula depths are
+    /// `self.depths[base..]`, giving the value and its depth. A macro
+    /// application schedules its body instead and returns `None`; the body
+    /// pushes the value.
     fn apply(
         &mut self,
         sess: &mut SmtSession,
         op: Op,
         mut args: Vec<Value>,
-        depths: Vec<u32>,
+        base: usize,
         node: u32,
     ) -> Result<Option<(Value, u32)>, SmtError> {
         let n = args.len();
@@ -584,7 +613,8 @@ impl<'a> Lowering<'a> {
         // enough for the recursive passes over them.
         let mut deepest = 0;
         if matches!(op, Op::Not | Op::And | Op::Or | Op::Implies | Op::Ite) {
-            for (v, &d) in args.iter_mut().zip(&depths) {
+            for (i, v) in args.iter_mut().enumerate() {
+                let d = self.depths[base + i];
                 if flattens(op, v) {
                     // Its items join this connective's, one level up.
                     deepest = deepest.max(d - 1);
@@ -597,6 +627,7 @@ impl<'a> Lowering<'a> {
             }
         }
         let mut implies_depth = 0;
+        let fold = self.simplify;
         let off = (node & POOL == 0).then(|| self.rd.node(node).start);
         let at = move |reason| SmtError {
             reason,
@@ -653,15 +684,16 @@ impl<'a> Lowering<'a> {
             Op::Implies => {
                 arity(n >= 2, "=>")?;
                 let mut fs = bools(args)?;
-                let mut ds = depths;
+                // The argument depths, read from the last.
+                let mut top = self.depths.len();
                 let mut acc = fs.pop().unwrap_or(Formula::True);
-                let mut acc_depth = ds.pop().unwrap_or(1).min(deepest);
+                let mut acc_depth = pop_depth(&self.depths, base, &mut top).min(deepest);
                 while let Some(f) = fs.pop() {
                     if acc_depth + 2 > MAX_DEPTH {
                         acc = self.shared_formula(sess, acc);
                         acc_depth = 1;
                     }
-                    let d = ds.pop().unwrap_or(1).min(deepest);
+                    let d = pop_depth(&self.depths, base, &mut top).min(deepest);
                     acc = implies(f, acc);
                     acc_depth = 1 + acc_depth.max(d);
                 }
@@ -677,14 +709,34 @@ impl<'a> Lowering<'a> {
                 };
                 let c = self.shared_formula(sess, c);
                 match (t, e) {
-                    (Value::B(t), Value::B(e)) => Value::B(Formula::And {
-                        items: vec![implies(c.clone(), t), implies(not(c), e)],
-                    }),
+                    (Value::B(t), Value::B(e)) => {
+                        sess.census.bool_ite();
+                        Value::B(Formula::And {
+                            items: vec![implies(c.clone(), t), implies(not(c), e)],
+                        })
+                    }
+                    (Value::I(t), Value::I(e)) if !self.simplify => Value::I(LinearExpr::term(
+                        self.ite_term(sess, &c, |k| Ok((equal(k, t)?, equal(k, e)?)))
+                            .map_err(at)?,
+                        1,
+                    )),
                     (Value::I(t), Value::I(e)) => {
-                        let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
-                        self.pending
-                            .push(implies(c.clone(), equal(k, t).map_err(at)?));
-                        self.pending.push(implies(not(c), equal(k, e).map_err(at)?));
+                        // An `ite` of the same condition literal and branch
+                        // forms as an earlier one is the same term.
+                        let key = (c, t, e);
+                        let k = match sess.ite_ids.get(&key) {
+                            Some(&k) => k,
+                            None => {
+                                // The key keeps the branch forms, so the
+                                // definitions read them in place.
+                                let (c, t, e) = &key;
+                                let k = self
+                                    .ite_term(sess, c, |k| Ok((equal_to(k, t)?, equal_to(k, e)?)))
+                                    .map_err(at)?;
+                                sess.ite_ids.insert(key, k);
+                                k
+                            }
+                        };
                         Value::I(LinearExpr::term(k, 1))
                     }
                     _ => return Err(at(Refusal::SortMismatch("ite branches"))),
@@ -723,9 +775,11 @@ impl<'a> Lowering<'a> {
                     let ls = ints(args)?;
                     let mut items = Vec::new();
                     if eq {
+                        sess.census.int_equality(&ls);
                         for w in ls.windows(2) {
                             items.push(
-                                build_comparison("=", w[0].clone(), w[1].clone()).map_err(at)?,
+                                build_comparison("=", w[0].clone(), w[1].clone(), fold)
+                                    .map_err(at)?,
                             );
                         }
                     } else {
@@ -737,8 +791,13 @@ impl<'a> Lowering<'a> {
                         for i in 0..n {
                             for j in i + 1..n {
                                 items.push(
-                                    build_comparison("distinct", ls[i].clone(), ls[j].clone())
-                                        .map_err(at)?,
+                                    build_comparison(
+                                        "distinct",
+                                        ls[i].clone(),
+                                        ls[j].clone(),
+                                        fold,
+                                    )
+                                    .map_err(at)?,
                                 );
                             }
                         }
@@ -751,7 +810,7 @@ impl<'a> Lowering<'a> {
                 let ls = ints(args)?;
                 let items = ls
                     .windows(2)
-                    .map(|w| build_comparison(cmp, w[0].clone(), w[1].clone()))
+                    .map(|w| build_comparison(cmp, w[0].clone(), w[1].clone(), fold))
                     .collect::<Result<_, _>>()
                     .map_err(at)?;
                 Value::B(conj(items))
@@ -793,13 +852,15 @@ impl<'a> Lowering<'a> {
                 }
                 Value::I(acc)
             }
-            Op::Func(sym, ar, sort) => {
+            Op::Func(sym, ar, sort, slot) => {
                 arity(ar as usize == n, sess.syms.name(sym))?;
+                let kinds = sess.census.arguments(&args);
                 let mut ids = Vec::with_capacity(n);
                 for v in args {
                     ids.push(self.term(sess, v).map_err(at)?);
                 }
                 let app = sess.intern_app(sym, ids);
+                sess.census.application(app, slot, kinds);
                 match sort {
                     Sort::Int => Value::I(LinearExpr::term(app, 1)),
                     Sort::Bool => Value::B(bool_atom(app)),
@@ -855,6 +916,17 @@ const EXPANSION_FACTOR: u64 = 64;
 /// Frames between deadline checks.
 const DEADLINE_FRAMES: u64 = 4096;
 
+/// The depth below `top` among `depths[base..top]`, moving `top` down, or 1
+/// when none is left.
+fn pop_depth(depths: &[u32], base: usize, top: &mut usize) -> u32 {
+    if *top > base {
+        *top -= 1;
+        depths[*top]
+    } else {
+        1
+    }
+}
+
 /// Whether `op` absorbs argument `v` by flattening: an `and` argument of
 /// `and`, or an `or` argument of `or`.
 fn flattens(op: Op, v: &Value) -> bool {
@@ -887,7 +959,7 @@ fn op(syms: &Symbols, sym: u32) -> Result<Op, Refusal> {
         }
         _ => match *syms.meaning(sym) {
             Meaning::Macro(m) => Op::Macro(m),
-            Meaning::Func { arity, sort } => Op::Func(sym, arity, sort),
+            Meaning::Func { arity, sort, slot } => Op::Func(sym, arity, sort, slot),
             _ => return Err(Refusal::Undeclared(name.into())),
         },
     })
@@ -982,24 +1054,51 @@ fn conj(mut items: Vec<Formula>) -> Formula {
     }
 }
 
-fn equal(k: u32, lin: LinearExpr) -> Result<Formula, Refusal> {
-    build_comparison("=", LinearExpr::term(k, 1), lin)
+/// The formula `k = lin`, read from `lin` without copying it.
+fn equal_to(k: u32, lin: &LinearExpr) -> Result<Formula, Refusal> {
+    let mut diff = LinearExpr::term(k, 1);
+    diff.sub_assign(lin)?;
+    build_comparison("=", diff, LinearExpr::default(), false)
 }
 
-#[derive(Clone, Debug, Default)]
+/// The formula `k = lin`.
+fn equal(k: u32, lin: LinearExpr) -> Result<Formula, Refusal> {
+    build_comparison("=", LinearExpr::term(k, 1), lin, false)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct LinearExpr {
     coeffs: BTreeMap<u32, i64>,
     constant: i64,
 }
 
 impl LinearExpr {
-    fn constant(c: i64) -> Self {
+    pub(super) fn constant(c: i64) -> Self {
         Self {
             coeffs: BTreeMap::new(),
             constant: c,
         }
     }
-    fn term(id: u32, coeff: i64) -> Self {
+    /// Whether the expression is a constant.
+    pub(super) fn is_constant(&self) -> bool {
+        self.coeffs.is_empty()
+    }
+    /// The constant part.
+    pub(super) fn constant_part(&self) -> i64 {
+        self.constant
+    }
+    /// The term `t` when the expression is exactly `t`.
+    pub(super) fn single_term(&self) -> Option<u32> {
+        match self.coeffs.iter().next() {
+            Some((&t, &1)) if self.constant == 0 && self.coeffs.len() == 1 => Some(t),
+            _ => None,
+        }
+    }
+    /// Whether the expression is exactly the term `t`.
+    pub(super) fn is_term(&self, t: u32) -> bool {
+        self.constant == 0 && self.coeffs.len() == 1 && self.coeffs.get(&t) == Some(&1)
+    }
+    pub(super) fn term(id: u32, coeff: i64) -> Self {
         let mut coeffs = BTreeMap::new();
         if id != 0 && coeff != 0 {
             coeffs.insert(id, coeff);
@@ -1016,6 +1115,20 @@ impl LinearExpr {
         for (&t, &c) in &other.coeffs {
             let e = self.coeffs.entry(t).or_insert(0);
             *e = checked(e.checked_add(c))?;
+        }
+        self.coeffs.retain(|_, &mut c| c != 0);
+        Ok(())
+    }
+    /// Subtract `other`. From a single term with coefficient 1, as in
+    /// [`equal_to`], it refuses exactly where negating `other` and adding it
+    /// would: both fail when a coefficient or the constant of `other` is
+    /// `i64::MIN`, or when the term's own coefficient in `other` is
+    /// `i64::MIN + 1`.
+    fn sub_assign(&mut self, other: &Self) -> Result<(), Refusal> {
+        self.constant = checked(self.constant.checked_sub(other.constant))?;
+        for (&t, &c) in &other.coeffs {
+            let e = self.coeffs.entry(t).or_insert(0);
+            *e = checked(e.checked_sub(c))?;
         }
         self.coeffs.retain(|_, &mut c| c != 0);
         Ok(())
@@ -1085,10 +1198,31 @@ fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
     }
 }
 
-fn build_comparison(op: &str, mut lhs: LinearExpr, rhs: LinearExpr) -> Result<Formula, Refusal> {
+/// The formula `lhs op rhs`. With `fold`, a comparison whose sides differ by
+/// a constant is that constant comparison's value, `True` or `False`.
+fn build_comparison(
+    op: &str,
+    mut lhs: LinearExpr,
+    rhs: LinearExpr,
+    fold: bool,
+) -> Result<Formula, Refusal> {
     let mut neg_rhs = rhs;
     neg_rhs.negate()?;
     lhs.add_assign(&neg_rhs)?;
+    if fold && lhs.coeffs.is_empty() {
+        // `lhs op rhs` is `c op 0` for the difference `c`.
+        let c = lhs.constant;
+        let holds = match op {
+            "<=" => c <= 0,
+            "<" => c < 0,
+            ">=" => c >= 0,
+            ">" => c > 0,
+            "=" => c == 0,
+            "distinct" => c != 0,
+            _ => unreachable!("comparison operators are fixed by `op`"),
+        };
+        return Ok(if holds { Formula::True } else { Formula::False });
+    }
     // Now `lhs.coeffs <= -lhs.constant` corresponds to original `lhs <= rhs`.
     let bound = checked(lhs.constant.checked_neg())?;
     let mut neg = lhs.clone();

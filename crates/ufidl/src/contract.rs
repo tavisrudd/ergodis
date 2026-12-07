@@ -1,5 +1,6 @@
 //! Wire contract and proof certificate types for `QF_UFIDL` refinement checks.
 
+use crate::rat::ExactRat;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -165,14 +166,53 @@ pub struct CycleEdge {
     pub bound: i64,
 }
 
-/// One linear inequality weighted by a positive exact rational multiplier `num / den`
-/// in a Farkas-lemma UNSAT proof.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// One linear inequality weighted by a positive exact rational multiplier
+/// in a Farkas-lemma UNSAT proof. Serialized with the multiplier as decimal
+/// strings `num` and `den` in lowest terms. Reading accepts any decimal pair
+/// with a positive denominator and reduces it, so a certificate read with
+/// `"6"` and `"4"` is written back as `"3"` and `"2"`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FarkasTerm {
     pub terms: Vec<(u32, i64)>,
     pub bound: i64,
-    pub num: String,
-    pub den: String,
+    pub multiplier: ExactRat,
+}
+
+/// Serialized form of a [`FarkasTerm`].
+#[derive(Serialize, Deserialize)]
+#[serde(rename = "FarkasTerm")]
+struct FarkasTermWire<T> {
+    terms: T,
+    bound: i64,
+    num: String,
+    den: String,
+}
+
+impl Serialize for FarkasTerm {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let (num, den) = self.multiplier.to_string_pair();
+        let (terms, bound) = (&self.terms, self.bound);
+        FarkasTermWire {
+            terms,
+            bound,
+            num,
+            den,
+        }
+        .serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for FarkasTerm {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let w = FarkasTermWire::<Vec<(u32, i64)>>::deserialize(d)?;
+        let multiplier = ExactRat::parse_pair(&w.num, &w.den)
+            .map_err(|e| serde::de::Error::custom(format!("invalid Farkas multiplier: {e}")))?;
+        Ok(Self {
+            terms: w.terms,
+            bound: w.bound,
+            multiplier,
+        })
+    }
 }
 
 /// Justifies a case split in an [`UnsatProof`].

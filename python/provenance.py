@@ -94,10 +94,32 @@ def physical_cores() -> int | None:
     return len(cores) or None
 
 
-def machine_record() -> dict[str, object]:
-    """Host provenance with the hostname replaced by an anonymous host id."""
+def cpu_list(text: str | None) -> list[int]:
+    """CPUs of a kernel CPU list such as `3,15` or `0-3`, sorted."""
+    cpus: set[int] = set()
+    for field in (text or "").split(","):
+        if field:
+            low, _, high = field.partition("-")
+            cpus.update(range(int(low), int(high or low) + 1))
+    return sorted(cpus)
+
+
+def read_optional(path: Path) -> str | None:
+    """A small system file's stripped text, or None when it cannot be read."""
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return None
+
+
+def machine_record(cpu: int | None = None) -> dict[str, object]:
+    """Host provenance with the hostname replaced by an anonymous host id.
+
+    With `cpu`, also the clock controls and hyperthread siblings of that CPU,
+    read without changing them, for runs pinned to it.
+    """
     uname = platform.uname()
-    return {
+    record: dict[str, object] = {
         "host_id": host_id(),
         "system": uname.system,
         "release": uname.release,
@@ -109,6 +131,17 @@ def machine_record() -> dict[str, object]:
         "physical_cores": physical_cores(),
         "total_memory_bytes": total_memory_bytes(),
     }
+    if cpu is not None:
+        base = Path(f"/sys/devices/system/cpu/cpu{cpu}")
+        record["measured_cpu"] = {
+            "cpu": cpu,
+            "governor": read_optional(base / "cpufreq/scaling_governor"),
+            "max_khz": read_optional(base / "cpufreq/cpuinfo_max_freq"),
+            "boost": read_optional(Path("/sys/devices/system/cpu/cpufreq/boost")),
+            "no_turbo": read_optional(Path("/sys/devices/system/cpu/intel_pstate/no_turbo")),
+            "thread_siblings": cpu_list(read_optional(base / "topology/thread_siblings_list")),
+        }
+    return record
 
 
 def anonymize_host(text: str) -> str:
@@ -160,13 +193,22 @@ def retained_build(path: Path, fingerprint: str) -> dict | None:
     return None
 
 
-def require_same_cohort(new, old, *, rows, protocol_fields, row_fields):
-    """Require the same host, measurement protocol and input/answer cohort."""
-    if new["host"]["host_id"] != old["host"]["host_id"]:
-        raise ValueError("cohorts were measured on different hosts")
+def require_same_cohort(new, old, *, rows=None, protocol_fields, row_fields=(), host_fields=("host_id",)):
+    """Require the same host, measurement protocol and input/answer cohort.
+
+    `host_fields` names the host record fields that must match; `rows`, when
+    given, names the per-instance results that must cover the same instances
+    with the same `row_fields`.
+    """
+    for field in host_fields:
+        if new["host"].get(field) != old["host"].get(field):
+            raise ValueError("cohorts were measured on different hosts"
+                             + ("" if field == "host_id" else f" ({field} differs)"))
     for field in protocol_fields:
         if new["protocol"][field] != old["protocol"][field]:
             raise ValueError(f"cohort protocol {field} differs")
+    if rows is None:
+        return
     if new[rows].keys() != old[rows].keys():
         raise ValueError("cohort instances differ")
     for name, result in new[rows].items():

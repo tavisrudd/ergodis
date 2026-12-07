@@ -13,11 +13,13 @@ use crate::solver::{SolveLimits, DEADLINE_STRIDE};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod clauses;
 mod congruence;
 mod order;
 mod race;
 mod signature;
 mod tableau;
+use clauses::{ClauseArena, ClauseRef, ClauseTrace};
 use congruence::EqualityGraph;
 use order::{luby, VarOrder, RESTART_UNIT};
 pub use race::{check_vc_cdcl_race, RaceReport};
@@ -28,17 +30,21 @@ use tableau::{Conflict, Stop, Tableau};
 /// trail. Takes the fields apart so propagation can call it while it holds a
 /// watch list.
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 fn assign(
     assigns: &mut [i8],
+    values: &mut [i8],
     levels: &mut [u32],
-    reasons: &mut [Option<usize>],
+    reasons: &mut [Option<ClauseRef>],
     trail: &mut Vec<Lit>,
     lit: Lit,
     level: u32,
-    reason: Option<usize>,
+    reason: Option<ClauseRef>,
 ) {
     let var = lit_var(lit) as usize;
     assigns[var] = if lit_is_neg(lit) { -1 } else { 1 };
+    values[lit as usize] = 1;
+    values[lit_not(lit) as usize] = -1;
     levels[var] = level;
     reasons[var] = reason;
     trail.push(lit);
@@ -47,24 +53,30 @@ fn assign(
 /// Compact CDCL Boolean solver with 1-UIP learning, non-chronological backjumping,
 /// and RUP learned-clause recording.
 struct CdclState {
-    clauses: Vec<Vec<Lit>>,
+    clauses: ClauseArena,
     assigns: Vec<i8>,
+    /// Value of each literal: 1 true, -1 false, 0 unassigned. It mirrors
+    /// `assigns`, so propagation reads a literal's value with one load.
+    values: Vec<i8>,
     levels: Vec<u32>,
-    reasons: Vec<Option<usize>>,
+    reasons: Vec<Option<ClauseRef>>,
     trail: Vec<Lit>,
     trail_lim: Vec<usize>,
     qhead: usize,
     order: VarOrder,
-    rup_trace: Vec<Vec<Lit>>,
+    rup_trace: ClauseTrace,
+    /// The clause [`CdclState::analyze`] learned last, asserting literal
+    /// first; its capacity is kept at the variable count.
+    learned: Vec<Lit>,
     /// Clauses watching each literal; a clause of two or more literals
     /// watches its first two.
-    watches: Vec<Vec<u32>>,
+    watches: Vec<Vec<ClauseRef>>,
     /// Clauses containing each literal. Every watch list's capacity is kept
     /// at least this large, so moving a watch never allocates.
     occurrences: Vec<u32>,
     /// Conflict found when a clause was attached, reported by the next
     /// [`CdclState::propagate`].
-    pending_conflict: Option<usize>,
+    pending_conflict: Option<ClauseRef>,
     /// Conflict-analysis marks, all false between analyses.
     seen: Vec<bool>,
     /// Lowest trail length reached by a backjump since the arithmetic
@@ -73,17 +85,21 @@ struct CdclState {
 }
 
 impl CdclState {
-    fn new(n_vars: usize, seed: u64) -> Self {
+    /// State over `n_vars` variables whose arena holds `clause_words` words
+    /// before it grows.
+    fn new(n_vars: usize, seed: u64, clause_words: usize) -> Self {
         Self {
-            clauses: Vec::new(),
+            clauses: ClauseArena::with_capacity(clause_words),
             assigns: vec![0; n_vars],
+            values: vec![0; 2 * n_vars],
             levels: vec![0; n_vars],
             reasons: vec![None; n_vars],
             trail: Vec::with_capacity(n_vars),
             trail_lim: Vec::new(),
             qhead: 0,
             order: VarOrder::new(n_vars, seed),
-            rup_trace: Vec::new(),
+            rup_trace: ClauseTrace::default(),
+            learned: Vec::with_capacity(n_vars),
             watches: vec![Vec::new(); 2 * n_vars],
             occurrences: vec![0; 2 * n_vars],
             pending_conflict: None,
@@ -96,37 +112,88 @@ impl CdclState {
         let need = var as usize + 1;
         if self.assigns.len() < need {
             self.assigns.resize(need, 0);
+            self.values.resize(2 * need, 0);
             self.levels.resize(need, 0);
             self.reasons.resize(need, None);
             self.order.grow(need);
             self.seen.resize(need, false);
+            self.learned.reserve(need - self.learned.len());
             self.watches.resize(2 * need, Vec::new());
             self.occurrences.resize(2 * need, 0);
         }
+    }
+
+    /// Bytes charged for storing a clause of `len` literals with `room`
+    /// bytes left under the memory ceiling: its watch-list entries at twice
+    /// their size, as the lists grow by doubling, and the capacity it adds
+    /// to the arena and, when `traced`, to the trace, each grown by no more
+    /// than the room left. With `apply` the arena and trace grow by exactly
+    /// that, so storing the clause then allocates nothing.
+    fn clause_bytes(&mut self, len: usize, traced: bool, room: usize, apply: bool) -> usize {
+        let watches = 2 * len * std::mem::size_of::<ClauseRef>();
+        let room = room.saturating_sub(watches);
+        // The arena keeps room for the trace's least growth.
+        let trace_least = if traced {
+            self.rup_trace.grow(len, 0, false)
+        } else {
+            0
+        };
+        let arena = self
+            .clauses
+            .grow(len, room.saturating_sub(trace_least), apply);
+        let trace = if traced {
+            self.rup_trace.grow(len, room.saturating_sub(arena), apply)
+        } else {
+            0
+        };
+        watches + arena + trace
+    }
+
+    /// Bytes of capacity the watch lists hold.
+    fn watch_bytes(&self) -> usize {
+        let entries: usize = self.watches.iter().map(Vec::capacity).sum();
+        entries * std::mem::size_of::<ClauseRef>()
+    }
+
+    /// The learned-clause trace, dropping the rest of the state first so
+    /// that the clauses are not held three times while the trace becomes
+    /// the certificate's list.
+    fn into_trace(self) -> ClauseTrace {
+        self.rup_trace
+    }
+
+    /// Whether every literal's value matches its variable's assignment.
+    fn values_mirror_assigns(&self) -> bool {
+        self.assigns.iter().enumerate().all(|(var, &a)| {
+            self.values[lit_pos(var as u32) as usize] == a
+                && self.values[lit_neg(var as u32) as usize] == -a
+        })
     }
 
     fn decision_level(&self) -> u32 {
         self.trail_lim.len() as u32
     }
 
-    fn enqueue(&mut self, lit: Lit, reason: Option<usize>) -> bool {
-        let v = lit_val(&self.assigns, lit);
+    fn enqueue(&mut self, lit: Lit, reason: Option<ClauseRef>) -> bool {
+        let v = self.values[lit as usize];
         if v != 0 {
             return v > 0;
         }
         let level = self.decision_level();
         let Self {
             assigns,
+            values,
             levels,
             reasons,
             trail,
             ..
         } = self;
-        assign(assigns, levels, reasons, trail, lit, level, reason);
+        assign(assigns, values, levels, reasons, trail, lit, level, reason);
         true
     }
 
-    fn add_clause(&mut self, mut clause: Vec<Lit>) -> Result<usize, ()> {
+    /// Store `clause` and act on it as [`CdclState::attach`] does.
+    fn add_clause(&mut self, mut clause: Vec<Lit>) -> Added {
         // Register every variable first: a theory split such as
         // `t <= c \/ t >= c + 1` is the propositional tautology `x \/ !x`, and
         // its atom must still become a decision variable.
@@ -138,60 +205,63 @@ impl CdclState {
         clause.dedup();
         for w in clause.windows(2) {
             if w[0] == lit_not(w[1]) {
-                return Ok(usize::MAX); // Tautology.
+                return Added::Tautology;
             }
         }
         if clause.is_empty() {
-            return Err(());
+            return Added::Refuted;
         }
         if clause.len() == 1 {
             // A one-literal clause is never watched, so its literal is
             // asserted at level 0, where no backjump can retract it.
             self.backjump(0);
-            let l = clause[0];
-            let idx = self.clauses.len();
-            self.clauses.push(clause);
-            if !self.enqueue(l, Some(idx)) {
-                return Err(());
+        }
+        let Some(c) = self.clauses.push(&clause) else {
+            return Added::Full;
+        };
+        if clause.len() == 1 {
+            if !self.enqueue(clause[0], Some(c)) {
+                return Added::Refuted;
             }
-            return Ok(idx);
+            return Added::Stored(c);
         }
-        let idx = self.clauses.len();
-        self.clauses.push(clause);
-        self.attach(idx);
-        Ok(idx)
+        self.attach(c);
+        Added::Stored(c)
     }
 
-    /// Store a learned clause after backjumping and assert its first literal.
-    fn add_learned(&mut self, clause: Vec<Lit>) {
-        let idx = self.clauses.len();
-        let first = clause[0];
-        self.clauses.push(clause);
-        if self.clauses[idx].len() == 1 {
-            self.enqueue(first, Some(idx));
+    /// Store the clause [`CdclState::analyze`] learned, after backjumping,
+    /// and assert its first literal; `false` when the arena is full.
+    #[must_use]
+    fn add_learned(&mut self) -> bool {
+        let Some(c) = self.clauses.push(&self.learned) else {
+            return false;
+        };
+        if self.learned.len() == 1 {
+            self.enqueue(self.learned[0], Some(c));
         } else {
-            self.attach(idx);
+            self.attach(c);
         }
+        true
     }
 
-    /// Watch the two best literals of clause `idx` (true, then unassigned,
+    /// Watch the two best literals of clause `c` (true, then unassigned,
     /// then false at the highest level) and act on its state: assert the
     /// first literal of a unit clause, or record an all-false clause as the
     /// pending conflict.
-    fn attach(&mut self, idx: usize) {
-        let rank = |assigns: &[i8], levels: &[u32], l: Lit| -> u32 {
-            match lit_val(assigns, l) {
+    fn attach(&mut self, c: ClauseRef) {
+        let rank = |values: &[i8], levels: &[u32], l: Lit| -> u32 {
+            match values[l as usize] {
                 v if v > 0 => u32::MAX,
                 0 => u32::MAX - 1,
                 _ => levels[lit_var(l) as usize],
             }
         };
-        let clause = &mut self.clauses[idx];
+        let clause = self.clauses.lits_mut(c);
         for slot in 0..2 {
             let mut best = slot;
             for k in slot + 1..clause.len() {
-                if rank(&self.assigns, &self.levels, clause[k])
-                    > rank(&self.assigns, &self.levels, clause[best])
+                if rank(&self.values, &self.levels, clause[k])
+                    > rank(&self.values, &self.levels, clause[best])
                 {
                     best = k;
                 }
@@ -205,14 +275,14 @@ impl CdclState {
             list.reserve(self.occurrences[l] as usize - list.len());
         }
         let (w0, w1) = (clause[0], clause[1]);
-        self.watches[w0 as usize].push(idx as u32);
-        self.watches[w1 as usize].push(idx as u32);
-        match (lit_val(&self.assigns, w0), lit_val(&self.assigns, w1)) {
+        self.watches[w0 as usize].push(c);
+        self.watches[w1 as usize].push(c);
+        match (self.values[w0 as usize], self.values[w1 as usize]) {
             (v, _) if v > 0 => {}
             (0, v) if v < 0 => {
-                self.enqueue(w0, Some(idx));
+                self.enqueue(w0, Some(c));
             }
-            (v, _) if v < 0 => self.pending_conflict = Some(idx),
+            (v, _) if v < 0 => self.pending_conflict = Some(c),
             _ => {}
         }
     }
@@ -224,6 +294,8 @@ impl CdclState {
                 let l = self.trail.pop().expect("trail non-empty");
                 let var = lit_var(l) as usize;
                 self.assigns[var] = 0;
+                self.values[l as usize] = 0;
+                self.values[lit_not(l) as usize] = 0;
                 self.levels[var] = 0;
                 self.reasons[var] = None;
                 self.order.unassign(var as u32, lit_is_neg(l));
@@ -238,7 +310,7 @@ impl CdclState {
     /// conflicting clause if any. Visits only the clauses watching a literal
     /// that became false, and never allocates: every watch list already has
     /// capacity for all clauses containing its literal.
-    fn propagate(&mut self) -> Option<usize> {
+    fn propagate(&mut self) -> Option<ClauseRef> {
         if let Some(c) = self.pending_conflict.take() {
             return Some(c);
         }
@@ -246,6 +318,7 @@ impl CdclState {
         let Self {
             clauses,
             assigns,
+            values,
             levels,
             reasons,
             trail,
@@ -262,19 +335,19 @@ impl CdclState {
             while i < ws.len() {
                 let ci = ws[i];
                 i += 1;
-                let clause = &mut clauses[ci as usize];
+                let clause = clauses.lits_mut(ci);
                 if clause[0] == false_lit {
                     clause.swap(0, 1);
                 }
                 let first = clause[0];
-                if lit_val(assigns, first) > 0 {
+                if values[first as usize] > 0 {
                     ws[j] = ci;
                     j += 1;
                     continue;
                 }
                 let mut moved = false;
                 for k in 2..clause.len() {
-                    if lit_val(assigns, clause[k]) >= 0 {
+                    if values[clause[k] as usize] >= 0 {
                         clause.swap(1, k);
                         watches[clause[1] as usize].push(ci);
                         moved = true;
@@ -286,8 +359,8 @@ impl CdclState {
                 }
                 ws[j] = ci;
                 j += 1;
-                if lit_val(assigns, first) < 0 {
-                    conflict = Some(ci as usize);
+                if values[first as usize] < 0 {
+                    conflict = Some(ci);
                     while i < ws.len() {
                         ws[j] = ws[i];
                         j += 1;
@@ -296,12 +369,13 @@ impl CdclState {
                 } else {
                     assign(
                         assigns,
+                        values,
                         levels,
                         reasons,
                         trail,
                         first,
                         level,
-                        Some(ci as usize),
+                        Some(ci),
                     );
                 }
             }
@@ -314,17 +388,22 @@ impl CdclState {
         None
     }
 
-    /// 1-UIP conflict analysis returning `(learned_clause, backjump_level)`.
-    fn analyze(&mut self, mut confl_idx: usize) -> (Vec<Lit>, u32) {
+    /// 1-UIP conflict analysis: leaves the learned clause in
+    /// [`CdclState::learned`] and returns the backjump level.
+    fn analyze(&mut self, mut confl: ClauseRef) -> u32 {
         let cur_level = self.decision_level();
-        let mut learned = vec![0u32]; // Slot 0 reserved for asserting UIP literal.
+        // The buffer's capacity is the variable count and the clause holds
+        // one literal per variable, so it never grows here.
+        let mut learned = std::mem::take(&mut self.learned);
+        learned.clear();
+        learned.push(0); // Slot 0 reserved for asserting UIP literal.
         let mut counter = 0usize;
         let mut trail_idx = self.trail.len();
         let mut p: Option<Lit> = None;
 
         loop {
-            for k in 0..self.clauses[confl_idx].len() {
-                let q = self.clauses[confl_idx][k];
+            let clause = self.clauses.lits(confl);
+            for &q in clause {
                 if Some(q) == p {
                     continue;
                 }
@@ -356,7 +435,7 @@ impl CdclState {
                 learned[0] = lit_not(pivot);
                 break;
             }
-            confl_idx = self.reasons[pv].expect("non-decision literal has reason");
+            confl = self.reasons[pv].expect("non-decision literal has reason");
         }
 
         // Only the lower-level literals of the learned clause remain marked.
@@ -373,7 +452,8 @@ impl CdclState {
                 .max()
                 .unwrap_or(0)
         };
-        (learned, bj_level)
+        self.learned = learned;
+        bj_level
     }
 
     /// The literal of the next decision: the most active unassigned
@@ -404,12 +484,16 @@ impl CdclState {
         if let Some(level) = falsified_at {
             self.backjump(level);
         }
-        // Only a one-literal clause false at level 0 fails to attach.
-        if self.add_clause(clause).is_err() {
-            self.rup_trace.push(Vec::new());
-            return Learned::Refuted;
+        // Only a one-literal clause false at level 0 fails to attach, short
+        // of a full arena.
+        match self.add_clause(clause) {
+            Added::Stored(_) | Added::Tautology => Learned::Searching,
+            Added::Refuted => {
+                self.rup_trace.push(&[]);
+                Learned::Refuted
+            }
+            Added::Full => Learned::OverBudget,
         }
-        Learned::Searching
     }
 }
 
@@ -516,6 +600,12 @@ pub struct CdclOptions {
     /// Seed of the decision order: it breaks ties between variables of
     /// equal activity. Seed 0 breaks them by variable index.
     pub seed: u64,
+    /// With [`CongruenceMode::Complete`]: switch to early congruence at
+    /// the first restart after this many conflicts were found at complete
+    /// assignments, keeping every learned clause. Such conflicts are what
+    /// early congruence finds sooner, so their count measures what the
+    /// switch can buy. `None` never switches; ignored in early mode.
+    pub escalate_after: Option<u32>,
 }
 
 /// Decide a [`RefinementVc`] as [`check_vc_cdcl_with`] does with the default
@@ -563,12 +653,16 @@ fn solo(
     let init_clauses = enc.clauses;
     let total_vars = table.num_vars();
 
-    let mut cdcl = CdclState::new(total_vars, options.seed);
+    // The arena holds the input clauses without growing; it is charged
+    // here, and each learned clause is charged for the capacity it adds.
+    let clause_words = init_clauses.iter().map(|c| c.len() + 1).sum();
+    let mut cdcl = CdclState::new(total_vars, options.seed, clause_words);
     let mut stats = CheckStats::default();
     let Ok(mut theory) = Tableau::new(n_terms, &table) else {
         return Ok(CheckResult::BudgetExceeded { stats });
     };
-    // The congruence mode is fixed here for the run.
+    // The congruence mode is chosen here; complete mode may switch to early
+    // once, at a restart (`CdclOptions::escalate_after`).
     let mut euf = Euf::new(vc, &table, options.congruence);
     let mut tracked_bytes = 0;
     if let Congruence::Early(kept) = &mut euf.closure {
@@ -577,24 +671,37 @@ fn solo(
     let mut theory_lemmas: Vec<TheoryLemma> = Vec::new();
     let mut splits: Vec<SplitKind> = Vec::new();
     let mut governor = Governor::new(limits, cancel);
-    // The tableau's rows, pool and literal tables are reserved up front.
-    if governor.charge(theory.reserved_bytes() + tracked_bytes) {
-        return Ok(CheckResult::BudgetExceeded { stats });
-    }
     let mut restarts = 0u32;
     let mut conflicts_to_restart = RESTART_UNIT;
+    // Conflicts at complete assignments still to be found before the run
+    // switches to early congruence at its next restart.
+    let mut escalate_in = match options.congruence {
+        CongruenceMode::Complete => options.escalate_after,
+        CongruenceMode::Early => None,
+    };
 
     for c in init_clauses {
-        if cdcl.add_clause(c).is_err() {
-            return Ok(CheckResult::Valid {
-                proof: UnsatProof::CdclTheory {
-                    lemmas: theory_lemmas,
-                    splits,
-                    rup_clauses: vec![Vec::new()],
-                },
-                stats,
-            });
+        match cdcl.add_clause(c) {
+            Added::Stored(_) | Added::Tautology => {}
+            Added::Full => return Ok(CheckResult::BudgetExceeded { stats }),
+            Added::Refuted => {
+                return Ok(CheckResult::Valid {
+                    proof: UnsatProof::CdclTheory {
+                        lemmas: theory_lemmas,
+                        splits,
+                        rup_clauses: vec![Vec::new()],
+                    },
+                    stats,
+                })
+            }
         }
+    }
+
+    // The tableau's rows, pool and literal tables, the input clause arena
+    // and the input clauses' watch lists are charged once, at setup.
+    let setup = theory.reserved_bytes() + tracked_bytes;
+    if governor.charge(setup + cdcl.clauses.capacity_bytes() + cdcl.watch_bytes()) {
+        return Ok(CheckResult::BudgetExceeded { stats });
     }
 
     loop {
@@ -604,19 +711,23 @@ fn solo(
                     proof: UnsatProof::CdclTheory {
                         lemmas: theory_lemmas,
                         splits,
-                        rup_clauses: cdcl.rup_trace,
+                        rup_clauses: cdcl.into_trace().into_clauses(),
                     },
                     stats,
                 });
             }
-            let (learned, bj) = cdcl.analyze(confl);
-            if governor.charge(2 * clause_bytes(learned.len())) {
+            let bj = cdcl.analyze(confl);
+            let (len, room) = (cdcl.learned.len(), governor.room());
+            if governor.charge(cdcl.clause_bytes(len, true, room, false)) {
                 return Ok(CheckResult::BudgetExceeded { stats });
             }
-            cdcl.rup_trace.push(learned.clone());
+            cdcl.clause_bytes(len, true, room, true);
+            cdcl.rup_trace.push(&cdcl.learned);
             conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
             cdcl.backjump(bj);
-            cdcl.add_learned(learned);
+            if !cdcl.add_learned() {
+                return Ok(CheckResult::BudgetExceeded { stats });
+            }
             continue;
         }
 
@@ -668,7 +779,7 @@ fn solo(
                             proof: UnsatProof::CdclTheory {
                                 lemmas: theory_lemmas,
                                 splits,
-                                rup_clauses: cdcl.rup_trace,
+                                rup_clauses: cdcl.into_trace().into_clauses(),
                             },
                             stats,
                         })
@@ -682,6 +793,21 @@ fn solo(
             restarts += 1;
             conflicts_to_restart = luby(restarts) * RESTART_UNIT;
             cdcl.backjump(0);
+            if escalate_in == Some(0) {
+                escalate_in = None;
+                // Complete mode retracts its congruence equalities after
+                // each check, so the tableau holds only the trail's bounds;
+                // the new closure reads the whole trail at its first step.
+                let mut kept = Closure::<true>::new(vc, &mut euf.sigs, 0);
+                let bytes = kept.track(&table);
+                euf.closure = Congruence::Early(kept);
+                if governor.charge(bytes) {
+                    return Ok(CheckResult::BudgetExceeded { stats });
+                }
+                // Propagate and let the new closure read the trail before
+                // any decision or complete check.
+                continue;
+            }
         }
 
         if let Some(lit) = cdcl.pick_branch_lit() {
@@ -696,6 +822,7 @@ fn solo(
 
         // Complete Boolean model: the bounds are feasible; check congruence,
         // integrality, disequalities and functional consistency.
+        debug_assert!(cdcl.values_mirror_assigns());
         if governor.expired() {
             return Ok(CheckResult::BudgetExceeded { stats });
         }
@@ -721,6 +848,9 @@ fn solo(
                 lemma,
             } => {
                 conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
+                if let Some(n) = &mut escalate_in {
+                    *n = n.saturating_sub(1);
+                }
                 match learn_theory_conflict(
                     &mut cdcl,
                     &mut governor,
@@ -734,7 +864,7 @@ fn solo(
                             proof: UnsatProof::CdclTheory {
                                 lemmas: theory_lemmas,
                                 splits,
-                                rup_clauses: cdcl.rup_trace,
+                                rup_clauses: cdcl.into_trace().into_clauses(),
                             },
                             stats,
                         })
@@ -752,28 +882,47 @@ fn solo(
                 if theory.register(&table).is_err() {
                     return Ok(CheckResult::BudgetExceeded { stats });
                 }
-                let mut bytes = split_bytes(&split, clause.len(), &table, cdcl.assigns.len())
+                let mut bytes = split_bytes(&split, &table, cdcl.assigns.len())
                     + theory.reserved_bytes().saturating_sub(reserved);
                 if let Congruence::Early(kept) = &mut euf.closure {
                     bytes += kept.track(&table);
                 }
                 splits.push(split);
-                if governor.charge(bytes) {
+                let room = governor.room().saturating_sub(bytes);
+                if governor.charge(bytes + cdcl.clause_bytes(clause.len(), false, room, false)) {
                     return Ok(CheckResult::BudgetExceeded { stats });
                 }
-                if cdcl.add_theory_clause(clause) == Learned::Refuted {
-                    return Ok(CheckResult::Valid {
-                        proof: UnsatProof::CdclTheory {
-                            lemmas: theory_lemmas,
-                            splits,
-                            rup_clauses: cdcl.rup_trace,
-                        },
-                        stats,
-                    });
+                cdcl.clause_bytes(clause.len(), false, room, true);
+                match cdcl.add_theory_clause(clause) {
+                    Learned::Searching => {}
+                    Learned::OverBudget => return Ok(CheckResult::BudgetExceeded { stats }),
+                    Learned::Refuted => {
+                        return Ok(CheckResult::Valid {
+                            proof: UnsatProof::CdclTheory {
+                                lemmas: theory_lemmas,
+                                splits,
+                                rup_clauses: cdcl.into_trace().into_clauses(),
+                            },
+                            stats,
+                        })
+                    }
                 }
             }
         }
     }
+}
+
+/// What storing a clause did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Added {
+    /// Stored; asserted if it is unit, a pending conflict if it is false.
+    Stored(ClauseRef),
+    /// Not stored: it holds a literal and its negation.
+    Tautology,
+    /// Empty, or a unit clause false at level 0: the input is refuted.
+    Refuted,
+    /// Not stored: the arena has no offset left for it.
+    Full,
 }
 
 /// What learning a theory clause did to the search.
@@ -784,7 +933,8 @@ enum Learned {
     /// The clause is false at level 0: the input is refuted, and the
     /// clause trace ends in the empty clause.
     Refuted,
-    /// The learned-memory ceiling or the deadline was reached.
+    /// The learned-memory ceiling or the deadline was reached, or the
+    /// clause arena is full.
     OverBudget,
 }
 
@@ -804,9 +954,12 @@ fn learn_theory_conflict(
     clause: Vec<Lit>,
     lemma: TheoryLemma,
 ) -> Learned {
-    if governor.charge(lemma_bytes(&lemma, clause.len())) {
+    let bytes = lemma_bytes(&lemma);
+    let room = governor.room().saturating_sub(bytes);
+    if governor.charge(bytes + cdcl.clause_bytes(clause.len(), false, room, false)) {
         return Learned::OverBudget;
     }
+    cdcl.clause_bytes(clause.len(), false, room, true);
     lemmas.push(lemma);
     let top = clause
         .iter()
@@ -814,15 +967,18 @@ fn learn_theory_conflict(
         .max()
         .unwrap_or(0);
     if top == 0 {
-        cdcl.rup_trace.push(Vec::new());
+        cdcl.rup_trace.push(&[]);
         return Learned::Refuted;
     }
     cdcl.backjump(top - 1);
-    if cdcl.add_clause(clause).is_err() {
-        cdcl.rup_trace.push(Vec::new());
-        return Learned::Refuted;
+    match cdcl.add_clause(clause) {
+        Added::Stored(_) | Added::Tautology => Learned::Searching,
+        Added::Refuted => {
+            cdcl.rup_trace.push(&[]);
+            Learned::Refuted
+        }
+        Added::Full => Learned::OverBudget,
     }
-    Learned::Searching
 }
 
 /// The blocking clause and Farkas lemma of an arithmetic conflict.
@@ -864,11 +1020,6 @@ fn internal(why: &'static str) -> UfidlError {
 const VAR_BYTES: usize =
     2 * std::mem::size_of::<Atom>() + 2 * std::mem::size_of::<Vec<u32>>() + 160;
 
-/// Bytes a stored clause of `len` literals occupies, including its vector header.
-fn clause_bytes(len: usize) -> usize {
-    len * std::mem::size_of::<Lit>() + std::mem::size_of::<Vec<Lit>>()
-}
-
 /// Heap bytes of a linear term list, at capacity.
 fn terms_bytes(terms: &Vec<(u32, i64)>) -> usize {
     terms.capacity() * std::mem::size_of::<(u32, i64)>()
@@ -882,16 +1033,11 @@ fn atom_heap_bytes(atom: &Atom) -> usize {
     }
 }
 
-/// Bytes a split with a clause of `clause_len` literals adds: the clause,
-/// stored and traced; the split record, at twice its size because the list
+/// Bytes a split adds apart from its clause, which
+/// [`CdclState::clause_bytes`] charges: the split record, at twice its size because the list
 /// grows by doubling, with its term list; and each atom variable from
 /// `first_new_var` on, with its term list stored and indexed.
-fn split_bytes(
-    split: &SplitKind,
-    clause_len: usize,
-    table: &AtomTable,
-    first_new_var: usize,
-) -> usize {
+fn split_bytes(split: &SplitKind, table: &AtomTable, first_new_var: usize) -> usize {
     let split_heap = match split {
         SplitKind::LinearBranch { terms, .. } => terms_bytes(terms),
         _ => 0,
@@ -899,14 +1045,16 @@ fn split_bytes(
     let atoms: usize = (first_new_var..table.num_vars())
         .map(|var| 2 * VAR_BYTES + 2 * table.atom(var as u32).map_or(0, atom_heap_bytes))
         .sum();
-    2 * clause_bytes(clause_len) + 2 * std::mem::size_of::<SplitKind>() + split_heap + atoms
+    2 * std::mem::size_of::<SplitKind>() + split_heap + atoms
 }
 
-/// Bytes a theory lemma with a clause of `clause_len` literals adds: the
-/// clause, stored and traced; the lemma record, at twice its size because
+/// Bytes a theory lemma adds apart from its clause, which
+/// [`CdclState::clause_bytes`] charges: the lemma record, at twice its size because
 /// the list grows by doubling; its premises; and its Farkas proof, with each
-/// term's list and multiplier strings. Every list is counted at capacity.
-fn lemma_bytes(lemma: &TheoryLemma, clause_len: usize) -> usize {
+/// term's list and the digits of a multiplier too large for 64 bits. Every
+/// list is counted at capacity; multiplier digits are counted at length,
+/// which is exact for the freshly built multipliers a lemma holds.
+fn lemma_bytes(lemma: &TheoryLemma) -> usize {
     let premises = lemma.premises.capacity() * std::mem::size_of::<Atom>()
         + lemma.premises.iter().map(atom_heap_bytes).sum::<usize>();
     let proof = match &lemma.proof {
@@ -915,12 +1063,12 @@ fn lemma_bytes(lemma: &TheoryLemma, clause_len: usize) -> usize {
                 + terms.capacity() * std::mem::size_of::<FarkasTerm>()
                 + terms
                     .iter()
-                    .map(|t| terms_bytes(&t.terms) + t.num.capacity() + t.den.capacity())
+                    .map(|t| terms_bytes(&t.terms) + t.multiplier.heap_bytes())
                     .sum::<usize>()
         }
         _ => 0,
     };
-    2 * clause_bytes(clause_len) + 2 * std::mem::size_of::<TheoryLemma>() + premises + proof
+    2 * std::mem::size_of::<TheoryLemma>() + premises + proof
 }
 
 /// Learned-memory ceiling and deadline from [`SolveLimits`], charged when a
@@ -953,6 +1101,11 @@ impl<'a> Governor<'a> {
             || self
                 .deadline
                 .is_some_and(|d| std::time::Instant::now() >= d)
+    }
+
+    /// Bytes left under the memory ceiling.
+    fn room(&self) -> usize {
+        usize::try_from(self.max_bytes.saturating_sub(self.bytes)).unwrap_or(usize::MAX)
     }
 
     /// Record `bytes` of learned storage; `true` when a limit is reached.

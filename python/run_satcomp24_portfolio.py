@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from provenance import anonymize_host
+from provenance import anonymize_host, cpu_list, machine_record, read_optional
 
 TIME = "/usr/bin/time"
 TIME_MARKER = "ERGODIS_RUSAGE"
@@ -43,25 +43,6 @@ def materialize(source: Path) -> tuple[Path, bool]:
     return target, True
 
 
-def read_optional(path: Path) -> str | None:
-    try:
-        return path.read_text().strip()
-    except OSError:
-        return None
-
-
-def parse_cpu_list(value: str | None) -> set[int]:
-    cpus: set[int] = set()
-    if not value:
-        return cpus
-    for field in value.split(","):
-        bounds = field.split("-", 1)
-        start = int(bounds[0])
-        stop = int(bounds[-1])
-        cpus.update(range(start, stop + 1))
-    return cpus
-
-
 def cpu_frequency_khz(cpu: int | None) -> int | None:
     if cpu is None:
         return None
@@ -73,14 +54,10 @@ def cpu_frequency_khz(cpu: int | None) -> int | None:
 
 def host_metadata(cpu: int) -> dict[str, object]:
     cpu_root = Path(f"/sys/devices/system/cpu/cpu{cpu}")
-    governor = read_optional(cpu_root / "cpufreq/scaling_governor")
-    boost = read_optional(Path("/sys/devices/system/cpu/cpufreq/boost"))
-    no_turbo = read_optional(Path("/sys/devices/system/cpu/intel_pstate/no_turbo"))
-    model = None
-    for line in Path("/proc/cpuinfo").read_text().splitlines():
-        if line.startswith("model name"):
-            model = line.split(":", 1)[1].strip()
-            break
+    machine = machine_record(cpu)
+    measured = machine["measured_cpu"]
+    governor, boost, no_turbo = measured["governor"], measured["boost"], measured["no_turbo"]
+    model = machine["cpu_model"]
     rustc = subprocess.run(
         ["rustc", "-vV"], check=True, text=True, stdout=subprocess.PIPE
     ).stdout
@@ -90,10 +67,8 @@ def host_metadata(cpu: int) -> dict[str, object]:
     thread_siblings = read_optional(cpu_root / "topology/thread_siblings_list")
     isolated_cpus = read_optional(Path("/sys/devices/system/cpu/isolated"))
     online_cpus = read_optional(Path("/sys/devices/system/cpu/online"))
-    active_siblings = parse_cpu_list(thread_siblings) & parse_cpu_list(online_cpus)
-    physical_core_isolated = bool(active_siblings) and active_siblings <= parse_cpu_list(
-        isolated_cpus
-    )
+    active_siblings = set(measured["thread_siblings"]) & set(cpu_list(online_cpus))
+    physical_core_isolated = bool(active_siblings) and active_siblings <= set(cpu_list(isolated_cpus))
     stable = governor == "performance" and (boost == "0" or no_turbo == "1")
     canonical_ready = stable
     return {

@@ -171,21 +171,47 @@ enum Command {
         work: bool,
         /// When the search checks congruence of function applications. The
         /// answers are the same either way; the search path, and so the
-        /// time, differs per input.
-        #[arg(long, value_enum, default_value_t = SmtCongruence::Complete)]
-        congruence: SmtCongruence,
+        /// time, differs per input. By default the class of each check's
+        /// input chooses; giving this sets every check, and the class's
+        /// other settings still apply.
+        #[arg(long, value_enum)]
+        congruence: Option<SmtCongruence>,
         /// Seed of the decision order: it breaks ties between equally active
         /// variables. Two seeds never give different answers, but the search
         /// path differs, so the time does, and one seed can answer `unknown`
         /// at a limit another stays within.
         #[arg(long, default_value_t = 0)]
         seed: u64,
+        /// With complete congruence, switch to early congruence at the
+        /// first restart after this many conflicts at complete assignments.
+        /// Sets every check, in place of the plan's choice.
+        #[arg(long, hide = true)]
+        escalate_after: Option<u32>,
         /// Decide each check with two searches on two threads, returning
         /// the first answer; each gets half the memory budget and its own
-        /// decision and pivot limits.
+        /// decision and pivot limits. Needs two threads, so it cannot be
+        /// given with `--threads 1`.
         #[arg(long)]
         race: bool,
+        /// Threads a check may use; one by default. With two or more, a plan
+        /// may race the congruence modes on inputs where that pays.
+        #[arg(long)]
+        threads: Option<NonZeroUsize>,
+        /// Whether each check's search settings come from the class of its
+        /// assertions, and lowering shares identical integer `ite` terms and
+        /// folds constant comparisons; on by default. `off` runs every check
+        /// with the search the other flags give and lowers each term as
+        /// written, for comparing the two.
+        #[arg(long, value_enum, hide = true)]
+        plan: Option<SmtPlanMode>,
     },
+}
+
+/// Values of `ergodis smt --plan`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum SmtPlanMode {
+    On,
+    Off,
 }
 
 /// Values of `ergodis smt --congruence`.
@@ -1507,31 +1533,57 @@ fn main() -> Result<()> {
             work,
             congruence,
             seed,
+            escalate_after,
             race,
+            threads,
+            plan,
         } => {
             let script = read_text(&input)?;
             let timeout = timeout
                 .map(std::time::Duration::try_from_secs_f64)
                 .transpose()
                 .context("--timeout must be a non-negative number of seconds")?;
-            let mut session =
-                ergodis_ufidl::SmtSession::new(ergodis_ufidl::SolveLimits::governed(timeout));
-            session.set_checking(!no_check);
-            session.set_timing(check_time);
-            session.set_work_recording(work);
-            session.set_seed(seed);
-            session.set_race(race);
-            session.set_congruence(match congruence {
-                SmtCongruence::Complete => ergodis_ufidl::CongruenceMode::Complete,
-                SmtCongruence::Early => ergodis_ufidl::CongruenceMode::Early,
-            });
-            let result = session.run_script(&script);
+            let mut options =
+                ergodis_ufidl::SmtOptions::new(ergodis_ufidl::SolveLimits::governed(timeout));
+            options.checking = !no_check;
+            options.timing = check_time;
+            options.search.seed = seed;
+            options.search.escalate_after = escalate_after;
+            options.race = race;
+            if race && threads.is_some_and(|t| t.get() < 2) {
+                anyhow::bail!("--race runs two threads, so it needs --threads 2 or more");
+            }
+            options.parallel = threads.is_some_and(|t| t.get() >= 2);
+            let on = plan != Some(SmtPlanMode::Off);
+            options.routing = on;
+            options.simplify = on;
+            options.pinned_congruence = congruence.is_some();
+            options.pinned_escalation = escalate_after.is_some();
+            options.search.congruence = match congruence {
+                None | Some(SmtCongruence::Complete) => ergodis_ufidl::CongruenceMode::Complete,
+                Some(SmtCongruence::Early) => ergodis_ufidl::CongruenceMode::Early,
+            };
+            // The times of every check, and the race and work of the latest.
+            let mut total = ergodis_ufidl::SmtTimes::default();
+            let (mut last_race, mut last_work) = (None, None);
+            let result =
+                ergodis_ufidl::SmtSession::new(options).run_script_with(&script, &mut |check| {
+                    total.solve_ns += check.times.solve_ns;
+                    total.check_ns += check.times.check_ns;
+                    // The command line prints no race line for a rejected
+                    // answer, as it always has.
+                    last_race = check.race.filter(|_| check.answer.is_ok());
+                    if work {
+                        last_work = check
+                            .result
+                            .map(|res| (ergodis_ufidl::SmtWork::of(res), check.plan));
+                    }
+                });
             if check_time {
-                let t = session.times();
-                eprintln!("solve_ns={} check_ns={}", t.solve_ns, t.check_ns);
+                eprintln!("solve_ns={} check_ns={}", total.solve_ns, total.check_ns);
                 // The latest check's race alone; the line above is the
                 // session's total.
-                if let Some(r) = session.race_report() {
+                if let Some(r) = last_race {
                     let [first, second] = r.arms;
                     eprintln!(
                         "race answered={:?} thread_ns={} first_decisions={} first_pivots={} \
@@ -1545,16 +1597,18 @@ fn main() -> Result<()> {
                     );
                 }
             }
-            if let Some(w) = session.work() {
+            if let Some((w, plan)) = last_work {
                 eprintln!(
                     "decisions={} pivots={} congruence_steps={} lemmas={} learned_clauses={} \
-                     fingerprint={:016x}",
+                     fingerprint={:016x} plan={} signature={:04x}",
                     w.stats.branches_explored,
                     w.stats.simplex_pivots,
                     w.stats.congruence_steps,
                     w.lemmas,
                     w.learned_clauses,
-                    w.fingerprint
+                    w.fingerprint,
+                    if plan.applied { plan.class } else { "off" },
+                    plan.signature
                 );
             }
             let (lines, refusal) = match result {

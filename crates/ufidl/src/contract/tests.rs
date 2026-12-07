@@ -103,3 +103,48 @@ fn coefficient_magnitudes_are_limited_by_their_sum() {
     let merged = canonicalize_linear(&[(1, half), (1, half)]).expect("fits");
     assert_eq!(merged, vec![(1, 2 * half)]);
 }
+
+#[test]
+fn farkas_multipliers_serialize_as_decimal_strings_in_lowest_terms() {
+    let term = FarkasTerm {
+        terms: vec![(1, -2)],
+        bound: 3,
+        multiplier: ExactRat::from_ratio_i128(3, 2),
+    };
+    let json = r#"{"terms":[[1,-2]],"bound":3,"num":"3","den":"2"}"#;
+    assert_eq!(serde_json::to_string(&term).unwrap(), json);
+    let unreduced = r#"{"terms":[[1,-2]],"bound":3,"num":"6","den":"4"}"#;
+    assert_eq!(serde_json::from_str::<FarkasTerm>(unreduced).unwrap(), term);
+    let json_of = |num: &str, den: &str| {
+        format!(r#"{{"terms":[[1,-2]],"bound":3,"num":"{num}","den":"{den}"}}"#)
+    };
+    let bad = [
+        ("1", "0"),
+        ("1", "-2"),
+        ("x", "1"),
+        ("1", "y"),
+        ("", "1"),
+        ("1", ""),
+    ];
+    for (num, den) in bad {
+        let bad = json_of(num, den);
+        assert!(serde_json::from_str::<FarkasTerm>(&bad).is_err(), "{bad}");
+    }
+    // Past 64 bits and negative values come back byte for byte.
+    for (num, den) in [
+        ("1180591620717411303425", "2"),
+        ("-5", "36893488147419103232"),
+    ] {
+        let json = json_of(num, den);
+        let term: FarkasTerm = serde_json::from_str(&json).unwrap();
+        assert_eq!(serde_json::to_string(&term).unwrap(), json);
+    }
+    // A sign or leading zeros are read and written in canonical form.
+    for (num, canonical) in [("+3", "3"), ("007", "7")] {
+        let term: FarkasTerm = serde_json::from_str(&json_of(num, "1")).unwrap();
+        assert_eq!(
+            serde_json::to_string(&term).unwrap(),
+            json_of(canonical, "1")
+        );
+    }
+}

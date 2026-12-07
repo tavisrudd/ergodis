@@ -1,4 +1,5 @@
 use super::*;
+use crate::rat::ExactRat;
 use crate::test_cnf::XorShift;
 use crate::verify::verify_result;
 
@@ -344,8 +345,7 @@ fn verifier_rejects_tampered_farkas_proof() {
             terms: vec![FarkasTerm {
                 terms: vec![(1, 1)],
                 bound: 0,
-                num: "1".into(),
-                den: "1".into(),
+                multiplier: ExactRat::ONE,
             }],
         },
         stats: CheckStats::default(),
