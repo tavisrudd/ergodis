@@ -274,7 +274,7 @@ class SummaryOutputTests(unittest.TestCase):
                               json.dumps({'path': 'a.cnf', 'arm': 'cadical', 'status': 'verified'}) + '\n')
             text = io.StringIO()
             with contextlib.redirect_stdout(text):
-                sm.summary(types.SimpleNamespace(input=raw, json=out, proofs=proofs, resolve=None))
+                sm.summary(types.SimpleNamespace(input=raw, json=out, proofs=proofs, resolve=None, refusals=None))
             doc = json.loads(out.read_text())
         self.assertIn('FINDING kissat-proof-rejected: a.cnf', text.getvalue())
         self.assertEqual(doc['families'][0]['baselines']['cadical']['proofs'], {'verified': 1})
@@ -467,6 +467,178 @@ class ProofResumeTests(unittest.TestCase):
                     sm.proofs(args)
 
 
+def sat_row(rounds, path='benchmarks/random-phase-transition/satlib-dimacs-dubois/cnf-orig/dubois100.cnf.xz'):
+    return {**row(rounds, path=path), 'source': 'SAT-benchmarks'}
+
+
+def timeout():
+    return base(outcome='timeout', answer=None, self_s=None)
+
+
+class TallyTests(unittest.TestCase):
+    def test_the_fastest_baseline_by_its_own_reading_ranks_the_formula(self):
+        r = sat_row([full_round(k=base(self_s=0.5), c=base(self_s=0.2), m=base(self_s=0.3))])
+        entry = sm.formula_outcome(r, 300)
+        self.assertEqual((entry['outcome'], entry['baseline'], entry['clock']), ('win', 'cadical', 'self-reported'))
+        self.assertEqual(entry['collection'], 'benchmarks/random-phase-transition/satlib-dimacs-dubois')
+
+    def test_overlapping_ranges_are_level(self):
+        e = ergodis(native_ns=12_000_000)
+        r = sat_row([full_round(e=e, k=base(self_s=0.01), c=timeout(), m=timeout())])
+        self.assertEqual(sm.formula_outcome(r, 300)['outcome'], 'level')
+
+    def test_sub_resolution_readings_fall_back_to_process_wall(self):
+        # Every baseline reads 0.00 s and Kissat's process finishes before Ergodis's in every round.
+        rounds = [full_round(e=ergodis(wall_ns=w), k=base(self_s=0.0, wall_ns=k), c=base(self_s=0.0, wall_ns=c),
+                             m=timeout())
+                  for w, k, c in ((2_500_000, 1_600_000, 2_400_000), (2_200_000, 1_800_000, 2_600_000),
+                                  (2_100_000, 1_700_000, 2_800_000))]
+        entry = sm.formula_outcome(sat_row(rounds), 300)
+        self.assertEqual((entry['outcome'], entry['baseline'], entry['clock']), ('loss', 'kissat', 'process wall'))
+        self.assertEqual((entry['ergodis_s'], entry['baseline_s']), (0.0022, 0.0017))
+        # Round ranges that overlap are level, as for dubois100 against Kissat.
+        rounds = [full_round(e=ergodis(wall_ns=w), k=base(self_s=0.0, wall_ns=k), c=timeout(), m=timeout())
+                  for w, k in ((2_502_713, 2_056_111), (2_196_462, 2_602_850), (2_070_217, 1_631_159))]
+        self.assertEqual(sm.formula_outcome(sat_row(rounds), 300)['outcome'], 'level')
+        # With mixed resolution, the process that finished first is the comparison.
+        rounds = [full_round(e=ergodis(wall_ns=9_000_000), k=base(self_s=0.0, wall_ns=8_000_000),
+                             c=base(self_s=0.01, wall_ns=3_000_000), m=timeout())]
+        entry = sm.formula_outcome(sat_row(rounds), 300)
+        self.assertEqual((entry['outcome'], entry['baseline'], entry['clock']), ('loss', 'cadical', 'process wall'))
+
+    def test_only_and_refused_entries(self):
+        only = sat_row([full_round(k=timeout(), c=timeout(), m=timeout())])
+        collection = 'benchmarks/random-phase-transition/satlib-dimacs-dubois'
+        refused = {'collections': [{'source': 'SAT-benchmarks', 'collection': collection},
+                                   {'source': 'sat-shortcut-challenge', 'collection': 'instances/tier1'}],
+                   'refused': [{'source': 'sat-shortcut-challenge', 'path': 'instances/tier1/r.cnf',
+                                'collection': 'instances/tier1', 'reason': 'gate-family',
+                                'examples': {'parity': {'outcome': 'refused'}, 'clique': {'outcome': 'refused'}}}]}
+        t = sm.tally([only], refused, 300)
+        self.assertIn('Both examples explicitly refuse', t['rules']['refused'])
+        self.assertEqual(t['counts'], {'win': 0, 'only': 1, 'level': 0, 'loss': 0, 'refused': 1})
+        self.assertEqual(t['formulas'][0]['clock'], None)
+        self.assertEqual(t['formulas'][1], {'source': 'sat-shortcut-challenge', 'path': 'instances/tier1/r.cnf',
+                                            'collection': 'instances/tier1', 'outcome': 'refused',
+                                            'reason': 'gate-family',
+                                            'examples': {'parity': 'refused', 'clique': 'refused'}})
+        late = {**refused['refused'][0], 'examples': {'parity': {'outcome': 'refused'},
+                                                      'clique': {'outcome': 'timeout'}}}
+        self.assertIn('within the scan', sm.tally([only], {**refused, 'refused': [late]}, 300)['rules']['refused'])
+        self.assertEqual([(c['collection'], c['only'], c['refused']) for c in t['collections']],
+                         [(collection, 1, 0), ('instances/tier1', 0, 1)])
+        # A refused formula that the comparison ran is a contradiction.
+        clash = {**refused, 'refused': [{**refused['refused'][0], 'source': 'SAT-benchmarks', 'path': only['path']}]}
+        with self.assertRaises(SystemExit):
+            sm.tally([only], clash, 300)
+
+    def test_ties_on_self_reported_readings_go_to_the_faster_process(self):
+        r = sat_row([full_round(k=base(self_s=0.02, wall_ns=50_000_000), c=base(self_s=0.02, wall_ns=30_000_000),
+                                m=timeout())])
+        entry = sm.formula_outcome(r, 300)
+        self.assertEqual((entry['baseline'], entry['clock'], entry['outcome']), ('cadical', 'self-reported', 'win'))
+
+    def test_the_baseline_chosen_by_median_wall_can_rank_lower_than_another(self):
+        # Kissat's median is lower but its rounds overlap Ergodis's; CaDiCaL's are all below them.
+        rounds = [full_round(e=ergodis(wall_ns=w), k=base(self_s=0.0, wall_ns=k), c=base(self_s=0.0, wall_ns=c),
+                             m=timeout())
+                  for w, k, c in ((2_000_000, 1_000_000, 1_500_000), (2_100_000, 1_100_000, 1_600_000),
+                                  (2_200_000, 3_000_000, 1_700_000))]
+        entry = sm.formula_outcome(sat_row(rounds), 300)
+        self.assertEqual((entry['baseline'], entry['outcome']), ('kissat', 'level'))
+        self.assertTrue(entry['other_baseline_ranks_higher'])
+        collection = {'source': 'SAT-benchmarks',
+                      'collection': 'benchmarks/random-phase-transition/satlib-dimacs-dubois'}
+        t = sm.tally([sat_row(rounds)], {'collections': [collection], 'refused': []}, 300)
+        self.assertIn('on this data, 1 would rank better', t['rules']['process_wall'])
+
+    def test_refusals_from_another_manifest_or_examples_are_refused(self):
+        examples = {'parity': {'sha256': 'p'}, 'clique': {'sha256': 'q'}}
+        header = {'manifest_sha256': 'other', 'executables': examples}
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'refusals.json'
+            path.write_text(json.dumps({'schema': sm.REFUSALS_SCHEMA, 'manifest_sha256': 'other',
+                                        'scan': {'examples': examples}}))
+            with self.assertRaises(SystemExit):
+                sm.read_refusals(path, {**header, 'manifest_sha256': 'h'})
+            with self.assertRaises(SystemExit):
+                sm.read_refusals(path, {**header, 'executables': {**examples, 'clique': {'sha256': 'r'}}})
+            self.assertEqual(sm.read_refusals(path, header)['manifest_sha256'], 'other')
+
+
+class RefusalScanTests(unittest.TestCase):
+    A = b'p cnf 2 2\n1 2 0\n-1 0\n'
+    A_REORDERED = b'p cnf 2 2\n-1 0\n2 1 0\n'
+    F = b'p cnf 3 1\n1 2 3 0\n'
+
+    def scan(self, decided_bytes, excluded=()):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            tier = 'benchmarks/competition-suites/sat-shortcut-challenge-tier1/cnf-orig'
+            files = {('shortcut', 'instances/tier1/php_a.cnf'): self.A,
+                     ('shortcut', 'instances/tier1/cec_adder.cnf'): b'p cnf 1 1\n1 0\n',
+                     ('shortcut', 'instances/tier1/r.cnf'): self.F,
+                     ('bench', f'{tier}/dup.cnf'): self.A,
+                     ('bench', f'{tier}/r.cnf'): self.F,
+                     ('bench', f'{tier}/php_a2.cnf'): self.A_REORDERED,
+                     ('bench', 'benchmarks/other/elsewhere/z.cnf'): b'p cnf 4 1\n4 0\n'}
+            for (root, rel), data in files.items():
+                (d / root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (d / root / rel).write_bytes(data)
+            document = {'schema': sm.MANIFEST_SCHEMA, 'sources': {'SAT-benchmarks': {'revision': 'r1'},
+                                                                  'sat-shortcut-challenge': {'revision': 'r1'}},
+                        'files': [{'source': 'sat-shortcut-challenge', 'path': 'instances/tier1/php_a.cnf',
+                                   'formula_sha256': sm.formula_key(sm.parse_cnf(self.A))}],
+                        'duplicates': [{'source': 'SAT-benchmarks', 'path': f'{tier}/dup.cnf'}],
+                        'excluded': [{'source': source, 'path': p} for source, p in excluded]}
+            (d / 'm.json').write_text(json.dumps(document))
+            (d / 'x').write_bytes(b'x')
+            args = types.SimpleNamespace(manifest=d / 'm.json', sat_benchmarks=d / 'bench', shortcut=d / 'shortcut',
+                                         xor=d / 'x', clique=d / 'x', ergodis_revision='e', limit_s=1.0,
+                                         gnu_time='t', output=d / 'out.json')
+            def decide(examples, cnf, limit, t, runs):
+                solved = cnf.read_bytes() in decided_bytes
+                runs.update({k: {'outcome': 'solved' if solved else 'refused'} for k in ('parity', 'clique')})
+                return ('parity', {}) if solved else None
+            with mock.patch.object(sm, 'decide', side_effect=decide), \
+                    mock.patch.object(sm, 'git_revision', return_value='r1'), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                sm.refusals(args)
+            return json.loads(args.output.read_text())
+
+    def test_refused_formulas_are_deduplicated_and_manifest_formulas_left_out(self):
+        doc = self.scan({self.A})
+        refused = {r['path']: r for r in doc['refused']}
+        self.assertEqual(set(refused), {'instances/tier1/cec_adder.cnf', 'instances/tier1/r.cnf'})
+        self.assertEqual(refused['instances/tier1/cec_adder.cnf']['reason'], 'gate-family')
+        self.assertEqual(refused['instances/tier1/r.cnf']['reason'], 'refused')
+        self.assertEqual(refused['instances/tier1/r.cnf']['examples'],
+                         {'parity': {'outcome': 'refused'}, 'clique': {'outcome': 'refused'}})
+        self.assertEqual(refused['instances/tier1/r.cnf']['same_formula'],
+                         ['SAT-benchmarks:benchmarks/competition-suites/sat-shortcut-challenge-tier1/cnf-orig/r.cnf'])
+        counts = {c['collection']: c for c in doc['collections']}
+        self.assertEqual(set(counts), {'instances/tier1', 'benchmarks/competition-suites/sat-shortcut-challenge-tier1'})
+        self.assertEqual({k: counts['instances/tier1'][k] for k in sm.COLLECTION_COUNTS},
+                         {'files': 3, 'manifest_files': 1, 'excluded_files': 0, 'manifest_formula_files': 0,
+                          'refused_formulas': 2, 'repeated_files': 0})
+        republished = counts['benchmarks/competition-suites/sat-shortcut-challenge-tier1']
+        self.assertEqual((republished['manifest_files'], republished['manifest_formula_files'],
+                          republished['refused_formulas'], republished['repeated_files']), (1, 1, 0, 1))
+
+    def test_an_unlisted_decided_file_is_a_finding(self):
+        with self.assertRaises(SystemExit):
+            self.scan({self.A, self.F})
+
+    def test_a_decided_file_the_manifest_excludes_is_left_out(self):
+        doc = self.scan({self.A, self.F}, excluded=(
+            ('sat-shortcut-challenge', 'instances/tier1/r.cnf'),
+            ('SAT-benchmarks', 'benchmarks/competition-suites/sat-shortcut-challenge-tier1/cnf-orig/r.cnf')))
+        counts = {c['collection']: c['excluded_files'] for c in doc['collections']}
+        self.assertEqual(counts, {'instances/tier1': 1,
+                                  'benchmarks/competition-suites/sat-shortcut-challenge-tier1': 1})
+        self.assertEqual([r['path'] for r in doc['refused']], ['instances/tier1/cec_adder.cnf'])
+
+
 HOST = {'host_id': 'h', 'cpu_model': 'test', 'measured_cpu': {'cpu': 3, 'governor': 'performance'}}
 
 
@@ -518,7 +690,7 @@ class ResolveTests(unittest.TestCase):
             out.write_text(json.dumps(head) + '\n' + json.dumps(pair) + '\n')
             text = io.StringIO()
             with contextlib.redirect_stdout(text):
-                sm.summary(types.SimpleNamespace(input=raw, json=None, proofs=None, resolve=out))
+                sm.summary(types.SimpleNamespace(input=raw, json=None, proofs=None, resolve=out, refusals=None))
         self.assertIn(sm.RESOLVE_NOTE, text.getvalue())
         self.assertIn('| php    | Kissat |     1 |           1000 |              1100 |                  900 |'
                       '                100 |', text.getvalue())

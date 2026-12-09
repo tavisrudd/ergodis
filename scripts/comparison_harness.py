@@ -4,10 +4,12 @@
 A comparison runs one solver process at a time under GNU time, pinned to one
 CPU while the harness runs on the others, and summarises its rounds as
 Markdown tables. `smtlib_z3_comparison.py` and `sat_matched_comparison.py`
-both use these helpers.
+both use these helpers, and their page generators write page data with
+`page_json`.
 """
 
 import hashlib
+import json
 import math
 import os
 from pathlib import Path
@@ -186,6 +188,10 @@ def table(headers, rows):
     return '\n'.join([line(cells[0]), rule] + [line(r) for r in cells[1:]])
 
 
+# The name of each `faster` result, from Ergodis's side.
+OUTCOMES = {-1: 'win', 0: 'level', 1: 'loss'}
+
+
 def faster(a, b):
     """-1 when Ergodis (`a`) is faster, 1 when the other solver (`b`) is, 0 for a
     tie: both decided and the ranges of their round times overlap. A solver
@@ -194,3 +200,25 @@ def faster(a, b):
         (alo, ahi), (blo, bhi) = a['range'], b['range']
         return -1 if ahi < blo else 1 if bhi < alo else 0
     return -1 if a['status'] == 'decided' else 1
+
+
+def page_json(doc, indent):
+    """`doc` as indented JSON, with each entry of every `per_file` list on one
+    line so that a long per-file list stays readable and compact."""
+    entries = []
+
+    def tokens(value):
+        if isinstance(value, dict):
+            return {k: [token(e) for e in v] if k == 'per_file' else tokens(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [tokens(v) for v in value]
+        return value
+
+    def token(entry):
+        entries.append(entry)
+        return f'@@per-file-{len(entries) - 1}@@'
+
+    text = json.dumps(tokens(doc), indent=indent)
+    for i, entry in enumerate(entries):
+        text = text.replace(f'"@@per-file-{i}@@"', json.dumps(entry), 1)
+    return text + '\n'

@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import comparison_harness as harness
 import smtlib_z3_comparison as cmp
 
 FAMILY_ORDER = [
@@ -196,7 +197,49 @@ def summarize_group(label, rows, limit_s, check_limit_s, seed_offset):
     return out
 
 
-def build_page_data(header, families, total, raw_name, raw_sha256):
+# Page-data arm keys and the comparison's arm names they come from.
+PAGE_ARMS = (("ergodis", "ergodis"), ("z3", "z3proof"), ("z3_default", "z3"))
+
+
+def arm_entry(row, who, limit_s, check_limit_s):
+    """One arm's page entry for one file: `ms` on the clock the family means use
+    when decided, else None. A timed-out arm whose rounds mostly reached the
+    limit carries `at_least_ms`, the limit, as a lower bound on its time."""
+    f = cmp.per_file(row, who, limit_s, check_limit_s)
+    # Clocks are whole nanoseconds, so six decimals of a millisecond are exact.
+    entry = {"ms": round(f["s"] * 1000.0, 6) if f["status"] == "decided" else None, "status": f["status"]}
+    if f["status"] == "timeout":
+        outcomes = [cmp.outcome(r[who], row["expected"], row["checks"], limit_s, who == "ergodis")
+                    for r in row["rounds"]]
+        if 2 * outcomes.count("timeout") > len(outcomes):
+            entry["at_least_ms"] = limit_s * 1000.0
+    return entry
+
+
+def file_entries(rows, limit_s, check_limit_s):
+    """Each file of a family with every arm's time and status, sorted by file name.
+    When either Ergodis or Z3 with proofs decided it, `outcome` is Ergodis's
+    result against Z3 with proofs by the rule the family counts use. A file with
+    findings is listed with status `finding` and no times, as the family
+    summary leaves it out."""
+    out = []
+    for row in rows:
+        name = Path(row["path"]).name
+        if cmp.findings_of(row):
+            out.append({"file": name, **{arm: {"ms": None, "status": "finding"} for arm, _ in PAGE_ARMS}})
+            continue
+        entry = {"file": name, **{arm: arm_entry(row, who, limit_s, check_limit_s) for arm, who in PAGE_ARMS}}
+        ef = cmp.per_file(row, "ergodis", limit_s, check_limit_s)
+        zf = cmp.per_file(row, "z3proof", limit_s, check_limit_s)
+        if "decided" in (ef["status"], zf["status"]):
+            entry["outcome"] = harness.OUTCOMES[cmp.faster(ef, zf)]
+        out.append(entry)
+    return sorted(out, key=lambda e: e["file"])
+
+
+def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None):
+    """The page document. `per_file`, keyed by family display name, adds each
+    family row's file entries (`file_entries`) where both solvers decide a file."""
     limit_s = header["timeout_s"]
     family_rows = []
     par2_rows = []
@@ -264,6 +307,10 @@ def build_page_data(header, families, total, raw_name, raw_sha256):
                 } if zdo else None,
             })
 
+        # A family Ergodis decides nothing in has no ratio, so no per-file view.
+        if per_file is not None and name in per_file and bt:
+            family_rows[-1]["per_file"] = per_file[name]
+
         par2_rows.append({
             "label": f"{name} ({f['files']} files)",
             "family": name,
@@ -325,12 +372,15 @@ def main():
         by_fam.setdefault(cmp.family(row["path"]), []).append(row)
 
     families = []
+    per_file = {}
     for idx, (raw_fam, display_name) in enumerate(FAMILY_ORDER):
         fam_rows = by_fam.pop(raw_fam, [])
         if fam_rows:
             families.append(summarize_group(display_name, fam_rows, limit_s, check_limit_s, idx * 100))
+            per_file[display_name] = file_entries(fam_rows, limit_s, check_limit_s)
     for idx, (raw_fam, fam_rows) in enumerate(sorted(by_fam.items()), start=len(FAMILY_ORDER)):
         families.append(summarize_group(raw_fam, fam_rows, limit_s, check_limit_s, idx * 100))
+        per_file[raw_fam] = file_entries(fam_rows, limit_s, check_limit_s)
 
     total = summarize_group("All", rows, limit_s, check_limit_s, 900)
     summary_doc = {
@@ -341,10 +391,10 @@ def main():
         "families": families,
         "total": total,
     }
-    page_doc = build_page_data(header, families, total, args.compare_jsonl.name, raw_sha256)
+    page_doc = build_page_data(header, families, total, args.compare_jsonl.name, raw_sha256, per_file)
 
     args.summary_out.write_text(json.dumps(summary_doc, indent=2) + "\n")
-    args.page_out.write_text(json.dumps(page_doc, indent=2) + "\n")
+    args.page_out.write_text(harness.page_json(page_doc, 2))
     print(f"wrote {args.summary_out} and {args.page_out}")
 
 

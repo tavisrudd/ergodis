@@ -13,6 +13,13 @@ collections is kept once (see `DEDUPE_RULE`). Because the cohort is the set
 of inputs these examples decide, decided counts and PAR-2 describe that
 selection, not a neutral suite.
 
+`refusals` scans the collections the manifest's kept and duplicate rows come
+from, untimed, and lists every other distinct formula there with the reason
+the examples refuse it: neither decides it, it is a gate-family input, or it
+is over their input limit. It uses the same scan and dedupe rule as
+`manifest` and leaves out formulas the manifest lists; an example deciding a
+file the manifest does not list is a finding and stops the scan.
+
 Every arm reads one normalized copy of each input, written when the input is
 materialized: the header and the same clauses in the same order, one clause
 per line, comments dropped. Its SHA-256 is pinned in the manifest. Some
@@ -85,7 +92,10 @@ finding.
 geometric-mean ratios, PAR-2, faster and tied) in Markdown and, with `--json`,
 as a JSON document for evidence and page data. With `--resolve` it adds the
 re-measured table, refusing a `resolve` output from another comparison or
-host.
+host. With `--refusals` it adds the site tally (`TALLY_RULES`): one entry per
+distinct formula in the scanned collections, each kept formula against its
+fastest baseline and each refused one as refused, refusing a scan of another
+manifest.
 """
 
 import argparse
@@ -109,7 +119,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from provenance import machine_record, public_path, require_same_cohort  # noqa: E402
 from comparison_harness import (  # noqa: E402
-    faster, fmt_ms, host_text, pin_harness, quantile, run_captured, script_hashes, solver_identity,
+    OUTCOMES, faster, fmt_ms, host_text, pin_harness, quantile, run_captured, script_hashes, solver_identity,
     spawn_measured, table)
 from check_vlsat2_prefix import replay_clique  # noqa: E402
 
@@ -161,6 +171,24 @@ PROOF = {
 # Gate-family inputs come from a separate tool and stay out of this comparison.
 GATE_FAMILY = re.compile(r'(^|/)(cec[_-]|chessboard|sha256|.*miter)', re.I)
 REFUSALS = ('not a direct block-structured coloring encoding', 'no coloring-clique obstruction found')
+REFUSALS_SCHEMA = 'sat-refusals.v1'
+REFUSAL_REASONS = {
+    'refused': ('both examples ran and neither decided it; `examples` records how each run ended, an explicit '
+                'refusal (the input not recognised or over the workspace capacity), a timeout or a crash'),
+    'gate-family': ('a gate-family input (miter, chessboard, SHA-256): both examples ran and neither decided '
+                    'it; Ergodis decides such inputs only with a separate gate-family tool outside this '
+                    'comparison'),
+    'input-limit': "larger than the examples' input limit, so they refuse it before reading it",
+}
+REFUSALS_NOTE = ('Files are deduplicated by the manifest rule, and a formula the manifest already lists, kept or '
+                 'duplicate, is left out, as is a file the manifest excludes by name. `examples` records each '
+                 'example run on the kept file. Nothing here is timed; the baselines are not run.')
+# Per-collection counts of a `refusals` scan: files scanned, files the manifest
+# lists, files it excludes by name, other files of a formula the manifest
+# lists, refused distinct formulas kept in this collection, and refused files
+# repeating one kept elsewhere.
+COLLECTION_COUNTS = ('files', 'manifest_files', 'excluded_files', 'manifest_formula_files', 'refused_formulas',
+                     'repeated_files')
 CAPACITY = 'exceeded its workspace capacity'
 # The `resolve` startup floor: one satisfiable clause.
 FLOOR_CNF = b'p cnf 1 1\n1 0\n'
@@ -175,6 +203,24 @@ RESOLVE_NOTE = ('Most of each solver time here is process startup, shown by the 
                 'wall-clock interval and the solver columns are process CPU time from launch: they measure '
                 'different intervals, so no ratio is given and these files stay out of the ranking and the '
                 'family ratios')
+TALLY_RULES = {
+    'count': ('Each distinct formula counts once, against the fastest baseline that decided it: win, level, '
+              'loss, or only when no baseline decided it.'),
+    'self_reported': ("When the fastest baseline's own reading is above 0.00 s, the formula is ranked on the "
+                      "comparison's clocks by the shared rule: a tie when the round ranges overlap, the "
+                      "baseline's range widened by half its 10 ms print resolution."),
+    'process_wall': ("When the fastest baseline's own reading is 0.00 s, below its clock resolution, the formula is "
+                     'ranked by process wall time from launch to exit against the decided baseline whose process '
+                     'finished first, by the same round-range overlap rule. The rule also applies when another '
+                     'baseline reads 0.01 s or more. The baseline is chosen by its median process wall time while '
+                     'the rule compares round ranges, so another decided baseline could rank a formula better for '
+                     'the baselines; {alternatives}. The Ergodis process also checks its certificate and writes '
+                     'JSON output, so this ranking can only favour the baselines.'),
+    'refused': ('Every other distinct formula in the collections the inputs come from counts as refused, whatever '
+                'the baselines would take. {undecided} Gate-family inputs, which Ergodis decides only with a '
+                'separate tool outside this comparison, count here, as would files over the examples\' input '
+                'limit.'),
+}
 # Host fields a `resolve` run must share with the comparison it re-measures.
 RESOLVE_HOST = ('host_id', 'cpu_model')
 RESOLVE_CPU = ('cpu', 'governor', 'max_khz', 'boost')
@@ -342,13 +388,55 @@ def candidates(sources):
         yield 'SAT-benchmarks', rel.as_posix(), collection, rel.parts[2]
 
 
-def decide(examples, cnf, limit_s, gnu_time):
-    """The example that decides a CNF file and its run, or None."""
+def collection_of(source, rel):
+    """The collection directory of a candidate file, relative to its source root:
+    `instances/<tier>` in sat-shortcut-challenge, `benchmarks/<area>/<name>` in
+    SAT-benchmarks."""
+    parts = Path(rel).parts
+    return '/'.join(parts[:2] if source == 'sat-shortcut-challenge' else parts[:3])
+
+
+def decide(examples, cnf, limit_s, gnu_time, runs=None):
+    """The example that decides a CNF file and its run, or None. Each example
+    run's outcome is recorded in `runs` when it is given."""
     for kind, exe in examples.items():
         rec = ergodis_sample(exe, kind, cnf, limit_s, gnu_time, None)
+        if runs is not None:
+            runs[kind] = {k: rec[k] for k in ('outcome', 'refusal', 'error', 'exit', 'killed')
+                          if rec.get(k) is not None}
         if rec['outcome'] == 'solved':
             return kind, rec
     return None
+
+
+def scan(sources, examples, limit_s, gnu_time, cnf, within=None):
+    """Run both examples on every CNF file of the checkouts, or only on those in
+    the (source, collection) pairs of `within`. Yields (source, path, status
+    directory, family, bytes, decision, runs): the bytes are None past the input
+    limit, where the examples are not run, the decision is `decide`'s and the
+    runs are each example's outcome. Each file's bytes are written to `cnf` for
+    the examples."""
+    for source, rel, status_dir, family in candidates(sources):
+        if within is not None and (source, collection_of(source, rel)) not in within:
+            continue
+        data = read_cnf(sources[source] / rel)
+        if data is None:
+            yield source, rel, status_dir, family, None, None, {}
+            continue
+        cnf.write_bytes(data)
+        runs = {}
+        yield source, rel, status_dir, family, data, decide(examples, cnf, limit_s, gnu_time, runs), runs
+
+
+def first_per_formula(rows):
+    """Rows with a `formula_sha256` split by `DEDUPE_RULE`: the first of each
+    formula in precedence order, and each later row with the first it repeats."""
+    kept, later = {}, []
+    for row in sorted(rows, key=lambda r: precedence(r['source'], r['path'])):
+        first = kept.setdefault(row['formula_sha256'], row)
+        if first is not row:
+            later.append((row, first))
+    return list(kept.values()), later
 
 
 def manifest(args):
@@ -363,14 +451,13 @@ def manifest(args):
     with tempfile.TemporaryDirectory(dir=os.environ.get('XDG_RUNTIME_DIR')) as work:
         work = Path(work)
         cnf = work / 'input.cnf'
-        for source, rel, status_dir, family in candidates(sources):
-            data = read_cnf(sources[source] / rel)
+        for source, rel, status_dir, family, data, decided, _ in scan(sources, examples, args.limit_s,
+                                                                      args.gnu_time, cnf):
             scanned += 1
             if data is None:
                 too_large += 1
                 continue
-            cnf.write_bytes(data)
-            if decide(examples, cnf, args.limit_s, args.gnu_time) is None:
+            if decided is None:
                 continue
             if GATE_FAMILY.search(rel):
                 excluded.append({'source': source, 'path': rel, 'reason': 'gate family, decided by a separate tool'})
@@ -406,16 +493,10 @@ def manifest(args):
                           'declared_source': f'{status_dir.relative_to(sources["SAT-benchmarks"]).as_posix()}'
                                              '/expected.tsv'})
             print(f'{kind:7} {declared:6} {source}:{rel}', flush=True)
-    rows, duplicates, kept = [], [], {}
-    for row in sorted(found, key=lambda r: precedence(r['source'], r['path'])):
-        first = kept.get(row['formula_sha256'])
-        if first is None:
-            kept[row['formula_sha256']] = row
-            rows.append(row)
-        else:
-            duplicates.append({'source': row['source'], 'path': row['path'], 'family': row['family'],
-                               'same_formula_as': f'{first["source"]}:{first["path"]}',
-                               'identical_bytes': row['cnf_sha256'] == first['cnf_sha256']})
+    rows, later = first_per_formula(found)
+    duplicates = [{'source': row['source'], 'path': row['path'], 'family': row['family'],
+                   'same_formula_as': f'{first["source"]}:{first["path"]}',
+                   'identical_bytes': row['cnf_sha256'] == first['cnf_sha256']} for row, first in later]
     rows.sort(key=lambda r: (r['source'] != 'sat-shortcut-challenge', r['path']))
     recipe = []
     revisions = {}
@@ -440,6 +521,87 @@ def manifest(args):
         'excluded': excluded, 'duplicates': duplicates, 'files': rows}
     args.output.write_text(json.dumps(document, indent=1) + '\n')
     print(f'{len(rows)} files pinned, {len(excluded)} excluded, {len(duplicates)} duplicates')
+
+
+def manifest_collections(document):
+    """The (source, collection) pairs of a manifest's kept and duplicate rows."""
+    return sorted({(r['source'], collection_of(r['source'], r['path']))
+                   for r in document['files'] + document['duplicates']})
+
+
+def refusals(args):
+    """List every distinct formula in the manifest's collections that neither
+    example decides, untimed, with the reason it is refused."""
+    manifest_bytes = args.manifest.read_bytes()
+    document = json.loads(manifest_bytes)
+    if document.get('schema') != MANIFEST_SCHEMA:
+        raise SystemExit(f'{args.manifest}: not a SAT manifest ({MANIFEST_SCHEMA})')
+    sources = {'SAT-benchmarks': args.sat_benchmarks.resolve(),
+               'sat-shortcut-challenge': args.shortcut.resolve()}
+    for name, root in sources.items():
+        if git_revision(root) != document['sources'][name]['revision']:
+            raise SystemExit(f'{root} is not at the manifest revision {document["sources"][name]["revision"]}')
+    examples = {'parity': args.xor, 'clique': args.clique}
+    within = manifest_collections(document)
+    pinned = {(r['source'], r['path']) for r in document['files'] + document['duplicates']}
+    excluded = {(r['source'], r['path']) for r in document['excluded']}
+    known = {r['formula_sha256'] for r in document['files']}
+    counts = {pair: Counter() for pair in within}
+    found = []
+    with tempfile.TemporaryDirectory(dir=os.environ.get('XDG_RUNTIME_DIR')) as work:
+        cnf = Path(work) / 'input.cnf'
+        for source, rel, _, _, data, decided, runs in scan(sources, examples, args.limit_s, args.gnu_time, cnf,
+                                                           set(within)):
+            count = counts[(source, collection_of(source, rel))]
+            count['files'] += 1
+            if (source, rel) in pinned:
+                count['manifest_files'] += 1
+                continue
+            if (source, rel) in excluded:
+                count['excluded_files'] += 1
+                continue
+            if decided is not None:
+                raise SystemExit(f'{source}:{rel}: the {decided[0]} example decides it, and the manifest '
+                                 'does not list it')
+            if data is None:
+                reason = 'input-limit'
+                data = read_cnf(sources[source] / rel, limit=float('inf'))
+            else:
+                reason = 'gate-family' if GATE_FAMILY.search(rel) else 'refused'
+            parsed = parse_cnf(data)
+            key = formula_key(parsed)
+            if key in known:
+                count['manifest_formula_files'] += 1
+                continue
+            stored = (sources[source] / rel).read_bytes()
+            found.append({'source': source, 'path': rel, 'collection': collection_of(source, rel),
+                          'sha256': hashlib.sha256(stored).hexdigest(), 'cnf_sha256': hashlib.sha256(data).hexdigest(),
+                          'normalized_sha256': hashlib.sha256(normalized(parsed)).hexdigest(),
+                          'formula_sha256': key, 'variables': parsed[0], 'clauses': len(parsed[1]),
+                          'reason': reason, 'examples': runs})
+            print(f'{reason:11} {source}:{rel}', flush=True)
+    rows, later = first_per_formula(found)
+    for row in rows:
+        row['same_formula'] = [f'{r["source"]}:{r["path"]}' for r, first in later if first is row]
+        counts[(row['source'], row['collection'])]['refused_formulas'] += 1
+    for row, _ in later:
+        counts[(row['source'], row['collection'])]['repeated_files'] += 1
+    rows.sort(key=lambda r: (r['source'] != 'sat-shortcut-challenge', r['path']))
+    out = {
+        'schema': REFUSALS_SCHEMA,
+        'description': ('Every distinct formula in the collections the structured SAT manifest draws from that '
+                        'neither core example decides. ' + REFUSALS_NOTE),
+        'manifest': args.manifest.name, 'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
+        'sources': document['sources'], 'dedupe_rule': DEDUPE_RULE, 'reasons': REFUSAL_REASONS,
+        'scan': {'examples': {k: {'exe': Path(v).name, 'sha256': hashlib.sha256(Path(v).read_bytes()).hexdigest()}
+                              for k, v in examples.items()},
+                 'revision': args.ergodis_revision, 'limit_s': args.limit_s, 'input_limit_bytes': INPUT_LIMIT},
+        'collections': [{'source': s, 'collection': c, **{k: counts[(s, c)][k] for k in COLLECTION_COUNTS}}
+                        for s, c in within],
+        'refused': rows}
+    args.output.write_text(json.dumps(out, indent=1) + '\n')
+    print(f'{len(rows)} refused formulas; '
+          + ', '.join(f'{r}: {sum(x["reason"] == r for x in rows)}' for r in REFUSAL_REASONS))
 
 
 def materialize(row, roots, work):
@@ -998,7 +1160,9 @@ def per_file(row, arm, limit_s):
     instead when a certificate was rejected); `not run` without rounds. `s` is
     the median clock of a decided pair in seconds; `range` widens a baseline's
     spread by half its printed resolution on each side, since the reading is
-    rounded. `par2` is `s` when decided and twice the limit otherwise.
+    rounded. `wall_s` and `wall_range` are the median and spread of a decided
+    pair's process wall times, launch to exit. `par2` is `s` when decided and
+    twice the limit otherwise.
     """
     runs = [s[arm] for s in row['rounds'] if arm in s and not s[arm].get('skipped')]
     outcomes = [r['outcome'] for r in runs]
@@ -1027,6 +1191,7 @@ def per_file(row, arm, limit_s):
             'range': (max(0.0, min(times) - pad), max(times) + pad) if s is not None else None,
             'below_resolution': s is not None and arm != 'ergodis' and s == 0,
             'wall_s': statistics.median(wall) if wall and s is not None else None,
+            'wall_range': (min(wall), max(wall)) if wall and s is not None else None,
             'par2': s if s is not None else 2 * limit_s, 'rounds': len(runs)}
 
 
@@ -1039,6 +1204,85 @@ def rank(e, b):
     if e['status'] == 'decided' and b['status'] == 'decided' and b['below_resolution']:
         return 1 if faster(e, b) == 1 else None
     return faster(e, b)
+
+
+TALLY_KINDS = ('win', 'only', 'level', 'loss', 'refused')
+
+
+def formula_outcome(row, limit_s):
+    """One formula's tally entry against the fastest baseline (`TALLY_RULES`):
+    the outcome, that baseline, the clock that ranked it and both medians in
+    seconds on that clock."""
+    e = per_file(row, 'ergodis', limit_s)
+    b = {arm: per_file(row, arm, limit_s) for arm in BASELINES}
+    done = [arm for arm in BASELINES if b[arm]['status'] == 'decided']
+    entry = {'source': row['source'], 'path': row['path'], 'collection': collection_of(row['source'], row['path']),
+             'family': row['family']}
+    if e['status'] != 'decided':
+        raise ValueError(f'{row["path"]}: Ergodis did not decide a manifest input')
+    if not done:
+        return {**entry, 'outcome': 'only', 'baseline': None, 'clock': None, 'ergodis_s': e['s'], 'baseline_s': None}
+    best = min(done, key=lambda arm: (b[arm]['s'], b[arm]['wall_s']))
+    if b[best]['s'] > 0:
+        return {**entry, 'outcome': OUTCOMES[rank(e, b[best])], 'baseline': best, 'clock': 'self-reported',
+                'ergodis_s': e['s'], 'baseline_s': b[best]['s']}
+    # The fastest reading is 0.00 s: rank by process wall against the process that finished first.
+    best = min(done, key=lambda arm: b[arm]['wall_s'])
+    wall = lambda x: {'status': 'decided', 'range': x['wall_range']}  # noqa: E731
+    ranked = {arm: faster(wall(e), wall(b[arm])) for arm in done}
+    return {**entry, 'outcome': OUTCOMES[ranked[best]], 'baseline': best,
+            'clock': 'process wall', 'ergodis_s': e['wall_s'], 'baseline_s': b[best]['wall_s'],
+            'other_baseline_ranks_higher': any(v > ranked[best] for v in ranked.values())}
+
+
+def read_refusals(path, header):
+    """The document of a `refusals` scan, refused when it was made from another
+    manifest than the comparison's."""
+    if path is None:
+        return None
+    doc = json.loads(path.read_text())
+    if doc.get('schema') != REFUSALS_SCHEMA:
+        raise SystemExit(f'{path}: not a refusals scan ({REFUSALS_SCHEMA})')
+    if doc.get('manifest_sha256') != header['manifest_sha256']:
+        raise SystemExit(f'{path} was made from another manifest than the comparison\'s')
+    scanned = {kind: (doc.get('scan', {}).get('examples', {}).get(kind) or {}).get('sha256') for kind in EXAMPLES}
+    ran = {kind: header['executables'][kind]['sha256'] for kind in EXAMPLES}
+    if scanned != ran:
+        raise SystemExit(f'{path} was scanned with other example executables than the comparison ran')
+    return doc
+
+
+def tally(rows, refused, limit_s):
+    """The site tally: one entry per distinct formula, each kept formula against
+    its fastest baseline and each refused formula as `refused`, with counts per
+    collection and in total."""
+    formulas = [formula_outcome(r, limit_s) for r in rows]
+    run = {(f['source'], f['path']) for f in formulas}
+    for r in refused['refused']:
+        if (r['source'], r['path']) in run:
+            raise SystemExit(f'{r["source"]}:{r["path"]} is both refused and in the comparison')
+        formulas.append({'source': r['source'], 'path': r['path'], 'collection': r['collection'],
+                         'outcome': 'refused', 'reason': r['reason'],
+                         'examples': {k: v['outcome'] for k, v in r.get('examples', {}).items()}})
+    collections = []
+    for c in refused['collections']:
+        mine = [f for f in formulas if (f['source'], f['collection']) == (c['source'], c['collection'])]
+        collections.append({'source': c['source'], 'collection': c['collection'],
+                            **{k: sum(f['outcome'] == k for f in mine) for k in TALLY_KINDS}})
+    if sum(sum(c[k] for k in TALLY_KINDS) for c in collections) != len(formulas):
+        raise SystemExit('a tally entry lies outside the scanned collections')
+    higher = sum(bool(f.get('other_baseline_ranks_higher')) for f in formulas)
+    rules = {**TALLY_RULES, 'process_wall': TALLY_RULES['process_wall'].format(
+        alternatives='on this data, no formula ranks better for the baselines against another decided baseline'
+        if not higher else f'on this data, {higher} would rank better for the baselines against another decided '
+        'baseline')}
+    explicit = all(o == 'refused' for f in formulas if f['outcome'] == 'refused' for o in f['examples'].values())
+    rules['refused'] = TALLY_RULES['refused'].format(
+        undecided='Both examples explicitly refuse every one they run on, with no timeout or crash.' if explicit
+        else "Neither example decides them within the scan's limit: some runs refuse, time out or crash.")
+    return {'rules': rules, 'counts': {k: sum(f['outcome'] == k for f in formulas) for k in TALLY_KINDS},
+            'clocks': dict(Counter(f['clock'] for f in formulas if f.get('clock'))),
+            'collections': collections, 'formulas': formulas}
 
 
 def ms(values, q=None):
@@ -1080,10 +1324,11 @@ def resolved_family(g, e, b, arm, resolved):
             'cpu_median_us': med(cpu), 'floor_median_us': med(floor), 'above_floor_median_us': med(above)}
 
 
-def summarize(header, rows, checked_proofs=None, resolved=None):
+def summarize(header, rows, checked_proofs=None, resolved=None, refused=None):
     """The family tables as one JSON-ready document; `checked_proofs` adds the
-    drat-trim results of a `proofs` output and `resolved` the re-measured
-    below-resolution pairs of a `resolve` output."""
+    drat-trim results of a `proofs` output, `resolved` the re-measured
+    below-resolution pairs of a `resolve` output and `refused`, a `refusals`
+    scan, the per-formula site tally."""
     limit = header['timeout_s']
     rows = list(rows)
     groups = {}
@@ -1159,7 +1404,8 @@ def summarize(header, rows, checked_proofs=None, resolved=None):
             'notes': [{'arm': a, 'outcome': o, 'path': p, 'error': e} for a, o, p, e in notes],
             'proofs_missing': [{'path': p, 'arm': a} for p, a in missing],
             'resolve_clock': {'solver': RESOLVE_CLOCK, 'floor': RESOLVE_FLOOR, 'above_floor': RESOLVE_ABOVE,
-                              'note': RESOLVE_NOTE} if resolved is not None else None}
+                              'note': RESOLVE_NOTE} if resolved is not None else None,
+            'tally': tally(rows, refused, limit) if refused is not None else None}
 
 
 def fmt_ratio(value, used, total):
@@ -1192,7 +1438,8 @@ def summary(args):
     """Per-family Markdown tables from a comparison, and its JSON form with `--json`."""
     header, rows = read_records(args.input)
     resolve_head, resolved = read_resolve(args.resolve, args.input, header)
-    doc = summarize(header, rows.values(), read_proofs(args.proofs, args.input), resolved)
+    refused = read_refusals(args.refusals, header)
+    doc = summarize(header, rows.values(), read_proofs(args.proofs, args.input), resolved, refused)
     raw_sha = hashlib.sha256(args.input.read_bytes()).hexdigest()
     doc['raw'] = {'file': args.input.name, 'sha256': raw_sha}
     names = {'kissat': 'Kissat', 'cadical': 'CaDiCaL', 'cryptominisat': 'CryptoMiniSat'}
@@ -1268,6 +1515,15 @@ def summary(args):
               f'in-process interval from the comparison. {RESOLVE_NOTE}.\n')
         print(table(['Family', 'Solver', 'Files', 'Ergodis median', 'Solver CPU median', 'Startup floor median',
                      'Above floor median', 'Not re-measured'], lines) + '\n')
+    if refused is not None:
+        doc['refusals'] = {'file': args.refusals.name,
+                           'sha256': hashlib.sha256(args.refusals.read_bytes()).hexdigest()}
+        t = doc['tally']
+        print('Site tally, one entry per distinct formula. ' + ' '.join(t['rules'].values()) + '\n')
+        lines = [[f'{c["source"]}: {c["collection"]}', *[c[k] for k in TALLY_KINDS]] for c in t['collections']]
+        lines.append(['Total', *[t['counts'][k] for k in TALLY_KINDS]])
+        print(table(['Collection', 'Ergodis faster', 'Only Ergodis', 'Level', 'Baseline faster', 'Refused'],
+                    lines) + '\n')
     for f in doc['findings']:
         print(f'FINDING {" ".join(f["findings"])}: {f["path"]}')
     for n in doc['notes']:
@@ -1294,6 +1550,11 @@ def main():
     sources(m)
     m.add_argument('--limit-s', type=float, default=20.0, help='wall limit per example run while scanning')
     m.add_argument('--output', type=Path, required=True)
+    f = sub.add_parser('refusals', help="list the formulas the examples refuse in the manifest's collections")
+    sources(f)
+    f.add_argument('--manifest', type=Path, required=True)
+    f.add_argument('--limit-s', type=float, default=20.0, help='wall limit per example run while scanning')
+    f.add_argument('--output', type=Path, required=True)
     c = sub.add_parser('compare', help='interleaved runs of all four arms over a manifest (resumable)')
     sources(c)
     c.add_argument('--manifest', type=Path, required=True)
@@ -1313,6 +1574,7 @@ def main():
     s.add_argument('--json', type=Path, help='also write the tables as JSON here')
     s.add_argument('--proofs', type=Path, help='a `proofs` output whose results to include')
     s.add_argument('--resolve', type=Path, help='a `resolve` output whose re-measured pairs to include')
+    s.add_argument('--refusals', type=Path, help='a `refusals` scan, for the per-formula site tally')
     v = sub.add_parser('resolve', help='microsecond CPU times for the baseline pairs that read 0.00 s')
     v.add_argument('input', type=Path, help='a compare output')
     v.add_argument('--manifest', type=Path, required=True)
@@ -1343,7 +1605,7 @@ def main():
                    help='record rejected proofs and continue')
     q.add_argument('--output', type=Path, required=True, help='JSON Lines; finished pairs are skipped')
     args = ap.parse_args()
-    {'manifest': manifest, 'compare': compare, 'summary': summary, 'proofs': proofs,
+    {'manifest': manifest, 'refusals': refusals, 'compare': compare, 'summary': summary, 'proofs': proofs,
      'resolve': resolve}[args.cmd](args)
 
 

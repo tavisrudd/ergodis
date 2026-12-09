@@ -11,11 +11,30 @@ timed out. A collection whose every decided file is below the clock
 resolution has no ranked row: it is listed by name, and its microsecond
 re-measurement appears only in the unranked `resolved` table, rounded to whole
 microseconds as the summary's Markdown prints them.
+
+`tally` carries the summary's per-formula site tally: one entry per distinct
+formula, each kept formula against its fastest baseline with the clock that
+ranked it, each refused formula with its reason, and the counts per
+collection and in total. It is the only part of the page data to be counted
+in a site-wide tally; the per-baseline rows are for display.
+
+With the comparison's raw records (`--raw`, refused unless their SHA-256 is the
+summary's), which the command requires, each row also carries `per_file`: every file of its collection
+with Ergodis's and the baseline's times on the clocks the row's means use and
+their statuses. A baseline reading of 0.00 s has status `below-resolution`
+and `at_most_ms`, half its clock resolution; a baseline that timed out on
+every round has `at_least_ms`, the limit.
 """
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import comparison_harness as harness  # noqa: E402
+import sat_matched_comparison as sm  # noqa: E402
 
 NAMES = {'kissat': 'Kissat', 'cadical': 'CaDiCaL', 'cryptominisat': 'CryptoMiniSat'}
 
@@ -50,8 +69,73 @@ def whole_us(resolved):
     return {k: (int(f'{v:.0f}') if k in US_FIELDS and v is not None else v) for k, v in resolved.items()}
 
 
-def build_page_data(doc):
-    """The page document for one summary document."""
+def formula_name(path):
+    """A formula's file name without `.xz` and `.cnf`."""
+    name = path.rsplit('/', 1)[-1]
+    for suffix in ('.xz', '.cnf'):
+        name = name[:-len(suffix)] if name.endswith(suffix) else name
+    return name
+
+
+def tally_page(doc):
+    """The page form of the summary's site tally, or None without one."""
+    t = doc.get('tally')
+    if t is None:
+        return None
+    formulas = []
+    for f in t['formulas']:
+        entry = {'name': formula_name(f['path']), 'source': f['source'], 'path': f['path'],
+                 'collection': f['collection'], 'outcome': f['outcome']}
+        if f['outcome'] == 'refused':
+            entry['reason'] = f['reason']
+        else:
+            baseline = f['baseline']
+            entry.update({'baseline': baseline,
+                          'baseline_label': f"{NAMES[baseline]} {doc['executables'][baseline]['version']}"
+                          if baseline else None,
+                          'clock': f['clock'], 'ergodis_ms': f['ergodis_s'] * 1e3,
+                          'baseline_ms': f['baseline_s'] * 1e3 if f['baseline_s'] is not None else None})
+        formulas.append(entry)
+    return {'rules': t['rules'], 'counts': t['counts'], 'clocks': t['clocks'], 'collections': t['collections'],
+            'formulas': formulas}
+
+
+def arm_entry(row, arm, limit_s):
+    """One arm's time and status on one file, on the clock the row's means use."""
+    f = sm.per_file(row, arm, limit_s)
+    if f['status'] == 'decided' and f['below_resolution']:
+        return {'ms': None, 'status': 'below-resolution', 'at_most_ms': round(f['range'][1] * 1e3, 6)}
+    # Ergodis's clock is whole nanoseconds and the baselines' 10 ms, so six decimals are exact.
+    entry = {'ms': round(f['s'] * 1e3, 6) if f['status'] == 'decided' else None, 'status': f['status']}
+    if f['status'] == 'timeout' and not f['solved_s']:
+        outcomes = [r[arm]['outcome'] for r in row['rounds'] if arm in r and not r[arm].get('skipped')]
+        if outcomes and all(o == 'timeout' for o in outcomes):
+            entry['at_least_ms'] = limit_s * 1e3
+    return entry
+
+
+def file_entries(rows, arm, limit_s):
+    """Every file of one collection against one baseline, sorted by file name.
+    `outcome` is Ergodis's result against the baseline by the rule the
+    summary's counts use, absent where that rule ranks no result."""
+    out = []
+    for r in rows:
+        entry = {'file': formula_name(r['path']), 'ergodis': arm_entry(r, 'ergodis', limit_s),
+                 'baseline': arm_entry(r, arm, limit_s)}
+        e, b = sm.per_file(r, 'ergodis', limit_s), sm.per_file(r, arm, limit_s)
+        ranked = sm.rank(e, b) if b['status'] not in sm.EXCLUDED and 'decided' in (e['status'], b['status']) else None
+        if ranked is not None:
+            entry['outcome'] = sm.OUTCOMES[ranked]
+        out.append(entry)
+    return sorted(out, key=lambda e: e['file'])
+
+
+def build_page_data(doc, raw_rows=None):
+    """The page document for one summary document; `raw_rows`, the comparison's
+    records keyed by path, adds each row's `per_file` entries."""
+    by_family = {}
+    for r in (raw_rows or {}).values():
+        by_family.setdefault(r['family'], []).append(r)
     if doc['findings']:
         raise SystemExit('the summary records findings; it is not page data')
     total = doc['families'][-1]
@@ -67,6 +151,8 @@ def build_page_data(doc):
             if r is not None:
                 if r['ergodis'] is None:
                     r['ergodis'] = {'ms': f['ergodis']['median_s'] * 1e3}
+                if raw_rows is not None:
+                    r['per_file'] = file_entries(by_family[f['family']], arm, doc['timeout_s'])
                 rows.append(r)
             elif b['both']:
                 unranked.append(f['family'])
@@ -97,16 +183,22 @@ def build_page_data(doc):
         'cohort': doc['cohort'],
         'resolve_clock': doc['resolve_clock'],
         'baselines': baselines,
+        'tally': tally_page(doc),
     }
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('summary_json', type=Path)
+    ap.add_argument('--raw', type=Path, required=True, help='the comparison output the summary was made from')
     ap.add_argument('--page-out', type=Path, required=True)
     args = ap.parse_args()
-    page = build_page_data(json.loads(args.summary_json.read_text()))
-    args.page_out.write_text(json.dumps(page, indent=1) + '\n')
+    doc = json.loads(args.summary_json.read_text())
+    if hashlib.sha256(args.raw.read_bytes()).hexdigest() != doc['raw']['sha256']:
+        raise SystemExit(f'{args.raw} is not the comparison output {args.summary_json} was made from')
+    _, raw_rows = sm.read_records(args.raw)
+    page = build_page_data(doc, raw_rows)
+    args.page_out.write_text(harness.page_json(page, 1))
     print(f'wrote {args.page_out}')
 
 
