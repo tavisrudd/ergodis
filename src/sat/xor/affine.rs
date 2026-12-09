@@ -99,6 +99,7 @@ pub fn reduce_parity_rows(
         if labels { rows.len().div_ceil(64) } else { 0 },
         std::mem::size_of_val(rows) + (n + 1) * 4,
         limits.workspace_bytes,
+        false,
     )?;
     let mut mapping = vec![0; n + 1];
     for (column, &variable) in columns.iter().enumerate() {
@@ -196,13 +197,13 @@ macro_rules! insert_rows {
             let inserted = multiversion::target::match_target! {
                 "x86_64+avx512f" => {
                     // SAFETY: the dispatcher admits this clone only with AVX-512F.
-                    unsafe { $basis.insert_prepared_simd::<true, 8>($label) }
+                    unsafe { $basis.insert_prepared_simd::<true, 8, false>($label, 0, 0) }
                 },
                 "x86_64+avx2" => {
                     // SAFETY: the dispatcher admits this clone only with AVX2.
-                    unsafe { $basis.insert_prepared_simd::<true, 4>($label) }
+                    unsafe { $basis.insert_prepared_simd::<true, 4, false>($label, 0, 0) }
                 },
-                _ => $basis.insert_prepared::<true>($label),
+                _ => $basis.insert_prepared::<true, false>($label, 0, 0),
             };
             inserted.map_err(|_| StructuredSatError::Capacity)?;
         }

@@ -1,6 +1,5 @@
 use super::*;
 pub(super) mod input;
-use ergodis_sat::cnf::normalize_clause;
 use input::{
     certify_parity, certify_parity_counted, decide_parity, decide_parity_counted,
     decide_parity_profiled, parity_candidate, verify_parity,
@@ -38,14 +37,10 @@ fn decide(input: &[u8]) -> ParityCertificate {
         .unwrap()
         .unwrap();
     verify_parity(input, &certificate, ParityLimits::default()).unwrap();
-    let expected = ParityCertificate {
-        variables: certificate.variables,
-        clauses: certificate.clauses,
-        witness: byte_reference_witness(input),
-    };
+    // Witness bytes depend on the elimination schedule; the verdict does not.
     assert_eq!(
-        serde_json::to_vec(&certificate).unwrap(),
-        serde_json::to_vec(&expected).unwrap()
+        matches!(certificate.witness, ParityWitness::Unsat { .. }),
+        reference_refutes(input)
     );
     for mode in [ParityProofMode::Certified, ParityProofMode::ProofFree] {
         let result = decide_parity(input, ParityLimits::default(), mode)
@@ -92,44 +87,13 @@ fn decide(input: &[u8]) -> ParityCertificate {
     certificate
 }
 
-// Preserve the former matrix API as a differential oracle, including its
-// deterministic first left-kernel vector and free-variable-zero assignment.
-fn byte_reference_witness(input: &[u8]) -> ParityWitness {
+// The former matrix API as a differential oracle: whether the canonical row
+// basis of the grouped rows, eliminated independently, contains 0 = 1.
+fn reference_refutes(input: &[u8]) -> bool {
     use crate::Matrix;
-    let (n, count) =
-        ergodis_sat::cnf::scan_dimacs_clauses::<StructuredSatError>(input, |_| Ok(())).unwrap();
-    let n = n as usize;
-    let mut records = Vec::with_capacity(count as usize);
-    let mut ordinal = 0;
-    ergodis_sat::cnf::scan_dimacs_clauses::<StructuredSatError>(input, |clause| {
-        if let Some(clause) = normalize_clause(clause) {
-            if clause.len() <= 8 {
-                let mut record = ClauseRecord {
-                    ordinal,
-                    width: clause.len() as u8,
-                    ..Default::default()
-                };
-                for (j, &literal) in clause.iter().enumerate() {
-                    record.support[j] = literal.unsigned_abs() as u16;
-                    record.mask |= u8::from(literal < 0) << j;
-                }
-                records.push(record);
-            }
-        }
-        ordinal += 1;
-        Ok(())
-    })
-    .unwrap();
-    let mut rows = Vec::with_capacity(records.len());
-    let mut ids = Vec::with_capacity(records.len());
-    let mut scratch = vec![0_u32; records.len().min(usize::from(u16::MAX)) * 2];
-    group_clauses(
-        &mut records,
-        &mut rows,
-        &mut ids,
-        &mut vec![false; count as usize],
-        &mut scratch,
-    );
+    let parsed = Cnf::parse(input, ergodis_sat::cnf::SOURCE_CAP).unwrap();
+    let n = parsed.dimensions().variables as usize;
+    let rows = parity_rows(&parsed);
     let mut data = vec![0; rows.len() * (n + 1)];
     for (i, row) in rows.iter().enumerate() {
         for &id in &row.support[..row.width as usize] {
@@ -141,54 +105,8 @@ fn byte_reference_witness(input: &[u8]) -> ParityWitness {
         .unwrap()
         .canonical_row_basis::<2>()
         .unwrap();
-    if (0..reduced.rows())
+    (0..reduced.rows())
         .any(|i| reduced.row(i)[n] == 1 && reduced.row(i)[..n].iter().all(|&x| x == 0))
-    {
-        let mut coefficients = vec![0; rows.len() * n];
-        for (i, row) in rows.iter().enumerate() {
-            for &id in &row.support[..row.width as usize] {
-                coefficients[i * n + id as usize - 1] = 1;
-            }
-        }
-        let kernel = Matrix::new::<2>(rows.len(), n, coefficients)
-            .unwrap()
-            .transpose::<2>()
-            .unwrap()
-            .null_space::<2>()
-            .unwrap();
-        let selected = (0..kernel.rows())
-            .find(|&i| {
-                kernel
-                    .row(i)
-                    .iter()
-                    .zip(&rows)
-                    .fold(0, |sum, (&coefficient, row)| sum ^ (coefficient & row.rhs))
-                    == 1
-            })
-            .unwrap();
-        let mut bits = vec![0; rows.len().div_ceil(64)];
-        for (i, &bit) in kernel.row(selected).iter().enumerate() {
-            bits[i / 64] |= u64::from(bit) << (i % 64);
-        }
-        let mut output = Vec::new();
-        let mut output_ids = Vec::new();
-        select_rows(&rows, &ids, &bits, &mut output, &mut output_ids);
-        ParityWitness::Unsat {
-            rows: output.into_boxed_slice(),
-            clause_ids: output_ids.into_boxed_slice(),
-        }
-    } else {
-        let mut assignment = vec![0; n.div_ceil(64)];
-        for i in 0..reduced.rows() {
-            let row = reduced.row(i);
-            if let Some(pivot) = row[..n].iter().position(|&entry| entry != 0) {
-                assignment[pivot / 64] |= u64::from(row[n]) << (pivot % 64);
-            }
-        }
-        ParityWitness::Sat {
-            assignment: assignment.into_boxed_slice(),
-        }
-    }
 }
 
 #[test]
@@ -527,7 +445,7 @@ fn prepared_grouping_scanning_and_matrix_kernel_allocate_nothing() {
             reducer.reset::<true>();
             reducer.insert::<true>(&[3], &mut [1]).unwrap();
             assert!(!reducer.insert::<true>(&[3], &mut [2]).unwrap());
-            reducer.affine_assignment(2, &mut assignment);
+            reducer.affine_assignment::<false>(2, &mut assignment);
             check_assignment(&input, &assignment).unwrap();
             check_record_assignment(&records, &assignment).unwrap();
         }
@@ -609,7 +527,7 @@ fn planted_cohort_has_bounded_width_and_checked_models() {
         let (_, work) = certify_parity_counted(&input, ParityLimits::default()).unwrap();
         assert_eq!(
             work.row_additions,
-            if variables == 128 { 475 } else { 3836 }
+            if variables == 128 { 475 } else { 2292 }
         );
     }
 }
@@ -636,9 +554,9 @@ fn affine_certificate_probe() {
         work.row_additions,
         match variables {
             128 => 475,
-            512 => 3836,
-            2048 => 41286,
-            8192 => 492516,
+            512 => 2292,
+            2048 => 24505,
+            8192 => 277792,
             _ => unreachable!(),
         }
     );
@@ -778,7 +696,7 @@ fn packed_boundaries_preserve_models_and_multiword_contradictions() {
 }
 
 #[test]
-fn seeded_sparse_systems_preserve_byte_oracle_witnesses() {
+fn seeded_sparse_systems_match_oracle_verdicts() {
     use proptest::{
         prelude::*,
         strategy::ValueTree,
@@ -810,7 +728,7 @@ fn seeded_sparse_systems_preserve_byte_oracle_witnesses() {
                 );
             }
             let input = cnf(variables, &clauses);
-            // decide compares exact byte-oracle witnesses and independently replays them.
+            // decide compares oracle verdicts and independently replays each certificate.
             let certificate = decide(&input);
             let counted = certify_parity_counted(&input, ParityLimits::default())
                 .unwrap()
@@ -864,13 +782,21 @@ fn proof_workspace_is_admitted_only_for_a_contradiction() {
             encode_xor(&[variable], 0, &mut clauses);
         }
         let sat = cnf(variables, &clauses);
-        encode_xor(&[variables as u32], 1, &mut clauses);
+        // The reverse decision meets this contradiction last, so every row
+        // needs a label.
+        encode_xor(&[1], 1, &mut clauses);
         let unsat = cnf(variables, &clauses);
         let records_bytes = clauses.len() * CLAUSE_WORKSPACE_BYTES;
         let words = (variables + 1).div_ceil(64);
+        let wide = words > VARIABLE_ORDER_MAXIMUM_WORDS;
         let coefficient_bytes = (variables + 1) * words * 8
-            + 2 * (variables + 1) * 4
-            + (2 * words + variables.div_ceil(64)) * 8;
+            + if wide { 3 } else { 2 } * (variables + 1) * 4
+            + (2 * words + variables.div_ceil(64)) * 8
+            + if wide {
+                ColumnOrder::workspace_bytes(variables, variables + 1)
+            } else {
+                0
+            };
         let limits = ParityLimits {
             workspace_bytes: records_bytes + coefficient_bytes,
             ..ParityLimits::default()
@@ -890,7 +816,7 @@ fn proof_workspace_is_admitted_only_for_a_contradiction() {
 }
 
 #[test]
-fn contradictory_prefix_uses_shorter_multiword_labels() {
+fn refutation_labels_cover_only_the_rows_the_decision_used() {
     let mut clauses = Vec::new();
     for variable in 1..=129 {
         encode_xor(&[variable], 0, &mut clauses);
@@ -907,9 +833,10 @@ fn contradictory_prefix_uses_shorter_multiword_labels() {
         .all(|row| row.width == 1 && row.support[0] == 70));
     let (_, work) = certify_parity_counted(&input, ParityLimits::default()).unwrap();
     assert_eq!(work.rows, 130);
-    assert_eq!(work.rank, 129);
-    // The first contradiction is row 71 of 130: two label words, rather than three.
-    assert_eq!(work.provenance_word_updates, 2);
+    // The reverse decision stops after the last 61 of 130 rows, so the
+    // labelled pass needs one label word rather than three.
+    assert_eq!(work.rank, 60);
+    assert_eq!(work.provenance_word_updates, 1);
 }
 
 #[test]
@@ -1211,4 +1138,127 @@ fn inputs_beyond_record_variables_refuse_only_when_fitting_clauses_are_affine() 
         parity_candidate(&not_affine, ParityLimits::default()),
         Ok(crate::sat::candidate::Candidate::Miss)
     ));
+}
+
+/// Tseitin-encoded circulant parity systems over `n` inputs with stride `s`.
+/// The three-tap form has one auxiliary and one unit row per equation; the
+/// four-tap form chains two auxiliaries and flips one right-hand side, so its
+/// equations sum to zero against an odd right-hand side.
+fn circulant(n: u32, s: u32, four_taps: bool) -> Vec<u8> {
+    let planted = |x: u32| u8::from(x.wrapping_mul(2_654_435_761) >> 31 == 1);
+    let mut clauses = Vec::new();
+    let auxiliaries = if four_taps { 2 } else { 1 };
+    for i in 0..n {
+        let x = |offset: u32| (i + offset) % n + 1;
+        let mut taps = vec![x(0), x(1), x(s)];
+        if four_taps {
+            taps.push(x(s + 1));
+        }
+        let rhs = taps.iter().fold(0, |rhs, &v| rhs ^ planted(v));
+        let first = n + i * auxiliaries + 1;
+        let mut support = vec![taps[0], taps[1], taps[2], first];
+        support.sort_unstable();
+        encode_xor(&support, 0, &mut clauses);
+        let output = if four_taps {
+            encode_xor(&[taps[3], first, first + 1], 0, &mut clauses);
+            first + 1
+        } else {
+            first
+        };
+        encode_xor(&[output], rhs ^ u8::from(four_taps && i == 0), &mut clauses);
+    }
+    cnf((n * (1 + auxiliaries)) as usize, &clauses)
+}
+
+#[test]
+fn occurrence_order_preserves_circulant_certificates() {
+    for (n, s) in [(64, 8), (256, 16)] {
+        for four_taps in [false, true] {
+            let input = circulant(n, s, four_taps);
+            let parsed = Cnf::parse(&input, ergodis_sat::cnf::SOURCE_CAP).unwrap();
+            let decision = decide(&input);
+            assert_eq!(
+                matches!(decision.witness, ParityWitness::Unsat { .. }),
+                four_taps
+            );
+            let (_, work) = certify_parity_counted(&input, ParityLimits::default()).unwrap();
+            assert_eq!(work.rows, n * if four_taps { 3 } else { 2 });
+            let mut rows = parity_rows(&parsed);
+            let original = rows.clone();
+            let variables = parsed.dimensions().variables as usize;
+            let mut counts = vec![0; variables + 1];
+            assert!(
+                ColumnOrder::census(&rows, variables, &mut counts),
+                "auxiliaries occur less often than inputs"
+            );
+            let order = ColumnOrder::by_occurrence(&mut rows, variables, &mut counts);
+            assert_ne!(rows, original);
+            order.restore(&mut rows);
+            assert_eq!(rows, original);
+        }
+    }
+}
+
+#[test]
+fn occurrence_order_keeps_variable_order_when_counts_ascend() {
+    let mut clauses = Vec::new();
+    for variable in 1..=4 {
+        encode_xor(&[variable, 5], 0, &mut clauses);
+    }
+    let input = cnf(5, &clauses);
+    let parsed = Cnf::parse(&input, ergodis_sat::cnf::SOURCE_CAP).unwrap();
+    assert!(!ColumnOrder::census(&parity_rows(&parsed), 5, &mut [0; 6]));
+    decide(&input);
+}
+
+#[test]
+fn reordered_rank_deficient_and_refuted_systems_check() {
+    // Variable 1 occurs most often, so the order moves it last. The satisfiable
+    // system has one free variable; the refuted one adds a contradicting row.
+    // Unused variables make the rows wide enough for the reordered path.
+    let mut clauses = Vec::new();
+    encode_xor(&[1, 2], 1, &mut clauses);
+    encode_xor(&[1, 3], 0, &mut clauses);
+    encode_xor(&[1, 4], 1, &mut clauses);
+    encode_xor(&[2, 3, 4, 5], 0, &mut clauses);
+    encode_xor(&[5, 6], 0, &mut clauses);
+    encode_xor(&[2, 3], 1, &mut clauses);
+    let variables = 64 * VARIABLE_ORDER_MAXIMUM_WORDS;
+    for refuted in [false, true] {
+        if refuted {
+            encode_xor(&[1, 5], 1, &mut clauses);
+        }
+        let input = cnf(variables, &clauses);
+        let parsed = Cnf::parse(&input, ergodis_sat::cnf::SOURCE_CAP).unwrap();
+        assert!(ColumnOrder::census(
+            &parity_rows(&parsed),
+            variables,
+            &mut vec![0; variables + 1]
+        ));
+        assert_eq!(
+            matches!(decide(&input).witness, ParityWitness::Unsat { .. }),
+            refuted
+        );
+    }
+}
+
+/// Grouped rows of a parsed input in recognition order.
+fn parity_rows(input: &Cnf<'_>) -> Vec<ParityRow> {
+    let mut records = Vec::new();
+    for (ordinal, clause) in (0..).zip(input.view().clauses()) {
+        if let Some(literals) = clause.filter(|literals| literals.len() <= 8) {
+            records.push(clause_record!(literals, ordinal));
+        }
+    }
+    let mut rows = Vec::with_capacity(records.len());
+    let mut ids = Vec::with_capacity(records.len());
+    let mut scratch = vec![0_u32; records.len() * 2];
+    group_clauses(
+        &mut records,
+        &mut rows,
+        &mut ids,
+        &mut vec![false; input.dimensions().clauses as usize],
+        &mut scratch,
+    );
+    rows
 }

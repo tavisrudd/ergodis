@@ -425,6 +425,12 @@ fn null_space_from_reduced(reduced: &Matrix, subtract: impl Fn(u8, u8) -> u8) ->
 /// One-word labels restart scans and row XORs at word zero; runtime labels
 /// skip words preceding the pivot. Disabling label tracking specializes the
 /// same loop without provenance storage or label operations.
+///
+/// A spanned reducer also records, for each stored row, an exclusive bound on
+/// its nonzero words other than the final word. Spanned insertion scans and
+/// XORs only the words below that bound plus the final word, which holds an
+/// augmented right-hand side. A reducer built with [`Self::new`] has no bounds
+/// and uses full insertion only.
 pub(crate) struct PackedBinaryReducer<const LABEL_WORDS: usize = 0, const TRACK_LABELS: bool = true>
 {
     word_count: usize,
@@ -433,6 +439,7 @@ pub(crate) struct PackedBinaryReducer<const LABEL_WORDS: usize = 0, const TRACK_
     pivot_rows: Vec<u64>,
     row_pivots: Vec<u32>,
     row_labels: Vec<u64>,
+    row_ends: Vec<u32>,
     scratch: Vec<u64>,
     row_count: usize,
     pub(crate) row_additions: u64,
@@ -447,6 +454,24 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
         variable_count: usize,
         maximum_rows: usize,
         label_words: usize,
+    ) -> Result<Self, MatrixError> {
+        Self::with_bounds(variable_count, maximum_rows, label_words, false)
+    }
+
+    /// A reducer that records row bounds for spanned insertion.
+    pub(crate) fn new_spanned(
+        variable_count: usize,
+        maximum_rows: usize,
+        label_words: usize,
+    ) -> Result<Self, MatrixError> {
+        Self::with_bounds(variable_count, maximum_rows, label_words, true)
+    }
+
+    fn with_bounds(
+        variable_count: usize,
+        maximum_rows: usize,
+        label_words: usize,
+        bounds: bool,
     ) -> Result<Self, MatrixError> {
         if variable_count > u32::MAX as usize || maximum_rows >= u32::MAX as usize {
             return Err(MatrixError::DimensionOverflow);
@@ -471,6 +496,7 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
             pivot_rows: vec![0; stored_words],
             row_pivots: vec![0; maximum_rows],
             row_labels: vec![0; stored_labels],
+            row_ends: vec![0; if bounds { maximum_rows } else { 0 }],
             scratch: vec![0; word_count],
             row_count: 0,
             row_additions: 0,
@@ -517,13 +543,19 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
         debug_assert_eq!(source.len(), self.word_count);
         debug_assert_eq!(label.len(), self.label_stride());
         self.scratch.copy_from_slice(source);
-        let (pivot, counts) = reduce_packed_row::<COUNT, LABEL_WORDS, 4, false>(
+        let basis = Basis {
+            pivot_to_row: &self.pivot_to_row,
+            rows: &self.pivot_rows,
+            labels: &self.row_labels,
+            ends: &self.row_ends,
+            word_count: self.word_count,
+        };
+        let (pivot, counts, _) = reduce_packed_row::<COUNT, LABEL_WORDS, 4, false, false>(
             &mut self.scratch,
             label,
-            &self.pivot_to_row,
-            &self.pivot_rows,
-            &self.row_labels,
-            self.word_count,
+            basis,
+            0,
+            0,
         );
         if COUNT {
             self.row_additions += counts[0];
@@ -543,12 +575,18 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
     }
 
     /// Reduce directly in the spare basis slot, avoiding source and pivot copies.
+    /// A spanned insertion requires a reducer built with [`Self::new_spanned`]
+    /// and a spare row whose nonzero words other than the final word lie in
+    /// `begin..end`; it scans and XORs only within recorded row bounds. The
+    /// full insertion ignores `begin` and `end`.
     #[inline(always)]
-    pub(crate) fn insert_prepared<const COUNT: bool>(
+    pub(crate) fn insert_prepared<const COUNT: bool, const SPAN: bool>(
         &mut self,
         label: &mut [u64],
+        begin: usize,
+        end: usize,
     ) -> Result<bool, MatrixError> {
-        self.insert_prepared_kernel::<COUNT, 4, false>(label)
+        self.insert_prepared_kernel::<COUNT, 4, false, SPAN>(label, begin, end)
     }
 
     /// Use explicit vector operations in a whole-kernel specialization.
@@ -558,32 +596,58 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
     /// for eight-word blocks before entering this whole-kernel specialization.
     #[cfg(target_arch = "x86_64")]
     #[inline(always)]
-    pub(crate) unsafe fn insert_prepared_simd<const COUNT: bool, const WORDS: usize>(
+    pub(crate) unsafe fn insert_prepared_simd<
+        const COUNT: bool,
+        const WORDS: usize,
+        const SPAN: bool,
+    >(
         &mut self,
         label: &mut [u64],
+        begin: usize,
+        end: usize,
     ) -> Result<bool, MatrixError> {
         const {
             assert!(WORDS == 4 || WORDS == 8);
         }
-        self.insert_prepared_kernel::<COUNT, WORDS, true>(label)
+        self.insert_prepared_kernel::<COUNT, WORDS, true, SPAN>(label, begin, end)
+    }
+
+    /// The bound covering every word except the final one.
+    #[inline(always)]
+    fn full_end(&self) -> usize {
+        self.word_count.saturating_sub(1)
     }
 
     #[inline(always)]
-    fn insert_prepared_kernel<const COUNT: bool, const WORDS: usize, const SIMD: bool>(
+    fn insert_prepared_kernel<
+        const COUNT: bool,
+        const WORDS: usize,
+        const SIMD: bool,
+        const SPAN: bool,
+    >(
         &mut self,
         label: &mut [u64],
+        begin: usize,
+        end: usize,
     ) -> Result<bool, MatrixError> {
         debug_assert_ne!(LABEL_WORDS, 1);
         debug_assert_eq!(label.len(), self.label_stride());
+        debug_assert!(!SPAN || (!self.row_ends.is_empty() && end <= self.full_end()));
         let start = self.row_count * self.word_count;
-        let (basis, spare) = self.pivot_rows.split_at_mut(start);
-        let (pivot, counts) = reduce_packed_row::<COUNT, LABEL_WORDS, WORDS, SIMD>(
+        let (rows, spare) = self.pivot_rows.split_at_mut(start);
+        let basis = Basis {
+            pivot_to_row: &self.pivot_to_row,
+            rows,
+            labels: &self.row_labels,
+            ends: &self.row_ends,
+            word_count: self.word_count,
+        };
+        let (pivot, counts, end) = reduce_packed_row::<COUNT, LABEL_WORDS, WORDS, SIMD, SPAN>(
             &mut spare[..self.word_count],
             label,
-            &self.pivot_to_row,
             basis,
-            &self.row_labels,
-            self.word_count,
+            begin,
+            end,
         );
         if COUNT {
             self.row_additions += counts[0];
@@ -593,7 +657,7 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
         let Some(pivot) = pivot else {
             return Ok(false);
         };
-        self.commit_row(pivot, label)
+        self.commit_row::<SPAN>(pivot, label, end)
     }
 
     /// Insert the reduced row if independent, retaining its reduced label.
@@ -612,16 +676,27 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
         let row = self.row_count;
         let start = row * self.word_count;
         self.pivot_rows[start..start + self.word_count].copy_from_slice(&self.scratch);
-        self.commit_row(pivot, label)
+        self.commit_row::<false>(pivot, label, 0)
     }
 
     #[inline(always)]
-    fn commit_row(&mut self, pivot: usize, label: &[u64]) -> Result<bool, MatrixError> {
+    fn commit_row<const SPAN: bool>(
+        &mut self,
+        pivot: usize,
+        label: &[u64],
+        end: usize,
+    ) -> Result<bool, MatrixError> {
         let row = self.row_count;
         if row == self.row_pivots.len() {
             return Err(MatrixError::DimensionOverflow);
         }
         self.row_pivots[row] = pivot as u32;
+        // A spanned reducer bounds every row; a full insertion bounds its row
+        // by the whole width, so later spanned reductions still see all of it.
+        let full_end = self.full_end();
+        if let Some(bound) = self.row_ends.get_mut(row) {
+            *bound = if SPAN { end } else { full_end } as u32;
+        }
         let start = row * self.label_stride();
         let destination = &mut self.row_labels[start..start + label.len()];
         if LABEL_WORDS == 1 {
@@ -654,91 +729,154 @@ impl<const LABEL_WORDS: usize, const TRACK_LABELS: bool>
 
     /// Back substitute in column order with every free variable fixed to zero.
     /// The final augmented column is the right-hand side, not an unknown.
+    /// Spanned rows are read from their pivot word to their recorded bound,
+    /// then their final word.
     #[inline(always)]
-    pub(crate) fn affine_assignment(&self, variables: usize, assignment: &mut [u64]) {
+    pub(crate) fn affine_assignment<const SPAN: bool>(
+        &self,
+        variables: usize,
+        assignment: &mut [u64],
+    ) {
         assignment.fill(0);
+        let last = self.full_end();
         for pivot in (0..variables).rev() {
-            let row = self.pivot_to_row[pivot];
-            if row == u32::MAX {
+            let index = self.pivot_to_row[pivot];
+            if index == u32::MAX {
                 continue;
             }
-            let start = row as usize * self.word_count;
+            let start = index as usize * self.word_count;
             let row = &self.pivot_rows[start..start + self.word_count];
             let mut value = (row[variables / 64] >> (variables % 64)) & 1;
-            for (&coefficients, &values) in row.iter().zip(assignment.iter()) {
-                value ^= u64::from((coefficients & values).count_ones() & 1);
+            if SPAN {
+                let end = self.row_ends[index as usize] as usize;
+                let first = pivot / 64;
+                if first < end {
+                    for (&coefficients, &values) in
+                        row[first..end].iter().zip(&assignment[first..end])
+                    {
+                        value ^= u64::from((coefficients & values).count_ones() & 1);
+                    }
+                }
+                if let Some(&values) = assignment.get(last) {
+                    value ^= u64::from((row[last] & values).count_ones() & 1);
+                }
+            } else {
+                for (&coefficients, &values) in row.iter().zip(assignment.iter()) {
+                    value ^= u64::from((coefficients & values).count_ones() & 1);
+                }
             }
             assignment[pivot / 64] |= value << (pivot % 64);
         }
     }
 }
 
+/// Borrowed basis rows for one reduction: pivot lookup, coefficients, labels,
+/// recorded row bounds (empty without spans) and the coefficient stride.
+struct Basis<'a> {
+    pivot_to_row: &'a [u32],
+    rows: &'a [u64],
+    labels: &'a [u64],
+    ends: &'a [u32],
+    word_count: usize,
+}
+
 // Both copied and directly packed rows use the same pivot and XOR schedule.
+// A spanned reduction starts its scan at `begin`, keeps `end`, an exclusive
+// bound on the nonzero words of the reduced row other than its final word,
+// and returns it for the new row.
+// Pivot rows have zero words below their pivot word, so the bound only grows.
 #[inline(always)]
 fn reduce_packed_row<
     const COUNT: bool,
     const LABEL_WORDS: usize,
     const WORDS: usize,
     const SIMD: bool,
+    const SPAN: bool,
 >(
     coefficients: &mut [u64],
     label: &mut [u64],
-    pivot_to_row: &[u32],
-    pivot_rows: &[u64],
-    row_labels: &[u64],
-    word_count: usize,
-) -> (Option<usize>, [u64; 3]) {
+    basis: Basis<'_>,
+    begin: usize,
+    mut end: usize,
+) -> (Option<usize>, [u64; 3], usize) {
+    let Basis {
+        pivot_to_row,
+        rows: pivot_rows,
+        labels: row_labels,
+        ends,
+        word_count,
+    } = basis;
     let label_stride = label.len();
     let mut counts = [0; 3];
-    let mut first_word = 0;
+    // Words below a spanned source's first nonzero word need no scan.
+    let mut first_word = if SPAN { begin } else { 0 };
+    let last = word_count.wrapping_sub(1);
     loop {
-        let Some(bit) = first_set_bit(&coefficients[first_word..]) else {
-            return (None, counts);
+        let found = if SPAN {
+            let low = first_word.min(end);
+            first_set_bit(&coefficients[low..end])
+                .map(|bit| bit + low * 64)
+                .or_else(|| {
+                    let word = coefficients[last];
+                    (word != 0).then(|| last * 64 + word.trailing_zeros() as usize)
+                })
+        } else {
+            first_set_bit(&coefficients[first_word..]).map(|bit| bit + first_word * 64)
         };
-        let pivot = bit + first_word * 64;
+        let Some(pivot) = found else {
+            return (None, counts, end);
+        };
         let row = pivot_to_row[pivot];
         if row == u32::MAX {
-            return (Some(pivot), counts);
+            return (Some(pivot), counts, end);
         }
         let row = row as usize;
         first_word = if LABEL_WORDS == 1 { 0 } else { pivot / 64 };
         let start = row * word_count;
-        // Keep the next pivot scan independent of a wide vector store.
-        let xor_start = if SIMD {
-            coefficients[first_word] ^= pivot_rows[start + first_word];
-            first_word + 1
-        } else {
-            first_word
-        };
-        let (blocks, tail) = coefficients[xor_start..].as_chunks_mut::<WORDS>();
-        let (reducers, end) =
-            pivot_rows[start + xor_start..start + word_count].as_chunks::<WORDS>();
-        for (block, reducer) in blocks.iter_mut().zip(reducers) {
-            #[cfg(target_arch = "x86_64")]
-            if SIMD {
-                use std::arch::x86_64::*;
-                // SAFETY: SIMD instantiations originate only in the feature-
-                // checked whole-kernel entry; each fixed array contains the
-                // four or eight words read and written by its unaligned load.
-                unsafe {
-                    if WORDS == 8 {
-                        let a = _mm512_loadu_si512(block.as_ptr().cast());
-                        let b = _mm512_loadu_si512(reducer.as_ptr().cast());
-                        _mm512_storeu_si512(block.as_mut_ptr().cast(), _mm512_xor_si512(a, b));
-                    } else {
-                        let a = _mm256_loadu_si256(block.as_ptr().cast());
-                        let b = _mm256_loadu_si256(reducer.as_ptr().cast());
-                        _mm256_storeu_si256(block.as_mut_ptr().cast(), _mm256_xor_si256(a, b));
+        let stop = if SPAN { ends[row] as usize } else { word_count };
+        // A non-final pivot word lies inside its own row's bound.
+        debug_assert!(!SPAN || first_word == last || first_word < stop);
+        if !SPAN || first_word < stop {
+            // Keep the next pivot scan independent of a wide vector store.
+            let xor_start = if SIMD {
+                coefficients[first_word] ^= pivot_rows[start + first_word];
+                first_word + 1
+            } else {
+                first_word
+            };
+            let (blocks, tail) = coefficients[xor_start..stop].as_chunks_mut::<WORDS>();
+            let (reducers, rest) = pivot_rows[start + xor_start..start + stop].as_chunks::<WORDS>();
+            for (block, reducer) in blocks.iter_mut().zip(reducers) {
+                #[cfg(target_arch = "x86_64")]
+                if SIMD {
+                    use std::arch::x86_64::*;
+                    // SAFETY: SIMD instantiations originate only in the feature-
+                    // checked whole-kernel entry; each fixed array contains the
+                    // four or eight words read and written by its unaligned load.
+                    unsafe {
+                        if WORDS == 8 {
+                            let a = _mm512_loadu_si512(block.as_ptr().cast());
+                            let b = _mm512_loadu_si512(reducer.as_ptr().cast());
+                            _mm512_storeu_si512(block.as_mut_ptr().cast(), _mm512_xor_si512(a, b));
+                        } else {
+                            let a = _mm256_loadu_si256(block.as_ptr().cast());
+                            let b = _mm256_loadu_si256(reducer.as_ptr().cast());
+                            _mm256_storeu_si256(block.as_mut_ptr().cast(), _mm256_xor_si256(a, b));
+                        }
                     }
+                    continue;
                 }
-                continue;
+                for index in 0..WORDS {
+                    block[index] ^= reducer[index];
+                }
             }
-            for index in 0..WORDS {
-                block[index] ^= reducer[index];
+            for (entry, &reducer) in tail.iter_mut().zip(rest) {
+                *entry ^= reducer;
             }
         }
-        for (entry, &reducer) in tail.iter_mut().zip(end) {
-            *entry ^= reducer;
+        if SPAN {
+            coefficients[last] ^= pivot_rows[start + last];
+            end = end.max(stop);
         }
         let label_start = row * label_stride;
         for (entry, &reducer) in label
@@ -749,7 +887,11 @@ fn reduce_packed_row<
         }
         if COUNT {
             counts[0] += 1;
-            counts[1] += (word_count - first_word) as u64;
+            counts[1] += if SPAN {
+                (stop.saturating_sub(first_word) + 1) as u64
+            } else {
+                (word_count - first_word) as u64
+            };
             counts[2] += label_stride as u64;
         }
     }

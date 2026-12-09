@@ -988,12 +988,7 @@ fn split_atoms_reach_the_memory_ceiling_as_budget_exceeded() {
     // word, and the input clauses' watch lists, which the search charges at
     // setup.
     let mut table = AtomTable::new();
-    let mut enc = TseitinEncoder::new(&mut table);
-    for a in &vc.assumptions {
-        enc.assert_nnf(&to_nnf(a, false));
-    }
-    enc.assert_nnf(&to_nnf(&vc.goal, true));
-    let clauses = enc.clauses;
+    let clauses = encode_vc(&vc, &mut table, |_, _| {});
     let words: usize = clauses.iter().map(|c| c.len() + 1).sum();
     let mut cdcl = CdclState::new(table.num_vars(), 0, words);
     for c in clauses {

@@ -24,6 +24,10 @@ with Ergodis's and the baseline's times on the clocks the row's means use and
 their statuses. A baseline reading of 0.00 s has status `below-resolution`
 and `at_most_ms`, half its clock resolution; a baseline that timed out on
 every round has `at_least_ms`, the limit.
+
+A summary made with `--interim` names its interim output, which this command
+then requires (`--interim`). Rows, file entries and tally formulas from it are
+marked `interim`, and the page carries the summary's `interim` record.
 """
 
 import argparse
@@ -79,6 +83,7 @@ def formula_name(path):
 
 def tally_page(doc):
     """The page form of the summary's site tally, or None without one."""
+    interim = set((doc.get('interim') or {}).get('files', ()))
     t = doc.get('tally')
     if t is None:
         return None
@@ -86,6 +91,8 @@ def tally_page(doc):
     for f in t['formulas']:
         entry = {'name': formula_name(f['path']), 'source': f['source'], 'path': f['path'],
                  'collection': f['collection'], 'outcome': f['outcome']}
+        if f['path'] in interim:
+            entry['interim'] = True
         if f['outcome'] == 'refused':
             entry['reason'] = f['reason']
         else:
@@ -122,6 +129,8 @@ def file_entries(rows, arm, limit_s):
     for r in rows:
         entry = {'file': formula_name(r['path']), 'ergodis': arm_entry(r, 'ergodis', limit_s),
                  'baseline': arm_entry(r, arm, limit_s)}
+        if r.get('interim'):
+            entry['interim'] = True
         e, b = sm.per_file(r, 'ergodis', limit_s), sm.per_file(r, arm, limit_s)
         ranked = sm.rank(e, b) if b['status'] not in sm.EXCLUDED and 'decided' in (e['status'], b['status']) else None
         if ranked is not None:
@@ -142,6 +151,7 @@ def build_page_data(doc, raw_rows=None):
     assert total['family'] == 'Total'
     families = doc['families'][:-1]
     baselines = []
+    interim = set((doc.get('interim') or {}).get('families', ()))
     for arm, b_total in total['baselines'].items():
         version = doc['executables'][arm]['version']
         rows, unranked = [], []
@@ -149,6 +159,8 @@ def build_page_data(doc, raw_rows=None):
             b = f['baselines'][arm]
             r = collection_row(f['family'], b)
             if r is not None:
+                if f['family'] in interim:
+                    r['interim'] = True
                 if r['ergodis'] is None:
                     r['ergodis'] = {'ms': f['ergodis']['median_s'] * 1e3}
                 if raw_rows is not None:
@@ -184,6 +196,7 @@ def build_page_data(doc, raw_rows=None):
         'resolve_clock': doc['resolve_clock'],
         'baselines': baselines,
         'tally': tally_page(doc),
+        **({'interim': doc['interim']} if doc.get('interim') else {}),
     }
 
 
@@ -192,11 +205,17 @@ def main():
     ap.add_argument('summary_json', type=Path)
     ap.add_argument('--raw', type=Path, required=True, help='the comparison output the summary was made from')
     ap.add_argument('--page-out', type=Path, required=True)
+    ap.add_argument('--interim', type=Path, help='the interim comparison output the summary was made with')
     args = ap.parse_args()
     doc = json.loads(args.summary_json.read_text())
     if hashlib.sha256(args.raw.read_bytes()).hexdigest() != doc['raw']['sha256']:
         raise SystemExit(f'{args.raw} is not the comparison output {args.summary_json} was made from')
     _, raw_rows = sm.read_records(args.raw)
+    recorded = (doc.get('interim') or {}).get('sha256')
+    given = hashlib.sha256(args.interim.read_bytes()).hexdigest() if args.interim else None
+    if recorded != given:
+        raise SystemExit('--interim must be the interim output the summary was made with, and only then')
+    sm.splice_interim(args.raw, raw_rows, args.interim, (doc.get('interim') or {}).get('files'))
     page = build_page_data(doc, raw_rows)
     args.page_out.write_text(harness.page_json(page, 1))
     print(f'wrote {args.page_out}')

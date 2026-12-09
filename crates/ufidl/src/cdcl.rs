@@ -1,12 +1,12 @@
 //! Incremental CDCL(T) Boolean core with 1-UIP conflict learning, theory-lemma
 //! injection, and solver-free RUP (Reverse Unit Propagation) proof emission.
 
-use crate::cnf::lit_val;
+use crate::cnf::{encode_vc, lit_val};
 pub use crate::cnf::{
     lit_is_neg, lit_neg, lit_not, lit_pos, lit_var, AtomTable, Lit, TseitinEncoder,
 };
 use crate::contract::{
-    negate_atom, to_nnf, validate_atom, Atom, CheckResult, CheckStats, CongruenceStep, FarkasTerm,
+    negate_atom, validate_atom, Atom, CheckResult, CheckStats, CongruenceStep, FarkasTerm,
     ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
 use crate::solver::{SolveLimits, DEADLINE_STRIDE};
@@ -635,19 +635,9 @@ fn solo(
     vc.validate()?;
     let n_terms = vc.terms.len();
 
-    // Pre-pass: intern all atoms from assumptions /\ !goal first so atom vars are 0..n_atoms.
-    let mut nnfs = Vec::with_capacity(vc.assumptions.len() + 1);
-    for a in &vc.assumptions {
-        nnfs.push(to_nnf(a, false));
-    }
-    nnfs.push(to_nnf(&vc.goal, true));
-
+    // Intern all atoms from assumptions /\ !goal first so atom vars are 0..n_atoms.
     let mut table = AtomTable::new();
-    let mut enc = TseitinEncoder::new(&mut table);
-    for f in &nnfs {
-        enc.assert_nnf(f);
-    }
-    let init_clauses = enc.clauses;
+    let init_clauses = encode_vc(vc, &mut table, |_, _| {});
     let total_vars = table.num_vars();
 
     // The arena holds the input clauses without growing; it is charged
@@ -1040,7 +1030,7 @@ fn split_bytes(split: &SplitKind, table: &AtomTable, first_new_var: usize) -> us
 /// term's list and the digits of a multiplier too large for 64 bits. Every
 /// list is counted at capacity; multiplier digits are counted at length,
 /// which is exact for the freshly built multipliers a lemma holds.
-fn lemma_bytes(lemma: &TheoryLemma) -> usize {
+pub(crate) fn lemma_bytes(lemma: &TheoryLemma) -> usize {
     let premises = lemma.premises.capacity() * std::mem::size_of::<Atom>()
         + lemma.premises.iter().map(atom_heap_bytes).sum::<usize>();
     let proof = match &lemma.proof {

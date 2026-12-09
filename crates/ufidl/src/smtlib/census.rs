@@ -620,14 +620,19 @@ impl Census {
     }
 }
 
-/// The variable `v` of an item `v = c` with constant `c`: lowering writes
-/// `v = 0` as an equality with term 0, and any other `v = c` as the pair of
-/// bounds `v - 0 <= c` and `0 - v <= -c`.
+/// The variable `v` of an item `v = c` with constant `c`.
 fn equated_var(f: &Formula) -> Option<u32> {
+    equated(f).map(|(v, ..)| v)
+}
+
+/// The variable `v` and constant `c` of an item `v = c`, and whether it is
+/// written `v = 0`: lowering writes `v = 0` as an equality with term 0, and
+/// any other `v = c` as the pair of bounds `v - 0 <= c` and `0 - v <= -c`.
+pub(super) fn equated(f: &Formula) -> Option<(u32, i64, bool)> {
     match f {
         Formula::Atom {
             atom: Atom::Eq { lhs, rhs: 0 },
-        } if *lhs != 0 => Some(*lhs),
+        } if *lhs != 0 => Some((*lhs, 0, true)),
         Formula::And { items } => match items.as_slice() {
             [Formula::Atom {
                 atom:
@@ -643,7 +648,7 @@ fn equated_var(f: &Formula) -> Option<u32> {
                         rhs: w,
                         bound: lo,
                     },
-            }] if v == w && *v != 0 && hi.checked_neg() == Some(*lo) => Some(*v),
+            }] if v == w && *v != 0 && hi.checked_neg() == Some(*lo) => Some((*v, *hi, false)),
             _ => None,
         },
         _ => None,

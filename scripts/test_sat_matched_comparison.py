@@ -274,7 +274,8 @@ class SummaryOutputTests(unittest.TestCase):
                               json.dumps({'path': 'a.cnf', 'arm': 'cadical', 'status': 'verified'}) + '\n')
             text = io.StringIO()
             with contextlib.redirect_stdout(text):
-                sm.summary(types.SimpleNamespace(input=raw, json=out, proofs=proofs, resolve=None, refusals=None))
+                sm.summary(types.SimpleNamespace(input=raw, json=out, proofs=proofs, resolve=None, refusals=None,
+                                                 interim=None, interim_only=None))
             doc = json.loads(out.read_text())
         self.assertIn('FINDING kissat-proof-rejected: a.cnf', text.getvalue())
         self.assertEqual(doc['families'][0]['baselines']['cadical']['proofs'], {'verified': 1})
@@ -378,7 +379,7 @@ class ResumeThroughCompareTests(unittest.TestCase):
         self.args = types.SimpleNamespace(
             manifest=d / 'm.json', family=None, sat_benchmarks=d, shortcut=d, xor='x', clique='c', kissat='k',
             cadical='d', cryptominisat='m', cpu=0, timeout_s=300.0, rounds=1, ergodis_revision='r', gnu_time='t',
-            stop_on_finding=True, output=d / 'out.jsonl')
+            stop_on_finding=True, output=d / 'out.jsonl', reuse_baselines=None)
         identity = {'exe': 'e', 'sha256': 'h', 'version': 'v 1'}
         self.patches = [mock.patch.object(sm, 'machine_record', return_value={'host_id': 'x'}),
                         mock.patch.object(sm, 'pin_harness', return_value=[1]),
@@ -394,7 +395,7 @@ class ResumeThroughCompareTests(unittest.TestCase):
         self.dir.cleanup()
 
     def run_compare(self, calls):
-        def run_input(index, f, args, exes, cnf, parsed, work):
+        def run_input(index, f, args, exes, cnf, parsed, work, reused=None):
             calls.append(f['path'])
             cnf.write_text('')
             return {**row([full_round()], path=f['path'])}
@@ -413,6 +414,117 @@ class ResumeThroughCompareTests(unittest.TestCase):
         self.args.timeout_s = 60.0
         with self.assertRaises(SystemExit):
             self.run_compare(calls)
+
+
+class ReuseBaselinesTests(unittest.TestCase):
+    """compare with --reuse-baselines runs only Ergodis and copies each round's
+    baseline samples; summary --interim splices its inputs over the recording."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        d = self.d = Path(self.dir.name)
+        files = [{'path': p, 'source': 'sat-shortcut-challenge', 'family': fam, 'example': 'clique',
+                  'cnf_sha256': 'x', 'normalized_sha256': 'y', 'declared': 'UNSAT'}
+                 for p, fam in (('a.cnf', 'php'), ('b.cnf', 'tseitin'))]
+        (d / 'm.json').write_text(json.dumps({'schema': sm.MANIFEST_SCHEMA, 'sources': {}, 'files': files}))
+        self.args = types.SimpleNamespace(
+            manifest=d / 'm.json', family=None, sat_benchmarks=d, shortcut=d, xor='x', clique='c', kissat='k',
+            cadical='d', cryptominisat='m', cpu=0, timeout_s=300.0, rounds=2, ergodis_revision='r', gnu_time='t',
+            stop_on_finding=True, output=d / 'recorded.jsonl', reuse_baselines=None)
+        identity = {'exe': 'e', 'sha256': 'h', 'version': 'v 1'}
+        host = {'host_id': 'x', 'cpu_model': 'test', 'measured_cpu': {'cpu': 0, 'max_khz': '1', 'governor': 'g'}}
+        self.patches = [mock.patch.object(sm, 'machine_record', return_value=host),
+                        mock.patch.object(sm, 'pin_harness', return_value=[1]),
+                        mock.patch.object(sm, 'solver_identity', side_effect=lambda *a: dict(identity)),
+                        mock.patch.object(sm, 'git_revision', return_value='g'),
+                        mock.patch.object(sm, 'check_certificate', return_value=None),
+                        mock.patch.object(sm, 'materialize', side_effect=self.materialize)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.dir.cleanup()
+
+    @staticmethod
+    def materialize(f, roots, work):
+        (work / f['path']).write_text('')
+        return work / f['path'], None
+
+    def compare(self, native_ns, **changes):
+        args = types.SimpleNamespace(**{**vars(self.args), **changes})
+
+        def example(*a):
+            return {**ergodis(native_ns=native_ns), '_certificate': ({}, b'{}')}
+        baselines = iter(range(1, 100))
+        with mock.patch.object(sm, 'ergodis_sample', side_effect=example), \
+                mock.patch.object(sm, 'baseline_sample', side_effect=lambda *a: base(self_s=next(baselines) / 10)) \
+                as baseline, contextlib.redirect_stdout(io.StringIO()):
+            sm.compare(args)
+        return baseline.call_count
+
+    def test_only_ergodis_runs_and_the_baseline_rounds_are_copied(self):
+        self.assertEqual(self.compare(1_000_000), 12)
+        _, recorded = sm.read_records(self.args.output)
+        interim = self.d / 'interim.jsonl'
+        calls = self.compare(500_000, output=interim, reuse_baselines=self.args.output, family=['tseitin'],
+                             kissat=None, cadical=None, cryptominisat=None, ergodis_revision='new')
+        self.assertEqual(calls, 0)
+        head, rows = sm.read_records(interim)
+        self.assertEqual(head['reused']['raw_sha256'], hashlib.sha256(self.args.output.read_bytes()).hexdigest())
+        self.assertEqual(list(rows), ['b.cnf'])
+        for new, old in zip(rows['b.cnf']['rounds'], recorded['b.cnf']['rounds']):
+            self.assertEqual(new['order'], ['ergodis'])
+            self.assertEqual({a: new[a] for a in sm.BASELINES}, {a: old[a] for a in sm.BASELINES})
+            self.assertEqual(new['ergodis']['native_ns'], 500_000)
+        _, spliced = sm.read_records(self.args.output)
+        self.assertEqual(sm.splice_interim(self.args.output, spliced, interim)['ergodis_revision'], 'new')
+        self.assertEqual({p: bool(r.get('interim')) for p, r in spliced.items()}, {'a.cnf': False, 'b.cnf': True})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            sm.summary(types.SimpleNamespace(input=self.args.output, json=self.d / 's.json', proofs=None,
+                                             resolve=None, refusals=None, interim=interim,
+                                             interim_only=None))
+        self.assertIn('Interim: 1 inputs of tseitin (b)', out.getvalue())
+        doc = json.loads((self.d / 's.json').read_text())
+        self.assertEqual((doc['interim']['files'], doc['interim']['ergodis_revision']), (['b.cnf'], 'new'))
+
+    def test_partial_families_reuse_runs_and_foreign_schemas_are_refused(self):
+        self.compare(1_000_000)
+        interim = self.d / 'interim.jsonl'
+        self.compare(1, output=interim, reuse_baselines=self.args.output, kissat=None, cadical=None,
+                     cryptominisat=None)
+        lines = interim.read_text().splitlines()
+        partial = self.d / 'partial.jsonl'
+        partial.write_text('\n'.join(lines[:-1]) + '\n')
+        _, rows = sm.read_records(self.args.output)  # the dropped line is b.cnf, the only tseitin input
+        rows['c.cnf'] = {**rows['a.cnf'], 'path': 'c.cnf'}  # a second php input the interim run lacks
+        with self.assertRaisesRegex(SystemExit, 'leaves out 1 inputs of its families'):
+            sm.splice_interim(self.args.output, rows, partial)
+        with self.assertRaisesRegex(SystemExit, 'copies its baseline rounds from recorded.jsonl; reuse that'):
+            self.compare(1, output=self.d / 'again.jsonl', reuse_baselines=interim, kissat=None, cadical=None,
+                         cryptominisat=None)
+        _, rows = sm.read_records(self.args.output)
+        sm.splice_interim(self.args.output, rows, interim, ['b'])
+        self.assertEqual({p: bool(r.get('interim')) for p, r in rows.items()}, {'a.cnf': False, 'b.cnf': True})
+        with self.assertRaisesRegex(SystemExit, 'holds no input named c'):
+            sm.splice_interim(self.args.output, rows, interim, ['c'])
+        foreign = self.d / 'foreign.jsonl'
+        foreign.write_text(json.dumps({'schema': 'smt-compare.v3'}) + '\n')
+        with self.assertRaisesRegex(SystemExit, 'not a SAT comparison output'):
+            self.compare(1, output=self.d / 'other.jsonl', reuse_baselines=foreign, kissat=None, cadical=None,
+                         cryptominisat=None)
+
+    def test_a_recording_with_other_rounds_or_without_the_input_is_refused(self):
+        self.compare(1_000_000)
+        with self.assertRaisesRegex(SystemExit, 'differs in rounds'):
+            self.compare(1, output=self.d / 'i.jsonl', reuse_baselines=self.args.output, rounds=3,
+                         kissat=None, cadical=None, cryptominisat=None)
+        with self.assertRaisesRegex(SystemExit, 'either --reuse-baselines or all'):
+            self.compare(1, output=self.d / 'j.jsonl', reuse_baselines=self.args.output)
+        with self.assertRaisesRegex(SystemExit, 'does not reuse'):
+            sm.splice_interim(self.d / 'm.json', {}, self.args.output)
 
 
 class ProofResumeTests(unittest.TestCase):
@@ -690,7 +802,8 @@ class ResolveTests(unittest.TestCase):
             out.write_text(json.dumps(head) + '\n' + json.dumps(pair) + '\n')
             text = io.StringIO()
             with contextlib.redirect_stdout(text):
-                sm.summary(types.SimpleNamespace(input=raw, json=None, proofs=None, resolve=out, refusals=None))
+                sm.summary(types.SimpleNamespace(input=raw, json=None, proofs=None, resolve=out, refusals=None,
+                                                 interim=None, interim_only=None))
         self.assertIn(sm.RESOLVE_NOTE, text.getvalue())
         self.assertIn('| php    | Kissat |     1 |           1000 |              1100 |                  900 |'
                       '                100 |', text.getvalue())

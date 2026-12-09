@@ -5,7 +5,7 @@
 //! Every accepted `Valid` or `Invalid` claim is replayed from scratch using
 //! exact `i128` arithmetic.
 
-use crate::cnf::{lit_not, AtomTable, Lit, TseitinEncoder};
+use crate::cnf::{encode_vc, lit_not, AtomTable, Lit};
 use crate::contract::{
     canonicalize_linear, gcd_tighten_linear, negate_atom, to_nnf, validate_atom, validate_premise,
     Atom, CheckResult, CongruenceStep, CycleEdge, FarkasTerm, Formula, ModelCertificate,
@@ -454,12 +454,7 @@ fn verify_clause_trace(
     deadline: Option<Instant>,
 ) -> Result<Verdict, UfidlError> {
     let mut table = AtomTable::new();
-    let mut enc = TseitinEncoder::new(&mut table);
-    for a in &vc.assumptions {
-        enc.assert_nnf(&to_nnf(a, false));
-    }
-    enc.assert_nnf(&to_nnf(&vc.goal, true));
-    let mut clauses = enc.clauses;
+    let mut clauses = encode_vc(vc, &mut table, |_, _| {});
     for split in splits {
         let clause = tautology_atoms(vc, split)?
             .into_iter()

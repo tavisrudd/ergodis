@@ -31,6 +31,14 @@ runtime is loaded and the script is read:
 - Z3 at its default options, without proofs, timed the same way to the
   answer: a reference, not a ranking.
 
+With `--reuse-z3 RECORDED`, `compare` runs only the Ergodis arm and copies
+each round's two Z3 samples from the same file and round of a recorded
+comparison over the same manifest, limits and rounds; `--family` limits the
+run to some families. The header names the recorded output and its SHA-256,
+so the output says which arms were measured in this run. `summary --interim`
+reads such an output over the recorded comparison: its files replace the
+recorded ones, and the tables say which files are interim.
+
 The commands after the last `check-sat` are sent to Z3 as well, since Ergodis
 reads them from the file. Certificate checking is timed in one checked Ergodis
 run (`ergodis smt --check-time`) per file that any round decided; an Ergodis
@@ -62,6 +70,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'python'))
+# `python3 -I` leaves the script's own directory off the path; the shared harness lives there.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from provenance import machine_record, require_same_cohort  # noqa: E402
 from comparison_harness import (  # noqa: E402
@@ -777,13 +787,14 @@ def findings_of(row):
 
 # Header fields a resumed output must share with the run that resumes it.
 PROTOCOL = ('schema', 'manifest_sha256', 'timeout_s', 'check_timeout_s', 'rounds', 'arms', 'dense_boundary',
-            'ergodis_sha256', 'ergodis_revision', 'z3_sha256')
+            'ergodis_sha256', 'ergodis_revision', 'z3_sha256', 'families', 'reused_sha256')
 
 
 def cohort(header):
     """A compare header in the shape `provenance.require_same_cohort` compares."""
     flat = {**header, 'ergodis_sha256': header['ergodis']['sha256'],
-            'ergodis_revision': header['ergodis'].get('revision'), 'z3_sha256': header['z3']['sha256']}
+            'ergodis_revision': header['ergodis'].get('revision'), 'z3_sha256': header['z3']['sha256'],
+            'reused_sha256': (header.get('reused') or {}).get('raw_sha256')}
     return {'host': header['host'], 'protocol': {k: flat.get(k) for k in PROTOCOL}}
 
 
@@ -797,9 +808,36 @@ def compare(args):
         compare_into(args, dense_dir)
 
 
+def recorded_z3(args, manifest_sha256, files):
+    """The header and file rows of the comparison whose Z3 rounds `--reuse-z3`
+    copies, refused unless it ran the same manifest, limits, rounds and arms and
+    holds every selected file with all its rounds."""
+    head, rows, _ = load_compare(args.reuse_z3, args.root)
+    if head.get('reused'):
+        raise SystemExit(f'{args.reuse_z3} copies its Z3 rounds from {head["reused"]["file"]}; reuse that recording')
+    same = {'manifest_sha256': manifest_sha256, 'timeout_s': args.timeout_s,
+            'check_timeout_s': args.check_timeout_s, 'rounds': args.rounds, 'arms': list(ARMS)}
+    differs = [k for k, v in same.items() if head.get(k) != v]
+    if head.get('schema') != SCHEMAS[-1] or differs:
+        raise SystemExit(f'{args.reuse_z3} is not a {SCHEMAS[-1]} comparison with the same '
+                         f'{", ".join(differs) or "schema"}')
+    missing = [f['path'] for f in files if f['path'] not in rows or len(rows[f['path']]['rounds']) !=
+               (args.rounds if rows[f['path']]['checks'] else 0)]
+    if missing:
+        raise SystemExit(f'{args.reuse_z3} lacks {len(missing)} selected files or rounds, first {missing[0]}')
+    return head, rows
+
+
 def compare_into(args, dense_dir):
     manifest_bytes = args.manifest.read_bytes()
-    files = json.loads(manifest_bytes)['files']
+    families = sorted(set(args.family or ()))
+    files = [f for f in json.loads(manifest_bytes)['files'] if not families or family(f['path']) in families]
+    if families and {family(f['path']) for f in files} != set(families):
+        raise SystemExit(f'families not in the manifest: {sorted(set(families) - {family(f["path"]) for f in files})}')
+    if (args.z3 is None) == (args.reuse_z3 is None):
+        raise SystemExit('give exactly one of --z3 and --reuse-z3')
+    reused_head, reused_rows = recorded_z3(args, hashlib.sha256(manifest_bytes).hexdigest(), files) \
+        if args.reuse_z3 else (None, None)
     host = machine_record(args.cpu)
     harness = {'cpus': pin_harness(host), 'started': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
                'scripts': script_hashes(__file__)}
@@ -809,8 +847,8 @@ def compare_into(args, dense_dir):
         'timeout_s': args.timeout_s, 'check_timeout_s': args.check_timeout_s, 'rounds': args.rounds,
         'host': host, 'harness': harness,
         'ergodis': {**solver_identity(args.ergodis, ['--version']), 'revision': args.ergodis_revision},
-        'z3': solver_identity(args.z3, ['--version']),
-        'arms': list(ARMS), 'dense_boundary': args.dense_boundary,
+        'z3': reused_head['z3'] if reused_head else solver_identity(args.z3, ['--version']),
+        'arms': list(ARMS), 'dense_boundary': args.dense_boundary, 'families': families or None,
         'boundary': {
             'ergodis.ns': f'solve_ns of `smt --no-check --check-time`: {ergodis_clock(args.dense_boundary)}',
             'ergodis.emit_ns': 'writing and flushing the dense certificate bytes, when the executable '
@@ -825,6 +863,14 @@ def compare_into(args, dense_dir):
             'limit': 'wall limit per process from launch, extended by any proof or model printing; '
                      'Ergodis also gets it as --timeout, and an answer counts only when Ergodis '
                      'exits, or Z3 gives its last answer, within it'}}
+    if reused_head:
+        header['reused'] = {
+            'arms': [a for a in ARMS if a != 'ergodis'], 'file': args.reuse_z3.name,
+            'raw_sha256': hashlib.sha256(args.reuse_z3.read_bytes()).hexdigest(),
+            'ergodis_revision': reused_head['ergodis'].get('revision'), 'host': reused_head['host'],
+            'started': reused_head['harness'].get('started'),
+            'note': 'only the Ergodis arm and its checked run were measured in this run; each round\'s '
+                    'Z3 samples are copied from the same file and round of the recorded comparison'}
     rows = {}
     if args.output.exists() and args.output.stat().st_size:
         old, rows, _ = load_compare(args.output, args.root)
@@ -853,12 +899,16 @@ def compare_into(args, dense_dir):
                    'expected': f['expected'], 'checks': checks, 'rounds': []}
             for r in range(args.rounds if checks else 0):
                 k = (index + r) % len(ARMS)
-                order = ARMS[k:] + ARMS[:k]
+                order = ('ergodis',) if reused_rows else ARMS[k:] + ARMS[:k]
                 sample = {'order': list(order), 'load_1m': os.getloadavg()[0]}
                 for arm in order:
                     sample[arm] = ergodis_sample(args.ergodis, args.cpu, path, args.timeout_s, args.gnu_time,
                                                  dense_dir=dense_dir) if arm == 'ergodis' else z3_sample(args.z3, args.cpu, cmds, args.timeout_s,
                                                            args.gnu_time, proofs=arm == 'z3proof')
+                if reused_rows:
+                    recorded = reused_rows[f['path']]['rounds'][r]
+                    sample.update({arm: recorded[arm] for arm in ARMS if arm != 'ergodis'})
+                    sample['reused_order'] = recorded['order']
                 row['rounds'].append(sample)
             if needs_check(row):
                 row['check'] = ergodis_sample(args.ergodis, args.cpu, path, args.check_timeout_s,
@@ -921,9 +971,47 @@ def per_file(row, who, limit_s, check_limit_s, clock=solve_clock):
             'unstable': 0 < len(solved) < len(outcomes)}
 
 
+def splice_interim(path, rows, interim, root=None):
+    """Replace the file rows of the comparison at `path` with those of an `interim`
+    output made with `--reuse-z3` from it, each marked `interim`. Returns the
+    interim header, or None without `interim`."""
+    if interim is None:
+        return None
+    head, new, _ = load_compare(interim, root)
+    reused = head.get('reused') or {}
+    if reused.get('raw_sha256') != hashlib.sha256(path.read_bytes()).hexdigest():
+        raise SystemExit(f'{interim} does not reuse the Z3 rounds of {path}')
+    unknown = sorted(set(new) - set(rows))
+    if unknown:
+        raise SystemExit(f'{interim} holds files {path} does not, first {unknown[0]}')
+    families = {family(p) for p in new}
+    missing = sorted(p for p in rows if family(p) in families and p not in new)
+    if missing:
+        raise SystemExit(f'{interim} leaves out {len(missing)} files of its families, first {missing[0]}')
+    dense = {'emit_ns' in s['ergodis'] for r in new.values() for s in r['rounds'] if s['ergodis'].get('ns') is not None}
+    if dense - {bool(head.get('dense_boundary'))}:
+        raise SystemExit(f'{interim}: its rows do not match its dense_boundary setting')
+    rows.update({p: {**r, 'interim': True} for p, r in new.items()})
+    return head
+
+
+def interim_text(head, paths):
+    """One paragraph naming what an interim output re-measured, where and when."""
+    loads = [s['load_1m'] for p in paths for s in p['rounds']]
+    fams = sorted({family(p['path']) for p in paths})
+    e = head['ergodis']
+    return (f'Interim: {len(paths)} files ({", ".join(fams)}) are from {head["harness"]["started"]}, '
+            f'Ergodis only, revision {e.get("revision") or "unrecorded"} (sha256 {e["sha256"][:16]}), on '
+            f'{host_text(head["host"])}, 1-minute load median {statistics.median(loads):.2f} '
+            f'(range {min(loads):.2f} to {max(loads):.2f}); their Z3 rounds are those recorded in '
+            f'{head["reused"]["file"]}. Their Ergodis clock: '
+            f'{ergodis_clock(head.get("dense_boundary"))}. Every other file is from the recorded comparison.')
+
+
 def summary(args):
     """Per-family coverage, time, win-loss and checking tables from a comparison."""
     header, rows, _ = load_compare(args.input, args.root)
+    interim = splice_interim(args.input, rows, args.interim, args.root)
     limit, check_limit = header['timeout_s'], header['check_timeout_s']
     rows = list(rows.values())
     flagged = [(r['path'], findings_of(r)) for r in rows if findings_of(r)]
@@ -1002,6 +1090,8 @@ def summary(args):
     print(f'Ergodis clock: {ergodis_clock(header.get("dense_boundary"))}. ' + (
         f'{label} clock: Z3 with proofs on, {Z3_CLOCK}; Z3 at its default options is a reference only.\n'
         if proofs else f'Z3 clock: Z3 at its default options, without proofs, {Z3_CLOCK}.\n'))
+    if interim:
+        print(interim_text(interim, [r for r in rows if r.get('interim')]) + '\n')
     if empty:
         print(f'{len(empty)} files have no check-sat and are left out of every table.\n')
     if v1:
@@ -1083,7 +1173,12 @@ def main():
     c.add_argument('--root', type=Path, help='directory that relative manifest paths start from')
     c.add_argument('--ergodis', required=True, help='the ergodis executable')
     c.add_argument('--ergodis-revision', help='source revision the executable was built from')
-    c.add_argument('--z3', required=True, help='the z3 executable')
+    c.add_argument('--z3', help='the z3 executable; give it or --reuse-z3')
+    c.add_argument('--reuse-z3', type=Path,
+                   help='a recorded comparison over the same manifest, limits and rounds whose Z3 samples '
+                        'are copied instead of running Z3; only Ergodis is measured')
+    c.add_argument('--family', action='append',
+                   help='run only the files of this family (repeatable)')
     c.add_argument('--cpu', type=int, required=True, help='CPU whose hyperthread sibling is idle')
     c.add_argument('--timeout-s', type=float, default=10.0, help='wall limit per process')
     c.add_argument('--check-timeout-s', type=float, default=20.0,
@@ -1100,6 +1195,8 @@ def main():
     s = sub.add_parser('summary', help='tables from a compare output')
     s.add_argument('input', type=Path)
     s.add_argument('--root', type=Path, help='directory that relative manifest paths start from')
+    s.add_argument('--interim', type=Path,
+                   help='a compare output made with --reuse-z3 from the input, whose files replace its rows')
     args = ap.parse_args()
     {'manifest': manifest, 'run': run, 'compare': compare, 'summary': summary}[args.cmd](args)
 

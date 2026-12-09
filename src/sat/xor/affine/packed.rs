@@ -46,6 +46,7 @@ pub fn reduce_affine_rows(
         if labels { count.div_ceil(64) } else { 0 },
         extra,
         limits.workspace_bytes,
+        false,
     )?;
     let mut seen = vec![false; n + 1];
     for &variable in columns {
@@ -147,7 +148,7 @@ fn insert<const LABELS: bool>(
             label[i / 64] = 1 << (i % 64);
         }
         basis
-            .insert_prepared::<true>(label)
+            .insert_prepared::<true, false>(label, 0, 0)
             .map_err(|_| StructuredSatError::Capacity)?;
     }
     Ok(())

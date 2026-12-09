@@ -1,3 +1,4 @@
+mod capacity_selection;
 #[path = "../invalid_support.rs"]
 mod invalid_support;
 #[path = "../invalid_weighted.rs"]

@@ -203,13 +203,19 @@ def faster(a, b):
 
 
 def page_json(doc, indent):
-    """`doc` as indented JSON, with each entry of every `per_file` list on one
-    line so that a long per-file list stays readable and compact."""
+    """`doc` as indented JSON, with each entry of every `per_file` list, or of
+    each list in a `per_file` mapping, on one line so that a long per-file list
+    stays readable and compact."""
     entries = []
+
+    def files(value):
+        if isinstance(value, dict):
+            return {k: [token(e) for e in v] for k, v in value.items()}
+        return [token(e) for e in value]
 
     def tokens(value):
         if isinstance(value, dict):
-            return {k: [token(e) for e in v] if k == 'per_file' else tokens(v) for k, v in value.items()}
+            return {k: files(v) if k == 'per_file' else tokens(v) for k, v in value.items()}
         if isinstance(value, list):
             return [tokens(v) for v in value]
         return value

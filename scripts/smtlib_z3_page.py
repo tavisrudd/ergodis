@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Generate JSON summary and web-page data from an SMT-LIB QF_UFLIA Z3 comparison."""
+"""Generate JSON summary and web-page data from an SMT-LIB QF_UFLIA Z3 comparison.
+
+With `--interim`, a compare output made with `--reuse-z3` from the comparison
+replaces its files (see `smtlib_z3_comparison.splice_interim`). Their family
+rows and file entries are marked `interim`, and the documents carry an
+`interim` block naming the re-measurement, its revision, host and load.
+"""
 
 import argparse
 import hashlib
@@ -131,8 +137,11 @@ def summarize_group(label, rows, limit_s, check_limit_s, seed_offset):
                 check_ratios.append(chk["check_ns"] / chk["ns"])
 
     n = len(rows)
+    interim = sum(bool(r.get("interim")) for r in rows)
     out = {
         "family": label,
+        # Only a summary made with --interim names interim files, so a recorded run regenerates unchanged.
+        **({"interim_files": interim} if interim else {}),
         "files": n,
         "ergodis_decided": e_decided,
         "ergodis_refused": e_refused,
@@ -229,6 +238,8 @@ def file_entries(rows, limit_s, check_limit_s):
             out.append({"file": name, **{arm: {"ms": None, "status": "finding"} for arm, _ in PAGE_ARMS}})
             continue
         entry = {"file": name, **{arm: arm_entry(row, who, limit_s, check_limit_s) for arm, who in PAGE_ARMS}}
+        if row.get("interim"):
+            entry["interim"] = True
         ef = cmp.per_file(row, "ergodis", limit_s, check_limit_s)
         zf = cmp.per_file(row, "z3proof", limit_s, check_limit_s)
         if "decided" in (ef["status"], zf["status"]):
@@ -237,9 +248,32 @@ def file_entries(rows, limit_s, check_limit_s):
     return sorted(out, key=lambda e: e["file"])
 
 
-def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None):
-    """The page document. `per_file`, keyed by family display name, adds each
-    family row's file entries (`file_entries`) where both solvers decide a file."""
+def interim_block(head, rows, raw_name, raw_sha256):
+    """What an interim output re-measured: its evidence, revision, host, start
+    time, load and families, and the recorded comparison its Z3 rounds come from."""
+    loads = [s["load_1m"] for r in rows for s in r["rounds"]]
+    return {
+        "evidence": f"evidence/{raw_name}",
+        "raw_sha256": raw_sha256,
+        "ergodis_revision": head["ergodis"].get("revision"),
+        "ergodis_sha256": head["ergodis"]["sha256"],
+        "started": head["harness"]["started"],
+        "host": harness.host_text(head["host"]),
+        "load_1m": {"median": statistics.median(loads), "min": min(loads), "max": max(loads)},
+        "files": len(rows),
+        "families": sorted({cmp.family(r["path"]) for r in rows}),
+        "dense_boundary": head.get("dense_boundary", False),
+        "reused": {k: head["reused"][k] for k in ("file", "raw_sha256", "ergodis_revision", "started")},
+    }
+
+
+def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None, interim=None):
+    """The page document. `per_file`, keyed by family display name, is copied
+    whole as the document's `per_file`: every file of each family once, which
+    both the family rows and the PAR-2 rows read by their `family`. A file's
+    PAR-2 value is its time when decided and `par2_penalty_ms` otherwise, so
+    the mean over a family's files is its PAR-2 row value, and over every
+    family's, the total row's."""
     limit_s = header["timeout_s"]
     family_rows = []
     par2_rows = []
@@ -254,8 +288,10 @@ def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None
             else f"{name} (all {f['files']} refused)"
         )
         bt = f["both_times_ms"]
+        mark = {"interim": True} if f.get("interim_files") else {}
         if bt:
             family_rows.append({
+                **mark,
                 "label": label,
                 "family": name,
                 "files": f["files"],
@@ -307,11 +343,8 @@ def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None
                 } if zdo else None,
             })
 
-        # A family Ergodis decides nothing in has no ratio, so no per-file view.
-        if per_file is not None and name in per_file and bt:
-            family_rows[-1]["per_file"] = per_file[name]
-
         par2_rows.append({
+            **mark,
             "label": f"{name} ({f['files']} files)",
             "family": name,
             "files": f["files"],
@@ -321,6 +354,7 @@ def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None
         })
 
     par2_rows.append({
+        **({"interim": True} if total.get("interim_files") else {}),
         "label": f"All {total['files']} files",
         "family": "All",
         "files": total["files"],
@@ -350,6 +384,9 @@ def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None
         ),
         "rows": family_rows,
         "par2_rows": par2_rows,
+        "par2_penalty_ms": 2.0 * limit_s * 1000.0,
+        **({"per_file": per_file} if per_file is not None else {}),
+        **({"interim": interim} if interim is not None else {}),
     }
 
 
@@ -358,12 +395,18 @@ def main():
     ap.add_argument("compare_jsonl", type=Path)
     ap.add_argument("--summary-out", type=Path, required=True)
     ap.add_argument("--page-out", type=Path, required=True)
+    ap.add_argument("--interim", type=Path,
+                    help="a compare output made with --reuse-z3 from the comparison, whose files replace its rows")
+    ap.add_argument("--root", type=Path, help="directory that relative manifest paths start from")
     args = ap.parse_args()
 
     raw_bytes = args.compare_jsonl.read_bytes()
     raw_sha256 = hashlib.sha256(raw_bytes).hexdigest()
-    header, rows_by_path, _other = cmp.load_compare(args.compare_jsonl)
+    header, rows_by_path, _other = cmp.load_compare(args.compare_jsonl, args.root)
+    interim_head = cmp.splice_interim(args.compare_jsonl, rows_by_path, args.interim, args.root)
     rows = list(rows_by_path.values())
+    interim = interim_block(interim_head, [r for r in rows if r.get("interim")], args.interim.name,
+                            hashlib.sha256(args.interim.read_bytes()).hexdigest()) if interim_head else None
     limit_s = header["timeout_s"]
     check_limit_s = header.get("check_timeout_s", limit_s * 2)
 
@@ -390,8 +433,9 @@ def main():
         "header": header,
         "families": families,
         "total": total,
+        **({"interim": interim} if interim is not None else {}),
     }
-    page_doc = build_page_data(header, families, total, args.compare_jsonl.name, raw_sha256, per_file)
+    page_doc = build_page_data(header, families, total, args.compare_jsonl.name, raw_sha256, per_file, interim)
 
     args.summary_out.write_text(json.dumps(summary_doc, indent=2) + "\n")
     args.page_out.write_text(harness.page_json(page_doc, 2))

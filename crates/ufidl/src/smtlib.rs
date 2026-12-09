@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
 use symbols::{Meaning, Symbols, Templates};
+pub use tabled::TabledRefusal;
 
 mod census;
 mod lower;
@@ -33,6 +34,7 @@ mod plan;
 pub mod reader;
 mod refusal;
 mod symbols;
+mod tabled;
 
 /// An incremental SMT-LIB2 session over `QF_UFLIA`.
 ///
@@ -193,6 +195,76 @@ pub struct SmtPlan {
     pub signature: u16,
     /// Whether the class's settings were applied ([`SmtOptions::routing`]).
     pub applied: bool,
+    /// How the check's route decided it.
+    pub outcome: SmtRouteOutcome,
+}
+
+/// How a check's route decided it. A diagnostic, not a stable interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmtRouteOutcome {
+    /// The CDCL(T) search.
+    Search,
+    /// Refuted at lowering: a top-level conjunct is the constant false.
+    Refuted,
+    /// A kernel decided the check.
+    Kernel(SmtKernel),
+    /// A kernel refused the check, and the search decided it.
+    Refused(SmtKernelRefusal),
+    /// The check's formulas did not fit the memory budget, so the search
+    /// or kernel that would have decided it did not run.
+    OverBudget,
+}
+
+/// A kernel a class's checks are routed to. A diagnostic, not a stable
+/// interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmtKernel {
+    /// Enumeration of finite domains through function tables.
+    Tabled,
+}
+
+/// Why a kernel left a check to the search. A diagnostic, not a stable
+/// interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmtKernelRefusal {
+    Tabled(TabledRefusal),
+}
+
+impl SmtKernel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SmtKernel::Tabled => "tabled",
+        }
+    }
+}
+
+impl SmtKernelRefusal {
+    /// The kernel that refused.
+    pub fn kernel(self) -> SmtKernel {
+        match self {
+            SmtKernelRefusal::Tabled(_) => SmtKernel::Tabled,
+        }
+    }
+
+    pub fn reason(self) -> &'static str {
+        match self {
+            SmtKernelRefusal::Tabled(r) => r.as_str(),
+        }
+    }
+}
+
+impl std::fmt::Display for SmtRouteOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SmtRouteOutcome::Search => f.write_str("search"),
+            SmtRouteOutcome::Refuted => f.write_str("refuted"),
+            SmtRouteOutcome::OverBudget => f.write_str("over-budget"),
+            SmtRouteOutcome::Kernel(k) => write!(f, "kernel:{}", k.as_str()),
+            SmtRouteOutcome::Refused(r) => {
+                write!(f, "refused:{}:{}", r.kernel().as_str(), r.reason())
+            }
+        }
+    }
 }
 
 /// Nanoseconds spent in `check-sat`: building the check and solving it, and
@@ -597,13 +669,18 @@ impl SmtSession {
         })
     }
 
-    /// Decide `vc` as `routed` says, with the race's report when it raced.
-    /// A kernel route belongs here: its refusal falls back to the search.
+    /// Decide `vc` as `routed` says, with the race's report when it raced
+    /// and how the route decided. A kernel that refuses leaves the check to
+    /// the search with the class's settings.
     fn decide(
         &self,
         vc: &RefinementVc,
         routed: plan::Routed,
-    ) -> (Result<CheckResult, UfidlError>, Option<RaceReport>) {
+    ) -> (
+        Result<CheckResult, UfidlError>,
+        Option<RaceReport>,
+        SmtRouteOutcome,
+    ) {
         match routed.route {
             // A top-level conjunct is the constant false; the verifier
             // checks that it is.
@@ -613,35 +690,77 @@ impl SmtSession {
                     stats: CheckStats::default(),
                 }),
                 None,
+                SmtRouteOutcome::Refuted,
             ),
-            plan::Route::Search => {
-                // Each search of a race builds its own normal form and
-                // clauses.
-                let searches = if routed.race { 2 } else { 1 };
-                let limits = vc.validated_size().and_then(|size| {
-                    self.limits_after(formula_bytes(size, vc.terms.len(), searches), routed.race)
-                });
-                match limits {
-                    Err(e) => (Err(e), None),
-                    // The portfolio's second search builds its normal form
-                    // only at its first turn and runs under the same
-                    // learned-memory ceiling, so it is charged there.
-                    Ok(limits) if routed.portfolio => {
-                        match check_vc_cdcl_portfolio(vc, limits, routed.search) {
-                            Ok((res, report)) => (Ok(res), Some(report)),
-                            Err(e) => (Err(e), None),
-                        }
+            plan::Route::Search => self.search(vc, routed, SmtRouteOutcome::Search),
+            plan::Route::Tabled => {
+                // The kernel builds at most one normal form, as one search
+                // does. Formulas past the budget stop the check before any
+                // route runs, as they would stop the search.
+                let (limits, size) = match self.limits(vc, 1) {
+                    Ok(charged) => charged,
+                    Err(e) => return (Err(e), None, SmtRouteOutcome::OverBudget),
+                };
+                match tabled::decide(vc, limits, size) {
+                    Ok(res) => (Ok(res), None, SmtRouteOutcome::Kernel(SmtKernel::Tabled)),
+                    Err(reason) => {
+                        let outcome = SmtRouteOutcome::Refused(SmtKernelRefusal::Tabled(reason));
+                        self.search(vc, routed, outcome)
                     }
-                    Ok(limits) if !routed.race => {
-                        (check_vc_cdcl_with(vc, limits, routed.search), None)
-                    }
-                    Ok(limits) => match check_vc_cdcl_race(vc, limits, routed.search) {
-                        Ok((res, report)) => (Ok(res), Some(report)),
-                        Err(e) => (Err(e), None),
-                    },
                 }
             }
         }
+    }
+
+    /// The solve limits left after charging the formulas of a check by
+    /// `searches` searches, or a capacity error when they do not fit.
+    /// The formulas' size is returned with them.
+    fn limits(
+        &self,
+        vc: &RefinementVc,
+        searches: usize,
+    ) -> Result<(SolveLimits, FormulaSize), UfidlError> {
+        let size = vc.validated_size()?;
+        let limits =
+            self.limits_after(formula_bytes(size, vc.terms.len(), searches), searches > 1)?;
+        Ok((limits, size))
+    }
+
+    /// Decide `vc` by the search with `routed`'s settings, reporting
+    /// `outcome`, or [`SmtRouteOutcome::OverBudget`] when the formulas do not
+    /// fit the memory budget.
+    fn search(
+        &self,
+        vc: &RefinementVc,
+        routed: plan::Routed,
+        outcome: SmtRouteOutcome,
+    ) -> (
+        Result<CheckResult, UfidlError>,
+        Option<RaceReport>,
+        SmtRouteOutcome,
+    ) {
+        // Each search of a race builds its own normal form and clauses.
+        let limits = match self.limits(vc, if routed.race { 2 } else { 1 }) {
+            Ok((limits, _)) => limits,
+            Err(e) => return (Err(e), None, SmtRouteOutcome::OverBudget),
+        };
+        let (res, race) = match limits {
+            // The portfolio's second search builds its normal form only at
+            // its first turn and runs under the same learned-memory ceiling,
+            // so it is charged there.
+            limits if routed.portfolio => {
+                match check_vc_cdcl_portfolio(vc, limits, routed.search) {
+                    Ok((res, report)) => (Ok(res), Some(report)),
+                    Err(e) => (Err(e), None),
+                }
+            }
+            limits if !routed.race => (check_vc_cdcl_with(vc, limits, routed.search), None),
+            limits => match check_vc_cdcl_race(vc, limits, routed.search) {
+                Ok((res, report)) => (Ok(res), Some(report)),
+                Err(e) => (Err(e), None),
+            },
+        };
+        (res, race, outcome)
     }
 
     fn check_sat(&mut self, on_check: &mut dyn FnMut(&SmtCheck<'_>)) -> Result<SmtAnswer, Refusal> {
@@ -661,7 +780,7 @@ impl SmtSession {
         };
         let sig = self.census.signature();
         let class = plan::class(sig);
-        let (res, race) = self.decide(&vc, plan::route(class, &options));
+        let (res, race, outcome) = self.decide(&vc, plan::route(class, &options));
         let mut times = SmtTimes {
             solve_ns: elapsed_ns(start),
             check_ns: 0,
@@ -685,6 +804,7 @@ impl SmtSession {
                 class: class.name,
                 signature: sig.0,
                 applied: options.routing,
+                outcome,
             },
         });
         // A check refused before the solver answered keeps the previous

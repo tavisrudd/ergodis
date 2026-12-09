@@ -5,8 +5,9 @@
 //! assigns, so the verifier re-encodes its input with the same code and
 //! interns the atoms the certificate introduces in the same order.
 
-use crate::contract::{gcd_tighten_linear, negate_atom, Atom, Formula};
+use crate::contract::{gcd_tighten_linear, negate_atom, to_nnf, Atom, Formula, RefinementVc};
 use std::collections::HashMap;
+use std::ops::Range;
 
 /// Boolean literal encoded as `(var << 1) | sign` (`0` = positive, `1` = negative).
 pub type Lit = u32;
@@ -148,6 +149,62 @@ fn canonicalize_atom(atom: Atom) -> Atom {
             }
         }
     }
+}
+
+/// The top-level conjuncts of `vc`'s input, `assumptions /\ !goal`, in
+/// order: each formula with whether it is taken negated, below every `And`
+/// of the input's negation normal form. No conjunct's normal form is an
+/// `And`.
+pub fn conjuncts(vc: &RefinementVc) -> Conjuncts<'_> {
+    let mut stack = vec![(&vc.goal, true)];
+    stack.extend(vc.assumptions.iter().rev().map(|a| (a, false)));
+    Conjuncts { stack }
+}
+
+/// The iterator [`conjuncts`] returns.
+pub struct Conjuncts<'a> {
+    stack: Vec<(&'a Formula, bool)>,
+}
+
+impl<'a> Iterator for Conjuncts<'a> {
+    type Item = (&'a Formula, bool);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while let Some((f, negated)) = self.stack.pop() {
+            match (f, negated) {
+                (Formula::And { items }, false) | (Formula::Or { items }, true) => {
+                    self.stack.extend(items.iter().rev().map(|i| (i, negated)));
+                }
+                (Formula::Not { inner }, _) => self.stack.push((inner, !negated)),
+                (Formula::Implies { lhs, rhs }, true) => {
+                    self.stack.push((rhs, true));
+                    self.stack.push((lhs, false));
+                }
+                _ => return Some((f, negated)),
+            }
+        }
+        None
+    }
+}
+
+/// The clause form of `vc`'s input over `table`: the encoding a
+/// `CdclTheory` certificate numbers its literals by. Each of the
+/// [`conjuncts`], in normal form, is passed to `at` in order with the range
+/// of the clauses it produced; each normal form is built and dropped in
+/// turn.
+pub fn encode_vc(
+    vc: &RefinementVc,
+    table: &mut AtomTable,
+    mut at: impl FnMut(&Formula, Range<usize>),
+) -> Vec<Vec<Lit>> {
+    let mut enc = TseitinEncoder::new(table);
+    for (f, negated) in conjuncts(vc) {
+        let nnf = to_nnf(f, negated);
+        let start = enc.clauses.len();
+        enc.assert_nnf(&nnf);
+        at(&nnf, start..enc.clauses.len());
+    }
+    enc.clauses
 }
 
 /// Tseitin-encode a list of NNF formulas into CNF clauses over `table`.

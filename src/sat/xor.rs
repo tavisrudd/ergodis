@@ -134,6 +134,9 @@ impl ParityDecision {
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct ParityWork {
     pub rows: u32,
+    /// Rank of the rows the reverse decision inserted: all rows when the
+    /// system is consistent, and on a contradiction only the rows from the
+    /// contradicting one onward, excluding the contradiction itself.
     pub rank: u32,
     pub residual_clauses: u64,
     pub subsumption_comparisons: u64,
@@ -232,8 +235,7 @@ pub fn decide_parity(
 }
 
 /// The same decision with counted coefficient and provenance word updates.
-/// Certified UNSAT counts reverse decision, forward prefix discovery and
-/// labelled proof recovery.
+/// Certified UNSAT counts the reverse decision and labelled proof recovery.
 pub fn decide_parity_counted(
     input: &Cnf<'_>,
     limits: ParityLimits,
@@ -281,6 +283,22 @@ pub fn decide_parity_profiled(
 }
 
 fn ignore_algebra_stage(_: bool) {}
+
+/// The widest system, in coefficient words, that keeps variable order and
+/// full-width row operations without taking the occurrence census.
+const VARIABLE_ORDER_MAXIMUM_WORDS: usize = 8;
+
+// Call the spanned or full elimination directly, so each instantiation sees
+// its constant arguments.
+macro_rules! eliminate {
+    ($spanned:expr, $count:ident, $labels:literal, $($argument:expr),+ $(,)?) => {
+        if $spanned {
+            eliminate_parity_rows::<$count, $labels, true>($($argument),+)
+        } else {
+            eliminate_parity_rows::<$count, $labels, false>($($argument),+)
+        }
+    };
+}
 
 // Expand the same implementation under distinct names so the checked entry's
 // monomorphizations and symbol identities remain stable.
@@ -334,7 +352,6 @@ macro_rules! parity_implementation {
                 &mut covered,
                 &mut scratch,
             );
-            drop(scratch);
             let mut work = ParityWork {
                 rows: rows.len() as u32,
                 ..Default::default()
@@ -351,15 +368,61 @@ macro_rules! parity_implementation {
                 return Err(StructuredSatError::Capacity);
             }
             let maximum_rows = m.min(n + 1);
+            let wide = (n + 1).div_ceil(64) > VARIABLE_ORDER_MAXIMUM_WORDS;
             let records_bytes = (clauses as usize)
                 .checked_mul(CLAUSE_WORKSPACE_BYTES)
                 .ok_or(StructuredSatError::Capacity)?;
+            // The census counts into the grouping scratch, or into a table of
+            // its own when the scratch is shorter than the variable range.
+            let spare_count_bytes = if wide && scratch.len() <= n {
+                (n + 1) * 4
+            } else {
+                0
+            };
             algebra(true);
-            check_elimination_workspace(n, m, 0, records_bytes, limits.workspace_bytes)?;
-            let mut reducer = PackedBinaryReducer::<0, false>::new(n + 1, maximum_rows, 0)
-                .map_err(|_| StructuredSatError::Capacity)?;
+            check_elimination_workspace(
+                n,
+                m,
+                0,
+                records_bytes + spare_count_bytes,
+                limits.workspace_bytes,
+                false,
+            )?;
+            let mut spare_counts = Vec::new();
+            let counts: &mut [u32] = if !wide {
+                &mut []
+            } else if scratch.len() > n {
+                &mut scratch
+            } else {
+                spare_counts = vec![0; n + 1];
+                &mut spare_counts
+            };
+            let reorder = wide && ColumnOrder::census(&rows, n, counts);
+            // The reordered path is charged its tables and row bounds only
+            // when it is taken.
+            let records_bytes = if reorder {
+                let bytes = records_bytes + ColumnOrder::workspace_bytes(n, m);
+                check_elimination_workspace(n, m, 0, bytes, limits.workspace_bytes, true)?;
+                bytes
+            } else {
+                records_bytes
+            };
+            let mut order = reorder.then(|| ColumnOrder::by_occurrence(&mut rows, n, counts));
+            drop(spare_counts);
+            drop(scratch);
+            // The reordered and spanned path is chosen once, here.
+            let spanned = order.is_some();
+            let mut reducer = if spanned {
+                PackedBinaryReducer::<0, false>::new_spanned(n + 1, maximum_rows, 0)
+            } else {
+                PackedBinaryReducer::<0, false>::new(n + 1, maximum_rows, 0)
+            }
+            .map_err(|_| StructuredSatError::Capacity)?;
             let mut assignment = vec![0_u64; n.div_ceil(64)];
-            let contradiction = eliminate_parity_rows::<COUNT, false, true>(
+            let contradiction = eliminate!(
+                spanned,
+                COUNT,
+                false,
                 &rows,
                 n,
                 &mut reducer,
@@ -368,7 +431,7 @@ macro_rules! parity_implementation {
             )?;
             work.rank = reducer.rank() as u32 - u32::from(contradiction.is_some());
             work.add_elimination(&reducer);
-            let witness = if contradiction.is_some() {
+            let witness = if let Some(first) = contradiction {
                 if !CERTIFY {
                     algebra(false);
                     return Ok((
@@ -376,48 +439,49 @@ macro_rules! parity_implementation {
                         work,
                     ));
                 }
-                // Recover the canonical forward prefix after the reverse decision.
-                reducer.reset::<COUNT>();
-                let prefix = eliminate_parity_rows::<COUNT, false, false>(
-                    &rows,
-                    n,
-                    &mut reducer,
-                    &mut [],
-                    &mut [],
-                )?
-                .ok_or(StructuredSatError::Certificate)?;
-                work.add_elimination(&reducer);
                 drop(reducer);
-                // A first contradiction depends only on this prefix. Later source
-                // labels were zero in every row of the same eager reduction schedule.
-                let label_words = prefix.div_ceil(64);
+                // The reverse decision stopped at its first contradiction, so
+                // the rows it inserted refute together. Labels over just those
+                // rows recover the refuting combination.
+                let used = m - first;
+                let label_words = used.div_ceil(64);
                 check_elimination_workspace(
                     n,
-                    prefix,
+                    used,
                     label_words,
                     records_bytes,
                     limits.workspace_bytes,
+                    spanned,
                 )?;
-                let mut reducer =
-                    PackedBinaryReducer::<0>::new(n + 1, prefix.min(n + 1), label_words)
-                        .map_err(|_| StructuredSatError::Capacity)?;
+                let mut reducer = if spanned {
+                    PackedBinaryReducer::<0>::new_spanned(n + 1, used.min(n + 1), label_words)
+                } else {
+                    PackedBinaryReducer::<0>::new(n + 1, used.min(n + 1), label_words)
+                }
+                .map_err(|_| StructuredSatError::Capacity)?;
                 let mut selected = vec![0_u64; label_words];
-                if eliminate_parity_rows::<COUNT, true, false>(
-                    &rows[..prefix],
+                if eliminate!(
+                    spanned,
+                    COUNT,
+                    true,
+                    &rows[first..],
                     n,
                     &mut reducer,
                     &mut selected,
                     &mut [],
-                )? != Some(prefix)
+                )? != Some(0)
                 {
                     return Err(StructuredSatError::Certificate);
                 }
                 work.add_elimination(&reducer);
+                if let Some(order) = order.take() {
+                    order.restore(&mut rows);
+                }
                 algebra(false);
-                let mut selected_rows = Vec::with_capacity(prefix);
+                let mut selected_rows = Vec::with_capacity(used);
                 let mut selected_clauses = Vec::with_capacity(clause_ids.len());
                 select_rows(
-                    &rows[..prefix],
+                    &rows[first..],
                     &clause_ids,
                     &selected,
                     &mut selected_rows,
@@ -428,6 +492,9 @@ macro_rules! parity_implementation {
                     clause_ids: selected_clauses.into_boxed_slice(),
                 }
             } else {
+                if let Some(order) = order.take() {
+                    order.scatter(&mut assignment);
+                }
                 algebra(false);
                 if $check && records.len() == clauses as usize {
                     check_record_assignment(&records, &assignment)?;
@@ -478,14 +545,16 @@ pub fn parity_candidate(
     })
 }
 
-// The first pass has no labels. A certified contradictory prefix gets a
-// separately prepared label pool after releasing the first coefficient basis.
+// The first pass has no labels. A certified contradiction gets a separately
+// prepared label pool over the rows the decision used, after releasing the
+// first coefficient basis.
 fn check_elimination_workspace(
     variables: usize,
     rows: usize,
     label_words: usize,
     records_bytes: usize,
     budget: usize,
+    spanned: bool,
 ) -> Result<(), StructuredSatError> {
     let coefficient_words = (variables + 1).div_ceil(64);
     let maximum_rows = rows.min(variables + 1);
@@ -495,7 +564,10 @@ fn check_elimination_workspace(
             words.checked_add(2 * coefficient_words + label_words + variables.div_ceil(64))
         })
         .and_then(|words| words.checked_mul(8))
-        .and_then(|bytes| bytes.checked_add((variables + 1 + maximum_rows).checked_mul(4)?))
+        .and_then(|bytes| {
+            let bounds = if spanned { maximum_rows } else { 0 };
+            bytes.checked_add((variables + 1 + maximum_rows + bounds).checked_mul(4)?)
+        })
         .and_then(|bytes| bytes.checked_add(records_bytes))
         .ok_or(StructuredSatError::Capacity)?;
     if required > budget {
@@ -504,9 +576,10 @@ fn check_elimination_workspace(
     Ok(())
 }
 
-// Decision and proof recovery share row packing and reduction. A consistent
-// reverse pass writes the assignment; labelled forward recovery returns the
-// final source row's reduced label.
+// Decision and proof recovery share row packing and reduction. Rows are
+// inserted in reverse order. A pass stops at its first contradiction and
+// returns that row's index; its reduced label is left in `label`. A consistent
+// unlabelled pass writes the assignment.
 // The wide clone also requires BW, VL and VPOPCNTDQ. AVX-512F alone does not
 // select it; CPUs meeting the AVX2 target use that fallback instead.
 #[multiversion::multiversion(
@@ -516,7 +589,7 @@ fn check_elimination_workspace(
     ),
     dispatcher = "direct"
 )]
-fn eliminate_parity_rows<const COUNT: bool, const TRACK_LABELS: bool, const REVERSE: bool>(
+fn eliminate_parity_rows<const COUNT: bool, const TRACK_LABELS: bool, const SPAN: bool>(
     rows: &[ParityRow],
     variables: usize,
     reducer: &mut PackedBinaryReducer<0, TRACK_LABELS>,
@@ -532,9 +605,7 @@ fn eliminate_parity_rows<const COUNT: bool, const TRACK_LABELS: bool, const REVE
     } else {
         [0; 4]
     };
-    let mut contradiction = None;
-    for step in 0..rows.len() {
-        let i = if REVERSE { rows.len() - 1 - step } else { step };
+    for i in (0..rows.len()).rev() {
         let row = &rows[i];
         let source = reducer.insertion_row();
         if TRACK_LABELS {
@@ -545,33 +616,121 @@ fn eliminate_parity_rows<const COUNT: bool, const TRACK_LABELS: bool, const REVE
             }
             label[i / 64] = 1_u64 << (i % 64);
         }
+        // The right-hand side shares the final word; `begin..end` covers the
+        // others.
+        let (mut begin, mut end) = (usize::MAX, 0);
         for &variable in &row.support[..usize::from(row.width)] {
             let bit = variable as usize - 1;
             source[bit / 64] |= 1_u64 << (bit % 64);
+            if SPAN {
+                begin = begin.min(bit / 64);
+                end = end.max(bit / 64 + 1);
+            }
         }
         source[variables / 64] |= u64::from(row.rhs) << (variables % 64);
+        let end = end.min(variables / 64);
+        let begin = begin.min(end);
         let inserted = multiversion::target::match_target! {
             "x86_64+avx512f" => {
                 // SAFETY: this arm exists only in the AVX-512F specialization.
-                unsafe { reducer.insert_prepared_simd::<COUNT, 8>(label) }
+                unsafe { reducer.insert_prepared_simd::<COUNT, 8, SPAN>(label, begin, end) }
             },
             "x86_64+avx2" => {
                 // SAFETY: this arm exists only in the AVX2 specialization.
-                unsafe { reducer.insert_prepared_simd::<COUNT, 4>(label) }
+                unsafe { reducer.insert_prepared_simd::<COUNT, 4, SPAN>(label, begin, end) }
             },
-            _ => reducer.insert_prepared::<COUNT>(label),
+            _ => reducer.insert_prepared::<COUNT, SPAN>(label, begin, end),
         };
         if inserted.map_err(|_| StructuredSatError::Capacity)?
-            && contradiction.is_none()
             && reducer.pivot_to_row_for_column(variables).is_some()
         {
-            contradiction = Some(i + 1);
+            return Ok(Some(i));
         }
     }
-    if REVERSE && contradiction.is_none() {
-        reducer.affine_assignment(variables, assignment);
+    if !TRACK_LABELS {
+        reducer.affine_assignment::<SPAN>(variables, assignment);
     }
-    Ok(contradiction)
+    Ok(None)
+}
+
+/// Packed columns in ascending order of occurrence count, stable by variable.
+/// Variables that occur in few rows, such as encoding auxiliaries, become early
+/// pivots, which keeps reduced rows short on banded and circulant systems.
+struct ColumnOrder {
+    /// The one-based variable of each zero-based column.
+    variable_of: Box<[u32]>,
+}
+
+impl ColumnOrder {
+    /// Upper bound on the occurrence counts, inverse table, column starts and
+    /// witness buffer bytes.
+    fn workspace_bytes(variables: usize, rows: usize) -> usize {
+        (2 * variables + rows + 3) * 4 + variables.div_ceil(64) * 8
+    }
+
+    /// Count occurrences into `counts`, indexed by variable, and report whether
+    /// ascending occurrence order differs from variable order.
+    fn census(rows: &[ParityRow], variables: usize, counts: &mut [u32]) -> bool {
+        let counts = &mut counts[..=variables];
+        counts.fill(0);
+        for row in rows {
+            for &variable in &row.support[..usize::from(row.width)] {
+                counts[variable as usize] += 1;
+            }
+        }
+        !counts[1..].is_sorted()
+    }
+
+    /// Rename row supports to one-based columns in ascending occurrence order,
+    /// stable by variable, from the counts left by [`Self::census`].
+    fn by_occurrence(rows: &mut [ParityRow], variables: usize, counts: &mut [u32]) -> Self {
+        // The counts become each variable's one-based column.
+        let column = &mut counts[..=variables];
+        let maximum = column.iter().copied().max().unwrap_or(0) as usize;
+        let mut starts = vec![0_u32; maximum + 1];
+        for &count in &column[1..] {
+            starts[count as usize] += 1;
+        }
+        let mut total = 0;
+        for start in &mut starts {
+            let count = *start;
+            *start = total;
+            total += count;
+        }
+        let mut variable_of = vec![0_u32; variables].into_boxed_slice();
+        for variable in 1..=variables {
+            let next = &mut starts[column[variable] as usize];
+            variable_of[*next as usize] = variable as u32;
+            column[variable] = *next + 1;
+            *next += 1;
+        }
+        for row in rows.iter_mut() {
+            for variable in &mut row.support[..usize::from(row.width)] {
+                *variable = column[*variable as usize];
+            }
+        }
+        Self { variable_of }
+    }
+
+    /// Return row supports to their variables, in their original order.
+    fn restore(&self, rows: &mut [ParityRow]) {
+        for row in rows {
+            for column in &mut row.support[..usize::from(row.width)] {
+                *column = self.variable_of[*column as usize - 1];
+            }
+        }
+    }
+
+    /// Move column-order values to their variables.
+    fn scatter(&self, assignment: &mut [u64]) {
+        let columns = assignment.to_vec();
+        assignment.fill(0);
+        for (column, &variable) in self.variable_of.iter().enumerate() {
+            let value = (columns[column / 64] >> (column % 64)) & 1;
+            let bit = variable as usize - 1;
+            assignment[bit / 64] |= value << (bit % 64);
+        }
+    }
 }
 
 fn check_bytes(count: usize, stride: usize, budget: usize) -> Result<(), StructuredSatError> {

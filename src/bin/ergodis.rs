@@ -1632,7 +1632,7 @@ fn main() -> Result<()> {
             if let Some((w, plan)) = last_work {
                 eprintln!(
                     "decisions={} pivots={} congruence_steps={} lemmas={} learned_clauses={} \
-                     fingerprint={:016x} plan={} signature={:04x}",
+                     fingerprint={:016x} plan={} signature={:04x} route={}",
                     w.stats.branches_explored,
                     w.stats.simplex_pivots,
                     w.stats.congruence_steps,
@@ -1640,7 +1640,8 @@ fn main() -> Result<()> {
                     w.learned_clauses,
                     w.fingerprint,
                     if plan.applied { plan.class } else { "off" },
-                    plan.signature
+                    plan.signature,
+                    plan.outcome
                 );
             }
             let (lines, refusal) = match result {

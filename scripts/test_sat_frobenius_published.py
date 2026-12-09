@@ -19,6 +19,10 @@ SUMMARY = EVIDENCE / 'sat-structured-frobenius-published-2026-12-09.json'
 RAW = EVIDENCE / 'sat-structured-2026-12-09.raw.jsonl'
 CALIBRATION = EVIDENCE / 'sat-kissat-calibration-2026-12-04.jsonl'
 PAGE = ROOT / 'wasm' / 'www' / 'sat-frobenius-published.json'
+INTERIM_RAW = EVIDENCE / 'sat-structured-ergodis-interim-2026-12-09.raw.jsonl'
+# The interim formulas spliced in: the circulants whose parity route changed materially.
+INTERIM_ONLY = ['f2_frobenius_n4096', 'f2_frobenius_n1024_unsat', 'f2_frobenius_n256_unsat']
+INTERIM_SUMMARY = EVIDENCE / 'sat-structured-frobenius-published-interim-2026-12-09.json'
 
 README = """# Collection
 
@@ -156,8 +160,15 @@ class EvidenceTests(unittest.TestCase):
         committed = json.loads(SUMMARY.read_text())
         committed.pop('inputs')
         self.assertEqual(json.loads(json.dumps(doc)), committed)
+        # The page and BENCHMARKS.md carry the interim circulant times in place of the full run's.
+        interim = sm.splice_interim(RAW, rows, INTERIM_RAW, INTERIM_ONLY)
+        doc = fp.summarize(header, rows, self.cells, fp.read_calibration(CALIBRATION))
+        doc['interim'] = sm.interim_record(interim, [r for r in rows.values() if r.get('interim')], INTERIM_RAW)
+        committed = json.loads(INTERIM_SUMMARY.read_text())
+        committed.pop('inputs')
+        self.assertEqual(json.loads(json.dumps(doc)), committed)
         page = json.loads(PAGE.read_text())
-        self.assertEqual(page, json.loads(fp.harness.page_json(fp.page_data(doc, SUMMARY.name), 1)))
+        self.assertEqual(page, json.loads(fp.harness.page_json(fp.page_data(doc, INTERIM_SUMMARY.name), 1)))
         self.assertEqual(page['note'], fp.NOT_AVAILABLE)
         self.assertEqual(page['tally'], 'excluded')
         # BENCHMARKS.md prints the table `summary` prints.

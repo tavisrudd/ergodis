@@ -165,7 +165,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(len(other), 1)
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
-            sr.summary(types.SimpleNamespace(input=self.path, root=None))
+            sr.summary(types.SimpleNamespace(input=self.path, root=None, interim=None))
         out = text.getvalue()
         self.assertIn('1 files have no check-sat', out)
         self.assertIn('FINDING disagree: non-incremental/QF_UFLIA/wisas/b.smt2', out)
@@ -238,8 +238,8 @@ class FirstFormatTests(unittest.TestCase):
         self.assertEqual(sr.outcome(rec, ['sat'], 1, LIMIT, False), 'solved')
 
 
-class ResumeTests(unittest.TestCase):
-    """compare's resume path with the solvers replaced by recorded answers."""
+class CompareFixture(unittest.TestCase):
+    """A two-file manifest and compare with the solvers replaced by recorded answers."""
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(prefix='smtlib-z3-resume-')
@@ -255,7 +255,7 @@ class ResumeTests(unittest.TestCase):
         self.args = types.SimpleNamespace(
             manifest=root / 'm.json', root=root, ergodis='e', ergodis_revision='r', z3='z', cpu=0,
             timeout_s=LIMIT, check_timeout_s=20.0, rounds=1, gnu_time='time', dense_boundary=False,
-            stop_on_finding=True, output=root / 'out.jsonl')
+            stop_on_finding=True, output=root / 'out.jsonl', family=None, reuse_z3=None)
         self.patches = [mock.patch.object(sr, 'pin_harness', return_value=[0]),
                         mock.patch.object(sr, 'machine_record', return_value=HOST),
                         mock.patch.object(sr, 'solver_identity', return_value={'sha256': 'h', 'version': 'v'})]
@@ -274,6 +274,10 @@ class ResumeTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as out:
             sr.compare(args)
         return out.getvalue()
+
+
+class ResumeTests(CompareFixture):
+    """compare's resume path."""
 
     def test_resume_skips_finished_files_and_records_the_harness(self):
         self.run_compare()
@@ -328,10 +332,77 @@ class ResumeTests(unittest.TestCase):
         self.assertNotIn('no certificate bytes written', header['boundary']['ergodis.ns'])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            sr.summary(types.SimpleNamespace(input=self.args.output, root=self.args.root))
+            sr.summary(types.SimpleNamespace(input=self.args.output, root=self.args.root, interim=None))
         clock = next(l for l in out.getvalue().splitlines() if l.startswith('Ergodis clock'))
         self.assertIn('written outside solve_ns and timed as emit_ns', clock)
         self.assertNotIn('no certificate bytes written', clock)
+
+
+class ReuseZ3Tests(CompareFixture):
+    """compare with --reuse-z3 runs only Ergodis and copies each round's Z3
+    samples; summary --interim splices its files over the recording."""
+
+    def test_only_ergodis_runs_and_the_z3_rounds_are_copied(self):
+        self.run_compare()
+        interim = Path(self.dir.name) / 'interim.jsonl'
+        with mock.patch.object(sr, 'ergodis_sample', return_value=proc(('unsat',), ns=7, check_ns=1)), \
+                mock.patch.object(sr, 'z3_sample', side_effect=AssertionError('Z3 must not run')), \
+                contextlib.redirect_stdout(io.StringIO()):
+            sr.compare(types.SimpleNamespace(**{**vars(self.args), 'z3': None, 'reuse_z3': self.args.output,
+                                                'family': ['wisas'], 'ergodis_revision': 'new',
+                                                'output': interim}))
+        _, recorded, _ = sr.load_compare(self.args.output, self.args.root)
+        head, rows, _ = sr.load_compare(interim, self.args.root)
+        self.assertEqual(head['reused']['raw_sha256'], sr.hashlib.sha256(self.args.output.read_bytes()).hexdigest())
+        self.assertEqual(head['z3'], json.loads(self.args.output.read_text().splitlines()[0])['z3'])
+        for path, r in rows.items():
+            new, old = r['rounds'][0], recorded[path]['rounds'][0]
+            self.assertEqual((new['order'], new['z3'], new['z3proof'], new['ergodis']['ns']),
+                             (['ergodis'], old['z3'], old['z3proof'], 7))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            sr.summary(types.SimpleNamespace(input=self.args.output, root=self.args.root, interim=interim))
+        self.assertIn('Interim: 2 files (wisas)', out.getvalue())
+        self.assertIn('revision new', out.getvalue())
+
+    def interim(self, name='interim.jsonl', **changes):
+        out = Path(self.dir.name) / name
+        with mock.patch.object(sr, 'ergodis_sample', return_value=proc(('unsat',), ns=7, check_ns=1)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            sr.compare(types.SimpleNamespace(**{**vars(self.args), 'z3': None, 'reuse_z3': self.args.output,
+                                                'family': ['wisas'], 'output': out, **changes}))
+        return out
+
+    def test_splice_refuses_a_partial_family_and_a_dense_setting_its_rows_contradict(self):
+        self.run_compare()
+        interim = self.interim()
+        lines = interim.read_text().splitlines()
+        partial = Path(self.dir.name) / 'partial.jsonl'
+        partial.write_text('\n'.join(lines[:-1]) + '\n')
+        _, rows, _ = sr.load_compare(self.args.output, self.args.root)
+        with self.assertRaisesRegex(SystemExit, 'leaves out 1 files of its families'):
+            sr.splice_interim(self.args.output, rows, partial, self.args.root)
+        head = json.loads(lines[0])
+        contradicted = Path(self.dir.name) / 'dense.jsonl'
+        contradicted.write_text('\n'.join([json.dumps({**head, 'dense_boundary': True}), *lines[1:]]) + '\n')
+        with self.assertRaisesRegex(SystemExit, 'do not match its dense_boundary'):
+            sr.splice_interim(self.args.output, rows, contradicted, self.args.root)
+
+    def test_a_reuse_run_cannot_be_reused(self):
+        self.run_compare()
+        interim = self.interim()
+        with self.assertRaisesRegex(SystemExit, 'copies its Z3 rounds from out.jsonl; reuse that recording'):
+            self.interim('again.jsonl', reuse_z3=interim)
+
+    def test_a_recording_with_other_rounds_or_both_z3_sources_is_refused(self):
+        self.run_compare()
+        other = Path(self.dir.name) / 'other.jsonl'
+        with self.assertRaisesRegex(SystemExit, 'same rounds'):
+            self.run_compare(z3=None, reuse_z3=self.args.output, rounds=2, output=other)
+        with self.assertRaisesRegex(SystemExit, 'exactly one of --z3 and --reuse-z3'):
+            self.run_compare(reuse_z3=self.args.output, output=other)
+        with self.assertRaisesRegex(SystemExit, 'families not in the manifest'):
+            self.run_compare(z3=None, reuse_z3=self.args.output, family=['Hash'], output=other)
 
 
 class ProofArmTests(unittest.TestCase):
@@ -352,7 +423,7 @@ class ProofArmTests(unittest.TestCase):
         self.path.write_text(''.join(json.dumps(r) + '\n' for r in (header, *rows)))
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
-            sr.summary(types.SimpleNamespace(input=self.path, root=None))
+            sr.summary(types.SimpleNamespace(input=self.path, root=None, interim=None))
         return text.getvalue()
 
     def three(self, ergodis, proof, default, **kw):

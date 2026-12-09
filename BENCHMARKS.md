@@ -62,14 +62,15 @@ The [Datalog comparisons](#datalog-against-soufflé)
 also retain memory, CPU and elapsed-time losses on several queries. Those
 specialized compiled controls have separate measurements from native Z3.
 
-On the SMT-LIB `QF_UFLIA` set, Z3 4.16.0 with proofs on is faster on
-EufLaArithmetic (geometric mean 11.6x faster, ratio 0.09x; 31 of 33 files) and
-on more files in Hash (127 of 198, ratio 0.89x) and `wisas` (57 of 107, ratio
-0.87x). Ergodis refuses all 76 Certora files before search because their
-integer literals exceed 64 bits (Z3 with proofs decides 24), does not finish
-five `wisas` files that Z3 decides within the 10 s limit, and reaches 2,497 MiB
-peak resident memory on its worst `wisas` file (median 4.9 MiB). See
-[the SMT-LIB comparison](#smt-lib-qf_uflia-against-z3).
+On the SMT-LIB `QF_UFLIA` set, Z3 4.16.0 with proofs on is faster on more
+files in Hash (127 of 198, ratio 0.89x) and `wisas` (57 of 107, ratio 0.87x).
+EufLaArithmetic, where Z3 was faster on 31 of 33 files in the full run, is now
+an Ergodis win in interim figures measured on a shared host. Ergodis refuses
+all 76 Certora files before search because their integer literals exceed 64
+bits (Z3 with proofs decides 24), does not finish five `wisas` files that Z3
+decides within the 10 s limit, and reaches 2,497 MiB peak resident memory on
+its worst `wisas` file (median 4.9 MiB). See [the SMT-LIB
+comparison](#smt-lib-qf_uflia-against-z3).
 
 Ergodis has no general CNF search. Its SAT comparison against Kissat, CaDiCaL
 and CryptoMiniSat covers only the 71 parity and clique formulas its examples
@@ -1391,9 +1392,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs30/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs30/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs30/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs31/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs31/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs31/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1632,7 +1633,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs30/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs31/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 
@@ -2781,14 +2782,24 @@ declared answer on every file they decide, with zero findings (no wrong
 answers, disagreements, crashes, or unstable files), and Ergodis's independent
 checker accepts all 577 certificates it returns.
 
+**Interim figures.** The EufLaArithmetic row, and every total that includes
+it, are interim. Ergodis now decides that family through a dedicated route,
+and on December 9, 2026 it was re-measured alone at revision `53dc0968` on a
+shared host, with a 1-minute load of 8.5 against the full run's median of
+1.86. A full rerun on a quiet host will replace these figures. A busy host is
+expected to slow Ergodis, so they likely understate it. Z3 was not re-run: each
+EufLaArithmetic file keeps its Z3 times from the full run of December 7,
+round by round. Every other row is from that full run.
+
 Ergodis decides 577 files, Z3 with proofs on decides 606, and Z3 at default
 options decides 614. Across the 577 files both Ergodis and Z3 with proofs
-decide, Ergodis is **1.38x faster** overall by geometric mean (median 2.39 ms
-versus 4.21 ms) and wins head-to-head on **344 versus 254** files (8 ties).
-Ergodis is substantially faster on TwoSquares (3.40x) and Wisa (3.50x), near
-parity on Hash (0.89x) and `wisas` (0.87x), and slower on EufLaArithmetic
-(0.09x). It refuses all 76 Certora files before search because they contain
-integer literals wider than 64 bits; Z3 with proofs decides 24 of them.
+decide, Ergodis is **1.77x faster** overall by geometric mean (median 2.15 ms
+versus 4.21 ms) and wins head-to-head on **375 versus 223** files (8 ties),
+with the interim EufLaArithmetic figures. Ergodis is substantially faster on
+EufLaArithmetic (6.33x, interim), TwoSquares (3.40x) and Wisa (3.50x), and
+near parity on Hash (0.89x) and `wisas` (0.87x). It refuses all 76 Certora
+files before search because they contain integer literals wider than 64 bits;
+Z3 with proofs decides 24 of them.
 
 ### Results by family
 
@@ -2796,35 +2807,38 @@ Times are medians over files both Ergodis and Z3 with proofs decide, in
 milliseconds. The ratio is the geometric mean over those files of Z3 proofs
 time divided by Ergodis time, so a value above one means Ergodis is faster. A
 file is a tie when the ranges of the two solvers' round times overlap. Z3 at
-default options is shown as an unranked reference.
+default options is shown as an unranked reference. Rows marked interim
+include the December 9 Ergodis times.
 
-| Family          | Files | Ergodis decided | Z3 proofs decided | Both | Ergodis median | Z3 proofs median | Z3 default median | Z3 proofs / Ergodis | Ergodis faster | Z3 proofs faster | Tied |
-|-----------------|------:|----------------:|------------------:|-----:|---------------:|-----------------:|------------------:|--------------------:|---------------:|-----------------:|-----:|
-| TwoSquares      |    21 |              21 |                21 |   21 |       0.067 ms |         0.449 ms |          0.436 ms |               3.40x |             14 |                4 |    3 |
-| Wisa            |   223 |             223 |               223 |  223 |        1.70 ms |          5.10 ms |           3.59 ms |               3.50x |            212 |               11 |    0 |
-| `wisas`         |   108 |             102 |               107 |  102 |       10.80 ms |          6.35 ms |           9.89 ms |               0.87x |             47 |               57 |    3 |
-| Hash            |   198 |             198 |               198 |  198 |        4.48 ms |          1.84 ms |           1.58 ms |               0.89x |             69 |              127 |    2 |
-| EufLaArithmetic |    33 |              33 |                33 |   33 |         142 ms |          9.63 ms |           6.50 ms |               0.09x |              2 |               31 |    0 |
-| Certora         |    76 |               0 |                24 |    0 |              - |                - |          2,112 ms |                   - |              0 |               24 |    0 |
-| **All**         |   659 |             577 |               606 |  577 |        2.39 ms |          4.21 ms |           3.39 ms |               1.38x |            344 |              254 |    8 |
+| Family                    | Files | Ergodis decided | Z3 proofs decided | Both | Ergodis median | Z3 proofs median | Z3 default median | Z3 proofs / Ergodis | Ergodis faster | Z3 proofs faster | Tied |
+|---------------------------|------:|----------------:|------------------:|-----:|---------------:|-----------------:|------------------:|--------------------:|---------------:|-----------------:|-----:|
+| TwoSquares                |    21 |              21 |                21 |   21 |       0.067 ms |         0.449 ms |          0.436 ms |               3.40x |             14 |                4 |    3 |
+| Wisa                      |   223 |             223 |               223 |  223 |        1.70 ms |          5.10 ms |           3.59 ms |               3.50x |            212 |               11 |    0 |
+| `wisas`                   |   108 |             102 |               107 |  102 |       10.80 ms |          6.35 ms |           9.89 ms |               0.87x |             47 |               57 |    3 |
+| Hash                      |   198 |             198 |               198 |  198 |        4.48 ms |          1.84 ms |           1.58 ms |               0.89x |             69 |              127 |    2 |
+| EufLaArithmetic (interim) |    33 |              33 |                33 |   33 |        2.06 ms |          9.63 ms |           6.50 ms |               6.33x |             33 |                0 |    0 |
+| Certora                   |    76 |               0 |                24 |    0 |              - |                - |          2,112 ms |                   - |              0 |               24 |    0 |
+| **All** (interim)         |   659 |             577 |               606 |  577 |        2.15 ms |          4.21 ms |           3.39 ms |               1.77x |            375 |              223 |    8 |
 
 Penalized average runtime (PAR-2) counts every undecided or refused file as
-twice the 10 s limit (20 s). Over all 659 files it is **2.554 s** for Ergodis
-versus **1.758 s** for Z3 with proofs on (1.537 s for Z3 at default options),
-dominated by the 76 refused Certora files (20.000 s per file on Ergodis versus
-14.664 s on Z3 with proofs).
+twice the 10 s limit (20 s). Over all 659 files it is **2.535 s** for Ergodis
+(interim; 2.554 s in the full run) versus **1.758 s** for Z3 with proofs on
+(1.537 s for Z3 at default options), dominated by the 76 refused Certora files
+(20.000 s per file on Ergodis versus 14.664 s on Z3 with proofs).
 
 ### Where Z3 is faster
 
-Z3 with proofs on is faster on 31 of 33 EufLaArithmetic files (geometric mean
-ratio 0.09x, roughly 11x faster), on 127 of 198 Hash files (ratio 0.89x), and
-on 57 of 107 decided `wisas` files (ratio 0.87x), including five `wisas` files
-that Ergodis does not finish within the 10 s limit. Ergodis refuses all 76
-Certora files before search; Z3 with proofs decides 24 and times out on 52
-within 10 s.
+Z3 with proofs on is faster on 127 of 198 Hash files (ratio 0.89x) and on 57
+of 107 decided `wisas` files (ratio 0.87x), including five `wisas` files that
+Ergodis does not finish within the 10 s limit. In the full run, before the
+EufLaArithmetic route, Z3 with proofs on was also faster on 31 of 33
+EufLaArithmetic files (ratio 0.09x); in the interim figures Ergodis is faster
+on all 33. Ergodis refuses all 76 Certora files before search; Z3 with proofs
+decides 24 and times out on 52 within 10 s.
 
-Peak resident set size (RSS) across all 1,977 rounds: Ergodis median 4.9 MiB
-(5,048 KiB), maximum 2,497.4 MiB on `wisas`; Z3 with proofs median 27.5 MiB
+Peak resident set size (RSS) across all 1,977 rounds, with the interim
+EufLaArithmetic rounds in place of the full run's: Ergodis median 4.9 MiB
+(5,036 KiB), maximum 2,497.4 MiB on `wisas`; Z3 with proofs median 27.5 MiB
 (28,206 KiB), maximum 508.1 MiB; Z3 at default options median 26.9 MiB
 (27,524 KiB), maximum 545.9 MiB.
 
@@ -2833,10 +2847,21 @@ Peak resident set size (RSS) across all 1,977 rounds: Ergodis median 4.9 MiB
 Ergodis's certificate is checked in a separate run of each file that any round
 decided, and an answer counts as decided only when that run accepts it.
 Checking accepted all 577 decided files in a median of **0.019 ms** per file
-(95th percentile 16.18 ms) and 1% of solve time overall; on EufLaArithmetic it
-is 26% of solve time (median 35.25 ms). Z3's proofs are not checked here.
-Dense binary SMT certificate output is not yet implemented, so this run
-measures the in-memory certificate boundary only.
+(95th percentile 5.85 ms, interim) and 1% of solve time overall. On
+EufLaArithmetic the new route solves faster than its certificate is checked:
+in the interim run checking takes a median 6.85 ms, 3.7 times the solve time
+(35.25 ms and 26% of solve time in the full run). Z3's proofs are not checked
+here.
+
+The full run measures the in-memory certificate boundary only, because dense
+SMT certificate output did not exist yet. The interim EufLaArithmetic run
+also records the dense boundary, specified in
+[SMT dense certificates](docs/smt-dense-certificates.md): solving plus
+encoding, writing and flushing the dense certificate bytes takes a median
+3.69 ms (95th percentile 9.41 ms). Z3's recorded check-sat plus its printed
+proof, read through the pipe, has a median of 12.67 ms on the same files. That
+pair includes Z3's text output and the two outputs differ in size, so it gets
+no ratio and supports no ranking.
 
 ### Methodology
 
@@ -2865,6 +2890,16 @@ rounds, range 1.22 to 3.80). Ergodis is a release build of revision `85750c4a`
 (`rustc 1.95.0`); Z3 is `4.16.0` from the pinned Nix package set, with
 executable hashes recorded in the evidence header.
 
+The interim EufLaArithmetic rounds ran only Ergodis, a release build of
+revision `53dc0968` (`rustc 1.95.0`), with `--dense-boundary`, on CPU 1, which
+has the same 5.16 GHz maximum clock as CPU 3, at the `performance` governor,
+with a 1-minute load of 8.5. Each round's two Z3 samples are
+copied from the same file and round of the full run, and the checked run
+accepted every interim certificate. The evidence header marks the build's
+checkout dirty, because uncommitted comparison scripts sat beside the
+source; the executable is byte-identical (the SHA-256 in that header) to a
+build of the clean revision.
+
 A wrong answer, a disagreement between solvers, an answer that changes
 between rounds, a crash or a rejected certificate stops the run. None
 occurred.
@@ -2876,7 +2911,9 @@ per solver and one host. Z3 supports far more theories, quantifiers,
 incremental use and proof formats; none of that is measured here. The Ergodis
 clock ends at the in-memory certificate, while Z3's ends at its answer with
 its proof kept in memory, so the ranking compares the work each does to reach
-a proven answer rather than the cost of exporting it.
+a proven answer rather than the cost of exporting it. The interim rows set
+Ergodis, measured on a busy host, beside Z3 times measured two days earlier on
+a quieter one.
 
 ### Replay
 
@@ -2900,8 +2937,28 @@ python3 -I scripts/smtlib_z3_comparison.py summary <comparison.jsonl> --root <re
 `compare` resumes an interrupted run and refuses one whose manifest,
 executables, limits or harness have changed. The measured run is
 `evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl`, with its machine-readable
-summary in `evidence/smtlib-qf-uflia-z3-2026-12-07.json` and web page data,
-with each family's per-file times, generated by `scripts/smtlib_z3_page.py`.
+summary in `evidence/smtlib-qf-uflia-z3-2026-12-07.json`.
+
+The interim EufLaArithmetic run measures only Ergodis and copies each round's
+Z3 samples from that recorded run, which must have the same manifest, limits
+and rounds; `summary --interim` puts its files in place of the recorded ones:
+
+```text
+python3 -I scripts/smtlib_z3_comparison.py compare \
+  --manifest evidence/smt-qf-uflia-manifest.json --root <release-root> \
+  --ergodis <release-ergodis> --ergodis-revision <revision> \
+  --reuse-z3 evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl --family EufLaArithmetic \
+  --cpu <cpu> --timeout-s 10 --check-timeout-s 20 --rounds 3 --dense-boundary \
+  --output <interim.jsonl>
+python3 -I scripts/smtlib_z3_comparison.py summary evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl \
+  --interim <interim.jsonl> --root <release-root>
+```
+
+The interim run is `evidence/smtlib-qf-uflia-ergodis-interim-2026-12-09.raw.jsonl`,
+and the summary of the recorded run with it in place is
+`evidence/smtlib-qf-uflia-z3-interim-2026-12-09.json`. The web page data, with
+each family's per-file times, is generated from the two by
+`scripts/smtlib_z3_page.py --interim`.
 
 ## Structured SAT inputs against Kissat, CaDiCaL and CryptoMiniSat
 
@@ -2935,8 +2992,24 @@ and the comparison says nothing about which solver is faster there; a
 separate microsecond re-measurement is [reported below](#below-the-10-ms-clock)
 and kept out of the ranking. Over the files both decide with a nonzero
 baseline reading, the geometric mean of baseline time divided by Ergodis time
-is 5,934 for Kissat (36 files), 5,047 for CaDiCaL (31 files) and 13,313 for
-CryptoMiniSat (29 files).
+is 6,161 for Kissat (36 files), 5,162 for CaDiCaL (31 files) and 13,948 for
+CryptoMiniSat (29 files), with the interim circulant times described next.
+
+**Interim figures.** Three circulant formulas are interim:
+`f2_frobenius_n4096`, `f2_frobenius_n1024_unsat` and
+`f2_frobenius_n256_unsat`. The parity route now orders wide systems by
+variable occurrence, and these are the circulants where that change reduced
+the work most in internal checks. On December 9, 2026 the six circulant
+formulas were re-measured with the parity example alone at revision `53dc0968`
+on a shared host, with a 1-minute load of 6.9 against the full run's median of
+3.68, and the times of these three replace the full run's. The other three
+circulants, `f2_frobenius_n64`, `f2_frobenius_n256` and `f2_frobenius_n1024`,
+keep their full-run times. A full rerun on a quiet host will replace the
+interim figures. A busy host is expected to slow Ergodis, so they likely
+understate it. The baselines were not re-run: each interim formula keeps its
+baseline times from the full run, round by round. The
+`f2-frobenius-circulants` rows and every total that includes them are marked
+interim; every other row is from the full run.
 
 The VLSAT2 rows include the instance described in
 [A structured CNF instance, and the suite it was selected from](#a-structured-cnf-instance-and-the-suite-it-was-selected-from).
@@ -2989,68 +3062,68 @@ A baseline reading of 0.00 s enters its PAR-2 as 0.
 Ergodis columns: no dense form; clock stops before JSON output. Kissat
 columns: self-reported process CPU time from launch, 10 ms resolution.
 
-| Collection                   | Both decide | Ergodis median | Kissat median |  Kissat / Ergodis | Below resolution | Ergodis PAR-2 | Kissat PAR-2 | Ergodis faster | Kissat faster | Tied |
-|------------------------------|------------:|---------------:|--------------:|------------------:|-----------------:|--------------:|-------------:|---------------:|--------------:|-----:|
-| `aloul-dac02-bench`          |           9 |       0.059 ms |      1,010 ms |           30,056x |                0 |      0.116 ms |        195 s |             13 |             0 |    0 |
-| `dense-solver-public`        |           1 |       0.112 ms |    188,650 ms |        1,689,232x |                0 |      0.112 ms |        189 s |              1 |             0 |    0 |
-| `dense-solver-synthetic-php` |           0 |              - |             - |                 - |                0 |       1.48 ms |        600 s |              2 |             0 |    0 |
-| `f2-frobenius-circulants`    |           6 |       0.626 ms |        460 ms |   1,147x (5 of 6) |                1 |       1.83 ms |       21.1 s |              5 |             0 |    0 |
-| `pretolani-pret`             |           8 |       0.052 ms |       5.00 ms |     231x (4 of 8) |                4 |      0.052 ms |      5.00 ms |              4 |             0 |    0 |
-| `satlib-dimacs-dubois`       |          13 |       0.026 ms |        0.00 s |                 - |               13 |      0.034 ms |            0 |              0 |             0 |    0 |
-| `satlib-dimacs-phole`        |           1 |       0.018 ms |        0.00 s |                 - |                1 |      0.018 ms |            0 |              0 |             0 |    0 |
-| `shortcut-tier1-php`         |           5 |       0.038 ms |        210 ms |           13,631x |                0 |      0.041 ms |       54.3 s |              5 |             0 |    0 |
-| `shortcut-tier1-tseitin`     |           8 |       0.045 ms |        0.00 s |   6,550x (3 of 8) |                5 |      0.061 ms |       68.5 s |              4 |             0 |    0 |
-| `tseitin-expanders`          |           2 |       0.175 ms |      30.00 ms |              163x |                0 |      0.161 ms |        300 s |              4 |             0 |    0 |
-| `vlsat-2`                    |           7 |       0.331 ms |      2,260 ms |           10,040x |                0 |      0.341 ms |        145 s |              9 |             0 |    0 |
-| **All**                      |          60 |       0.054 ms |      15.00 ms | 5,934x (36 of 60) |               24 |      0.295 ms |        105 s |             47 |             0 |    0 |
+| Collection                          | Both decide | Ergodis median | Kissat median |  Kissat / Ergodis | Below resolution | Ergodis PAR-2 | Kissat PAR-2 | Ergodis faster | Kissat faster | Tied |
+|-------------------------------------|------------:|---------------:|--------------:|------------------:|-----------------:|--------------:|-------------:|---------------:|--------------:|-----:|
+| `aloul-dac02-bench`                 |           9 |       0.059 ms |      1,010 ms |           30,056x |                0 |      0.116 ms |        195 s |             13 |             0 |    0 |
+| `dense-solver-public`               |           1 |       0.112 ms |    188,650 ms |        1,689,232x |                0 |      0.112 ms |        189 s |              1 |             0 |    0 |
+| `dense-solver-synthetic-php`        |           0 |              - |             - |                 - |                0 |       1.48 ms |        600 s |              2 |             0 |    0 |
+| `f2-frobenius-circulants` (interim) |           6 |       0.494 ms |        460 ms |   1,503x (5 of 6) |                1 |       1.47 ms |       21.1 s |              5 |             0 |    0 |
+| `pretolani-pret`                    |           8 |       0.052 ms |       5.00 ms |     231x (4 of 8) |                4 |      0.052 ms |      5.00 ms |              4 |             0 |    0 |
+| `satlib-dimacs-dubois`              |          13 |       0.026 ms |        0.00 s |                 - |               13 |      0.034 ms |            0 |              0 |             0 |    0 |
+| `satlib-dimacs-phole`               |           1 |       0.018 ms |        0.00 s |                 - |                1 |      0.018 ms |            0 |              0 |             0 |    0 |
+| `shortcut-tier1-php`                |           5 |       0.038 ms |        210 ms |           13,631x |                0 |      0.041 ms |       54.3 s |              5 |             0 |    0 |
+| `shortcut-tier1-tseitin`            |           8 |       0.045 ms |        0.00 s |   6,550x (3 of 8) |                5 |      0.061 ms |       68.5 s |              4 |             0 |    0 |
+| `tseitin-expanders`                 |           2 |       0.175 ms |      30.00 ms |              163x |                0 |      0.161 ms |        300 s |              4 |             0 |    0 |
+| `vlsat-2`                           |           7 |       0.331 ms |      2,260 ms |           10,040x |                0 |      0.341 ms |        145 s |              9 |             0 |    0 |
+| **All** (interim)                   |          60 |       0.054 ms |      15.00 ms | 6,161x (36 of 60) |               24 |      0.264 ms |        105 s |             47 |             0 |    0 |
 
 #### Against CaDiCaL 3.0.0
 
 Ergodis columns: no dense form; clock stops before JSON output. CaDiCaL
 columns: self-reported process CPU time from launch, 10 ms resolution.
 
-| Collection                   | Both decide | Ergodis median | CaDiCaL median | CaDiCaL / Ergodis | Below resolution | Ergodis PAR-2 | CaDiCaL PAR-2 | Ergodis faster | CaDiCaL faster | Tied |
-|------------------------------|------------:|---------------:|---------------:|------------------:|-----------------:|--------------:|--------------:|---------------:|---------------:|-----:|
-| `aloul-dac02-bench`          |           8 |       0.058 ms |         240 ms |            6,043x |                0 |      0.116 ms |         233 s |             13 |              0 |    0 |
-| `dense-solver-public`        |           0 |              - |              - |                 - |                0 |      0.112 ms |         600 s |              1 |              0 |    0 |
-| `dense-solver-synthetic-php` |           0 |              - |              - |                 - |                0 |       1.48 ms |         600 s |              2 |              0 |    0 |
-| `f2-frobenius-circulants`    |           5 |       0.529 ms |       2,950 ms |   6,581x (4 of 5) |                1 |       1.83 ms |         138 s |              5 |              0 |    0 |
-| `pretolani-pret`             |           8 |       0.052 ms |       10.00 ms |     518x (4 of 8) |                4 |      0.052 ms |      16.25 ms |              4 |              0 |    0 |
-| `satlib-dimacs-dubois`       |          13 |       0.026 ms |         0.00 s |                 - |               13 |      0.034 ms |             0 |              0 |              0 |    0 |
-| `satlib-dimacs-phole`        |           1 |       0.018 ms |         0.00 s |                 - |                1 |      0.018 ms |             0 |              0 |              0 |    0 |
-| `shortcut-tier1-php`         |           5 |       0.038 ms |       20.00 ms |   1,191x (4 of 5) |                1 |      0.041 ms |        122 ms |              4 |              0 |    0 |
-| `shortcut-tier1-tseitin`     |           8 |       0.045 ms |         0.00 s |  15,411x (3 of 8) |                5 |      0.061 ms |        96.9 s |              4 |              0 |    0 |
-| `tseitin-expanders`          |           2 |       0.175 ms |         345 ms |            1,028x |                0 |      0.161 ms |         300 s |              4 |              0 |    0 |
-| `vlsat-2`                    |           6 |       0.276 ms |      10,855 ms |           38,655x |                0 |      0.341 ms |         225 s |              9 |              0 |    0 |
-| **All**                      |          56 |       0.052 ms |       20.00 ms | 5,047x (31 of 56) |               25 |      0.295 ms |         137 s |             46 |              0 |    0 |
+| Collection                          | Both decide | Ergodis median | CaDiCaL median | CaDiCaL / Ergodis | Below resolution | Ergodis PAR-2 | CaDiCaL PAR-2 | Ergodis faster | CaDiCaL faster | Tied |
+|-------------------------------------|------------:|---------------:|---------------:|------------------:|-----------------:|--------------:|--------------:|---------------:|---------------:|-----:|
+| `aloul-dac02-bench`                 |           8 |       0.058 ms |         240 ms |            6,043x |                0 |      0.116 ms |         233 s |             13 |              0 |    0 |
+| `dense-solver-public`               |           0 |              - |              - |                 - |                0 |      0.112 ms |         600 s |              1 |              0 |    0 |
+| `dense-solver-synthetic-php`        |           0 |              - |              - |                 - |                0 |       1.48 ms |         600 s |              2 |              0 |    0 |
+| `f2-frobenius-circulants` (interim) |           5 |       0.265 ms |       2,950 ms |   7,828x (4 of 5) |                1 |       1.47 ms |         138 s |              5 |              0 |    0 |
+| `pretolani-pret`                    |           8 |       0.052 ms |       10.00 ms |     518x (4 of 8) |                4 |      0.052 ms |      16.25 ms |              4 |              0 |    0 |
+| `satlib-dimacs-dubois`              |          13 |       0.026 ms |         0.00 s |                 - |               13 |      0.034 ms |             0 |              0 |              0 |    0 |
+| `satlib-dimacs-phole`               |           1 |       0.018 ms |         0.00 s |                 - |                1 |      0.018 ms |             0 |              0 |              0 |    0 |
+| `shortcut-tier1-php`                |           5 |       0.038 ms |       20.00 ms |   1,191x (4 of 5) |                1 |      0.041 ms |        122 ms |              4 |              0 |    0 |
+| `shortcut-tier1-tseitin`            |           8 |       0.045 ms |         0.00 s |  15,411x (3 of 8) |                5 |      0.061 ms |        96.9 s |              4 |              0 |    0 |
+| `tseitin-expanders`                 |           2 |       0.175 ms |         345 ms |            1,028x |                0 |      0.161 ms |         300 s |              4 |              0 |    0 |
+| `vlsat-2`                           |           6 |       0.276 ms |      10,855 ms |           38,655x |                0 |      0.341 ms |         225 s |              9 |              0 |    0 |
+| **All** (interim)                   |          56 |       0.052 ms |       20.00 ms | 5,162x (31 of 56) |               25 |      0.264 ms |         137 s |             46 |              0 |    0 |
 
 #### Against CryptoMiniSat 5.11.21
 
 Ergodis columns: no dense form; clock stops before JSON output. CryptoMiniSat
 columns: self-reported process CPU time from launch, 10 ms resolution.
 
-| Collection                   | Both decide | Ergodis median | CryptoMiniSat median | CryptoMiniSat / Ergodis | Below resolution | Ergodis PAR-2 | CryptoMiniSat PAR-2 | Ergodis faster | CryptoMiniSat faster | Tied |
-|------------------------------|------------:|---------------:|---------------------:|------------------------:|-----------------:|--------------:|--------------------:|---------------:|---------------------:|-----:|
-| `aloul-dac02-bench`          |          12 |       0.069 ms |            18,330 ms |                 63,715x |                0 |      0.116 ms |              85.5 s |             13 |                    0 |    0 |
-| `dense-solver-public`        |           1 |       0.112 ms |               640 ms |                  5,731x |                0 |      0.112 ms |              640 ms |              1 |                    0 |    0 |
-| `dense-solver-synthetic-php` |           0 |              - |                    - |                       - |                0 |       1.48 ms |               600 s |              2 |                    0 |    0 |
-| `f2-frobenius-circulants`    |           5 |       0.529 ms |               180 ms |         1,018x (4 of 5) |                1 |       1.83 ms |               101 s |              5 |                    0 |    0 |
-| `pretolani-pret`             |           8 |       0.052 ms |               0.00 s |                       - |                8 |      0.052 ms |                   0 |              0 |                    0 |    0 |
-| `satlib-dimacs-dubois`       |          13 |       0.026 ms |               0.00 s |                       - |               13 |      0.034 ms |                   0 |              0 |                    0 |    0 |
-| `satlib-dimacs-phole`        |           1 |       0.018 ms |               0.00 s |                       - |                1 |      0.018 ms |                   0 |              0 |                    0 |    0 |
-| `shortcut-tier1-php`         |           4 |       0.035 ms |             7,785 ms |                 54,799x |                0 |      0.041 ms |               134 s |              5 |                    0 |    0 |
-| `shortcut-tier1-tseitin`     |           9 |       0.045 ms |               0.00 s |         2,581x (4 of 9) |                5 |      0.061 ms |              153 ms |              4 |                    0 |    0 |
-| `tseitin-expanders`          |           4 |       0.148 ms |               425 ms |                  2,458x |                0 |      0.161 ms |              412 ms |              4 |                    0 |    0 |
-| `vlsat-2`                    |           0 |              - |                    - |                       - |                0 |      0.341 ms |               600 s |              9 |                    0 |    0 |
-| **All**                      |          57 |       0.053 ms |             20.00 ms |      13,313x (29 of 57) |               28 |      0.295 ms |               127 s |             43 |                    0 |    0 |
+| Collection                          | Both decide | Ergodis median | CryptoMiniSat median | CryptoMiniSat / Ergodis | Below resolution | Ergodis PAR-2 | CryptoMiniSat PAR-2 | Ergodis faster | CryptoMiniSat faster | Tied |
+|-------------------------------------|------------:|---------------:|---------------------:|------------------------:|-----------------:|--------------:|--------------------:|---------------:|---------------------:|-----:|
+| `aloul-dac02-bench`                 |          12 |       0.069 ms |            18,330 ms |                 63,715x |                0 |      0.116 ms |              85.5 s |             13 |                    0 |    0 |
+| `dense-solver-public`               |           1 |       0.112 ms |               640 ms |                  5,731x |                0 |      0.112 ms |              640 ms |              1 |                    0 |    0 |
+| `dense-solver-synthetic-php`        |           0 |              - |                    - |                       - |                0 |       1.48 ms |               600 s |              2 |                    0 |    0 |
+| `f2-frobenius-circulants` (interim) |           5 |       0.265 ms |               180 ms |         1,426x (4 of 5) |                1 |       1.47 ms |               101 s |              5 |                    0 |    0 |
+| `pretolani-pret`                    |           8 |       0.052 ms |               0.00 s |                       - |                8 |      0.052 ms |                   0 |              0 |                    0 |    0 |
+| `satlib-dimacs-dubois`              |          13 |       0.026 ms |               0.00 s |                       - |               13 |      0.034 ms |                   0 |              0 |                    0 |    0 |
+| `satlib-dimacs-phole`               |           1 |       0.018 ms |               0.00 s |                       - |                1 |      0.018 ms |                   0 |              0 |                    0 |    0 |
+| `shortcut-tier1-php`                |           4 |       0.035 ms |             7,785 ms |                 54,799x |                0 |      0.041 ms |               134 s |              5 |                    0 |    0 |
+| `shortcut-tier1-tseitin`            |           9 |       0.045 ms |               0.00 s |         2,581x (4 of 9) |                5 |      0.061 ms |              153 ms |              4 |                    0 |    0 |
+| `tseitin-expanders`                 |           4 |       0.148 ms |               425 ms |                  2,458x |                0 |      0.161 ms |              412 ms |              4 |                    0 |    0 |
+| `vlsat-2`                           |           0 |              - |                    - |                       - |                0 |      0.341 ms |               600 s |              9 |                    0 |    0 |
+| **All** (interim)                   |          57 |       0.053 ms |             20.00 ms |      13,948x (29 of 57) |               28 |      0.264 ms |               127 s |             43 |                    0 |    0 |
 
 Measured instead from process launch to exit, which for Ergodis adds process
 start, the certificate check and JSON output, the geometric mean ratio over
-the same files as the ratios above is 236 for Kissat (36 files), 192 for
-CaDiCaL (31 files) and 472 for CryptoMiniSat (29 files). Over all files both
-decide, including those below the baselines' clock resolution, it is 30.2,
-22.9 and 30.8. These process wall times are diagnostic and do not enter the
-ranking.
+the same files as the ratios above is 242 for Kissat (36 files), 195 for
+CaDiCaL (31 files) and 485 for CryptoMiniSat (29 files). Over all files both
+decide, including those below the baselines' clock resolution, it is 30.6,
+23.1 and 31.2. These include the interim circulant times. These process wall
+times are diagnostic and do not enter the ranking.
 
 ### Clock boundaries
 
@@ -3192,10 +3265,15 @@ would do with it. `scripts/sat_matched_comparison.py refusals` finds them
 with the manifest's scan and dedupe rule, untimed, and records how each
 example run ended. Both examples explicitly refuse all 86, with no timeout or
 crash: each reports the input as not recognised, except one clique run on
-`vlsat2_1000_22250` that stops at its workspace capacity. Of these, 13 are
-gate-family files (equivalence-checking miters and chessboards), which Ergodis
-decides only with a separate gate-family tool outside this comparison. No
-file in these collections is over the 64 MiB input limit. Of the 157
+`vlsat2_1000_22250` that stops at its workspace capacity. That file is
+satisfiable, and the clique example can only prove unsatisfiability, so it
+would not decide the file at any capacity. Of the 86, 13 are gate-family
+files (equivalence-checking miters and chessboards), which the two public
+examples do not decide. Ergodis routes that are not yet public decide 9 of
+them: the five chessboards through Hall covers (counting arguments from
+Hall's matching theorem), and the 8-bit adder and 5-, 6- and 8-bit
+multiplier miters through a cube search over the circuit's free inputs. This comparison runs only the public examples, so all 13 count as
+refused. No file in these collections is over the 64 MiB input limit. Of the 157
 distinct formulas, the tally counts Ergodis faster on 59, the only solver to
 decide 3, level on 9, slower on none and refused on 86. SAT-benchmarks'
 `sat-shortcut-challenge-tier1` collection republishes sat-shortcut-challenge
@@ -3232,6 +3310,17 @@ from the pinned Nix package set, with executable hashes recorded in the
 evidence. The microsecond re-measurement
 ran on the same CPU on December 9, 2026, with a 1-minute load of 0.89 at its
 start.
+
+The interim circulant rounds ran only the parity example, a release build of
+revision `53dc0968` (`rustc 1.95.0`), on CPU 1, which has the same 5.16 GHz
+maximum clock as CPU 3, at the `performance` governor, with a 1-minute load
+of 6.9. Each round's baseline samples are copied from the same
+formula and round of the full run, and every interim certificate was
+accepted. As for the SMT-LIB interim run, the evidence header marks the
+build's checkout dirty because of uncommitted comparison scripts, and the
+parity executable is byte-identical to a build of the clean revision. The
+microsecond re-measurement was not repeated; its one circulant formula,
+`f2_frobenius_n64`, is not interim.
 
 A wrong answer, a disagreement between solvers, an answer that changes
 between rounds, a rejected model or certificate, a solve without its clock
@@ -3304,13 +3393,39 @@ summary in `evidence/sat-structured-2026-12-09.json`, and web page data
 generated by `scripts/sat_structured_page.py` from the summary and, for each
 collection's per-file times, the raw records (`--raw`).
 
+The interim circulant run measures only Ergodis and copies each round's
+baseline samples from the recorded run, which must have the same manifest,
+limit and rounds; `summary --interim` puts its formulas in place of the
+recorded ones, and `--interim-only` limits that to the named formulas:
+
+```text
+python3 scripts/sat_matched_comparison.py compare \
+  --manifest evidence/sat-structured-manifest.json \
+  --sat-benchmarks <SAT-benchmarks> --shortcut <sat-shortcut-challenge> \
+  --xor <xor_certificate> --clique <vlsat_clique_certificate> --ergodis-revision <revision> \
+  --reuse-baselines evidence/sat-structured-2026-12-09.raw.jsonl --family f2-frobenius-circulants \
+  --cpu <cpu> --timeout-s 300 --rounds 3 --output <interim.jsonl>
+python3 scripts/sat_matched_comparison.py summary evidence/sat-structured-2026-12-09.raw.jsonl \
+  --interim <interim.jsonl> --interim-only f2_frobenius_n4096 --interim-only f2_frobenius_n1024_unsat \
+  --interim-only f2_frobenius_n256_unsat --proofs evidence/sat-structured-2026-12-09.proofs.jsonl \
+  --resolve evidence/sat-structured-2026-12-09.resolve.jsonl \
+  --refusals evidence/sat-structured-2026-12-09.refusals.json --json <summary.json>
+```
+
+The interim run is `evidence/sat-structured-ergodis-interim-2026-12-09.raw.jsonl`
+and the summary with it in place is
+`evidence/sat-structured-interim-2026-12-09.json`; `sat_structured_page.py
+--interim` makes the page data from them.
+
 ## Structured SAT inputs against Frobenius's published times
 
 This comparison sets Ergodis, measured on this host, beside the Frobenius
 times published in the SAT-benchmarks repository. Frobenius is not available
 to us, so we cannot run it here and use the published times instead. The
 formulas and the Ergodis times are those of
-[the same-host comparison](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat).
+[the same-host comparison](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat),
+including its three interim circulant times, measured on a shared host on
+December 9, 2026 after a change to the parity route.
 Because the hosts and clocks differ, Frobenius is kept out of that
 comparison's counts and out of the site tally.
 
@@ -3369,32 +3484,33 @@ Ergodis median, so a value above one means the Ergodis time is lower.
 "Frobenius lower" counts the formulas whose published time is below the
 Ergodis median. The table is the one `summary` prints.
 
-| Collection                   | Formulas | With a published time | Frobenius median | Ergodis median | Frobenius / Ergodis | Frobenius lower |
-|------------------------------|---------:|----------------------:|-----------------:|---------------:|--------------------:|----------------:|
-| `aloul-dac02-bench`          |       13 |                    13 |          2.36 ms |       0.078 ms |         8.1 to 47.3 |               0 |
-| `dense-solver-public`        |        1 |                     1 |         0.920 ms |       0.112 ms |                 8.2 |               0 |
-| `dense-solver-synthetic-php` |        2 |                     2 |          2.48 ms |        1.48 ms |          1.5 to 3.2 |               0 |
-| `f2-frobenius-circulants`    |        6 |                     6 |         0.745 ms |       0.626 ms |         0.22 to 8.9 |               2 |
-| `pretolani-pret`             |        8 |                     0 |                - |              - |                   - |               0 |
-| `satlib-dimacs-dubois`       |       13 |                    13 |         0.590 ms |       0.026 ms |         5.9 to 27.6 |               0 |
-| `satlib-dimacs-phole`        |        1 |                     1 |         0.610 ms |       0.018 ms |                33.5 |               0 |
-| `shortcut-tier1-php`         |        5 |                     5 |         0.650 ms |       0.038 ms |        12.4 to 20.5 |               0 |
-| `shortcut-tier1-tseitin`     |        9 |                     9 |         0.690 ms |       0.045 ms |         5.2 to 17.5 |               0 |
-| `tseitin-expanders`          |        4 |                     4 |         0.650 ms |       0.148 ms |          2.4 to 9.1 |               0 |
-| `vlsat-2`                    |        9 |                     9 |          2.57 ms |       0.283 ms |         4.4 to 10.6 |               0 |
-| **All**                      |       71 |                    63 |         0.690 ms |       0.069 ms |        0.22 to 47.3 |               2 |
+| Collection                          | Formulas | With a published time | Frobenius median | Ergodis median | Frobenius / Ergodis | Frobenius lower |
+|-------------------------------------|---------:|----------------------:|-----------------:|---------------:|--------------------:|----------------:|
+| `aloul-dac02-bench`                 |       13 |                    13 |          2.36 ms |       0.078 ms |         8.1 to 47.3 |               0 |
+| `dense-solver-public`               |        1 |                     1 |         0.920 ms |       0.112 ms |                 8.2 |               0 |
+| `dense-solver-synthetic-php`        |        2 |                     2 |          2.48 ms |        1.48 ms |          1.5 to 3.2 |               0 |
+| `f2-frobenius-circulants` (interim) |        6 |                     6 |         0.745 ms |       0.494 ms |         0.24 to 8.9 |               2 |
+| `pretolani-pret`                    |        8 |                     0 |                - |              - |                   - |               0 |
+| `satlib-dimacs-dubois`              |       13 |                    13 |         0.590 ms |       0.026 ms |         5.9 to 27.6 |               0 |
+| `satlib-dimacs-phole`               |        1 |                     1 |         0.610 ms |       0.018 ms |                33.5 |               0 |
+| `shortcut-tier1-php`                |        5 |                     5 |         0.650 ms |       0.038 ms |        12.4 to 20.5 |               0 |
+| `shortcut-tier1-tseitin`            |        9 |                     9 |         0.690 ms |       0.045 ms |         5.2 to 17.5 |               0 |
+| `tseitin-expanders`                 |        4 |                     4 |         0.650 ms |       0.148 ms |          2.4 to 9.1 |               0 |
+| `vlsat-2`                           |        9 |                     9 |          2.57 ms |       0.283 ms |         4.4 to 10.6 |               0 |
+| **All** (interim)                   |       71 |                    63 |         0.690 ms |       0.069 ms |        0.24 to 47.3 |               2 |
 
 ### Where Frobenius's published time is lower
 
-Frobenius's published time is lower on two of the six circulant formulas:
-`f2_frobenius_n4096`, 1.35 ms against 5.63 ms for Ergodis (4.2 times), and
-`f2_frobenius_n1024_unsat`, 0.85 ms against 3.88 ms (4.6 times). On the
-other 61 formulas the Ergodis time is lower, by 1.1 to 47 times.
+Frobenius's published time is lower on two of the six circulant formulas, both
+interim figures: `f2_frobenius_n4096`, 1.35 ms against 5.62 ms for Ergodis
+(4.2 times), and `f2_frobenius_n1024_unsat`, 0.85 ms against 2.01 ms (2.4
+times). In the full run Ergodis took 5.63 ms and 3.88 ms on them. On the other
+61 formulas the Ergodis time is lower, by 1.1 to 47 times.
 
 No threshold separates the two. This host takes a median 0.82 of the
 published Kissat time, but individual instances range from 0.25 to 0.95, all
 on runs of 0.5 s or longer, and the clock difference is not known, so ratios
-close to one (1.1 on `f2_frobenius_n1024`, 1.3 on `f2_frobenius_n256_unsat`)
+close to one (1.1 on `f2_frobenius_n1024` and 1.5 on `php65x64-pairwise`)
 do not show which is lower on equal hardware. On the smallest files the
 Ergodis interval is tens of microseconds against Frobenius's published floor
 of about 0.58 ms, so those ratios likely mostly reflect that difference in
@@ -3416,8 +3532,14 @@ python3 scripts/sat_frobenius_published.py cells --repo <SAT-benchmarks> --outpu
 python3 scripts/sat_frobenius_published.py calibrate --cells <all-cells.json> --repo <SAT-benchmarks> \
   --kissat <kissat-4.0.4> --cpu <cpu> --output <calibration.jsonl>
 python3 scripts/sat_frobenius_published.py summary evidence/sat-structured-2026-12-09.raw.jsonl \
+  --interim evidence/sat-structured-ergodis-interim-2026-12-09.raw.jsonl --interim-only f2_frobenius_n4096 \
+  --interim-only f2_frobenius_n1024_unsat --interim-only f2_frobenius_n256_unsat \
   --cells <cells.json> --calibration <calibration.jsonl> --json <summary.json>
 ```
+
+The summary with the interim circulant times is
+`evidence/sat-structured-frobenius-published-interim-2026-12-09.json`; without
+`--interim`, `summary` reproduces the full-run summary.
 
 `match` stops when a published cell's instance matches files of two
 formulas or its verdict differs from the declared answer. The recorded

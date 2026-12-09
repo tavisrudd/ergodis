@@ -29,7 +29,8 @@ pub use contract::{
     ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
 pub use smtlib::{
-    Refusal, SmtAnswer, SmtCheck, SmtError, SmtOptions, SmtPlan, SmtSession, SmtTimes, SmtWork,
+    Refusal, SmtAnswer, SmtCheck, SmtError, SmtKernel, SmtKernelRefusal, SmtOptions, SmtPlan,
+    SmtRouteOutcome, SmtSession, SmtTimes, SmtWork, TabledRefusal,
 };
 pub use solver::{check_vc, SolveLimits};
 pub use verify::{verify_result, verify_result_by, Verdict};

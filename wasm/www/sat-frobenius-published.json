@@ -1,6 +1,6 @@
 {
  "schema": "sat-frobenius-published-page.v1",
- "evidence": "evidence/sat-structured-frobenius-published-2026-12-09.json",
+ "evidence": "evidence/sat-structured-frobenius-published-interim-2026-12-09.json",
  "note": "Frobenius is not available to us, so its times are the ones published in the SAT-benchmarks repository.",
  "hosts_note": "The published times come from the host each README names; the Ergodis times from the host and CPU recorded in the same-host comparison. No host factor is applied.",
  "published_hosts": [
@@ -106,19 +106,20 @@
    "timeouts": 0,
    "without_cell": 0,
    "frobenius_median_ms": 0.745,
-   "ergodis_median_ms": 0.626314,
+   "ergodis_median_ms": 0.494124,
    "frobenius_geomean_ms": 0.8024760179615433,
-   "ergodis_geomean_ms": 0.6755674795342409,
-   "ratio_geomean": 1.187854718102768,
-   "ratio_min": 0.2192413424173189,
+   "ergodis_geomean_ms": 0.5392118759852684,
+   "ratio_geomean": 1.4882387679151698,
+   "ratio_min": 0.24021561753830237,
    "ratio_max": 8.936292879792447,
    "frobenius_lower": 2,
+   "interim": true,
    "per_file": [
     {"file": "f2_frobenius_n1024", "status": "published", "ergodis_ms": 0.723314, "frobenius_ms": 0.8, "frobenius_published": "0.80 ms", "ratio": 1.1060203452442507},
-    {"file": "f2_frobenius_n1024_unsat", "status": "published", "ergodis_ms": 3.877006, "frobenius_ms": 0.85, "frobenius_published": "0.85 ms", "ratio": 0.2192413424173189},
+    {"file": "f2_frobenius_n1024_unsat", "status": "published", "ergodis_ms": 2.006322, "frobenius_ms": 0.85, "frobenius_published": "0.85 ms", "ratio": 0.4236608081853262, "interim": true},
     {"file": "f2_frobenius_n256", "status": "published", "ergodis_ms": 0.163955, "frobenius_ms": 0.68, "frobenius_published": "0.68 ms", "ratio": 4.147479491323839},
-    {"file": "f2_frobenius_n256_unsat", "status": "published", "ergodis_ms": 0.529314, "frobenius_ms": 0.69, "frobenius_published": "0.69 ms", "ratio": 1.3035740600097485},
-    {"file": "f2_frobenius_n4096", "status": "published", "ergodis_ms": 5.630108, "frobenius_ms": 1.35, "frobenius_published": "1.35 ms", "ratio": 0.239782256397213},
+    {"file": "f2_frobenius_n256_unsat", "status": "published", "ergodis_ms": 0.264934, "frobenius_ms": 0.69, "frobenius_published": "0.69 ms", "ratio": 2.6044222334619187, "interim": true},
+    {"file": "f2_frobenius_n4096", "status": "published", "ergodis_ms": 5.619951, "frobenius_ms": 1.35, "frobenius_published": "1.35 ms", "ratio": 0.24021561753830237, "interim": true},
     {"file": "f2_frobenius_n64", "status": "published", "ergodis_ms": 0.06938, "frobenius_ms": 0.62, "frobenius_published": "0.62 ms", "ratio": 8.936292879792447}
    ]
   },
@@ -300,10 +301,42 @@
   "frobenius_median_ms": 0.69,
   "ergodis_median_ms": 0.06938,
   "frobenius_geomean_ms": 1.060184668889664,
-  "ergodis_geomean_ms": 0.09997047783302285,
-  "ratio_geomean": 10.604977508064458,
-  "ratio_min": 0.2192413424173189,
+  "ergodis_geomean_ms": 0.09784690070903006,
+  "ratio_geomean": 10.835137967653806,
+  "ratio_min": 0.24021561753830237,
   "ratio_max": 47.32615470870505,
-  "frobenius_lower": 2
+  "frobenius_lower": 2,
+  "interim": true
+ },
+ "interim": {
+  "file": "sat-structured-ergodis-interim-2026-12-09.raw.jsonl",
+  "sha256": "614d46458f4ead73d4f687f1ab9ff5a31797b3fd0fbee78687fef88bd9ddd9b2",
+  "ergodis_revision": "53dc0968",
+  "executables": {
+   "parity": "33e21c2e104babd22d92e9221269236b9ff4e8c1653846dfb5eb2e8a307b9427",
+   "clique": "5d2c5383a9d7869e9e2545f7a7db485dad94f5e59b16a734f08661dd2e926082"
+  },
+  "started": "2026-12-09T15:33:10-0700",
+  "host": "CPU 1 (AMD Ryzen AI 9 HX 370 w/ Radeon 890M, max 5157895 kHz, governor performance)",
+  "cpu": 1,
+  "load_1m": {
+   "median": 6.85302734375,
+   "min": 6.85302734375,
+   "max": 6.85302734375
+  },
+  "families": [
+   "f2-frobenius-circulants"
+  ],
+  "files": [
+   "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n1024_unsat.cnf.xz",
+   "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n256_unsat.cnf.xz",
+   "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n4096.cnf.xz"
+  ],
+  "reused": {
+   "file": "sat-structured-2026-12-09.raw.jsonl",
+   "raw_sha256": "069af76e1d81aba3618bb073afa78880c42c75e5d08e678d7b1e13944c2c6e70",
+   "ergodis_revision": "f2ff4164",
+   "started": "2026-12-08T19:18:05-0700"
+  }
  }
 }

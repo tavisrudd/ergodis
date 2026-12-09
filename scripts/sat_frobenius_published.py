@@ -435,6 +435,8 @@ def compared_entry(f, row, limit_s):
     entry = {'name': f['path'].rsplit('/', 1)[-1].removesuffix('.xz').removesuffix('.cnf'),
              'source': f['source'], 'path': f['path'], 'collection': row['family'], 'declared': f['declared'],
              'ergodis_ms': round(e['s'] * 1e3, 6), 'ergodis_range_ms': [round(t * 1e3, 6) for t in e['range']]}
+    if row.get('interim'):
+        entry['interim'] = True
     if f['compared'] is None:
         entry['status'] = 'no per-instance cell' if not f['cells'] else 'other bytes only'
         return entry
@@ -467,7 +469,8 @@ def collection_summary(name, entries):
             'frobenius_geomean_ms': sm.geomean([e['frobenius_ms'] for e in timed]),
             'ergodis_geomean_ms': sm.geomean([e['ergodis_ms'] for e in timed]),
             'ratio_geomean': sm.geomean(ratios), 'ratio_min': min(ratios, default=None),
-            'ratio_max': max(ratios, default=None), 'frobenius_lower': sum(r < 1 for r in ratios)}
+            'ratio_max': max(ratios, default=None), 'frobenius_lower': sum(r < 1 for r in ratios),
+            **({'interim': True} if any(e.get('interim') for e in entries) else {})}
 
 
 def summarize(header, rows, matched, calibration):
@@ -512,7 +515,8 @@ def collection_table(doc):
     ms = lambda v: '-' if v is None else f'{fmt(v)} ms'  # noqa: E731
     lines = []
     for c in [*doc['collections'], doc['total']]:
-        name = f'**{c["collection"]}**' if c['collection'] == 'All' else f'`{c["collection"]}`'
+        name = (f'**{c["collection"]}**' if c['collection'] == 'All' else f'`{c["collection"]}`') + \
+            (' (interim)' if c.get('interim') else '')
         lo, hi = fmt_ratio(c['ratio_min']), fmt_ratio(c['ratio_max'])
         lines.append([name, c['formulas'], c['published'], ms(c['frobenius_median_ms']), ms(c['ergodis_median_ms']),
                       lo if lo == hi else f'{lo} to {hi}', c['frobenius_lower']])
@@ -523,7 +527,10 @@ def collection_table(doc):
 def markdown(doc):
     out = [f'{doc["note"]} {doc["hosts_note"]}',
            f'Published hosts: {", ".join(doc["published_hosts"])}. Ergodis host: {doc["ergodis_host"]["cpu_model"]}, '
-           f'CPU {doc["ergodis_host"]["cpu"]}, governor {doc["ergodis_host"]["governor"]}.',
+           f'CPU {doc["ergodis_host"]["cpu"]}, governor {doc["ergodis_host"]["governor"]}'
+           + (f'; the interim Ergodis times ({", ".join(doc["interim"]["families"])}) are from CPU '
+              f'{doc["interim"]["cpu"]}, {doc["interim"]["started"]}, 1-minute load median '
+              f'{doc["interim"]["load_1m"]["median"]:.2f}.' if doc.get('interim') else '.'),
            f'Frobenius clock: {doc["clocks"]["frobenius"]} Ergodis clock: {doc["clocks"]["ergodis"]}.',
            f'{doc["clock_bias"]} {doc["version"]}',
            f'Ratio: {doc["ratio"]}. {doc["near_one"]}',
@@ -549,6 +556,8 @@ def page_data(doc, summary_file):
             entry['frobenius_at_least_ms'] = e['frobenius_at_least_ms']
         if 'ratio' in e:
             entry['ratio'] = e['ratio']
+        if e.get('interim'):
+            entry['interim'] = True
         files.setdefault(e['collection'], []).append(entry)
     return {
         'schema': PAGE_SCHEMA, 'evidence': f'evidence/{summary_file}', 'note': doc['note'],
@@ -559,17 +568,21 @@ def page_data(doc, summary_file):
         'ergodis_revision': doc['ergodis_revision'], 'tally': 'excluded',
         'rows': [{**c, 'per_file': files[c['collection']]} for c in doc['collections']],
         'total': doc['total'],
+        **({'interim': doc['interim']} if doc.get('interim') else {}),
     }
 
 
 def summary(args):
     header, rows = sm.read_records(args.raw)
+    interim = sm.splice_interim(args.raw, rows, args.interim, args.interim_only)
     matched = json.loads(args.cells.read_text())
     if matched.get('schema') != MATCH_SCHEMA:
         raise SystemExit(f'{args.cells}: not a published-cell map ({MATCH_SCHEMA})')
     doc = summarize(header, rows, matched, read_calibration(args.calibration))
     doc['inputs'] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                     for p in (args.raw, args.cells, args.calibration)}
+                     for p in (args.raw, args.cells, args.calibration, *([args.interim] if interim else []))}
+    if interim:
+        doc['interim'] = sm.interim_record(interim, [r for r in rows.values() if r.get('interim')], args.interim)
     print(markdown(doc), end='')
     if args.json:
         args.json.write_text(json.dumps(doc, indent=1) + '\n')
@@ -603,6 +616,11 @@ def main():
     m.add_argument('--output', type=Path, required=True)
     s = sub.add_parser('summary', help='published Frobenius times beside the same-host Ergodis times')
     s.add_argument('raw', type=Path, help='the same-host comparison output')
+    s.add_argument('--interim', type=Path,
+                   help='a compare output made with --reuse-baselines from it, whose inputs replace its rows')
+    s.add_argument('--interim-only', action='append',
+                   help='splice only this input of the interim output (manifest path or file name without '
+                        'suffixes; repeatable)')
     s.add_argument('--cells', type=Path, required=True, help='the match output')
     s.add_argument('--calibration', type=Path, required=True, help='the calibrate output')
     s.add_argument('--json', type=Path)

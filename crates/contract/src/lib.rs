@@ -15,6 +15,7 @@
 //! formats without depending on the checkers that read them. `ergodis-verify`
 //! depends on this package and holds the checkers.
 
+pub mod capacity_selection;
 pub mod composition_graph;
 pub mod datalog;
 pub mod derivation;
@@ -39,13 +40,13 @@ pub enum SearchMode {
 
 /// Domain separation of the contract identity. It names the hashed list's
 /// composition, so a list that gains or loses a module takes a new tag.
-const IDENTITY_DOMAIN: &str = "ergodis/finite-rule-contract/v3";
+const IDENTITY_DOMAIN: &str = "ergodis/finite-rule-contract/v4";
 
 /// Every source file of this package, with the bytes each contributes to the
 /// implementation identity. `implementation_identity` hashes them in this
 /// order and `sources_are_complete` fails when `src/` holds a module the list
 /// does not name.
-const HASHED_SOURCES: [(&str, &[u8]); 11] = [
+const HASHED_SOURCES: [(&str, &[u8]); 12] = [
     ("lib.rs", include_bytes!("lib.rs")),
     ("weight.rs", include_bytes!("weight.rs")),
     (
@@ -60,6 +61,10 @@ const HASHED_SOURCES: [(&str, &[u8]); 11] = [
     ("ranked.rs", include_bytes!("ranked.rs")),
     ("weighted.rs", include_bytes!("weighted.rs")),
     ("layered.rs", include_bytes!("layered.rs")),
+    (
+        "capacity_selection.rs",
+        include_bytes!("capacity_selection.rs"),
+    ),
 ];
 
 /// Identity of all source that implements the present contract package.

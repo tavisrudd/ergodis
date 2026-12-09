@@ -192,7 +192,7 @@ fn packed_reducer_checks_capacity_and_resets_multiword_labels_without_allocating
                 let mut prepared_label = label;
                 prepared.insertion_row().copy_from_slice(&source);
                 assert!(prepared
-                    .insert_prepared::<true>(&mut prepared_label)
+                    .insert_prepared::<true, false>(&mut prepared_label, 0, 0)
                     .unwrap());
                 assert!(reducer.insert::<true>(&source, &mut label).unwrap());
                 assert_eq!(prepared_label, label);
@@ -204,7 +204,7 @@ fn packed_reducer_checks_capacity_and_resets_multiword_labels_without_allocating
             let mut prepared_label = label;
             prepared.insertion_row().copy_from_slice(&source);
             assert!(!prepared
-                .insert_prepared::<true>(&mut prepared_label)
+                .insert_prepared::<true, false>(&mut prepared_label, 0, 0)
                 .unwrap());
             assert!(!reducer.insert::<true>(&source, &mut label).unwrap());
             assert_eq!(prepared_label, label);
@@ -232,7 +232,7 @@ fn packed_reducer_checks_capacity_and_resets_multiword_labels_without_allocating
             source[4] = 2;
             prepared.insertion_row().copy_from_slice(&source);
             assert_eq!(
-                prepared.insert_prepared::<true>(&mut label),
+                prepared.insert_prepared::<true, false>(&mut label, 0, 0),
                 Err(MatrixError::DimensionOverflow)
             );
             assert_eq!(
@@ -262,7 +262,9 @@ fn packed_reset_clears_occupied_rows_and_spare_without_touching_unused_capacity(
     let mut reducer = PackedBinaryReducer::<0, false>::new(9, 8, 0).unwrap();
     for row in [1, 2] {
         reducer.insertion_row()[0] = row;
-        assert!(reducer.insert_prepared::<true>(&mut []).unwrap());
+        assert!(reducer
+            .insert_prepared::<true, false>(&mut [], 0, 0)
+            .unwrap());
     }
     reducer.insertion_row()[0] = 7;
     reducer.pivot_rows[3..].fill(19);
@@ -321,8 +323,15 @@ fn compare_coefficient_blocks<const WORDS: usize, const SIMD: bool>() {
                     let mut b = a;
                     // SIMD instantiations are called only from the x86-64
                     // feature checks at the test entry.
-                    let candidate = selected.insert_prepared_kernel::<true, WORDS, SIMD>(&mut b);
-                    assert_eq!(baseline.insert_prepared::<true>(&mut a), candidate);
+                    let candidate = selected.insert_prepared_kernel::<true, WORDS, SIMD, false>(
+                        &mut b,
+                        0,
+                        selected.full_end(),
+                    );
+                    assert_eq!(
+                        baseline.insert_prepared::<true, false>(&mut a, 0, 0),
+                        candidate
+                    );
                     assert_eq!(a, b);
                 }
                 let first_word = selected.row_pivots[0] as usize / 64;
@@ -348,4 +357,122 @@ fn compare_coefficient_blocks<const WORDS: usize, const SIMD: bool>() {
         }
     }
     assert_eq!(covered_tails, (1 << WORDS) - 1);
+}
+
+#[test]
+fn spanned_insertion_matches_full_insertion_without_allocating() {
+    compare_spanned_insertion::<4, false>();
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            compare_spanned_insertion::<4, true>();
+        }
+        if std::arch::is_x86_feature_detected!("avx512f") {
+            compare_spanned_insertion::<8, true>();
+        }
+    }
+}
+
+fn compare_spanned_insertion<const WORDS: usize, const SIMD: bool>() {
+    use proptest::{prelude::*, strategy::ValueTree, test_runner::TestRunner};
+    let mut runner = TestRunner::deterministic();
+    for variables in [64_usize, 65, 640, 1025] {
+        let last = variables / 64;
+        // Sparse rows with bits a few words apart, so bounds and masks matter.
+        let rows = proptest::collection::vec(
+            (
+                proptest::collection::btree_set(0..variables, 1..=4),
+                any::<bool>(),
+            ),
+            variables + 8,
+        )
+        .new_tree(&mut runner)
+        .unwrap()
+        .current();
+        let label_words = rows.len().div_ceil(64);
+        let mut full =
+            PackedBinaryReducer::<0>::new(variables + 1, rows.len(), label_words).unwrap();
+        let mut spanned =
+            PackedBinaryReducer::<0>::new_spanned(variables + 1, rows.len(), label_words).unwrap();
+        let mut full_label = vec![0; label_words];
+        let mut spanned_label = vec![0; label_words];
+        let mut full_values = vec![0; variables.div_ceil(64)];
+        let mut spanned_values = vec![0; variables.div_ceil(64)];
+        let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+            for _ in 0..2 {
+                full.reset::<true>();
+                spanned.reset::<true>();
+                for (index, (support, rhs)) in rows.iter().enumerate() {
+                    full_label.fill(0);
+                    spanned_label.fill(0);
+                    full_label[index / 64] = 1 << (index % 64);
+                    spanned_label[index / 64] = 1 << (index % 64);
+                    let source = full.insertion_row();
+                    for &bit in support {
+                        source[bit / 64] |= 1 << (bit % 64);
+                    }
+                    source[last] |= u64::from(*rhs) << (variables % 64);
+                    let source = spanned.insertion_row();
+                    let (mut begin, mut end) = (usize::MAX, 0);
+                    for &bit in support {
+                        source[bit / 64] |= 1 << (bit % 64);
+                        begin = begin.min(bit / 64);
+                        end = end.max(bit / 64 + 1);
+                    }
+                    let end = end.min(last);
+                    source[last] |= u64::from(*rhs) << (variables % 64);
+                    assert_eq!(
+                        full.insert_prepared::<true, false>(&mut full_label, 0, 0),
+                        // SIMD instantiations are called only from the x86-64
+                        // feature checks at the test entry.
+                        spanned.insert_prepared_kernel::<true, WORDS, SIMD, true>(
+                            &mut spanned_label,
+                            begin,
+                            end
+                        )
+                    );
+                    assert_eq!(full_label, spanned_label);
+                }
+                assert_eq!(full.rank(), spanned.rank());
+                assert_eq!(full.row_pivots, spanned.row_pivots);
+                assert_eq!(full.pivot_rows, spanned.pivot_rows);
+                assert_eq!(full.row_labels, spanned.row_labels);
+                assert_eq!(full.row_additions, spanned.row_additions);
+                assert!(spanned.coefficient_word_updates <= full.coefficient_word_updates);
+                if full.pivot_to_row_for_column(variables).is_none() {
+                    full.affine_assignment::<false>(variables, &mut full_values);
+                    spanned.affine_assignment::<true>(variables, &mut spanned_values);
+                    assert_eq!(full_values, spanned_values);
+                }
+            }
+        });
+        assert_eq!(events.allocations, 0);
+        assert_eq!(events.reallocations, 0);
+    }
+}
+
+#[test]
+fn full_insertion_into_a_spanned_reducer_keeps_later_spans_exact() {
+    // Eleven coefficient words: a full insertion with a middle word must be
+    // bounded by the whole width, or a later spanned reduction skips it.
+    let variables = 640;
+    let mut spanned = PackedBinaryReducer::<0, false>::new_spanned(variables + 1, 4, 0).unwrap();
+    let mut full = PackedBinaryReducer::<0, false>::new(variables + 1, 4, 0).unwrap();
+    for reducer in [&mut spanned, &mut full] {
+        let row = reducer.insertion_row();
+        row[0] = 1;
+        row[5] = 1;
+        assert!(reducer
+            .insert_prepared::<false, false>(&mut [], 0, 0)
+            .unwrap());
+    }
+    spanned.insertion_row()[0] = 1;
+    assert!(spanned
+        .insert_prepared::<false, true>(&mut [], 0, 1)
+        .unwrap());
+    full.insertion_row()[0] = 1;
+    assert!(full.insert_prepared::<false, false>(&mut [], 0, 0).unwrap());
+    assert_eq!(spanned.row_pivots, full.row_pivots);
+    assert_eq!(spanned.pivot_rows, full.pivot_rows);
+    assert_eq!(spanned.pivot_to_row_for_column(320), Some(1));
 }

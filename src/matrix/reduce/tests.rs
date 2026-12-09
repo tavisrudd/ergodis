@@ -19,7 +19,9 @@ fn prepared_reducer() -> PackedBinaryReducer {
         reducer.insertion_row()[(i + 1) / 64] |= 1 << ((i + 1) % 64);
         label.fill(0);
         label[i / 64] = 1 << (i % 64);
-        reducer.insert_prepared::<true>(&mut label).unwrap();
+        reducer
+            .insert_prepared::<true, false>(&mut label, 0, 0)
+            .unwrap();
     }
     reducer
 }

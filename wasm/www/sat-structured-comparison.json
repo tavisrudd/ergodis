@@ -25,13 +25,13 @@
    "timeouts": 11,
    "excluded": 0,
    "both": 60,
-   "ratio": 5933.803888834689,
+   "ratio": 6161.00275900192,
    "ratio_files": 36,
    "below_resolution": 24,
    "ergodis_faster": 47,
    "baseline_faster": 0,
    "tied": 0,
-   "ergodis_par2_s": 0.00029458278873239433,
+   "ergodis_par2_s": 0.0002643684084507042,
    "par2_s": 104.78042253521127,
    "proofs": {
     "verified": 51,
@@ -100,19 +100,20 @@
      "label": "f2-frobenius-circulants (5 files; 1 more below the 10 ms clock)",
      "family": "f2-frobenius-circulants",
      "files": 5,
-     "ratio": 1147.0026369240138,
+     "ratio": 1503.3342782167988,
      "ergodis": {
-      "ms": 1.0650147516958035
+      "ms": 0.8125769140360782
      },
      "baseline": {
       "ms": 1221.5747285580615
      },
+     "interim": true,
      "per_file": [
       {"file": "f2_frobenius_n1024", "ergodis": {"ms": 0.723314, "status": "decided"}, "baseline": {"ms": 2690.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n1024_unsat", "ergodis": {"ms": 3.877006, "status": "decided"}, "baseline": {"ms": 790.0, "status": "decided"}, "outcome": "win"},
+      {"file": "f2_frobenius_n1024_unsat", "ergodis": {"ms": 2.006322, "status": "decided"}, "baseline": {"ms": 790.0, "status": "decided"}, "interim": true, "outcome": "win"},
       {"file": "f2_frobenius_n256", "ergodis": {"ms": 0.163955, "status": "decided"}, "baseline": {"ms": 130.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n256_unsat", "ergodis": {"ms": 0.529314, "status": "decided"}, "baseline": {"ms": 80.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n4096", "ergodis": {"ms": 5.630108, "status": "decided"}, "baseline": {"ms": 123080.0, "status": "decided"}, "outcome": "win"},
+      {"file": "f2_frobenius_n256_unsat", "ergodis": {"ms": 0.264934, "status": "decided"}, "baseline": {"ms": 80.0, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "f2_frobenius_n4096", "ergodis": {"ms": 5.619951, "status": "decided"}, "baseline": {"ms": 123080.0, "status": "decided"}, "interim": true, "outcome": "win"},
       {"file": "f2_frobenius_n64", "ergodis": {"ms": 0.06938, "status": "decided"}, "baseline": {"ms": null, "status": "below-resolution", "at_most_ms": 5.0}}
      ]
     },
@@ -292,13 +293,13 @@
    "timeouts": 15,
    "excluded": 0,
    "both": 56,
-   "ratio": 5047.373155844367,
+   "ratio": 5161.627982156428,
    "ratio_files": 31,
    "below_resolution": 25,
    "ergodis_faster": 46,
    "baseline_faster": 0,
    "tied": 0,
-   "ergodis_par2_s": 0.00029458278873239433,
+   "ergodis_par2_s": 0.0002643684084507042,
    "par2_s": 137.45070422535213,
    "proofs": {
     "verified": 47,
@@ -367,19 +368,20 @@
      "label": "f2-frobenius-circulants (4 files; 1 more below the 10 ms clock, time limit on 1)",
      "family": "f2-frobenius-circulants",
      "files": 4,
-     "ratio": 6581.395630615576,
+     "ratio": 7828.128910628797,
      "ergodis": {
-      "ms": 0.7710284634387884
+      "ms": 0.6482319617228534
      },
      "baseline": {
       "ms": 5074.443360356286
      },
+     "interim": true,
      "per_file": [
       {"file": "f2_frobenius_n1024", "ergodis": {"ms": 0.723314, "status": "decided"}, "baseline": {"ms": 21890.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n1024_unsat", "ergodis": {"ms": 3.877006, "status": "decided"}, "baseline": {"ms": null, "status": "timeout", "at_least_ms": 300000.0}, "outcome": "win"},
+      {"file": "f2_frobenius_n1024_unsat", "ergodis": {"ms": 2.006322, "status": "decided"}, "baseline": {"ms": null, "status": "timeout", "at_least_ms": 300000.0}, "interim": true, "outcome": "win"},
       {"file": "f2_frobenius_n256", "ergodis": {"ms": 0.163955, "status": "decided"}, "baseline": {"ms": 50.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n256_unsat", "ergodis": {"ms": 0.529314, "status": "decided"}, "baseline": {"ms": 2950.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n4096", "ergodis": {"ms": 5.630108, "status": "decided"}, "baseline": {"ms": 205360.0, "status": "decided"}, "outcome": "win"},
+      {"file": "f2_frobenius_n256_unsat", "ergodis": {"ms": 0.264934, "status": "decided"}, "baseline": {"ms": 2950.0, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "f2_frobenius_n4096", "ergodis": {"ms": 5.619951, "status": "decided"}, "baseline": {"ms": 205360.0, "status": "decided"}, "interim": true, "outcome": "win"},
       {"file": "f2_frobenius_n64", "ergodis": {"ms": 0.06938, "status": "decided"}, "baseline": {"ms": null, "status": "below-resolution", "at_most_ms": 5.0}}
      ]
     },
@@ -568,13 +570,13 @@
    "timeouts": 14,
    "excluded": 0,
    "both": 57,
-   "ratio": 13313.314359933895,
+   "ratio": 13948.138122853095,
    "ratio_files": 29,
    "below_resolution": 28,
    "ergodis_faster": 43,
    "baseline_faster": 0,
    "tied": 0,
-   "ergodis_par2_s": 0.00029458278873239433,
+   "ergodis_par2_s": 0.0002643684084507042,
    "par2_s": 126.67633802816901,
    "proofs": null,
    "rows": [
@@ -640,19 +642,20 @@
      "label": "f2-frobenius-circulants (4 files; 1 more below the 10 ms clock, time limit on 1)",
      "family": "f2-frobenius-circulants",
      "files": 4,
-     "ratio": 1017.5958075739261,
+     "ratio": 1426.4061070749722,
      "ergodis": {
-      "ms": 0.7023690202502044
+      "ms": 0.501068921979067
      },
      "baseline": {
       "ms": 714.727770376414
      },
+     "interim": true,
      "per_file": [
       {"file": "f2_frobenius_n1024", "ergodis": {"ms": 0.723314, "status": "decided"}, "baseline": {"ms": 3460.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n1024_unsat", "ergodis": {"ms": 3.877006, "status": "decided"}, "baseline": {"ms": 4190.0, "status": "decided"}, "outcome": "win"},
+      {"file": "f2_frobenius_n1024_unsat", "ergodis": {"ms": 2.006322, "status": "decided"}, "baseline": {"ms": 4190.0, "status": "decided"}, "interim": true, "outcome": "win"},
       {"file": "f2_frobenius_n256", "ergodis": {"ms": 0.163955, "status": "decided"}, "baseline": {"ms": 180.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n256_unsat", "ergodis": {"ms": 0.529314, "status": "decided"}, "baseline": {"ms": 100.0, "status": "decided"}, "outcome": "win"},
-      {"file": "f2_frobenius_n4096", "ergodis": {"ms": 5.630108, "status": "decided"}, "baseline": {"ms": null, "status": "timeout", "at_least_ms": 300000.0}, "outcome": "win"},
+      {"file": "f2_frobenius_n256_unsat", "ergodis": {"ms": 0.264934, "status": "decided"}, "baseline": {"ms": 100.0, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "f2_frobenius_n4096", "ergodis": {"ms": 5.619951, "status": "decided"}, "baseline": {"ms": null, "status": "timeout", "at_least_ms": 300000.0}, "interim": true, "outcome": "win"},
       {"file": "f2_frobenius_n64", "ergodis": {"ms": 0.06938, "status": "decided"}, "baseline": {"ms": null, "status": "below-resolution", "at_most_ms": 5.0}}
      ]
     },
@@ -809,7 +812,7 @@
    "count": "Each distinct formula counts once, against the fastest baseline that decided it: win, level, loss, or only when no baseline decided it.",
    "self_reported": "When the fastest baseline's own reading is above 0.00 s, the formula is ranked on the comparison's clocks by the shared rule: a tie when the round ranges overlap, the baseline's range widened by half its 10 ms print resolution.",
    "process_wall": "When the fastest baseline's own reading is 0.00 s, below its clock resolution, the formula is ranked by process wall time from launch to exit against the decided baseline whose process finished first, by the same round-range overlap rule. The rule also applies when another baseline reads 0.01 s or more. The baseline is chosen by its median process wall time while the rule compares round ranges, so another decided baseline could rank a formula better for the baselines; on this data, no formula ranks better for the baselines against another decided baseline. The Ergodis process also checks its certificate and writes JSON output, so this ranking can only favour the baselines.",
-   "refused": "Every other distinct formula in the collections the inputs come from counts as refused, whatever the baselines would take. Both examples explicitly refuse every one they run on, with no timeout or crash. Gate-family inputs, which Ergodis decides only with a separate tool outside this comparison, count here, as would files over the examples' input limit."
+   "refused": "Every other distinct formula in the collections the inputs come from counts as refused, whatever the baselines would take. Both examples explicitly refuse every one they run on, with no timeout or crash. Gate-family inputs count here because the two public examples do not decide them, even where an Ergodis route that is not yet public does. Files over the examples' input limit would count here too."
   },
   "counts": {
    "win": 59,
@@ -1110,10 +1113,11 @@
     "path": "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n1024_unsat.cnf.xz",
     "collection": "benchmarks/algebraic/f2-frobenius-circulants",
     "outcome": "win",
+    "interim": true,
     "baseline": "kissat",
     "baseline_label": "Kissat 4.0.4",
     "clock": "self-reported",
-    "ergodis_ms": 3.877006,
+    "ergodis_ms": 2.006322,
     "baseline_ms": 790.0
    },
    {
@@ -1134,10 +1138,11 @@
     "path": "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n256_unsat.cnf.xz",
     "collection": "benchmarks/algebraic/f2-frobenius-circulants",
     "outcome": "win",
+    "interim": true,
     "baseline": "kissat",
     "baseline_label": "Kissat 4.0.4",
     "clock": "self-reported",
-    "ergodis_ms": 0.5293140000000001,
+    "ergodis_ms": 0.264934,
     "baseline_ms": 80.0
    },
    {
@@ -1146,10 +1151,11 @@
     "path": "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n4096.cnf.xz",
     "collection": "benchmarks/algebraic/f2-frobenius-circulants",
     "outcome": "win",
+    "interim": true,
     "baseline": "kissat",
     "baseline_label": "Kissat 4.0.4",
     "clock": "self-reported",
-    "ergodis_ms": 5.630108,
+    "ergodis_ms": 5.6199509999999995,
     "baseline_ms": 123080.0
    },
    {
@@ -2465,5 +2471,36 @@
     "reason": "refused"
    }
   ]
+ },
+ "interim": {
+  "file": "sat-structured-ergodis-interim-2026-12-09.raw.jsonl",
+  "sha256": "614d46458f4ead73d4f687f1ab9ff5a31797b3fd0fbee78687fef88bd9ddd9b2",
+  "ergodis_revision": "53dc0968",
+  "executables": {
+   "parity": "33e21c2e104babd22d92e9221269236b9ff4e8c1653846dfb5eb2e8a307b9427",
+   "clique": "5d2c5383a9d7869e9e2545f7a7db485dad94f5e59b16a734f08661dd2e926082"
+  },
+  "started": "2026-12-09T15:33:10-0700",
+  "host": "CPU 1 (AMD Ryzen AI 9 HX 370 w/ Radeon 890M, max 5157895 kHz, governor performance)",
+  "cpu": 1,
+  "load_1m": {
+   "median": 6.85302734375,
+   "min": 6.85302734375,
+   "max": 6.85302734375
+  },
+  "families": [
+   "f2-frobenius-circulants"
+  ],
+  "files": [
+   "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n1024_unsat.cnf.xz",
+   "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n256_unsat.cnf.xz",
+   "benchmarks/algebraic/f2-frobenius-circulants/cnf-converted/f2_frobenius_n4096.cnf.xz"
+  ],
+  "reused": {
+   "file": "sat-structured-2026-12-09.raw.jsonl",
+   "raw_sha256": "069af76e1d81aba3618bb073afa78880c42c75e5d08e678d7b1e13944c2c6e70",
+   "ergodis_revision": "f2ff4164",
+   "started": "2026-12-08T19:18:05-0700"
+  }
  }
 }

@@ -27,6 +27,10 @@ pub(super) enum Route {
     /// reaches the same answer only after converting every assertion to
     /// normal form and clauses.
     Refuted,
+    /// Enumerate the cases of the finite domains, evaluating the functions
+    /// through their tables ([`super::tabled`]); if that refuses, the search
+    /// with the class's settings.
+    Tabled,
 }
 
 /// What a class sets for its checks.
@@ -93,6 +97,7 @@ pub(super) const CLASSES: [Class; 5] = [
         required: bit::ALLTABLED | bit::SMALLDOM,
         forbidden: GENERAL_TRAITS,
         settings: Settings {
+            route: Route::Tabled,
             congruence: Some(CongruenceMode::Early),
             ..KEEP
         },

@@ -7,8 +7,8 @@ repositories at pinned revisions: SAT-benchmarks and sat-shortcut-challenge.
 `manifest` finds them by running both examples over every CNF file of the two
 checkouts, checks each answer and certificate, and pins the file hashes, the
 declared status from each collection's `expected.tsv` and the acquisition
-recipe. Gate-family inputs (miters, chessboards, SHA-256) come from a separate
-tool and are excluded by name. The same formula published in several
+recipe. Gate-family inputs (miters, chessboards, SHA-256) are outside this
+comparison and are excluded by name. The same formula published in several
 collections is kept once (see `DEDUPE_RULE`). Because the cohort is the set
 of inputs these examples decide, decided counts and PAR-2 describe that
 selection, not a neutral suite.
@@ -65,6 +65,14 @@ crash, refused, timeout (any round timed out; solved rounds stay as
 diagnostics), untimed, then decided (every round solved; for Ergodis, every
 certificate accepted). Refused, crashed and untimed pairs are counted in
 their own column and left out of the ranking and PAR-2 for that baseline.
+
+With `--reuse-baselines RECORDED`, `compare` runs only the Ergodis arm and
+copies each round's baseline samples from the same input and round of a
+recorded comparison over the same manifest, limit and rounds; `--family`
+limits the run to some collections. The header names the recorded output and
+its SHA-256. `summary --interim` (and the page and published-time scripts that
+read a comparison) reads such an output over the recorded comparison: its
+inputs replace the recorded ones, marked `interim`.
 
 `proofs` reads a finished comparison and reproduces every Kissat and CaDiCaL
 UNSAT answer once more, untimed and on any CPU, writing a DRAT proof that the
@@ -168,7 +176,7 @@ PROOF = {
     'kissat': lambda exe, cnf, proof: [exe, '--no-binary', '-q', cnf, proof],
     'cadical': lambda exe, cnf, proof: [exe, '--binary=false', '-q', cnf, proof],
 }
-# Gate-family inputs come from a separate tool and stay out of this comparison.
+# Gate-family inputs, matched by name. The two public examples do not decide them.
 GATE_FAMILY = re.compile(r'(^|/)(cec[_-]|chessboard|sha256|.*miter)', re.I)
 REFUSALS = ('not a direct block-structured coloring encoding', 'no coloring-clique obstruction found')
 REFUSALS_SCHEMA = 'sat-refusals.v1'
@@ -176,8 +184,8 @@ REFUSAL_REASONS = {
     'refused': ('both examples ran and neither decided it; `examples` records how each run ended, an explicit '
                 'refusal (the input not recognised or over the workspace capacity), a timeout or a crash'),
     'gate-family': ('a gate-family input (miter, chessboard, SHA-256): both examples ran and neither decided '
-                    'it; Ergodis decides such inputs only with a separate gate-family tool outside this '
-                    'comparison'),
+                    'it. Ergodis routes that are not yet public decide some such inputs, but this comparison '
+                    'runs only the two public examples, so it counts as refused'),
     'input-limit': "larger than the examples' input limit, so they refuse it before reading it",
 }
 REFUSALS_NOTE = ('Files are deduplicated by the manifest rule, and a formula the manifest already lists, kept or '
@@ -217,9 +225,9 @@ TALLY_RULES = {
                      'the baselines; {alternatives}. The Ergodis process also checks its certificate and writes '
                      'JSON output, so this ranking can only favour the baselines.'),
     'refused': ('Every other distinct formula in the collections the inputs come from counts as refused, whatever '
-                'the baselines would take. {undecided} Gate-family inputs, which Ergodis decides only with a '
-                'separate tool outside this comparison, count here, as would files over the examples\' input '
-                'limit.'),
+                'the baselines would take. {undecided} Gate-family inputs count here because the two public '
+                'examples do not decide them, even where an Ergodis route that is not yet public does. Files '
+                'over the examples\' input limit would count here too.'),
 }
 # Host fields a `resolve` run must share with the comparison it re-measures.
 RESOLVE_HOST = ('host_id', 'cpu_model')
@@ -814,11 +822,12 @@ def findings_of(row):
 # ----------------------------------------------------------------------------- compare
 
 PROTOCOL = ('schema', 'manifest_sha256', 'families', 'timeout_s', 'rounds', 'arms',
-            'ergodis_revision', 'executables')
+            'ergodis_revision', 'executables', 'reused_sha256')
 
 
 def cohort(header):
-    flat = {**header, 'executables': {k: v['sha256'] for k, v in header['executables'].items()}}
+    flat = {**header, 'executables': {k: v['sha256'] for k, v in header['executables'].items()},
+            'reused_sha256': (header.get('reused') or {}).get('raw_sha256')}
     return {'host': header['host'], 'protocol': {k: flat.get(k) for k in PROTOCOL}}
 
 
@@ -841,12 +850,82 @@ def read_records(path):
     return records[0], {r['path']: r for r in records[1:] if 'rounds' in r}
 
 
+def formula_stem(path):
+    """A manifest path's file name without its `.cnf` and `.xz` suffixes."""
+    return path.rsplit('/', 1)[-1].removesuffix('.xz').removesuffix('.cnf')
+
+
+def splice_interim(path, rows, interim, only=None):
+    """Replace the input rows of the comparison at `path` with those of an
+    `interim` output made with `--reuse-baselines` from it, each marked
+    `interim`. The interim run must cover every input of its families; `only`,
+    manifest paths or file names without suffixes, splices just those of its
+    inputs and keeps the recorded rows of the rest. Returns the interim header,
+    or None without `interim`."""
+    if interim is None:
+        if only:
+            raise SystemExit('--interim-only needs --interim')
+        return None
+    head, new = read_records(interim)
+    if (head.get('reused') or {}).get('raw_sha256') != hashlib.sha256(path.read_bytes()).hexdigest():
+        raise SystemExit(f'{interim} does not reuse the baseline rounds of {path}')
+    unknown = sorted(set(new) - set(rows))
+    if unknown:
+        raise SystemExit(f'{interim} holds inputs {path} does not, first {unknown[0]}')
+    families = {r['family'] for r in new.values()}
+    missing = sorted(p for p, r in rows.items() if r['family'] in families and p not in new)
+    if missing:
+        raise SystemExit(f'{interim} leaves out {len(missing)} inputs of its families, first {missing[0]}')
+    if only:
+        chosen = {p for p in new if p in only or formula_stem(p) in only}
+        named = {n for n in only if any(n in (p, formula_stem(p)) for p in new)}
+        if set(only) - named:
+            raise SystemExit(f'{interim} holds no input named {sorted(set(only) - named)[0]}')
+        new = {p: r for p, r in new.items() if p in chosen}
+    rows.update({p: {**r, 'interim': True} for p, r in new.items()})
+    return head
+
+
+def interim_record(head, rows, raw):
+    """What an interim output re-measured: its file and SHA-256, the examples'
+    revision, host, start time, load over its rounds, collections and inputs,
+    and the recorded comparison its baseline rounds come from."""
+    loads = [s['load_1m'] for r in rows for s in r['rounds']]
+    return {'file': raw.name, 'sha256': hashlib.sha256(raw.read_bytes()).hexdigest(),
+            'ergodis_revision': head['ergodis_revision'],
+            'executables': {k: head['executables'][k]['sha256'] for k in EXAMPLES},
+            'started': head['harness']['started'], 'host': host_text(head['host']),
+            'cpu': head['host']['measured_cpu']['cpu'],
+            'load_1m': {'median': statistics.median(loads), 'min': min(loads), 'max': max(loads)},
+            'families': sorted({r['family'] for r in rows}), 'files': sorted(r['path'] for r in rows),
+            'reused': {k: head['reused'][k] for k in ('file', 'raw_sha256', 'ergodis_revision', 'started')}}
+
+
+def recorded_baselines(args, manifest_sha256, files):
+    """The header and input rows of the comparison whose baseline rounds
+    `--reuse-baselines` copies, refused unless it ran the same manifest, limit,
+    rounds and arms and holds every selected input."""
+    head, rows = read_records(args.reuse_baselines)
+    if head.get('reused'):
+        raise SystemExit(f'{args.reuse_baselines} copies its baseline rounds from {head["reused"]["file"]}; '
+                         'reuse that recording')
+    same = {'manifest_sha256': manifest_sha256, 'timeout_s': args.timeout_s, 'rounds': args.rounds,
+            'arms': list(ARMS)}
+    differs = [k for k, v in same.items() if head.get(k) != v]
+    if differs:
+        raise SystemExit(f'{args.reuse_baselines} differs in {", ".join(differs)}')
+    missing = [f['path'] for f in files if f['path'] not in rows or len(rows[f['path']]['rounds']) != args.rounds]
+    if missing:
+        raise SystemExit(f'{args.reuse_baselines} lacks {len(missing)} selected inputs or rounds, first {missing[0]}')
+    return head, rows
+
+
 def order_of(index, round_index):
     k = (index + round_index) % len(ARMS)
     return ARMS[k:] + ARMS[:k]
 
 
-def run_input(index, f, args, exes, cnf, parsed, work):
+def run_input(index, f, args, exes, cnf, parsed, work, reused=None):
     """All rounds of one input: rotated arm order, a timed-out pair not repeated,
     every distinct Ergodis certificate checked once after the rounds."""
     row = {'path': f['path'], 'source': f['source'], 'family': f['family'], 'example': f['example'],
@@ -855,7 +934,8 @@ def run_input(index, f, args, exes, cnf, parsed, work):
     stopped = set()
     certificates = {}
     for r in range(args.rounds):
-        sample = {'order': list(order_of(index, r)), 'load_1m': os.getloadavg()[0]}
+        recorded = reused[f['path']]['rounds'][r] if reused else None
+        sample = {'order': ['ergodis'] if reused else list(order_of(index, r)), 'load_1m': os.getloadavg()[0]}
         for arm in sample['order']:
             if arm in stopped:
                 sample[arm] = {'skipped': 'timed out in an earlier round'}
@@ -871,6 +951,9 @@ def run_input(index, f, args, exes, cnf, parsed, work):
             if rec['outcome'] == 'timeout':
                 stopped.add(arm)
             sample[arm] = rec
+        if recorded:
+            sample.update({arm: recorded[arm] for arm in BASELINES})
+            sample['reused_order'] = recorded['order']
         row['rounds'].append(sample)
     row['certificates'] = {digest: check_certificate(exes[f['example']], f['example'], cnf, parsed, cert, raw,
                                                      work, args.gnu_time, args.timeout_s)
@@ -896,15 +979,23 @@ def compare(args):
     harness = {'cpus': pin_harness(host), 'started': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
                'scripts': script_hashes(__file__, ROOT / 'python' / 'check_vlsat2_prefix.py'),
                'load_1m': os.getloadavg()[0]}
+    given = [a for a in BASELINES if getattr(args, a) is not None]
+    if (args.reuse_baselines is None) != (len(given) == len(BASELINES)) or (args.reuse_baselines and given):
+        raise SystemExit('give either --reuse-baselines or all of --kissat, --cadical and --cryptominisat')
+    reused_head, reused_rows = recorded_baselines(args, hashlib.sha256(manifest_bytes).hexdigest(), files) \
+        if args.reuse_baselines else (None, None)
     identities = {'parity': solver_identity(args.xor, ['--help']),
-                  'clique': solver_identity(args.clique, ['--help']),
-                  'kissat': solver_identity(args.kissat, ['--version']),
-                  'cadical': solver_identity(args.cadical, ['--version']),
-                  'cryptominisat': solver_identity(args.cryptominisat, ['--version'])}
+                  'clique': solver_identity(args.clique, ['--help'])}
     for kind in EXAMPLES:
         identities[kind]['version'] = None  # the examples print usage, not a version
-    for arm in BASELINES:  # CryptoMiniSat follows its version line with its build flags
-        identities[arm]['version'] = identities[arm]['version'].splitlines()[0].split()[-1]
+    if reused_head:
+        identities.update({arm: reused_head['executables'][arm] for arm in BASELINES})
+    else:
+        identities.update({'kissat': solver_identity(args.kissat, ['--version']),
+                           'cadical': solver_identity(args.cadical, ['--version']),
+                           'cryptominisat': solver_identity(args.cryptominisat, ['--version'])})
+        for arm in BASELINES:  # CryptoMiniSat follows its version line with its build flags
+            identities[arm]['version'] = identities[arm]['version'].splitlines()[0].split()[-1]
     header = {
         'schema': SCHEMA, 'manifest': args.manifest.name,
         'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(), 'families': families or None,
@@ -922,6 +1013,14 @@ def compare(args):
             'wall_ns': 'process launch to exit, every arm; diagnostic only',
             'maxrss_kib': 'peak resident memory of the solver process, from GNU time',
             'limit': 'wall limit per process from launch; a pair that times out is not run in later rounds'}}
+    if reused_head:
+        header['reused'] = {
+            'arms': list(BASELINES), 'file': args.reuse_baselines.name,
+            'raw_sha256': hashlib.sha256(args.reuse_baselines.read_bytes()).hexdigest(),
+            'ergodis_revision': reused_head['ergodis_revision'], 'host': reused_head['host'],
+            'started': reused_head['harness'].get('started'),
+            'note': "only the Ergodis arm was measured in this run; each round's baseline samples are "
+                    'copied from the same input and round of the recorded comparison'}
     rows = {}
     if args.output.exists() and args.output.stat().st_size:
         old, rows = read_records(args.output)
@@ -944,7 +1043,7 @@ def compare(args):
                 continue
             cnf, parsed = materialize(f, roots, work)
             try:
-                row = run_input(index, f, args, exes, cnf, parsed, work)
+                row = run_input(index, f, args, exes, cnf, parsed, work, reused=reused_rows)
             finally:
                 cnf.unlink()
             out.write(json.dumps(row) + '\n')
@@ -1437,11 +1536,14 @@ def read_proofs(path, raw):
 def summary(args):
     """Per-family Markdown tables from a comparison, and its JSON form with `--json`."""
     header, rows = read_records(args.input)
+    interim = splice_interim(args.input, rows, args.interim, args.interim_only)
     resolve_head, resolved = read_resolve(args.resolve, args.input, header)
     refused = read_refusals(args.refusals, header)
     doc = summarize(header, rows.values(), read_proofs(args.proofs, args.input), resolved, refused)
     raw_sha = hashlib.sha256(args.input.read_bytes()).hexdigest()
     doc['raw'] = {'file': args.input.name, 'sha256': raw_sha}
+    if interim:
+        doc['interim'] = interim_record(interim, [r for r in rows.values() if r.get('interim')], args.interim)
     names = {'kissat': 'Kissat', 'cadical': 'CaDiCaL', 'cryptominisat': 'CryptoMiniSat'}
     ids = doc['executables']
     print(f'Ergodis examples at revision {doc["ergodis_revision"] or "unrecorded"}; '
@@ -1449,6 +1551,14 @@ def summary(args):
     print(f'Manifest {doc["manifest"]} (sha256 {doc["manifest_sha256"][:16]}), {doc["files"]} files, '
           f'{doc["files_run"]} run; limit {doc["timeout_s"]:g} s; {doc["rounds"]} rounds; {doc["host"]}.')
     print(f'{COHORT}\n')
+    if interim:
+        i = doc['interim']
+        print(f'Interim: {len(i["files"])} inputs of {", ".join(i["families"])} '
+              f'({", ".join(formula_stem(f) for f in i["files"])}) are from {i["started"]}, Ergodis only, '
+              f'examples at revision {i["ergodis_revision"] or "unrecorded"}, on {i["host"]}, 1-minute load median '
+              f'{i["load_1m"]["median"]:.2f} (range {i["load_1m"]["min"]:.2f} to {i["load_1m"]["max"]:.2f}); their '
+              f'baseline rounds are those recorded in {i["reused"]["file"]}. Every other input is from the recorded '
+              'comparison.\n')
     print(f'Ergodis clock: {ERGODIS_CLOCK}. Ergodis checks: {CHECKS}. Baseline clock: {BASELINE_CLOCK_TEXT}. '
           'Process wall times are diagnostic.\n')
     print('A pair\'s status over its rounds is the first of: crashed or refused in any round, timed out in '
@@ -1558,9 +1668,12 @@ def main():
     c = sub.add_parser('compare', help='interleaved runs of all four arms over a manifest (resumable)')
     sources(c)
     c.add_argument('--manifest', type=Path, required=True)
-    c.add_argument('--kissat', type=Path, required=True)
-    c.add_argument('--cadical', type=Path, required=True)
-    c.add_argument('--cryptominisat', type=Path, required=True)
+    c.add_argument('--kissat', type=Path)
+    c.add_argument('--cadical', type=Path)
+    c.add_argument('--cryptominisat', type=Path)
+    c.add_argument('--reuse-baselines', type=Path,
+                   help='a recorded comparison over the same manifest, limit and rounds whose baseline samples '
+                        'are copied instead of running the baselines; only Ergodis is measured')
     c.add_argument('--family', action='append',
                    help='run only this manifest family (repeatable); default: every file')
     c.add_argument('--cpu', type=int, required=True, help='CPU whose hyperthread sibling is idle')
@@ -1571,6 +1684,11 @@ def main():
     c.add_argument('--output', type=Path, required=True, help='JSON Lines; finished files are skipped')
     s = sub.add_parser('summary', help='tables from a compare output')
     s.add_argument('input', type=Path)
+    s.add_argument('--interim', type=Path,
+                   help='a compare output made with --reuse-baselines from the input, whose inputs replace its rows')
+    s.add_argument('--interim-only', action='append',
+                   help='splice only this input of the interim output (manifest path or file name without '
+                        'suffixes; repeatable)')
     s.add_argument('--json', type=Path, help='also write the tables as JSON here')
     s.add_argument('--proofs', type=Path, help='a `proofs` output whose results to include')
     s.add_argument('--resolve', type=Path, help='a `resolve` output whose re-measured pairs to include')

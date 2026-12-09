@@ -112,3 +112,53 @@ fn tseitin_encoding_is_equisatisfiable_on_random_formulas() {
     }
     assert!(checked > 1500, "only {checked} formulas were small enough");
 }
+
+#[test]
+fn input_encoding_matches_whole_formula_encoding_and_reports_each_conjunct() {
+    let mut rng = XorShift(0x2545_f491_4f6c_dd1d);
+    for round in 0..500 {
+        let n = 1 + rng.below(4) as u32;
+        let mut assumptions: Vec<Formula> = (0..1 + rng.below(3))
+            .map(|_| random_formula(&mut rng, n, 3))
+            .collect();
+        // A nested top-level conjunction, which the conjuncts flatten.
+        assumptions.push(Formula::And {
+            items: vec![
+                random_formula(&mut rng, n, 2),
+                Formula::And {
+                    items: vec![random_formula(&mut rng, n, 2)],
+                },
+            ],
+        });
+        let vc = RefinementVc {
+            terms: (0..=n)
+                .map(|i| match i {
+                    0 => crate::contract::TermDef::Zero,
+                    i => crate::contract::TermDef::Var {
+                        name: format!("x{i}"),
+                    },
+                })
+                .collect(),
+            assumptions,
+            goal: random_formula(&mut rng, n, 3),
+        };
+        let mut whole = AtomTable::new();
+        let mut enc = TseitinEncoder::new(&mut whole);
+        for a in &vc.assumptions {
+            enc.assert_nnf(&to_nnf(a, false));
+        }
+        enc.assert_nnf(&to_nnf(&vc.goal, true));
+        let expected = enc.clauses;
+
+        let mut table = AtomTable::new();
+        let mut next = 0;
+        let clauses = encode_vc(&vc, &mut table, |f, range| {
+            assert!(!matches!(f, Formula::And { .. }), "round {round}");
+            assert_eq!(range.start, next, "round {round}: ranges are consecutive");
+            next = range.end;
+        });
+        assert_eq!(next, clauses.len(), "round {round}");
+        assert_eq!(clauses, expected, "round {round}");
+        assert_eq!(table.atoms, whole.atoms, "round {round}");
+    }
+}
