@@ -47,6 +47,37 @@
 .bench-chart .ann { fill: var(--c-text); font-weight: 600; font-size: var(--c-fs-meta); }
 .bench-chart .ann-sub { fill: var(--c-muted); }
 .bench-chart .whisker { stroke-width: 1.5; opacity: .55; }
+/* Per-file spread behind a row's mean mark, in the competitor's colour. */
+.dist-outer { opacity: var(--dist-outer, .4); }
+.dist-inner { opacity: var(--dist-inner, .22); }
+.dist-median { stroke-width: 1.5; opacity: .75; }
+.dist-dots circle { stroke: none; opacity: .55; }
+.dist-dots .dist-bound { fill: none; stroke-width: 1.5; opacity: .8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bench-page { --dist-inner: .36; --dist-outer: .55; } }
+:root[data-theme="dark"] .bench-page { --dist-inner: .36; --dist-outer: .55; }
+.mark-key.wide { width: 30px; }
+.mark-key.chevron-key { width: 18px; }
+
+/* Row targets: the whole row opens its per-file summary and table. */
+.bench-chart .row-hit { cursor: pointer; }
+.bench-chart .row-hit.selected { fill: var(--c-accent-soft); }
+.bench-chart .row-hit:focus { outline: none; }
+.bench-chart .row-hit:focus-visible { stroke: var(--c-text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.row-tip { max-width: min(330px, calc(100vw - 16px)); }
+.row-tip .spark { display: block; margin: .45rem 0 .2rem; font: 10px var(--c-font); }
+.row-tip .spark text { fill: var(--c-muted); }
+.row-tip .spark-level { stroke-width: 1.8; }
+.row-tip .spark-one { stroke: var(--c-text-2); stroke-width: 1; stroke-dasharray: 2 2; }
+.row-tip .spark-key { margin: 0 0 .25rem; color: var(--c-text-2); font-size: var(--c-fs-meta); }
+.row-tip small { margin-top: .2rem; }
+.row-tip .spark-hint { color: var(--c-muted); font-style: italic; }
+.per-file-panel { margin-top: .5rem; padding: .5rem .7rem; border: 1px solid var(--c-border); border-radius: var(--c-radius); }
+.per-file-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.per-file-head h4 { margin: 0; }
+.per-file-close { font: inherit; font-size: var(--c-fs-meta); }
+.per-file-scroll { max-height: 26rem; overflow-y: auto; scrollbar-color: var(--c-border-2) transparent; }
+.per-file-scroll thead th { position: sticky; top: 0; background: var(--c-bg); }
+.per-file-scroll tbody th { font-weight: 400; color: var(--c-text); }
 .bench-chart .chart-hit:focus { outline: none; stroke: var(--c-text); stroke-width: 1.5; }
 .bench-legend { gap: .3rem 1rem; }
 .bench-legend > span { display: inline-flex; align-items: center; gap: .35rem; }

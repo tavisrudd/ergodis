@@ -2,7 +2,7 @@
 // by problem family. Wins, losses and the summary are computed by the same
 // functions the claim blocks use (kit/claims.js), from the rows each chart
 // draws, so a verdict cannot disagree with the chart beside it.
-import { BENCHMARK_ORDER as ORDER, FAMILIES, loadComparisons, compareRow, summariseGroup, groupVerdict, incompleteLine, solverFamily, measured, formatMs, formatRatio } from '/ergodis/demos-assets/kit/claims.js';
+import { BENCHMARK_ORDER as ORDER, FAMILIES, loadComparisons, compareRow, summariseGroup, tallyResults, groupVerdict, incompleteLine, solverFamily, measured, formatMs, formatRatio } from '/ergodis/demos-assets/kit/claims.js';
 import { drawChart } from '/ergodis/core/scaling-chart.js';
 import { bindChartTooltips } from '/ergodis/core/chart-tooltip.js';
 
@@ -46,7 +46,13 @@ const FAMILY_INTRO = {
   datalog: 'These groups use positive Datalog: recursive rules without negation or aggregation, evaluated over generated graphs. Every engine returns the same answer. Only Ergodis also returns a certificate for the whole answer, which an independent checker accepts at every size; the other engines return the answer alone.',
   access: 'Only Ergodis can also return a complete proof of who can reach each system; where its time includes that proof, the group says so.',
   budgets: 'One preparation answers all 16 budgets of a schedule; a solver without it solves each budget in turn.',
-  sat: 'Two core examples decide parity and clique formulas with a certificate. These groups cover the 71 distinct formulas they decide in two public collections, against Kissat 4.0.4, CaDiCaL 3.0.0 and CryptoMiniSat 5.11.21. The cohort is the set of inputs the two Ergodis examples decide, so decided counts describe this selection, not a neutral suite. Ergodis decides all 71 within 300 s; Kissat decides 60, CaDiCaL 56 and CryptoMiniSat 57. Ergodis is faster on 47, 46 and 43 files, counting those the baseline did not decide, and no baseline is faster on any of these ranked files. The comparison says nothing about the 24, 25 and 28 files below each baseline\u2019s 10 ms clock; timed from process launch to exit, Kissat\u2019s process finishes before the Ergodis process on one of them, dubois100 (2.06 ms against 2.20 ms). Because the inputs were selected by what Ergodis decides, these groups are not counted in the tally at the top of the page. Ergodis has no general CNF search: on general CNF, including random 3-SAT, the examples refuse the input and these solvers are the tools to use.',
+  sat: groups => {
+    const t = groups.find(g => g.tally)?.tally;
+    const c = t?.counts;
+    const rules = t ? [t.rules.count, t.rules.process_wall, t.rules.refused].join(' ') : '';
+    const counted = c ? ` In the tally at the top of the page: ${escape(rules)} Of the ${c.win + c.only + c.level + c.loss + c.refused} formulas, Ergodis is faster on ${c.win}, the only solver to decide ${c.only}, level on ${c.level} and slower on ${c.loss || 'none'}; the other ${c.refused} count as refused.` : '';
+    return `Two core examples decide parity and clique formulas with a certificate. These groups cover the 71 distinct formulas they decide in two public collections, against Kissat 4.0.4, CaDiCaL 3.0.0 and CryptoMiniSat 5.11.21. The cohort is the set of inputs the two Ergodis examples decide, so decided counts describe this selection, not a neutral suite. Ergodis decides all 71 within 300 s; Kissat decides 60, CaDiCaL 56 and CryptoMiniSat 57. Ergodis is faster on 47, 46 and 43 files, counting those the baseline did not decide, and no baseline is faster on any of these ranked files. The charts say nothing about the 24, 25 and 28 files below each baseline\u2019s 10 ms clock; timed from process launch to exit, Kissat\u2019s process finishes before the Ergodis process on one of them, dubois100 (2.06 ms against 2.20 ms medians), but their round ranges overlap, so the tally counts it level.${counted} Ergodis has no general CNF search: on general CNF, including random 3-SAT, the examples refuse the input and these solvers are the tools to use.`;
+  },
   smt: 'These groups come from the standard public SMT-LIB 2025 non-incremental QF_UFLIA benchmark set (659 files across six families), rather than inputs chosen for Ergodis. Across the 577 files both solvers decide, Ergodis is 1.38× faster overall by geometric mean and wins 344–254 head-to-head against Z3 4.16.0 with proofs on, with all 577 certificates independently verified (median check 0.019 ms). Z3 is faster on EufLaArithmetic and decides 24 Certora files that Ergodis refuses because their integers exceed 64 bits.',
 };
 // Groups whose Ergodis time includes work the other solvers do not do: what
@@ -147,6 +153,76 @@ function annotation(c) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Per-file spread of an aggregated row: the primary competitor's time on each
+// file, relative to Ergodis's on the same file (or measured, in time mode),
+// over the files whose Ergodis time the row's mean uses. A competitor reading
+// below its clock resolution gives only an upper bound, and one at the time
+// limit only a lower bound; those files are drawn as bound marks and kept out
+// of the quantiles. Files Ergodis did not decide, and competitor results with
+// neither a time nor a bound, are counted, not drawn.
+
+const DOT_LIMIT = 36, BAND_MIN = 5;
+function quantile(sorted, q) {
+  const at = (sorted.length - 1) * q, i = Math.floor(at), f = at - i;
+  return i + 1 < sorted.length ? sorted[i] + f * (sorted[i + 1] - sorted[i]) : sorted[i];
+}
+// Computed once per row and mode: drawing, the axis range, the summary and
+// the table all read the same result.
+const distributions = new WeakMap();
+function distribution(row, time) {
+  const pf = row.perFile;
+  if (!pf) return null;
+  const cached = distributions.get(row) ?? {};
+  if (!(time in cached)) { cached[time] = spreadOf(pf, time); distributions.set(row, cached); }
+  return cached[time];
+}
+function spreadOf(pf, time) {
+  const points = [], upper = [], lower = [];
+  let ergodisOff = 0, rivalOff = 0;
+  for (const f of pf.files) {
+    if (!(f.ergodis.ms > 0)) { ergodisOff++; continue; }
+    const scale = time ? 1 : f.ergodis.ms, r = f.rival;
+    if (r.ms > 0) points.push({f, v: r.ms / scale});
+    else if (r.at_most_ms > 0) upper.push({f, v: r.at_most_ms / scale});
+    else if (r.at_least_ms > 0) lower.push({f, v: r.at_least_ms / scale});
+    else rivalOff++;
+  }
+  // Quantiles of the logarithms, matching the log axis and the geometric mean.
+  const logs = points.map(p => Math.log(p.v)).sort((a, b) => a - b);
+  const q = logs.length ? Object.fromEntries([['p10', .1], ['p25', .25], ['p50', .5], ['p75', .75], ['p90', .9]].map(([k, v]) => [k, Math.exp(quantile(logs, v))])) : null;
+  return {arm: pf.arm, name: pf.name, total: pf.files.length, points, upper, lower, ergodisOff, rivalOff, q,
+    band: logs.length >= BAND_MIN, dots: pf.files.length <= DOT_LIMIT};
+}
+// The values a row's spread draws, so the axis covers them.
+const spreadValues = d => !d ? [] : [...(d.band ? [d.q.p10, d.q.p90] : []), ...(d.dots ? [...d.points, ...d.upper, ...d.lower].map(p => p.v) : [])];
+
+// The spread sits in lanes below the row's centreline, which keeps only the
+// mean marks and their interval whiskers: the band first, the dots below it.
+const BAND_LANE = 13, DOT_LANE = 23;
+function spreadSvg(d, x, y, colour) {
+  if (!d) return '';
+  let out = '';
+  if (d.band) {
+    const by = y + BAND_LANE;
+    out += `<g class="dist-band" fill="${colour}"><rect class="dist-outer" x="${x(d.q.p10)}" y="${by - 1}" width="${Math.max(1, x(d.q.p90) - x(d.q.p10))}" height="2"/>`
+      + `<rect class="dist-inner" x="${x(d.q.p25)}" y="${by - 3.5}" width="${Math.max(1, x(d.q.p75) - x(d.q.p25))}" height="7" rx="2"/>`
+      + `<line class="dist-median" x1="${x(d.q.p50)}" x2="${x(d.q.p50)}" y1="${by - 5}" y2="${by + 5}" stroke="${colour}"/></g>`;
+  }
+  if (d.dots) {
+    const sy = y + DOT_LANE;
+    out += `<g class="dist-dots" fill="${colour}" stroke="${colour}">`
+      + d.points.map(p => `<circle cx="${x(p.v)}" cy="${sy}" r="2.2"/>`).join('')
+      // Chevrons point the way the true value lies: left for "at most", right for "at least".
+      + d.upper.map(p => chevron(x(p.v), sy, -1)).join('')
+      + d.lower.map(p => chevron(x(p.v), sy, 1)).join('')
+      + '</g>';
+  }
+  return out;
+}
+// A bound mark with its tip at `cx`, pointing right (dir 1) or left (-1).
+const chevron = (cx, cy, dir) => `<path class="dist-bound" d="M${cx - dir * 4.5},${cy - 5}L${cx},${cy}L${cx - dir * 4.5},${cy + 5}"/>`;
+
 function dotChart(group, width, mode = 'relative') {
   const time = mode === 'time';
   const style = styles(group);
@@ -160,6 +236,7 @@ function dotChart(group, width, mode = 'relative') {
     if (!time && !measured(ours)) continue;
     const scale = time ? 1 : ours.ms;
     for (const a of row.arms) if (measured(a) && !a.self) values.push(a.ms / scale, ...(a.interval ?? []).map(v => v / scale));
+    values.push(...spreadValues(distribution(row, time)));
   }
   if (!values.length) values.push(1);
   let lo = Math.floor(Math.log10(Math.min(...values))), hi = Math.ceil(Math.log10(Math.max(...values)));
@@ -167,21 +244,28 @@ function dotChart(group, width, mode = 'relative') {
   const longest = Math.max(...group.rows.map(r => r.human.length));
   const L = narrow ? 18 : Math.min(W * .42, Math.max(150, longest * 6.3 + 16)), A = narrow ? 104 : 150, R = W - A - 12;
   const x = v => L + (Math.log10(v) - lo) / (hi - lo) * (R - L);
-  const perRow = narrow ? 50 : 34, top = 10, H = top + group.rows.length * perRow + 50;
+  // Rows with a per-file spread need room for its lanes below the centreline.
+  const spreads = group.rows.some(r => r.perFile);
+  const perRow = (narrow ? 50 : 34) + (spreads ? 14 : 0), top = 10, H = top + group.rows.length * perRow + 50;
   const ticks = Array.from({length: hi - lo + 1}, (_, i) => 10 ** (lo + i));
-  const tick = v => time ? formatMs(v) : v === 1 ? '1×' : v > 1 ? formatRatio(v) : `1/${formatRatio(1 / v).replace('×', '')}`;
+  const tick = v => time ? formatMs(v) : rel(v);
   const every = Math.max(1, Math.ceil(46 / ((R - L) / (hi - lo))));
   const grid = ticks.map((v, i) => `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 4}" y2="${H - 46}" class="${!time && v === 1 ? 'one' : ''}"/>${(i + lo) % every === 0 ? `<text x="${x(v)}" y="${H - 30}" text-anchor="middle">${tick(v)}</text>` : ''}`).join('');
   const rows = group.rows.map((row, i) => {
-    const c = compareRow(row), y = top + i * perRow + (narrow ? 32 : 17);
+    const c = compareRow(row), y = top + i * perRow + (narrow ? 32 : spreads ? 15 : 17);
     const [a1, a2] = annotation(c);
     const room = Math.floor((narrow ? W - 24 : L - 18) / 6.1);
     const text = row.human.length > room ? `${row.human.slice(0, room - 1)}…` : row.human;
     const label = `<text class="row-label" ${narrow ? `x="${L}" y="${y - 15}"` : `x="${L - 12}" y="${y + 4}" text-anchor="end"`}><title>${escape(row.human)}</title>${escape(text)}</text>`;
     const ann = `<text class="ann" x="${R + 18}" y="${y - 1}">${a1}</text><text class="ann-sub" x="${R + 18}" y="${y + 12}">${a2}</text>`;
     const ours = c.ours;
-    if (!time && !measured(ours)) return label + ann;
+    if (!time && !measured(ours)) return `<g class="bench-row" data-row="${i}">${label}${ann}</g>`;
     const scale = time ? 1 : ours.ms;
+    const spread = distribution(row, time), rivalArm = spread && row.arms.find(a => a.id === spread.arm);
+    const dist = spread && rivalArm ? spreadSvg(spread, x, y, style(rivalArm).colour) : '';
+    // The whole row is one target for its per-file summary and table; the
+    // mark targets drawn after it keep their own tooltips.
+    const hit = spread && rivalArm ? `<rect class="row-hit" x="0" y="${top + i * perRow}" width="${W}" height="${perRow}" fill="transparent" tabindex="0" role="button" aria-expanded="false" data-row="${i}" aria-label="${escape(`${row.human}: per-file summary against ${spread.name}. Show every file`)}"/>` : '';
     const marks = row.arms.filter(a => measured(a) && !a.self).sort((a, b) => (a.id === 'ergodis') - (b.id === 'ergodis')).map(a => {
       const v = a.ms / scale, st = style(a), cx = x(v);
       const whisker = a.interval && (time || a.id !== 'ergodis') ? `<line class="whisker" x1="${x(a.interval[0] / scale)}" x2="${x(a.interval[1] / scale)}" y1="${y}" y2="${y}" stroke="${st.colour}"/>` : '';
@@ -189,7 +273,9 @@ function dotChart(group, width, mode = 'relative') {
       const range = a.interval ? `${group.interval === 'observed range' ? 'Observed range' : '95% interval'} ${formatMs(a.interval[0])}–${formatMs(a.interval[1])}` : '';
       return `${whisker}${mark(st.shape, cx, y, st.colour, st.hollow)}<circle class="chart-hit" cx="${cx}" cy="${y}" r="12" fill="transparent" tabindex="0" role="img" data-solver="${escape(a.label)}" data-time="${escape(formatMs(a.ms))}" data-stat="${group.statistic}" data-ratio="${escape(ratio)}" data-input="${escape(row.human)}" data-range="${escape(range)}" aria-label="${escape(`${row.human}: ${a.label} ${formatMs(a.ms)}${ratio ? `, ${ratio}` : ''}`)}"/>`;
     }).join('');
-    return label + ann + marks;
+    // Everything in the row's group belongs to the row, so hovering or
+    // clicking its label, band or dots reaches the row's summary and table.
+    return `<g class="bench-row" data-row="${i}">${hit}${label}${ann}${dist}${marks}</g>`;
   }).join('');
   let legendItems;
   if (arms.length <= 6) {
@@ -209,8 +295,134 @@ function dotChart(group, width, mode = 'relative') {
     });
     legendItems.push(`<span class="legend-hint">hover any mark for encoding &amp; budget</span>`);
   }
+  const spreadRow = group.rows.find(r => r.perFile);
+  if (spreadRow) {
+    const c = style(spreadRow.arms.find(a => a.id === spreadRow.perFile.arm)).colour;
+    legendItems.push(`<span class="legend-spread"><svg class="mark-key wide" viewBox="0 0 30 14" width="30" height="14" aria-hidden="true"><g fill="${c}"><rect class="dist-outer" x="1" y="6" width="28" height="2"/><rect class="dist-inner" x="8" y="3" width="13" height="8" rx="2"/><line class="dist-median" x1="13" x2="13" y1="1" y2="13" stroke="${c}"/></g></svg>${escape(spreadRow.perFile.name)} per file: 10th–90th and 25th–75th percentiles, median</span>`);
+    if (group.rows.some(r => r.perFile && r.perFile.files.length <= DOT_LIMIT)) legendItems.push(`<span class="legend-spread"><svg class="mark-key chevron-key" viewBox="0 0 18 14" width="18" height="14" aria-hidden="true"><g fill="${c}" stroke="${c}" class="dist-dots"><circle cx="3" cy="7" r="2.2"/>${chevron(10, 7, -1)}</g></svg>one file; chevron: at most (‹) or at least (›)</span>`);
+  }
   const legend = `<div class="legend bench-legend">${legendItems.join('')}</div>`;
-  return `${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escape(group.title)}: ${time ? "each solver's measured time" : "each solver's time relative to Ergodis"} on a log scale">${`<g class="grid">${grid}</g>`}${rows}<text class="axis-caption" x="${R}" y="${H - 6}" text-anchor="end">${time ? 'measured time, log scale' : 'time relative to Ergodis, log scale'} · left is faster</text></svg><div class="comparison-tooltip" role="tooltip" hidden></div>`;
+  const hint = spreadRow ? '<p class="axis-note">Hover or focus a row for its per-file summary; click it or press Enter for every file.</p>' : '';
+  return `${legend}<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${escape(group.title)}: ${time ? "each solver's measured time" : "each solver's time relative to Ergodis"} on a log scale">${`<g class="grid">${grid}</g>`}${rows}<text class="axis-caption" x="${R}" y="${H - 6}" text-anchor="end">${time ? 'measured time, log scale' : 'time relative to Ergodis, log scale'} · left is faster</text></svg>${hint}<div class="comparison-tooltip" role="tooltip" hidden></div><div class="comparison-tooltip row-tip" role="tooltip" hidden></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// A row's per-file summary on hover or focus, and its table of every file on
+// click or Enter. The table holds every value the summary shows.
+
+// One ratio notation for axis ticks, summaries and tables: 3.4× above parity, 1/8.2 below.
+const rel = v => v >= 1 ? formatRatio(v) : `1/${formatRatio(1 / v).replace('×', '')}`;
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/** Per-file ratios sorted from most favourable to Ergodis to least, on a log
+ * axis with a hairline at parity. Each file's mark follows its outcome under
+ * the comparison's own rule: filled where Ergodis is faster, a ring where it
+ * is slower, a dash where the two are level. */
+function sparkline(d, colour) {
+  const pts = [...d.points].sort((a, b) => b.v - a.v);
+  if (!pts.length) return '';
+  const W = 290, H = 84, L = 56, R = 6, T = 7, B = 7;
+  const lmax = Math.log10(Math.max(pts[0].v, 1)), lmin = Math.log10(Math.min(pts.at(-1).v, 1)), span = lmax - lmin || 1;
+  const y = v => T + (lmax - Math.log10(v)) / span * (H - T - B);
+  const step = (W - L - R) / pts.length, r = pts.length > 60 ? 1.7 : 2.5;
+  const dots = pts.map((p, i) => {
+    const cx = L + (i + .5) * step, cy = y(p.v);
+    if (p.f.outcome === 'win') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${colour}"/>`;
+    if (p.f.outcome === 'loss') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--c-surface)" stroke="${colour}" stroke-width="1.2"/>`;
+    return `<line class="spark-level" x1="${cx - r - 1}" x2="${cx + r + 1}" y1="${cy}" y2="${cy}" stroke="${colour}"/>`;
+  }).join('');
+  const labels = [[1, 'one'], [pts[0].v, 'end'], [pts.at(-1).v, 'end']].filter(([v], i) => i === 0 || Math.abs(y(v) - y(1)) > 11)
+    .map(([v]) => `<text x="${L - 5}" y="${y(v) + 3.5}" text-anchor="end">${rel(v)}</text>`).join('');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><line class="spark-one" x1="${L}" x2="${W - R}" y1="${y(1)}" y2="${y(1)}"/>${labels}${dots}</svg>`;
+}
+
+const ERGODIS_STATUS = {refused: 'refused', timeout: 'did not finish', finding: 'had a finding', unconfirmed: 'was not confirmed by its checked run',
+  rejected: 'had a certificate rejected', crash: 'crashed', untimed: 'returned no time', 'not run': 'was not run', 'no-check-sat': 'had no query to answer'};
+const ergodisStatus = status => `Ergodis ${ERGODIS_STATUS[status] ?? status}`;
+function rowTip(group, row, style) {
+  const d = distribution(row, false), arm = row.arms.find(a => a.id === d.arm), name = d.name;
+  const outcomes = {win: 0, loss: 0, level: 0};
+  for (const f of row.perFile.files) if (f.outcome in outcomes) outcomes[f.outcome]++;
+  const sorted = d.points.map(p => p.v).sort((a, b) => a - b);
+  const lines = [];
+  // Quartiles of fewer files than the band needs would mislead; list the ratios instead.
+  if (d.band) lines.push(`${plural(d.points.length, 'file')} with a ratio: median ${rel(d.q.p50)}, quartiles ${rel(d.q.p25)} to ${rel(d.q.p75)}, range ${rel(sorted[0])} to ${rel(sorted.at(-1))}.`);
+  else if (sorted.length) lines.push(`${plural(sorted.length, 'file')} with a ratio: ${sorted.map(rel).join(', ')}.`);
+  lines.push(`Ergodis is faster on ${outcomes.win}, slower on ${outcomes.loss} and level on ${outcomes.level}.`);
+  if (d.upper.length) lines.push(`${plural(d.upper.length, 'file')} with only an upper bound: the clock of ${name} reads 0.00 s.`);
+  if (d.lower.length) lines.push(`${plural(d.lower.length, 'file')} with only a lower bound: ${name} reached the ${group.limit} wall-clock limit, so its time is at least about ${group.limit}.`);
+  const off = new Map();
+  for (const f of row.perFile.files) if (!(f.ergodis.ms > 0)) off.set(f.ergodis.status, (off.get(f.ergodis.status) ?? 0) + 1);
+  for (const [status, n] of off) lines.push(`${ergodisStatus(status)} on ${plural(n, 'file')}, not drawn.`);
+  if (d.rivalOff) lines.push(`${name} has no time or bound on ${plural(d.rivalOff, 'file')}, not drawn.`);
+  const spark = sparkline(d, style(arm).colour);
+  const plot = spark ? `<div class="tooltip-input">Each file’s time for ${escape(name)} relative to Ergodis, log scale</div>${spark}<p class="spark-key">Filled: Ergodis faster · ring: ${escape(name)} faster · dash: level, where the round times overlap</p>` : `<div class="tooltip-input">No file has a ratio against ${escape(name)}.</div>`;
+  return `<strong class="tooltip-solver">${escape(row.human)}</strong>${plot}${lines.map(l => `<small>${escape(l)}</small>`).join('')}<small class="spark-hint">Click or press Enter for every file.</small>`;
+}
+
+function fileTable(group, row) {
+  const d = distribution(row, false), name = d.name;
+  const value = new Map([...d.points.map(p => [p.f, ['', p.v]]), ...d.upper.map(p => [p.f, ['≤ ', p.v]]), ...d.lower.map(p => [p.f, ['≥ ~', p.v]])]);
+  const files = [...row.perFile.files].sort((a, b) => (value.get(b)?.[1] ?? -Infinity) - (value.get(a)?.[1] ?? -Infinity) || a.file.localeCompare(b.file));
+  const time = e => e.ms > 0 ? formatMs(e.ms) : e.status === 'below-resolution' ? `reads 0.00 s (at most ${formatMs(e.at_most_ms)})` : e.status === 'timeout' ? `timed out at the ${group.limit} wall-clock limit` : e.status;
+  const result = f => f.outcome === 'win' ? 'Ergodis faster' : f.outcome === 'loss' ? `${name} faster` : f.outcome === 'level' ? 'level' : !(f.ergodis.ms > 0) ? ergodisStatus(f.ergodis.status) : f.rival.status === 'below-resolution' ? 'not ranked: below the clock' : '–';
+  const body = files.map(f => { const v = value.get(f); return `<tr><th scope="row">${escape(f.file)}</th><td class="num">${escape(time(f.ergodis))}</td><td class="num">${escape(time(f.rival))}</td><td class="num">${v ? escape(v[0] + rel(v[1])) : '–'}</td><td>${escape(result(f))}</td></tr>`; }).join('');
+  return `<div class="per-file-head"><h4>Every file: ${escape(row.human)}</h4><button type="button" class="per-file-close">Close</button></div>`
+    + `<p class="axis-note">Ratio: the time of ${escape(name)} divided by Ergodis’s time on the same file, on the clocks the row’s means use. ≤ marks an upper bound. ≥ ~ marks a lower bound that is approximate, because the time limit is on process wall time while the ratios use each solver’s own clock. Sorted from most favourable to Ergodis.</p>`
+    + `<div class="table-scroll per-file-scroll"><table class="bench-table"><thead><tr><th scope="col">File</th><th scope="col" class="num">Ergodis</th><th scope="col" class="num">${escape(name)}</th><th scope="col" class="num">Ratio</th><th scope="col">Result</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function bindRows(chart, group) {
+  const svg = chart.querySelector(':scope > svg'), tip = chart.querySelector('.row-tip'), panel = document.getElementById(`pf-${group.anchor}`);
+  if (!svg || !tip || !panel || !svg.querySelector('.row-hit')) return;
+  const style = styles(group);
+  let hideTimer;
+  const hide = () => { clearTimeout(hideTimer); tip.hidden = true; };
+  const show = (hit, event) => {
+    clearTimeout(hideTimer);
+    if (tip.hidden || tip.dataset.row !== hit.dataset.row) { tip.innerHTML = rowTip(group, group.rows[+hit.dataset.row], style); tip.dataset.row = hit.dataset.row; }
+    tip.hidden = false;
+    const box = hit.getBoundingClientRect();
+    const [left, top] = event?.clientX ? [event.clientX + 16, event.clientY + 16] : [box.left + box.width * .4, box.bottom + 6];
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, left))}px`;
+    tip.style.top = `${Math.max(8, top + tip.offsetHeight > innerHeight - 8 ? (event?.clientY ?? box.top) - tip.offsetHeight - 12 : top)}px`;
+  };
+  // A row's target, from any element drawn in the row: its label, band, dots or the target itself.
+  const rowOf = target => { const row = target.closest?.('[data-row]'); return row && svg.querySelector(`.row-hit[data-row="${row.dataset.row}"]`); };
+  const pointer = event => {
+    if (event.target.closest('.chart-hit')) return hide();
+    const hit = rowOf(event.target);
+    if (hit) show(hit, event); else hide();
+  };
+  const sync = () => {
+    for (const h of svg.querySelectorAll('.row-hit')) {
+      const open = !panel.hidden && panel.dataset.row === h.dataset.row;
+      h.setAttribute('aria-expanded', String(open)); h.setAttribute('aria-controls', panel.id); h.classList.toggle('selected', open);
+    }
+  };
+  const toggle = hit => {
+    if (!panel.hidden && panel.dataset.row === hit.dataset.row) { panel.hidden = true; delete panel.dataset.row; }
+    else { panel.innerHTML = fileTable(group, group.rows[+hit.dataset.row]); panel.hidden = false; panel.dataset.row = hit.dataset.row; }
+    hide(); sync();
+  };
+  svg.addEventListener('pointermove', pointer);
+  svg.addEventListener('pointerover', pointer);
+  svg.addEventListener('pointerleave', () => { hideTimer = setTimeout(hide, 120); });
+  svg.addEventListener('focusin', event => { const hit = event.target.closest('.row-hit'); if (hit) show(hit); else hide(); });
+  svg.addEventListener('focusout', hide);
+  svg.addEventListener('click', event => { if (event.target.closest('.chart-hit')) return; const hit = rowOf(event.target); if (hit) toggle(hit); });
+  svg.addEventListener('keydown', event => {
+    const hit = event.target.closest?.('.row-hit');
+    if (hit && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggle(hit); }
+    if (event.key === 'Escape') hide();
+  });
+  panel.onclick = event => {
+    if (!event.target.closest('.per-file-close')) return;
+    const row = panel.dataset.row;
+    panel.hidden = true; delete panel.dataset.row; sync();
+    chart.querySelector(`.row-hit[data-row="${row}"]`)?.focus();
+  };
+  sync();
 }
 
 function renderTip(el, t) {
@@ -303,7 +515,7 @@ function groupSection(group, twin) {
     return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${cert}${proofLine}${scaleToggle()}<div class="bench-panels${crowded ? ' stacked' : ''}" data-mode="relative">${lines}</div>${method}</article>`;
   }
   const fails = incompleteLine(group.rows, group);
-  return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${proof}<p class="bench-verdict">${groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${unrankedLine(group)}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${method}</article>`;
+  return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${proof}<p class="bench-verdict">${groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${unrankedLine(group)}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${group.rows.some(r => r.perFile) ? `<div class="per-file-panel" id="pf-${escape(group.anchor)}" hidden></div>` : ''}${method}</article>`;
 }
 
 /** Files whose baseline clock reads 0.00 s: counted apart, with their
@@ -319,8 +531,7 @@ function unrankedLine(group) {
 }
 
 function summary(shown) {
-  const panels = shown.flatMap(([g, t]) => [g, t].filter(Boolean)).filter(g => g.tally !== false);
-  const untallied = FAMILIES.filter(f => shown.some(([g]) => g.family === f.id && g.tally === false));
+  const panels = shown.flatMap(([g, t]) => [g, t].filter(Boolean));
   const tally = {win: 0, loss: 0, level: 0, only: 0, behind: 0, none: 0};
   // Families measured both ways get a row per thread setting.
   const SPLIT = new Set(['datalog', 'access']);
@@ -328,7 +539,7 @@ function summary(shown) {
   const rowKey = g => SPLIT.has(g.family) ? `${g.family}:${threaded(g) ? 'threads' : 'one'}` : g.family;
   const rowOrder = FAMILIES.flatMap(f => SPLIT.has(f.id) ? [{id: f.id, f, title: f.title, parent: true}, {id: `${f.id}:one`, f, title: 'One thread', child: true}, {id: `${f.id}:threads`, f, title: 'With threads', child: true}] : [{id: f.id, f, title: f.title}]);
   const byFamily = new Map(rowOrder.map(r => [r.id, {...tally}]));
-  const losses = [], levels = [];
+  const losses = [], levels = [], formulaLevels = new Map();
   const twins = new Map(shown.filter(([, t]) => t).map(([g, t]) => [g, t]));
   // The one-thread Datalog panel's threaded counterpart is its own group, matched by row label.
   const datalogOne = shown.find(([g]) => g.key === 'matched:datalog-z3')?.[0], datalogThreads = shown.find(([g]) => g.key === 'matched:datalog-threads')?.[0];
@@ -343,22 +554,34 @@ function summary(shown) {
     const c = compareRow(twinRow);
     return c.outcome === 'win' ? ` With each engine at its fastest thread count, Ergodis is ${formatRatio(c.ratio)} faster.` : c.outcome === 'loss' ? ` With threads, ${escape(c.best.label)} is still ${formatRatio(c.ratio)} faster.` : c.outcome === 'level' ? ' With threads, the two are level.' : '';
   };
-  for (const g of panels) for (const r of summariseGroup(g).results) {
+  // Formulas the structured SAT examples refuse are listed as one line per family, not one each.
+  const refusedFormulas = new Map();
+  for (const {g, r} of tallyResults(panels)) {
     tally[r.outcome]++; byFamily.get(rowKey(g))[r.outcome]++; if (SPLIT.has(g.family)) byFamily.get(g.family)[r.outcome]++;
-    const where = `${g.title}${g.scaling ? `, ${g.panelTitle.toLowerCase()}` : ''}`;
-    if (r.outcome === 'loss' || r.outcome === 'behind') losses.push({g, r, where});
-    if (r.outcome === 'level') levels.push({g, r, where});
+    const where = g.tally ? FAMILIES.find(f => f.id === g.family).title : `${g.title}${g.scaling ? `, ${g.panelTitle.toLowerCase()}` : ''}`;
+    if (r.refusedFormula) refusedFormulas.set(g, (refusedFormulas.get(g) ?? 0) + 1);
+    else if (r.outcome === 'loss' || r.outcome === 'behind') losses.push({g, r, where});
+    if (r.outcome === 'level') (g.tally ? formulaLevels.set(g, [...(formulaLevels.get(g) ?? []), r]) : levels.push({g, r, where}));
   }
   const total = Object.values(tally).reduce((a, b) => a + b, 0);
   const parts = [`faster on ${tally.win}`, tally.only && `the only solver to finish on ${tally.only}`, tally.level && `level on ${tally.level}`, `slower on ${tally.loss}`, tally.behind && `refused or unfinished on ${tally.behind}`].filter(Boolean);
-  const lead = `<p class="bench-lead">Across ${total} measured comparisons, Ergodis is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.${tally.none ? ` On ${spell(tally.none)}, no solver proved every budget.` : ''} Each input counts once per thread setting.${untallied.length ? ` ${untallied.map(f => f.title).join(' and ')} ${untallied.length === 1 ? 'is' : 'are'} not counted: ${untallied.length === 1 ? 'its' : 'their'} inputs were selected by what Ergodis decides, and ${untallied.length === 1 ? 'that section gives its' : 'those sections give their'} own counts.` : ''}</p>`;
+  const refusedTotal = [...refusedFormulas.values()].reduce((a, b) => a + b, 0);
+  const lead = `<p class="bench-lead">Across ${total} comparisons, Ergodis is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.${tally.none ? ` On ${spell(tally.none)}, no solver proved every budget.` : ''} Each input counts once per thread setting.${refusedTotal ? ` Structured SAT counts each formula once, against the fastest baseline that decided it; ${refusedTotal} of the comparisons are untimed formulas in its collections that its examples do not decide, counted as refused.` : ''}</p>`;
   const rows = rowOrder.map(r => ({...r, t: byFamily.get(r.id)})).filter(({t}) => Object.values(t).some(Boolean));
   // Faster in green, only finisher in big bold green, level in blue, slower in red; zeros muted.
   const cell = (n, kind) => `<td class="num${n ? ` tally-${kind}` : ' tally-zero'}">${n}</td>`;
   const tbl = `<div class="table-scroll"><table class="bench-table bench-tally"><thead><tr><th>Problem family</th><th class="num">Faster</th><th class="num">Only finisher</th><th class="num">Level</th><th class="num">Slower</th>${tally.behind ? '<th class="num">Refused</th>' : ''}</tr></thead><tbody>${rows.map(({f, t, title, child}) => `<tr${child ? ' class="tally-child"' : ''}><td>${child ? escape(title) : `<a href="#family-${f.id}">${escape(title)}</a>`}</td>${cell(t.win, 'win')}${cell(t.only, 'only')}${cell(t.level, 'level')}${cell(t.loss, 'loss')}${tally.behind ? cell(t.behind, 'loss') : ''}</tr>`).join('')}</tbody></table></div>`;
-  const item = ({g, r, where}, text, follow = '') => `<li>${text} ${g.scaling ? 'at' : 'on'} ${escape(r.row.human.charAt(0).toLowerCase() + r.row.human.slice(1))} <a href="#${escape(g.anchor)}">(${escape(where)})</a>.${follow}</li>`;
-  const lossList = losses.length ? `<h3>Where it loses</h3><ul class="bench-losses">${losses.map(x => x.r.outcome === 'behind' ? item(x, `Ergodis ${x.r.ours?.status === 'refused' ? 'refused' : 'did not finish'} while ${escape(x.r.best.label)} took ${formatMs(x.r.best.ms)}`) : item(x, `${escape(x.r.best.label)}${x.r.best.label.includes(',') ? ',' : ''} is ${formatRatio(x.r.ratio)} faster`, withThreads(x.g, x.r.row))).join('')}</ul>` : '';
-  const levelList = levels.length ? `<h3>Level within the measured spread</h3><ul class="bench-losses">${levels.map(x => item(x, `Ergodis and ${escape(x.r.best.label)}: ${formatMs(x.r.ours.ms)} against ${formatMs(x.r.best.ms)}`)).join('')}</ul>` : '';
+  const item = ({g, r, where}, text, follow = '') => `<li>${text} ${g.scaling ? 'at' : 'on'} ${escape(r.row.human.charAt(0).toLowerCase() + r.row.human.slice(1))} <a href="#${escape(g.tally ? `family-${g.family}` : g.anchor)}">(${escape(where)})</a>.${follow}</li>`;
+  const familyLink = g => `<a href="#family-${g.family}">(${escape(FAMILIES.find(f => f.id === g.family).title)})</a>`;
+  const refusedItems = [...refusedFormulas].map(([g, n]) => `<li>The structured SAT examples do not decide ${n} other formulas in the collections they draw from; each counts as refused ${familyLink(g)}.</li>`).join('');
+  // Structured SAT formulas that are level: one line naming them.
+  const formulaLevelItems = [...formulaLevels].map(([g, rs]) => {
+    const wall = rs.every(r => r.clock === 'process wall');
+    const top = Math.max(...rs.flatMap(r => [r.ours.ms, r.best.ms]));
+    return `<li>${spell(rs.length).replace(/^./, c => c.toUpperCase())} structured SAT ${rs.length === 1 ? 'formula is' : 'formulas are'} level${wall ? ` by process wall time, each finishing within ${Math.ceil(top)} ms of launch` : ''}: ${rs.map(r => escape(r.row.human)).join(', ')} ${familyLink(g)}.</li>`;
+  }).join('');
+  const lossList = losses.length || refusedItems ? `<h3>Where it loses</h3><ul class="bench-losses">${refusedItems}${losses.map(x => x.r.outcome === 'behind' ? item(x, `Ergodis ${x.r.ours?.status === 'refused' ? 'refused' : 'did not finish'} while ${escape(x.r.best.label)} took ${formatMs(x.r.best.ms)}`) : item(x, `${escape(x.r.best.label)}${x.r.best.label.includes(',') ? ',' : ''} is ${formatRatio(x.r.ratio)} faster`, withThreads(x.g, x.r.row))).join('')}</ul>` : '';
+  const levelList = levels.length || formulaLevelItems ? `<h3>Level within the measured spread</h3><ul class="bench-losses">${levels.map(x => item(x, `Ergodis and ${escape(x.r.best.label)}: ${formatMs(x.r.ours.ms)} against ${formatMs(x.r.best.ms)}`)).join('')}${formulaLevelItems}</ul>` : '';
   return `<h2>Where Ergodis wins and where it loses</h2>${lead}${proofSummary(panels)}${tbl}${lossList}${levelList}`;
 }
 
@@ -374,7 +597,7 @@ async function main() {
   document.getElementById('summary').innerHTML = shown.length ? summary(shown) : '<h2>Where Ergodis wins and where it loses</h2><p class="bench-loading">Comparison data is unavailable.</p>';
   const families = FAMILIES.filter(f => shown.some(([g]) => g.family === f.id));
   document.getElementById('toc').innerHTML = families.map(f => `<a href="#family-${f.id}">${escape(f.title)}</a>`).join('');
-  document.getElementById('families').innerHTML = families.map(f => `<section class="part bench-family" id="family-${f.id}"><h2>${escape(f.title)}</h2>${FAMILY_INTRO[f.id] ? `<p class="bench-intro">${FAMILY_INTRO[f.id]}</p>` : ''}${shown.filter(([g]) => g.family === f.id).map(([g, t]) => groupSection(g, t)).join('')}</section>`).join('');
+  document.getElementById('families').innerHTML = families.map(f => `<section class="part bench-family" id="family-${f.id}"><h2>${escape(f.title)}</h2>${FAMILY_INTRO[f.id] ? `<p class="bench-intro">${typeof FAMILY_INTRO[f.id] === 'function' ? FAMILY_INTRO[f.id](shown.filter(([g]) => g.family === f.id).map(([g]) => g)) : FAMILY_INTRO[f.id]}</p>` : ''}${shown.filter(([g]) => g.family === f.id).map(([g, t]) => groupSection(g, t)).join('')}</section>`).join('');
 
   const charts = [...document.querySelectorAll('.bench-chart')];
   const draw = () => {
@@ -382,6 +605,7 @@ async function main() {
       const g = byKey.get(el.dataset.key);
       el.innerHTML = dotChart(g, el.clientWidth, el.dataset.mode);
       bindChartTooltips(el, {tooltipFor: () => el.querySelector('.comparison-tooltip'), render: renderTip});
+      bindRows(el, g);
     }
     for (const el of document.querySelectorAll('.bench-panel')) drawScaling(el.querySelector('.bench-plot'), byKey.get(el.dataset.panel), el.closest('.bench-panels')?.dataset.mode);
   };
@@ -401,6 +625,7 @@ async function main() {
     const g = byKey.get(chart.dataset.key);
     chart.innerHTML = dotChart(g, chart.clientWidth, chart.dataset.mode);
     bindChartTooltips(chart, {tooltipFor: () => chart.querySelector('.comparison-tooltip'), render: renderTip});
+    bindRows(chart, g);
   });
   let width = document.getElementById('families').clientWidth, timer;
   new ResizeObserver(() => {

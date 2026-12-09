@@ -200,12 +200,24 @@ function normaliseZ3(data) {
   });
 }
 
+// A row's per-file entries in one shape: each file with Ergodis's and the
+// primary competitor's time (`ms`, or null) and status, the competitor's
+// bound when it has no time (`at_most_ms` below its clock resolution,
+// `at_least_ms` at the time limit), and Ergodis's `outcome` against it by the
+// rule the row's counts use, where that rule ranks one. `arm` names the
+// competitor's arm and `name` the competitor in running text.
+function perFile(entries, arm, key, name) {
+  if (!entries?.length) return undefined;
+  return {arm, name, files: entries.map(e => ({file: e.file, ergodis: e.ergodis, rival: e[key], outcome: e.outcome}))};
+}
+
 // SMT-LIB QF_UFLIA benchmark family groups: decided-file geometric means with
 // 95% confidence intervals, plus PAR-2 across all 659 files (20 s penalty for
 // timeouts and refusals). Z3 at default options is drawn as an unranked reference.
+// Family rows carry every file's times against Z3 with proofs on.
 function normaliseSmt(data) {
   const arm = (id, label, a, reference = false) => ({id, label, status: a?.status ?? 'ok', ms: a?.ms, interval: a?.interval, note: a?.note, reference, checking: a?.checking_ms_separate});
-  const mapRows = rows => (rows ?? []).map(r => ({label: r.label, human: r.label, files: r.files, both: r.both, arms: [
+  const mapRows = rows => (rows ?? []).map(r => ({label: r.label, human: r.label, files: r.files, both: r.both, perFile: perFile(r.per_file, 'z3', 'z3', 'Z3 with proofs on'), arms: [
     arm('ergodis', 'Ergodis', r.ergodis),
     arm('z3', 'Z3, proofs on', r.z3),
     ...(r.z3_default ? [arm('z3_default', 'Z3 at default options', r.z3_default, true)] : []),
@@ -235,17 +247,34 @@ function normaliseSmt(data) {
 // its 10 ms clock, so the row's ratio is the summary's. A collection the
 // baseline decides none of shows Ergodis's median and the baseline's time
 // limit. Files below the clock are not ranked; `unranked` carries their
-// microsecond re-measurement for a sentence beside the chart. The inputs are
-// selected by what Ergodis decides and each collection appears once per
-// baseline, so these groups stay out of the overall tallies (`tally: false`).
+// microsecond re-measurement for a sentence beside the chart. These rows are
+// for display: each collection appears once per baseline, so the tallies
+// count the data's per-formula list instead (`tally`, shared by the three
+// groups and counted once), in which each formula is ranked against its
+// fastest baseline and each formula the examples refuse counts as refused.
+function satTally(data) {
+  const t = data.tally;
+  if (!t) return null;
+  const rivals = (data.baselines ?? []).map(b => ({label: b.label}));
+  const results = t.formulas.map(f => {
+    const row = {label: f.path, human: f.name};
+    if (f.outcome === 'refused') return {row, outcome: 'behind', ours: {status: 'refused'}, best: null, ratio: null, rivals: [], refusedFormula: true};
+    const ours = {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: f.ergodis_ms};
+    const best = f.baseline ? {id: f.baseline, label: f.baseline_label, status: 'ok', ms: f.baseline_ms} : null;
+    const ratio = best && (f.outcome === 'win' || f.outcome === 'loss') ? Math.max(ours.ms, best.ms) / Math.min(ours.ms, best.ms) : null;
+    return {row, outcome: f.outcome, ours, best, ratio, rivals, clock: f.clock};
+  });
+  return {key: 'sat', counts: t.counts, rules: t.rules, results};
+}
 function normaliseSat(data) {
+  const tally = satTally(data);
   return (data.baselines ?? []).map(b => {
     const key = `sat:${b.id}`, m = meta(key);
     return {
-      key, id: key, anchor: anchorOf(key), source: 'sat', ...m, clock: 'sat', statistic: 'mean', interval: null, tally: false,
+      key, id: key, anchor: anchorOf(key), source: 'sat', ...m, clock: 'sat', statistic: 'mean', interval: null, tally,
       note: data.cohort, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
       unranked: {name: b.label.split(' ')[0], files: b.below_resolution, collections: b.below_resolution_collections, resolved: b.resolved?.total},
-      rows: b.rows.map(r => ({label: r.label, human: r.label, files: r.files, arms: [
+      rows: b.rows.map(r => ({label: r.label, human: r.label, files: r.files, perFile: perFile(r.per_file, b.id, 'baseline', b.label), arms: [
         {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: r.ergodis.ms},
         {id: b.id, label: b.label, status: r.baseline.status ?? 'ok', ms: r.baseline.ms},
       ]})),
@@ -297,19 +326,34 @@ export const BENCHMARK_ORDER = [
   'sat:kissat', 'sat:cadical', 'sat:cryptominisat',
 ];
 
+/** The results the tallies count for each group, in order: a group's compared
+ * rows, or the per-formula list it shares with other groups (`tally`), which
+ * is counted with the first group that carries it. */
+export function tallyResults(groups) {
+  const seen = new Set();
+  return groups.flatMap(g => {
+    if (!g.tally) return summariseGroup(g).results.map(r => ({g, r}));
+    if (seen.has(g.tally.key)) return [];
+    seen.add(g.tally.key);
+    return g.tally.results.map(r => ({g, r}));
+  });
+}
+
 /** Outcome counts over every comparison the Benchmarks page counts in its
- * tally (groups marked `tally: false` are left out), and the competitor
- * families measured. */
+ * tally, how many of those are formulas the structured SAT examples do not
+ * decide (untimed, counted as refused), and the competitor families measured. */
 export async function benchmarkTally() {
   const byKey = new Map((await loadComparisons()).map(g => [g.key, g]));
-  const groups = BENCHMARK_ORDER.flatMap(key => [byKey.get(key), byKey.get(`${key}@threads`)]).filter(g => g && g.tally !== false);
+  const groups = BENCHMARK_ORDER.flatMap(key => [byKey.get(key), byKey.get(`${key}@threads`)]).filter(Boolean);
   const tally = {win: 0, loss: 0, level: 0, only: 0, behind: 0, none: 0};
   const rivals = new Set();
-  for (const g of groups) for (const r of summariseGroup(g).results) {
+  let refusedFormulas = 0;
+  for (const {r} of tallyResults(groups)) {
     tally[r.outcome]++;
+    if (r.refusedFormula) refusedFormulas++;
     for (const arm of r.rivals) rivals.add(solverFamily(arm));
   }
-  return {tally, total: Object.values(tally).reduce((a, b) => a + b, 0), rivals: [...rivals]};
+  return {tally, total: Object.values(tally).reduce((a, b) => a + b, 0), refusedFormulas, rivals: [...rivals]};
 }
 
 /** Every comparison as normalised groups, keyed by claim key. */
