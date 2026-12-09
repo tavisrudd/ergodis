@@ -3,7 +3,7 @@
   "capability": "finite.datalog",
   "schema": "finite-boolean-datalog-rules.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "e83a779f354b3838c97da67320a4f53c5b7d93c9478862bacce7009b4badd98e.wasm",
-  "sha256": "e83a779f354b3838c97da67320a4f53c5b7d93c9478862bacce7009b4badd98e",
+  "artifact": "afdae3c13d882938aef2e058410c71a5f151ee07cb267e1595fda26ea83817f9.wasm",
+  "sha256": "afdae3c13d882938aef2e058410c71a5f151ee07cb267e1595fda26ea83817f9",
   "imports": []
 }

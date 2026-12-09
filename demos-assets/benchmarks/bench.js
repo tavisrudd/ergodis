@@ -63,7 +63,7 @@ const CLOCK = {
 function publishedHeader(group) {
   const p = group.published, h = p.ergodisHost, cal = p.calibration;
   const faster = Math.round((1 - cal.median) * 100);
-  const hardware = `Hardware and clocks: Frobenius’s times come from ${escape(list(p.hosts))}, the host the SAT-benchmarks READMEs name; Ergodis’s from ${escape(h.cpu_model)}, CPU ${escape(h.cpu)} at the ${escape(h.governor)} governor. `
+  const hardware = `Hardware and clocks: Frobenius’s times come from ${escape(list(p.hosts))}, the host the SAT-benchmarks READMEs name; Ergodis’s from ${escape(h.cpu_model)}, CPU ${escape(h.cpu)} at the ${escape(h.governor)} governor${group.interim ? `, and on its interim rows from CPU ${escape(group.interim.cpu)}` : ''}. `
     + 'Frobenius’s figure is taken to be its self-reported time, whose coverage is not documented; Ergodis’s is its in-process interval from before the file read to the certificate in memory. '
     + `No host factor is applied. For context, this host runs ${escape(cal.solver)}, the one solver release both hosts use, at a median ${cal.median.toFixed(2)} of its published time on ${cal.runs} published instances, so it takes about ${faster} per cent less time.`;
   return `<p class="bench-clock bench-published-note"><strong>${escape(p.note)}</strong> We cannot run it on this host.</p><p class="bench-clock bench-hardware">${hardware}</p>`;
@@ -141,7 +141,8 @@ const FAMILY_INTRO = {
     const lead = `<p>These groups come from the standard public SMT-LIB 2025 non-incremental QF_UFLIA benchmark set (${d.files} files across ${spell(g.rows.length)} families), rather than inputs chosen for Ergodis. Across the ${both.length} files both solvers decide, Ergodis is ${geo < 9.95 ? `${geo.toFixed(2)}×` : formatRatio(geo)} faster overall by geometric mean and wins ${n('win')}–${z3Wins} head-to-head against Z3 ${escape(d.z3Version ?? '')} with proofs on.</p>`;
     const tbl = `<div class="table-scroll"><table class="bench-table bench-intro-table"><thead><tr><th scope="col">Each file against Z3 with proofs on</th><th scope="col" class="num">Files</th></tr></thead><tbody>${counts.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="num">${v}</td></tr>`).join('')}</tbody></table></div>`;
     const caveats = `<ul><li>All ${d.ergodis} Ergodis certificates were independently verified, with a median check time of 0.019 ms.</li>`
-      + (slower.length ? `<li>Z3 is faster on ${list(slower)} and decides ${refused} ${refusedNames} files that Ergodis refuses because their integers exceed 64 bits.</li>` : '')
+      + `<li>${slower.length ? `Z3 is faster on ${list(slower)} and decides` : 'Z3 decides'} ${refused} ${refusedNames} files that Ergodis refuses because their integers exceed 64 bits.</li>`
+      + (g.interim ? `<li>These counts include the interim ${escape(list(g.interim.families))} times, measured on a shared host as the group's note says.</li>` : '')
       + `<li>Within the ${escape(g.limit)} limit, Ergodis decides ${d.ergodis} of the ${d.files} files, Z3 with proofs on ${d.z3} and Z3 at default options ${d.z3Default}. Z3 at default options is drawn as an unranked reference.</li></ul>`;
     const rows = groups.reduce((s, x) => s + x.rows.length, 0);
     const how = `<details class="more"><summary>How the tally at the top of the page counts this family</summary><p>The tally counts each row of these ${spell(groups.length)} groups once, ${rows} rows in all: each benchmark family by its geometric mean, then each family and the whole set by penalized average runtime. The per-file counts above are not added to it.</p></details>`;
@@ -703,8 +704,22 @@ function groupSection(group, twin) {
     return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${cert}${proofLine}${scaleToggle()}<div class="bench-panels${crowded ? ' stacked' : ''}" data-mode="relative">${lines}</div>${method}</article>`;
   }
   const fails = incompleteLine(group.rows, group);
-  const head = group.published ? publishedHeader(group) : clock;
+  const head = (group.published ? publishedHeader(group) : clock) + interimLine(group);
   return `<article class="bench-group${group.published ? ' bench-published' : ''}" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${head}${proof}<p class="bench-verdict">${group.published ? publishedVerdict(group) : groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${unrankedLine(group)}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${group.rows.some(r => r.perFile) ? `<div class="per-file-panel" id="pf-${escape(group.anchor)}" hidden></div>` : ''}${method}</article>`;
+}
+
+/** The line under a group's title when some of its rows are interim: Ergodis
+ * re-measured alone on a shared host, beside competitor times not re-run. */
+const RIVAL_TIMES = {smt: 'The Z3 times are the recorded ones', sat: 'The baseline times are the recorded ones', frobenius: 'The Frobenius times are the published ones'};
+function interimLine(group) {
+  const i = group.interim;
+  if (!i) return '';
+  const day = t => new Date(String(t).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', {year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'});
+  const families = (i.families ?? []).join(', ');
+  const recorded = group.source === 'frobenius' ? '' : ` from ${day(i.reused.started)}`;
+  const names = (Array.isArray(i.files) ? i.files : []).map(f => f.split('/').pop().replace(/\.xz$/, '').replace(/\.cnf$/, ''));
+  const what = names.length ? `use interim Ergodis times for ${escape(list(names))}, re-measured alone` : 're-measure Ergodis alone';
+  return `<p class="bench-interim"><strong>Interim rows.</strong> Rows marked interim (${escape(families)}) ${what} at revision ${escape(i.ergodis_revision)} on ${day(i.started)}, on a shared host (1-minute load median ${i.load_1m.median.toFixed(1)}), pending a rerun on a quiet host. A busy host is expected to slow Ergodis, so these rows likely understate it. ${RIVAL_TIMES[group.source]}${recorded}, not re-run.</p>`;
 }
 
 /** Files whose baseline clock reads 0.00 s: counted apart, with their

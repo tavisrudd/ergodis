@@ -32,7 +32,7 @@
 .bench-group h3 a:hover { color: var(--c-accent); }
 .bench-group h4 { font-size: var(--c-fs-small); margin: .4rem 0 .2rem; color: var(--c-text); }
 .bench-verdict { margin: .2rem 0; max-width: 46rem; font-size: var(--c-fs-small); }
-.bench-clock, .bench-incomplete, .bench-cert { margin: .15rem 0; max-width: 46rem; font-size: var(--c-fs-meta); color: var(--c-muted); }
+.bench-clock, .bench-incomplete, .bench-cert, .bench-interim { margin: .15rem 0; max-width: 46rem; font-size: var(--c-fs-meta); color: var(--c-muted); }
 .bench-cert { color: var(--c-text-2); }
 .bench-proof { margin: .3rem 0; max-width: 46rem; padding: .3rem .6rem; border-left: 3px solid var(--bx-ergodis); font-size: var(--c-fs-meta); color: var(--c-text-2); }
 .bench-proof-summary { max-width: 46rem; margin: .9rem 0 1rem; padding: .7rem 1rem; border: 1px solid var(--bx-ergodis); border-left-width: 4px; border-radius: 6px; }

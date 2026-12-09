@@ -145,6 +145,7 @@
       }
     },
     {
+      "interim": true,
       "label": "EufLaArithmetic (33 files)",
       "family": "EufLaArithmetic",
       "files": 33,
@@ -152,13 +153,13 @@
       "ergodis_decided": 33,
       "z3_decided": 33,
       "ergodis": {
-        "ms": 129.5074336442221,
-        "median_ms": 142.228241,
+        "ms": 1.7622656854025691,
+        "median_ms": 2.055614,
         "interval": [
-          74.38882007526033,
-          226.4163422110859
+          1.3264265240223507,
+          2.329432602229745
         ],
-        "checking_ms_separate": 35.25069
+        "checking_ms_separate": 6.852432
       },
       "z3": {
         "ms": 11.151007186060358,
@@ -266,11 +267,12 @@
       }
     },
     {
+      "interim": true,
       "label": "EufLaArithmetic (33 files)",
       "family": "EufLaArithmetic",
       "files": 33,
       "ergodis": {
-        "ms": 382.4657
+        "ms": 2.3566
       },
       "z3": {
         "ms": 17.8628
@@ -294,11 +296,12 @@
       }
     },
     {
+      "interim": true,
       "label": "All 659 files",
       "family": "All",
       "files": 659,
       "ergodis": {
-        "ms": 2554.1344
+        "ms": 2535.1001
       },
       "z3": {
         "ms": 1757.9526
@@ -869,39 +872,39 @@
       {"file": "hash_uns_05_20.smt2", "ergodis": {"ms": 0.011682, "status": "decided"}, "z3": {"ms": 0.539755, "status": "decided"}, "z3_default": {"ms": 0.154508, "status": "decided"}, "outcome": "win"}
     ],
     "EufLaArithmetic": [
-      {"file": "hard10.smt2", "ergodis": {"ms": 48.871995, "status": "decided"}, "z3": {"ms": 16.872629, "status": "decided"}, "z3_default": {"ms": 10.883606, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard11.smt2", "ergodis": {"ms": 45.801286, "status": "decided"}, "z3": {"ms": 23.521109, "status": "decided"}, "z3_default": {"ms": 14.998098, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard12.smt2", "ergodis": {"ms": 98.36692, "status": "decided"}, "z3": {"ms": 22.698907, "status": "decided"}, "z3_default": {"ms": 19.436252, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard13.smt2", "ergodis": {"ms": 88.069434, "status": "decided"}, "z3": {"ms": 31.395241, "status": "decided"}, "z3_default": {"ms": 19.46199, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard14.smt2", "ergodis": {"ms": 160.683539, "status": "decided"}, "z3": {"ms": 34.20293, "status": "decided"}, "z3_default": {"ms": 23.377551, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard15.smt2", "ergodis": {"ms": 141.258638, "status": "decided"}, "z3": {"ms": 36.412093, "status": "decided"}, "z3_default": {"ms": 28.34962, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard16.smt2", "ergodis": {"ms": 258.67573, "status": "decided"}, "z3": {"ms": 47.604183, "status": "decided"}, "z3_default": {"ms": 28.261486, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard17.smt2", "ergodis": {"ms": 217.441759, "status": "decided"}, "z3": {"ms": 48.652676, "status": "decided"}, "z3_default": {"ms": 29.122599, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard18.smt2", "ergodis": {"ms": 412.051821, "status": "decided"}, "z3": {"ms": 51.578825, "status": "decided"}, "z3_default": {"ms": 38.758673, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard19.smt2", "ergodis": {"ms": 299.732631, "status": "decided"}, "z3": {"ms": 56.133436, "status": "decided"}, "z3_default": {"ms": 41.176194, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard20.smt2", "ergodis": {"ms": 561.891785, "status": "decided"}, "z3": {"ms": 59.733198, "status": "decided"}, "z3_default": {"ms": 41.448661, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard4.smt2", "ergodis": {"ms": 4.243582, "status": "decided"}, "z3": {"ms": 5.424261, "status": "decided"}, "z3_default": {"ms": 3.983858, "status": "decided"}, "outcome": "win"},
-      {"file": "hard5.smt2", "ergodis": {"ms": 5.243183, "status": "decided"}, "z3": {"ms": 7.847543, "status": "decided"}, "z3_default": {"ms": 5.696397, "status": "decided"}, "outcome": "win"},
-      {"file": "hard6.smt2", "ergodis": {"ms": 11.400578, "status": "decided"}, "z3": {"ms": 8.167398, "status": "decided"}, "z3_default": {"ms": 5.929161, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard7.smt2", "ergodis": {"ms": 13.371699, "status": "decided"}, "z3": {"ms": 10.936795, "status": "decided"}, "z3_default": {"ms": 7.850648, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard8.smt2", "ergodis": {"ms": 30.600782, "status": "decided"}, "z3": {"ms": 13.212674, "status": "decided"}, "z3_default": {"ms": 8.855259, "status": "decided"}, "outcome": "loss"},
-      {"file": "hard9.smt2", "ergodis": {"ms": 30.823506, "status": "decided"}, "z3": {"ms": 18.278656, "status": "decided"}, "z3_default": {"ms": 11.583439, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium10.smt2", "ergodis": {"ms": 142.228241, "status": "decided"}, "z3": {"ms": 4.255354, "status": "decided"}, "z3_default": {"ms": 3.206752, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium11.smt2", "ergodis": {"ms": 203.063302, "status": "decided"}, "z3": {"ms": 4.869177, "status": "decided"}, "z3_default": {"ms": 3.618518, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium12.smt2", "ergodis": {"ms": 271.395573, "status": "decided"}, "z3": {"ms": 5.285853, "status": "decided"}, "z3_default": {"ms": 4.355701, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium13.smt2", "ergodis": {"ms": 416.131793, "status": "decided"}, "z3": {"ms": 5.89657, "status": "decided"}, "z3_default": {"ms": 4.25348, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium14.smt2", "ergodis": {"ms": 538.47698, "status": "decided"}, "z3": {"ms": 6.930615, "status": "decided"}, "z3_default": {"ms": 4.756347, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium15.smt2", "ergodis": {"ms": 716.249534, "status": "decided"}, "z3": {"ms": 7.589061, "status": "decided"}, "z3_default": {"ms": 5.19851, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium16.smt2", "ergodis": {"ms": 883.224121, "status": "decided"}, "z3": {"ms": 8.153653, "status": "decided"}, "z3_default": {"ms": 5.552329, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium17.smt2", "ergodis": {"ms": 1124.889948, "status": "decided"}, "z3": {"ms": 8.7806, "status": "decided"}, "z3_default": {"ms": 6.159319, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium18.smt2", "ergodis": {"ms": 1568.984693, "status": "decided"}, "z3": {"ms": 9.630764, "status": "decided"}, "z3_default": {"ms": 6.498711, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium19.smt2", "ergodis": {"ms": 1786.810084, "status": "decided"}, "z3": {"ms": 10.753293, "status": "decided"}, "z3_default": {"ms": 7.18036, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium20.smt2", "ergodis": {"ms": 2287.162771, "status": "decided"}, "z3": {"ms": 11.65936, "status": "decided"}, "z3_default": {"ms": 7.893378, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium5.smt2", "ergodis": {"ms": 15.154208, "status": "decided"}, "z3": {"ms": 1.654831, "status": "decided"}, "z3_default": {"ms": 1.311832, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium6.smt2", "ergodis": {"ms": 25.516623, "status": "decided"}, "z3": {"ms": 2.046381, "status": "decided"}, "z3_default": {"ms": 1.591183, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium7.smt2", "ergodis": {"ms": 43.765273, "status": "decided"}, "z3": {"ms": 2.453358, "status": "decided"}, "z3_default": {"ms": 1.923642, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium8.smt2", "ergodis": {"ms": 65.031442, "status": "decided"}, "z3": {"ms": 3.005065, "status": "decided"}, "z3_default": {"ms": 2.20191, "status": "decided"}, "outcome": "loss"},
-      {"file": "medium9.smt2", "ergodis": {"ms": 104.753065, "status": "decided"}, "z3": {"ms": 3.834681, "status": "decided"}, "z3_default": {"ms": 2.888439, "status": "decided"}, "outcome": "loss"}
+      {"file": "hard10.smt2", "ergodis": {"ms": 2.330457, "status": "decided"}, "z3": {"ms": 16.872629, "status": "decided"}, "z3_default": {"ms": 10.883606, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard11.smt2", "ergodis": {"ms": 1.825545, "status": "decided"}, "z3": {"ms": 23.521109, "status": "decided"}, "z3_default": {"ms": 14.998098, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard12.smt2", "ergodis": {"ms": 3.161827, "status": "decided"}, "z3": {"ms": 22.698907, "status": "decided"}, "z3_default": {"ms": 19.436252, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard13.smt2", "ergodis": {"ms": 3.606026, "status": "decided"}, "z3": {"ms": 31.395241, "status": "decided"}, "z3_default": {"ms": 19.46199, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard14.smt2", "ergodis": {"ms": 4.067868, "status": "decided"}, "z3": {"ms": 34.20293, "status": "decided"}, "z3_default": {"ms": 23.377551, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard15.smt2", "ergodis": {"ms": 3.156387, "status": "decided"}, "z3": {"ms": 36.412093, "status": "decided"}, "z3_default": {"ms": 28.34962, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard16.smt2", "ergodis": {"ms": 3.688871, "status": "decided"}, "z3": {"ms": 47.604183, "status": "decided"}, "z3_default": {"ms": 28.261486, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard17.smt2", "ergodis": {"ms": 4.211536, "status": "decided"}, "z3": {"ms": 48.652676, "status": "decided"}, "z3_default": {"ms": 29.122599, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard18.smt2", "ergodis": {"ms": 4.657427, "status": "decided"}, "z3": {"ms": 51.578825, "status": "decided"}, "z3_default": {"ms": 38.758673, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard19.smt2", "ergodis": {"ms": 5.097328, "status": "decided"}, "z3": {"ms": 56.133436, "status": "decided"}, "z3_default": {"ms": 41.176194, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard20.smt2", "ergodis": {"ms": 5.633118, "status": "decided"}, "z3": {"ms": 59.733198, "status": "decided"}, "z3_default": {"ms": 41.448661, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard4.smt2", "ergodis": {"ms": 0.369739, "status": "decided"}, "z3": {"ms": 5.424261, "status": "decided"}, "z3_default": {"ms": 3.983858, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard5.smt2", "ergodis": {"ms": 0.462022, "status": "decided"}, "z3": {"ms": 7.847543, "status": "decided"}, "z3_default": {"ms": 5.696397, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard6.smt2", "ergodis": {"ms": 0.605489, "status": "decided"}, "z3": {"ms": 8.167398, "status": "decided"}, "z3_default": {"ms": 5.929161, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard7.smt2", "ergodis": {"ms": 0.767101, "status": "decided"}, "z3": {"ms": 10.936795, "status": "decided"}, "z3_default": {"ms": 7.850648, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard8.smt2", "ergodis": {"ms": 0.988795, "status": "decided"}, "z3": {"ms": 13.212674, "status": "decided"}, "z3_default": {"ms": 8.855259, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "hard9.smt2", "ergodis": {"ms": 1.213915, "status": "decided"}, "z3": {"ms": 18.278656, "status": "decided"}, "z3_default": {"ms": 11.583439, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium10.smt2", "ergodis": {"ms": 1.133935, "status": "decided"}, "z3": {"ms": 4.255354, "status": "decided"}, "z3_default": {"ms": 3.206752, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium11.smt2", "ergodis": {"ms": 1.345129, "status": "decided"}, "z3": {"ms": 4.869177, "status": "decided"}, "z3_default": {"ms": 3.618518, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium12.smt2", "ergodis": {"ms": 1.530786, "status": "decided"}, "z3": {"ms": 5.285853, "status": "decided"}, "z3_default": {"ms": 4.355701, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium13.smt2", "ergodis": {"ms": 1.782625, "status": "decided"}, "z3": {"ms": 5.89657, "status": "decided"}, "z3_default": {"ms": 4.25348, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium14.smt2", "ergodis": {"ms": 2.055614, "status": "decided"}, "z3": {"ms": 6.930615, "status": "decided"}, "z3_default": {"ms": 4.756347, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium15.smt2", "ergodis": {"ms": 2.34259, "status": "decided"}, "z3": {"ms": 7.589061, "status": "decided"}, "z3_default": {"ms": 5.19851, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium16.smt2", "ergodis": {"ms": 2.873099, "status": "decided"}, "z3": {"ms": 8.153653, "status": "decided"}, "z3_default": {"ms": 5.552329, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium17.smt2", "ergodis": {"ms": 3.291299, "status": "decided"}, "z3": {"ms": 8.7806, "status": "decided"}, "z3_default": {"ms": 6.159319, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium18.smt2", "ergodis": {"ms": 3.594064, "status": "decided"}, "z3": {"ms": 9.630764, "status": "decided"}, "z3_default": {"ms": 6.498711, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium19.smt2", "ergodis": {"ms": 4.174146, "status": "decided"}, "z3": {"ms": 10.753293, "status": "decided"}, "z3_default": {"ms": 7.18036, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium20.smt2", "ergodis": {"ms": 4.582898, "status": "decided"}, "z3": {"ms": 11.65936, "status": "decided"}, "z3_default": {"ms": 7.893378, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium5.smt2", "ergodis": {"ms": 0.368828, "status": "decided"}, "z3": {"ms": 1.654831, "status": "decided"}, "z3_default": {"ms": 1.311832, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium6.smt2", "ergodis": {"ms": 0.484524, "status": "decided"}, "z3": {"ms": 2.046381, "status": "decided"}, "z3_default": {"ms": 1.591183, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium7.smt2", "ergodis": {"ms": 0.604217, "status": "decided"}, "z3": {"ms": 2.453358, "status": "decided"}, "z3_default": {"ms": 1.923642, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium8.smt2", "ergodis": {"ms": 0.766018, "status": "decided"}, "z3": {"ms": 3.005065, "status": "decided"}, "z3_default": {"ms": 2.20191, "status": "decided"}, "interim": true, "outcome": "win"},
+      {"file": "medium9.smt2", "ergodis": {"ms": 0.993272, "status": "decided"}, "z3": {"ms": 3.834681, "status": "decided"}, "z3_default": {"ms": 2.888439, "status": "decided"}, "interim": true, "outcome": "win"}
     ],
     "Certora": [
       {"file": "11775_ad46e5b8db4748c51973_42_QF_UFLIA.smt2", "ergodis": {"ms": null, "status": "refused"}, "z3": {"ms": 574.499067, "status": "decided"}, "z3_default": {"ms": 384.882677, "status": "decided"}, "outcome": "loss"},
@@ -981,5 +984,29 @@
       {"file": "940_590f27b1c3c800d3243e_32_QF_UFLIA.smt2", "ergodis": {"ms": null, "status": "refused"}, "z3": {"ms": null, "status": "timeout", "at_least_ms": 10000.0}, "z3_default": {"ms": null, "status": "timeout", "at_least_ms": 10000.0}},
       {"file": "940_590f27b1c3c800d3243e_33_QF_UFLIA.smt2", "ergodis": {"ms": null, "status": "refused"}, "z3": {"ms": null, "status": "timeout", "at_least_ms": 10000.0}, "z3_default": {"ms": null, "status": "timeout", "at_least_ms": 10000.0}}
     ]
+  },
+  "interim": {
+    "evidence": "evidence/smtlib-qf-uflia-ergodis-interim-2026-12-09.raw.jsonl",
+    "raw_sha256": "9b48a777f6c49e5d432339ee7fdcfae65101522728acb521e264f856c6932315",
+    "ergodis_revision": "53dc0968",
+    "ergodis_sha256": "2e22deaeb34da3fb7a8c04d80a2bcadb19cde4ec41cd35da293288343d39f3a6",
+    "started": "2026-12-09T15:32:41-0700",
+    "host": "CPU 1 (AMD Ryzen AI 9 HX 370 w/ Radeon 890M, max 5157895 kHz, governor performance)",
+    "load_1m": {
+      "median": 8.501953125,
+      "min": 8.501953125,
+      "max": 8.501953125
+    },
+    "files": 33,
+    "families": [
+      "EufLaArithmetic"
+    ],
+    "dense_boundary": true,
+    "reused": {
+      "file": "smtlib-qf-uflia-z3-2026-12-07.raw.jsonl",
+      "raw_sha256": "17f9fc8521557a659e47b151af472ac70163e2ea971fa61c0628854e5cbe637b",
+      "ergodis_revision": "85750c4a",
+      "started": "2026-12-07T14:32:05-0700"
+    }
   }
 }

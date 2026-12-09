@@ -212,6 +212,15 @@ function normaliseZ3(data) {
 // rule the row's counts use, where that rule ranks one. `arm` names the
 // competitor's arm and `name` the competitor in running text. `penalty_ms`,
 // on penalized-average (PAR-2) rows, is the value an undecided file counts at.
+// Rows re-measured for Ergodis only on a shared host, pending a quiet-host
+// rerun, carry `interim` in the data; their visitor label says so right after
+// the row's name, where a long label is not cut off, and the group carries the
+// data's `interim` record for the line under its title.
+function interimLabel(label, interim) {
+  if (!interim) return label;
+  const m = /^([^ (]+)( \(.*)?$/.exec(label);
+  return m ? `${m[1]}, interim${m[2] ?? ''}` : `${label}, interim`;
+}
 function perFile(entries, arm, key, name, extra = {}) {
   if (!entries?.length) return undefined;
   return {arm, name, ...extra, files: entries.map(e => ({file: e.file, ergodis: e.ergodis, rival: e[key], outcome: e.outcome}))};
@@ -229,7 +238,7 @@ function normaliseSmt(data) {
   const familyFiles = r => r.both > 0 ? perFile(files[r.family], 'z3', 'z3', 'Z3 with proofs on') : undefined;
   const par2Files = r => perFile(r.family === 'All' ? Object.values(files).flat() : files[r.family], 'z3', 'z3', 'Z3 with proofs on',
     {penalty_ms: data.par2_penalty_ms, limit_ms: data.limit_s * 1000});
-  const mapRows = (rows, filesOf) => (rows ?? []).map(r => ({label: r.label, human: r.label, family: r.family, files: r.files, both: r.both, z3Decided: r.z3_decided, perFile: filesOf(r), arms: [
+  const mapRows = (rows, filesOf) => (rows ?? []).map(r => ({label: r.label, human: interimLabel(r.label, r.interim), interim: Boolean(r.interim), family: r.family, files: r.files, both: r.both, z3Decided: r.z3_decided, perFile: filesOf(r), arms: [
     arm('ergodis', 'Ergodis', r.ergodis),
     arm('z3', 'Z3, proofs on', r.z3),
     ...(r.z3_default ? [arm('z3_default', 'Z3 at default options', r.z3_default, true)] : []),
@@ -239,7 +248,7 @@ function normaliseSmt(data) {
     const key = 'smt:qf-uflia', m = meta(key);
     groups.push({
       key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'mean', interval: '95% confidence interval',
-      note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
+      note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`, interim: data.interim ?? null,
       decided: {files: data.files, ergodis: data.ergodis_decided, z3: data.z3_proofs_decided, z3Default: data.z3_default_decided, z3Version: /\d+\.\d+\.\d+/.exec(data.z3_version ?? '')?.[0]},
       rows: mapRows(data.rows, familyFiles),
     });
@@ -248,7 +257,7 @@ function normaliseSmt(data) {
     const key = 'smt:qf-uflia-par2', m = meta(key);
     groups.push({
       key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'PAR-2', interval: null,
-      note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
+      note: data.note, interim: data.interim ?? null, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
       rows: mapRows(data.par2_rows, par2Files),
     });
   }
@@ -270,7 +279,7 @@ function satTally(data) {
   if (!t) return null;
   const rivals = (data.baselines ?? []).map(b => ({label: b.label}));
   const results = t.formulas.map(f => {
-    const row = {label: f.path, human: f.name};
+    const row = {label: f.path, human: interimLabel(f.name, f.interim)};
     if (f.outcome === 'refused') return {row, outcome: 'behind', ours: {status: 'refused'}, best: null, ratio: null, rivals: [], refusedFormula: true};
     const ours = {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: f.ergodis_ms};
     const best = f.baseline ? {id: f.baseline, label: f.baseline_label, status: 'ok', ms: f.baseline_ms} : null;
@@ -284,12 +293,12 @@ function normaliseSat(data) {
   return (data.baselines ?? []).map(b => {
     const key = `sat:${b.id}`, m = meta(key);
     return {
-      key, id: key, anchor: anchorOf(key), source: 'sat', ...m, clock: 'sat', statistic: 'mean', interval: null, tally,
+      key, id: key, anchor: anchorOf(key), source: 'sat', ...m, clock: 'sat', statistic: 'mean', interval: null, tally, interim: data.interim ?? null,
       note: data.cohort, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
       cohort: {files: data.files, decided: data.ergodis_decided, limit: data.limit_s},
       baseline: {label: b.label, decided: b.decided, faster: b.ergodis_faster, slower: b.baseline_faster, below: b.below_resolution},
       unranked: {name: b.label.split(' ')[0], files: b.below_resolution, collections: b.below_resolution_collections, resolved: b.resolved?.total, byCollection: b.resolved?.rows ?? []},
-      rows: b.rows.map(r => ({label: r.label, human: r.label, files: r.files, perFile: perFile(r.per_file, b.id, 'baseline', b.label), arms: [
+      rows: b.rows.map(r => ({label: r.label, human: interimLabel(r.label, r.interim), interim: Boolean(r.interim), files: r.files, perFile: perFile(r.per_file, b.id, 'baseline', b.label), arms: [
         {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: r.ergodis.ms},
         {id: b.id, label: b.label, status: r.baseline.status ?? 'ok', ms: r.baseline.ms},
       ]})),
@@ -310,11 +319,11 @@ function normaliseFrobenius(data) {
   const rival = f => f.frobenius_ms > 0 ? {ms: f.frobenius_ms, status: 'published'}
     : {ms: null, status: 'timeout', at_least_ms: f.frobenius_at_least_ms};
   return [{
-    key, id: key, anchor: anchorOf(key), source: 'frobenius', ...m, clock: 'published', statistic: 'mean', interval: null, excluded: true,
+    key, id: key, anchor: anchorOf(key), source: 'frobenius', ...m, clock: 'published', statistic: 'mean', interval: null, excluded: true, interim: data.interim ?? null,
     published: {note: data.note, hosts: data.published_hosts, ergodisHost: data.ergodis_host, clocks: data.clocks, calibration: data.calibration,
       clockBias: data.clock_bias, version: data.version, nearOne: data.near_one,
       total: data.total, withoutCell: data.rows.filter(r => !r.published).map(r => ({collection: r.collection, formulas: r.formulas}))},
-    rows: data.rows.filter(r => r.published > 0).map(r => ({label: r.collection, human: r.collection, files: r.published,
+    rows: data.rows.filter(r => r.published > 0).map(r => ({label: r.collection, human: interimLabel(r.collection, r.interim), interim: Boolean(r.interim), files: r.published,
       perFile: {arm: 'frobenius', name: 'Frobenius (published)', files: r.per_file.filter(f => f.status !== 'no per-instance cell' && f.status !== 'other bytes only')
         .map(f => ({file: f.file, ergodis: {ms: f.ergodis_ms, status: 'decided'}, rival: rival(f)}))},
       arms: [
