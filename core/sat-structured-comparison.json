@@ -1,0 +1,592 @@
+{
+ "schema": "sat-compare-page.v1",
+ "evidence": "evidence/sat-structured-2026-12-09.raw.jsonl",
+ "raw_sha256": "069af76e1d81aba3618bb073afa78880c42c75e5d08e678d7b1e13944c2c6e70",
+ "ergodis_revision": "f2ff4164",
+ "files": 71,
+ "ergodis_decided": 71,
+ "rounds": 3,
+ "limit_s": 300.0,
+ "host": "CPU 3 (AMD Ryzen AI 9 HX 370 w/ Radeon 890M, max 5157895 kHz, governor performance)",
+ "label": "no dense form; clock stops before JSON output",
+ "cohort": "The cohort is the set of inputs the two Ergodis examples decide, so decided counts and PAR-2 describe this selection, not a neutral suite.",
+ "resolve_clock": {
+  "solver": "process CPU time (user plus system) of the solver process from the kernel's resource record, microsecond resolution; the solver is launched directly on the measured CPU, so the time covers program loading, dynamic linking, parsing, solving and exit",
+  "floor": "the same measurement on a one-clause satisfiable input (p cnf 1 1, clause 1), alternated with the file each round: the startup floor",
+  "above_floor": "per file, the median over rounds of the file run minus the floor run of the same round",
+  "note": "Most of each solver time here is process startup, shown by the startup floor column, rather than solving, so treat these times with caution. The Ergodis column is its in-process wall-clock interval and the solver columns are process CPU time from launch: they measure different intervals, so no ratio is given and these files stay out of the ranking and the family ratios"
+ },
+ "baselines": [
+  {
+   "id": "kissat",
+   "label": "Kissat 4.0.4",
+   "version": "4.0.4",
+   "decided": 60,
+   "timeouts": 11,
+   "excluded": 0,
+   "both": 60,
+   "ratio": 5933.803888834689,
+   "ratio_files": 36,
+   "below_resolution": 24,
+   "ergodis_faster": 47,
+   "baseline_faster": 0,
+   "tied": 0,
+   "ergodis_par2_s": 0.00029458278873239433,
+   "par2_s": 104.78042253521127,
+   "proofs": {
+    "verified": 51,
+    "unchecked": 1
+   },
+   "rows": [
+    {
+     "label": "aloul-dac02-bench (9 files; time limit on 4)",
+     "family": "aloul-dac02-bench",
+     "files": 9,
+     "ratio": 30056.09177599486,
+     "ergodis": {
+      "ms": 0.06463750592097045
+     },
+     "baseline": {
+      "ms": 1942.7508101320984
+     }
+    },
+    {
+     "label": "dense-solver-public (1 file)",
+     "family": "dense-solver-public",
+     "files": 1,
+     "ratio": 1689231.5406794546,
+     "ergodis": {
+      "ms": 0.11167800000000006
+     },
+     "baseline": {
+      "ms": 188650.00000000006
+     }
+    },
+    {
+     "label": "dense-solver-synthetic-php (2 files, time limit on all)",
+     "family": "dense-solver-synthetic-php",
+     "files": 2,
+     "ratio": null,
+     "ergodis": {
+      "ms": 1.4833414999999999
+     },
+     "baseline": {
+      "status": "timeout"
+     }
+    },
+    {
+     "label": "f2-frobenius-circulants (5 files; 1 more below the 10 ms clock)",
+     "family": "f2-frobenius-circulants",
+     "files": 5,
+     "ratio": 1147.0026369240138,
+     "ergodis": {
+      "ms": 1.0650147516958035
+     },
+     "baseline": {
+      "ms": 1221.5747285580615
+     }
+    },
+    {
+     "label": "pretolani-pret (4 files; 4 more below the 10 ms clock)",
+     "family": "pretolani-pret",
+     "files": 4,
+     "ratio": 230.8244038308185,
+     "ergodis": {
+      "ms": 0.043322975534811486
+     },
+     "baseline": {
+      "ms": 10.000000000000004
+     }
+    },
+    {
+     "label": "shortcut-tier1-php (5 files)",
+     "family": "shortcut-tier1-php",
+     "files": 5,
+     "ratio": 13630.52683132029,
+     "ergodis": {
+      "ms": 0.039559606450243125
+     },
+     "baseline": {
+      "ms": 539.2182771565109
+     }
+    },
+    {
+     "label": "shortcut-tier1-tseitin (3 files; 5 more below the 10 ms clock, time limit on 1)",
+     "family": "shortcut-tier1-tseitin",
+     "files": 3,
+     "ratio": 6549.961318277343,
+     "ergodis": {
+      "ms": 0.05469382870790108
+     },
+     "baseline": {
+      "ms": 358.24246238523887
+     }
+    },
+    {
+     "label": "tseitin-expanders (2 files; time limit on 2)",
+     "family": "tseitin-expanders",
+     "files": 2,
+     "ratio": 163.38877895055015,
+     "ergodis": {
+      "ms": 0.13685566364239363
+     },
+     "baseline": {
+      "ms": 22.360679774997898
+     }
+    },
+    {
+     "label": "vlsat-2 (7 files; time limit on 2)",
+     "family": "vlsat-2",
+     "files": 7,
+     "ratio": 10040.344173317631,
+     "ergodis": {
+      "ms": 0.3530427822535364
+     },
+     "baseline": {
+      "ms": 3544.671041731139
+     }
+    }
+   ],
+   "below_resolution_collections": [
+    "satlib-dimacs-dubois",
+    "satlib-dimacs-phole"
+   ],
+   "resolved": {
+    "total": {
+     "files": 24,
+     "missing": 0,
+     "ergodis_median_us": 37,
+     "cpu_median_us": 533,
+     "floor_median_us": 441,
+     "above_floor_median_us": 94
+    },
+    "rows": [
+     {
+      "family": "f2-frobenius-circulants",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 69,
+      "cpu_median_us": 1309,
+      "floor_median_us": 470,
+      "above_floor_median_us": 856
+     },
+     {
+      "family": "pretolani-pret",
+      "files": 4,
+      "missing": 0,
+      "ergodis_median_us": 60,
+      "cpu_median_us": 3624,
+      "floor_median_us": 496,
+      "above_floor_median_us": 3130
+     },
+     {
+      "family": "satlib-dimacs-dubois",
+      "files": 13,
+      "missing": 0,
+      "ergodis_median_us": 26,
+      "cpu_median_us": 530,
+      "floor_median_us": 439,
+      "above_floor_median_us": 91
+     },
+     {
+      "family": "satlib-dimacs-phole",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 18,
+      "cpu_median_us": 2793,
+      "floor_median_us": 478,
+      "above_floor_median_us": 2320
+     },
+     {
+      "family": "shortcut-tier1-tseitin",
+      "files": 5,
+      "missing": 0,
+      "ergodis_median_us": 44,
+      "cpu_median_us": 535,
+      "floor_median_us": 447,
+      "above_floor_median_us": 99
+     }
+    ]
+   }
+  },
+  {
+   "id": "cadical",
+   "label": "CaDiCaL 3.0.0",
+   "version": "3.0.0",
+   "decided": 56,
+   "timeouts": 15,
+   "excluded": 0,
+   "both": 56,
+   "ratio": 5047.373155844367,
+   "ratio_files": 31,
+   "below_resolution": 25,
+   "ergodis_faster": 46,
+   "baseline_faster": 0,
+   "tied": 0,
+   "ergodis_par2_s": 0.00029458278873239433,
+   "par2_s": 137.45070422535213,
+   "proofs": {
+    "verified": 47,
+    "unchecked": 1
+   },
+   "rows": [
+    {
+     "label": "aloul-dac02-bench (8 files; time limit on 5)",
+     "family": "aloul-dac02-bench",
+     "files": 8,
+     "ratio": 6042.833583171671,
+     "ergodis": {
+      "ms": 0.06130767851959278
+     },
+     "baseline": {
+      "ms": 370.47209866448765
+     }
+    },
+    {
+     "label": "dense-solver-public (1 file, time limit on all)",
+     "family": "dense-solver-public",
+     "files": 1,
+     "ratio": null,
+     "ergodis": {
+      "ms": 0.111678
+     },
+     "baseline": {
+      "status": "timeout"
+     }
+    },
+    {
+     "label": "dense-solver-synthetic-php (2 files, time limit on all)",
+     "family": "dense-solver-synthetic-php",
+     "files": 2,
+     "ratio": null,
+     "ergodis": {
+      "ms": 1.4833414999999999
+     },
+     "baseline": {
+      "status": "timeout"
+     }
+    },
+    {
+     "label": "f2-frobenius-circulants (4 files; 1 more below the 10 ms clock, time limit on 1)",
+     "family": "f2-frobenius-circulants",
+     "files": 4,
+     "ratio": 6581.395630615576,
+     "ergodis": {
+      "ms": 0.7710284634387884
+     },
+     "baseline": {
+      "ms": 5074.443360356286
+     }
+    },
+    {
+     "label": "pretolani-pret (4 files; 4 more below the 10 ms clock)",
+     "family": "pretolani-pret",
+     "files": 4,
+     "ratio": 517.9628735308675,
+     "ergodis": {
+      "ms": 0.060432307412473914
+     },
+     "baseline": {
+      "ms": 31.301691601465745
+     }
+    },
+    {
+     "label": "shortcut-tier1-php (4 files; 1 more below the 10 ms clock)",
+     "family": "shortcut-tier1-php",
+     "files": 4,
+     "ratio": 1191.0685322103027,
+     "ergodis": {
+      "ms": 0.04196231084708304
+     },
+     "baseline": {
+      "ms": 49.97998798878768
+     }
+    },
+    {
+     "label": "shortcut-tier1-tseitin (3 files; 5 more below the 10 ms clock, time limit on 1)",
+     "family": "shortcut-tier1-tseitin",
+     "files": 3,
+     "ratio": 15411.417200283493,
+     "ergodis": {
+      "ms": 0.05469382870790108
+     },
+     "baseline": {
+      "ms": 842.9094124983071
+     }
+    },
+    {
+     "label": "tseitin-expanders (2 files; time limit on 2)",
+     "family": "tseitin-expanders",
+     "files": 2,
+     "ratio": 1028.1815823303232,
+     "ergodis": {
+      "ms": 0.13685566364239363
+     },
+     "baseline": {
+      "ms": 140.7124727947029
+     }
+    },
+    {
+     "label": "vlsat-2 (6 files; time limit on 3)",
+     "family": "vlsat-2",
+     "files": 6,
+     "ratio": 38654.81883305,
+     "ergodis": {
+      "ms": 0.29676705389743835
+     },
+     "baseline": {
+      "ms": 11471.476704023455
+     }
+    }
+   ],
+   "below_resolution_collections": [
+    "satlib-dimacs-dubois",
+    "satlib-dimacs-phole"
+   ],
+   "resolved": {
+    "total": {
+     "files": 25,
+     "missing": 0,
+     "ergodis_median_us": 34,
+     "cpu_median_us": 850,
+     "floor_median_us": 664,
+     "above_floor_median_us": 183
+    },
+    "rows": [
+     {
+      "family": "f2-frobenius-circulants",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 69,
+      "cpu_median_us": 1923,
+      "floor_median_us": 721,
+      "above_floor_median_us": 1199
+     },
+     {
+      "family": "pretolani-pret",
+      "files": 4,
+      "missing": 0,
+      "ergodis_median_us": 43,
+      "cpu_median_us": 4326,
+      "floor_median_us": 728,
+      "above_floor_median_us": 3604
+     },
+     {
+      "family": "satlib-dimacs-dubois",
+      "files": 13,
+      "missing": 0,
+      "ergodis_median_us": 26,
+      "cpu_median_us": 829,
+      "floor_median_us": 660,
+      "above_floor_median_us": 165
+     },
+     {
+      "family": "satlib-dimacs-phole",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 18,
+      "cpu_median_us": 2060,
+      "floor_median_us": 705,
+      "above_floor_median_us": 1358
+     },
+     {
+      "family": "shortcut-tier1-php",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 31,
+      "cpu_median_us": 4525,
+      "floor_median_us": 716,
+      "above_floor_median_us": 3804
+     },
+     {
+      "family": "shortcut-tier1-tseitin",
+      "files": 5,
+      "missing": 0,
+      "ergodis_median_us": 44,
+      "cpu_median_us": 824,
+      "floor_median_us": 662,
+      "above_floor_median_us": 167
+     }
+    ]
+   }
+  },
+  {
+   "id": "cryptominisat",
+   "label": "CryptoMiniSat 5.11.21",
+   "version": "5.11.21",
+   "decided": 57,
+   "timeouts": 14,
+   "excluded": 0,
+   "both": 57,
+   "ratio": 13313.314359933895,
+   "ratio_files": 29,
+   "below_resolution": 28,
+   "ergodis_faster": 43,
+   "baseline_faster": 0,
+   "tied": 0,
+   "ergodis_par2_s": 0.00029458278873239433,
+   "par2_s": 126.67633802816901,
+   "proofs": null,
+   "rows": [
+    {
+     "label": "aloul-dac02-bench (12 files; time limit on 1)",
+     "family": "aloul-dac02-bench",
+     "files": 12,
+     "ratio": 63715.1715381661,
+     "ergodis": {
+      "ms": 0.09240292634474435
+     },
+     "baseline": {
+      "ms": 5887.46830268392
+     }
+    },
+    {
+     "label": "dense-solver-public (1 file)",
+     "family": "dense-solver-public",
+     "files": 1,
+     "ratio": 5730.76165404108,
+     "ergodis": {
+      "ms": 0.11167800000000006
+     },
+     "baseline": {
+      "ms": 640.0
+     }
+    },
+    {
+     "label": "dense-solver-synthetic-php (2 files, time limit on all)",
+     "family": "dense-solver-synthetic-php",
+     "files": 2,
+     "ratio": null,
+     "ergodis": {
+      "ms": 1.4833414999999999
+     },
+     "baseline": {
+      "status": "timeout"
+     }
+    },
+    {
+     "label": "f2-frobenius-circulants (4 files; 1 more below the 10 ms clock, time limit on 1)",
+     "family": "f2-frobenius-circulants",
+     "files": 4,
+     "ratio": 1017.5958075739261,
+     "ergodis": {
+      "ms": 0.7023690202502044
+     },
+     "baseline": {
+      "ms": 714.727770376414
+     }
+    },
+    {
+     "label": "shortcut-tier1-php (4 files; time limit on 1)",
+     "family": "shortcut-tier1-php",
+     "files": 4,
+     "ratio": 54799.32271767967,
+     "ergodis": {
+      "ms": 0.03752147759656644
+     },
+     "baseline": {
+      "ms": 2056.151559658435
+     }
+    },
+    {
+     "label": "shortcut-tier1-tseitin (4 files; 5 more below the 10 ms clock)",
+     "family": "shortcut-tier1-tseitin",
+     "files": 4,
+     "ratio": 2581.0108105808067,
+     "ergodis": {
+      "ms": 0.06858780320625264
+     },
+     "baseline": {
+      "ms": 177.02586154932683
+     }
+    },
+    {
+     "label": "tseitin-expanders (4 files)",
+     "family": "tseitin-expanders",
+     "files": 4,
+     "ratio": 2458.4018537459337,
+     "ergodis": {
+      "ms": 0.1386880643356484
+     },
+     "baseline": {
+      "ms": 340.9509944551935
+     }
+    },
+    {
+     "label": "vlsat-2 (9 files, time limit on all)",
+     "family": "vlsat-2",
+     "files": 9,
+     "ratio": null,
+     "ergodis": {
+      "ms": 0.28335699999999997
+     },
+     "baseline": {
+      "status": "timeout"
+     }
+    }
+   ],
+   "below_resolution_collections": [
+    "pretolani-pret",
+    "satlib-dimacs-dubois",
+    "satlib-dimacs-phole"
+   ],
+   "resolved": {
+    "total": {
+     "files": 28,
+     "missing": 0,
+     "ergodis_median_us": 41,
+     "cpu_median_us": 1393,
+     "floor_median_us": 976,
+     "above_floor_median_us": 416
+    },
+    "rows": [
+     {
+      "family": "f2-frobenius-circulants",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 69,
+      "cpu_median_us": 1434,
+      "floor_median_us": 987,
+      "above_floor_median_us": 447
+     },
+     {
+      "family": "pretolani-pret",
+      "files": 8,
+      "missing": 0,
+      "ergodis_median_us": 52,
+      "cpu_median_us": 2568,
+      "floor_median_us": 1012,
+      "above_floor_median_us": 1557
+     },
+     {
+      "family": "satlib-dimacs-dubois",
+      "files": 13,
+      "missing": 0,
+      "ergodis_median_us": 26,
+      "cpu_median_us": 1304,
+      "floor_median_us": 967,
+      "above_floor_median_us": 335
+     },
+     {
+      "family": "satlib-dimacs-phole",
+      "files": 1,
+      "missing": 0,
+      "ergodis_median_us": 18,
+      "cpu_median_us": 2813,
+      "floor_median_us": 995,
+      "above_floor_median_us": 1811
+     },
+     {
+      "family": "shortcut-tier1-tseitin",
+      "files": 5,
+      "missing": 0,
+      "ergodis_median_us": 44,
+      "cpu_median_us": 1104,
+      "floor_median_us": 962,
+      "above_floor_median_us": 151
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -32,16 +32,21 @@ const METHOD = {
   'matched:access-complete-proofs': 'Times come from seven rounds after loading. Ergodis time includes building a complete proof of every answer; the other engines return the answers only. Soufflé is compiled ahead of time. Independent checking is not included.',
   'access:access': 'Ergodis is drawn twice: once for answers only, and once with a complete proof of every answer. The fastest measured thread count is kept for each engine: Ergodis, Soufflé and DuckDB each tried 1 to 12 threads, with Soufflé as a serial build on one thread and a build compiled with -j above that. Times are medians with observed ranges.',
   'smt:qf-uflia': 'Every file of the SMT-LIB 2025 non-incremental QF_UFLIA set (659 files in six families), three rotated rounds per file on one pinned CPU whose hyperthread sibling is idle, 10 s wall limit. Ergodis solves to an in-memory answer and certificate (independent checking timed separately, all 577 accepted in median 0.019 ms); dense binary SMT output is not yet implemented. Z3 4.16.0 runs with proofs on as the ranked comparator and at default options as an unranked reference. Times are geometric means over files both Ergodis and Z3 with proofs decide, with 95% bootstrap confidence intervals; Ergodis refuses all 76 Certora files before search because their integer literals exceed 64 bits.',
+  'sat:kissat': 'Every distinct parity and clique formula that the two Ergodis examples decide in the SAT-benchmarks and sat-shortcut-challenge collections at pinned revisions: 71 formulas in 11 collections, three rotated rounds per file on one pinned CPU, 300 s wall limit, baselines at default options. Ergodis is timed inside its process from before the file read to the complete certificate in memory; there is no dense SAT certificate form, so its clock stops before JSON output. Each baseline reports its own process CPU time from process start, parsing included, to 10 ms. Times are geometric means over the files both decide whose baseline reading is not 0.00 s; where the baseline decides none of a collection, the Ergodis time is its median. Every Ergodis certificate was accepted: parity refutations by the core verifier, not independently; satisfying assignments clause by clause; and cliques by an independent replay. drat-trim verified 51 of Kissat\u2019s 52 UNSAT proofs and rejected none; one ran past its 600 s check limit.',
+  'sat:cadical': 'Every distinct parity and clique formula that the two Ergodis examples decide in the SAT-benchmarks and sat-shortcut-challenge collections at pinned revisions: 71 formulas in 11 collections, three rotated rounds per file on one pinned CPU, 300 s wall limit, baselines at default options. Ergodis is timed inside its process from before the file read to the complete certificate in memory; there is no dense SAT certificate form, so its clock stops before JSON output. Each baseline reports its own process CPU time from process start, parsing included, to 10 ms. Times are geometric means over the files both decide whose baseline reading is not 0.00 s; where the baseline decides none of a collection, the Ergodis time is its median. Every Ergodis certificate was accepted: parity refutations by the core verifier, not independently; satisfying assignments clause by clause; and cliques by an independent replay. drat-trim verified 47 of CaDiCaL\u2019s 48 UNSAT proofs and rejected none; one ran past its 600 s check limit.',
+  'sat:cryptominisat': 'Every distinct parity and clique formula that the two Ergodis examples decide in the SAT-benchmarks and sat-shortcut-challenge collections at pinned revisions: 71 formulas in 11 collections, three rotated rounds per file on one pinned CPU, 300 s wall limit, baselines at default options. Ergodis is timed inside its process from before the file read to the complete certificate in memory; there is no dense SAT certificate form, so its clock stops before JSON output. Each baseline reports its own process CPU time from process start, parsing included, to 10 ms. Times are geometric means over the files both decide whose baseline reading is not 0.00 s; where the baseline decides none of a collection, the Ergodis time is its median. Every Ergodis certificate was accepted: parity refutations by the core verifier, not independently; satisfying assignments clause by clause; and cliques by an independent replay. CryptoMiniSat writes FRAT proofs, which the pinned package set cannot check, so its UNSAT answers are checked for agreement with the declared answer and the other solvers only.',
   'smt:qf-uflia-par2': 'Penalized average runtime (PAR-2) across all 659 files of the same SMT-LIB 2025 QF_UFLIA run, counting every undecided or refused file as 20 s (twice the 10 s limit). This reflects both solve speed and coverage, including the 76 refused Certora files and five wisas timeouts on Ergodis.',
 };
 // Groups whose clock is not the page's boundary.
 const CLOCK = {
   process: 'Timed from process start to exit, including reading the input and writing the answer.',
+  sat: 'No dense form; clock stops before JSON output. Ergodis is timed inside its process from before the file read; each baseline reports its own process CPU time from process start.',
 };
 const FAMILY_INTRO = {
   datalog: 'These groups use positive Datalog: recursive rules without negation or aggregation, evaluated over generated graphs. Every engine returns the same answer. Only Ergodis also returns a certificate for the whole answer, which an independent checker accepts at every size; the other engines return the answer alone.',
   access: 'Only Ergodis can also return a complete proof of who can reach each system; where its time includes that proof, the group says so.',
   budgets: 'One preparation answers all 16 budgets of a schedule; a solver without it solves each budget in turn.',
+  sat: 'Two core examples decide parity and clique formulas with a certificate. These groups cover the 71 distinct formulas they decide in two public collections, against Kissat 4.0.4, CaDiCaL 3.0.0 and CryptoMiniSat 5.11.21. The cohort is the set of inputs the two Ergodis examples decide, so decided counts describe this selection, not a neutral suite. Ergodis decides all 71 within 300 s; Kissat decides 60, CaDiCaL 56 and CryptoMiniSat 57. Ergodis is faster on 47, 46 and 43 files, counting those the baseline did not decide, and no baseline is faster on any of these ranked files. The comparison says nothing about the 24, 25 and 28 files below each baseline\u2019s 10 ms clock; timed from process launch to exit, Kissat\u2019s process finishes before the Ergodis process on one of them, dubois100 (2.06 ms against 2.20 ms). Because the inputs were selected by what Ergodis decides, these groups are not counted in the tally at the top of the page. Ergodis has no general CNF search: on general CNF, including random 3-SAT, the examples refuse the input and these solvers are the tools to use.',
   smt: 'These groups come from the standard public SMT-LIB 2025 non-incremental QF_UFLIA benchmark set (659 files across six families), rather than inputs chosen for Ergodis. Across the 577 files both solvers decide, Ergodis is 1.38× faster overall by geometric mean and wins 344–254 head-to-head against Z3 4.16.0 with proofs on, with all 577 certificates independently verified (median check 0.019 ms). Z3 is faster on EufLaArithmetic and decides 24 Certora files that Ergodis refuses because their integers exceed 64 bits.',
 };
 // Groups whose Ergodis time includes work the other solvers do not do: what
@@ -83,7 +88,7 @@ function proofSummary(panels) {
     <p>The solvers compared here return an answer. Ergodis can also return a certificate with it: a record of how each answer was derived, or why no better one exists, that an independent checker accepts without trusting Ergodis. Without one, a missing row or a claimed optimum has to be taken on trust.</p>
     ${total ? `<p>In ${total} comparisons, Ergodis’s timed work includes building a proof or checking its own answer. Even so, it is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.</p>` : ''}
     ${built.all ? `<p>In the positive Datalog scaling charts, the certificate is built outside the timed region. With its construction time added, one-thread Ergodis is still faster than the fastest one-thread competitor at ${built.win === built.all ? `all ${built.all}` : `${built.win} of ${built.all}`} sizes.</p>` : ''}
-    <p>Checking a certificate is the reader’s cost, not the solver’s, so it is reported separately under each group.</p></div>`;
+    <p>Checking a certificate is the reader’s cost, not the solver’s, so it is reported separately under each group. In the structured SAT groups, parity refutations are checked by the core verifier, not independently; only the clique replays there and the baselines’ DRAT proof checks are independent.</p></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +281,7 @@ function drawScaling(el, group, mode = 'relative') {
 // ---------------------------------------------------------------------------
 
 function groupSection(group, twin) {
-  const clock = group.clock === 'process' ? `<p class="bench-clock">${CLOCK.process}</p>` : '';
+  const clock = CLOCK[group.clock] ? `<p class="bench-clock">${CLOCK[group.clock]}</p>` : '';
   const proof = PROOF[group.key] ? `<p class="bench-proof">Ergodis's time includes extra work: it also ${escape(PROOF[group.key])}. The other solvers return the answer alone.</p>` : '';
   const method = `<details class="more"><summary>Method and every time</summary><p>${escape(METHOD[group.key] ?? '')}</p>${[group, twin].filter(Boolean).map(g => `${twin ? `<h4>${escape(g.panelTitle)}</h4>` : ''}${table(g)}`).join('')}</details>`;
   if (group.scaling) {
@@ -298,11 +303,24 @@ function groupSection(group, twin) {
     return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${cert}${proofLine}${scaleToggle()}<div class="bench-panels${crowded ? ' stacked' : ''}" data-mode="relative">${lines}</div>${method}</article>`;
   }
   const fails = incompleteLine(group.rows, group);
-  return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${proof}<p class="bench-verdict">${groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${method}</article>`;
+  return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${proof}<p class="bench-verdict">${groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${unrankedLine(group)}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${method}</article>`;
+}
+
+/** Files whose baseline clock reads 0.00 s: counted apart, with their
+ * microsecond re-measurement and no ratio. */
+function unrankedLine(group) {
+  const u = group.unranked;
+  if (!u?.files) return '';
+  const where = u.collections.length ? `, including every decided file of ${u.collections.join(', ')}` : '';
+  const r = u.resolved;
+  const us = v => `${Math.round(v).toLocaleString('en-US')} µs`;
+  const measured = r?.files ? ` Re-measured at microsecond resolution, ${u.name} took a median ${us(r.cpu_median_us)} of process CPU time against a startup floor of ${us(r.floor_median_us)} (${us(r.above_floor_median_us)} above it), and Ergodis ${us(r.ergodis_median_us)} inside its process. These sit near the solvers\u2019 startup floors of about 0.4 to 1 ms and should be read with caution: on most of these files most of the solver time is startup, while on the Pretolani and pigeonhole files the solvers do measurable work above the floor. The two clocks measure different intervals, so no ratio is given.` : '';
+  return `<p class="bench-incomplete">On ${spell(u.files)} more files${where}, ${escape(u.name)}’s clock reads 0.00 s, below its 10 ms resolution, so they are not ranked.${escape(measured)}</p>`;
 }
 
 function summary(shown) {
-  const panels = shown.flatMap(([g, t]) => [g, t].filter(Boolean));
+  const panels = shown.flatMap(([g, t]) => [g, t].filter(Boolean)).filter(g => g.tally !== false);
+  const untallied = FAMILIES.filter(f => shown.some(([g]) => g.family === f.id && g.tally === false));
   const tally = {win: 0, loss: 0, level: 0, only: 0, behind: 0, none: 0};
   // Families measured both ways get a row per thread setting.
   const SPLIT = new Set(['datalog', 'access']);
@@ -333,7 +351,7 @@ function summary(shown) {
   }
   const total = Object.values(tally).reduce((a, b) => a + b, 0);
   const parts = [`faster on ${tally.win}`, tally.only && `the only solver to finish on ${tally.only}`, tally.level && `level on ${tally.level}`, `slower on ${tally.loss}`, tally.behind && `refused or unfinished on ${tally.behind}`].filter(Boolean);
-  const lead = `<p class="bench-lead">Across ${total} measured comparisons, Ergodis is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.${tally.none ? ` On ${spell(tally.none)}, no solver proved every budget.` : ''} Each input counts once per thread setting.</p>`;
+  const lead = `<p class="bench-lead">Across ${total} measured comparisons, Ergodis is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.${tally.none ? ` On ${spell(tally.none)}, no solver proved every budget.` : ''} Each input counts once per thread setting.${untallied.length ? ` ${untallied.map(f => f.title).join(' and ')} ${untallied.length === 1 ? 'is' : 'are'} not counted: ${untallied.length === 1 ? 'its' : 'their'} inputs were selected by what Ergodis decides, and ${untallied.length === 1 ? 'that section gives its' : 'those sections give their'} own counts.` : ''}</p>`;
   const rows = rowOrder.map(r => ({...r, t: byFamily.get(r.id)})).filter(({t}) => Object.values(t).some(Boolean));
   // Faster in green, only finisher in big bold green, level in blue, slower in red; zeros muted.
   const cell = (n, kind) => `<td class="num${n ? ` tally-${kind}` : ' tally-zero'}">${n}</td>`;

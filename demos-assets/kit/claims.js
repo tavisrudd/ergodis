@@ -20,6 +20,9 @@
 //                   block states the one-thread and best-thread-count results.
 //   access:access   /core/access-operation-comparison.json, the access audit
 //                   scaling with operation timings; rows as for datalog.
+//   sat:BASELINE    /core/sat-structured-comparison.json, BASELINE one of
+//                   `kissat`, `cadical`, `cryptominisat`; data-row is a
+//                   collection label.
 //
 // The same normalised groups drive the Benchmarks page, which imports
 // loadComparisons(), compareRow() and summariseGroup() from this module.
@@ -61,6 +64,9 @@ const GROUPS = {
   'datalog:access': {family: 'access', title: 'Access audit as the organisation grows, timed from process start', problem: 'who can reach each system through nested groups', clock: 'process'},
   'access:access': {family: 'access', title: 'Access audit as the organisation grows', problem: 'who can reach each system through nested groups'},
   'smt:qf-uflia': {family: 'smt', title: 'SMT-LIB QF_UFLIA against Z3, by benchmark family', problem: 'every file of the SMT-LIB 2025 QF_UFLIA set, decided with a checked certificate', unit: 'families'},
+  'sat:kissat': {family: 'sat', title: 'Structured SAT against Kissat 4.0.4, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
+  'sat:cadical': {family: 'sat', title: 'Structured SAT against CaDiCaL 3.0.0, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
+  'sat:cryptominisat': {family: 'sat', title: 'Structured SAT against CryptoMiniSat 5.11.21, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
   'smt:qf-uflia-par2': {family: 'smt', title: 'SMT-LIB QF_UFLIA penalized average runtime (PAR-2), all 659 files', problem: 'penalized average runtime across all 659 SMT-LIB 2025 QF_UFLIA files, counting every timeout or refusal as 20 s', unit: 'rows'},
 };
 
@@ -71,6 +77,7 @@ export const FAMILIES = [
   {id: 'datalog', title: 'Positive Datalog over graphs'},
   {id: 'access', title: 'Access audit'},
   {id: 'smt', title: 'SMT-LIB formulas'},
+  {id: 'sat', title: 'Structured SAT formulas'},
 ];
 
 const Z3_SLUGS = {'Applications, one cold query': 'applications-cold', 'Applications, eight queries per process': 'applications-batch', 'Repeated and graded choices, one cold query': 'weighted-choices'};
@@ -120,7 +127,7 @@ export function humanArm(label) {
 /** The solver family an arm belongs to, for one-line summaries. */
 export function solverFamily(arm) {
   const l = arm.label.replace(/^(?:Python|C\+\+)\s+/i, '');
-  for (const name of ['Ergodis', 'CP-SAT', 'Z3', 'Soufflé', 'DuckDB', 'HiGHS', 'CryptoMiniSat', 'TypeDB']) if (l.startsWith(name)) return name;
+  for (const name of ['Ergodis', 'CP-SAT', 'Z3', 'Soufflé', 'DuckDB', 'HiGHS', 'CryptoMiniSat', 'Kissat', 'CaDiCaL', 'TypeDB']) if (l.startsWith(name)) return name;
   if (/max-flow/i.test(l)) return 'OR-Tools max-flow';
   if (/C search/.test(l)) return 'C search';
   return l;
@@ -223,6 +230,29 @@ function normaliseSmt(data) {
   return groups;
 }
 
+// Structured SAT, one group per baseline: a row per collection with the
+// geometric means over the files both decide whose baseline reading is above
+// its 10 ms clock, so the row's ratio is the summary's. A collection the
+// baseline decides none of shows Ergodis's median and the baseline's time
+// limit. Files below the clock are not ranked; `unranked` carries their
+// microsecond re-measurement for a sentence beside the chart. The inputs are
+// selected by what Ergodis decides and each collection appears once per
+// baseline, so these groups stay out of the overall tallies (`tally: false`).
+function normaliseSat(data) {
+  return (data.baselines ?? []).map(b => {
+    const key = `sat:${b.id}`, m = meta(key);
+    return {
+      key, id: key, anchor: anchorOf(key), source: 'sat', ...m, clock: 'sat', statistic: 'mean', interval: null, tally: false,
+      note: data.cohort, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
+      unranked: {name: b.label.split(' ')[0], files: b.below_resolution, collections: b.below_resolution_collections, resolved: b.resolved?.total},
+      rows: b.rows.map(r => ({label: r.label, human: r.label, files: r.files, arms: [
+        {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: r.ergodis.ms},
+        {id: b.id, label: b.label, status: r.baseline.status ?? 'ok', ms: r.baseline.ms},
+      ]})),
+    };
+  });
+}
+
 const SCALING_ARMS = {
   one: {ergodis: 'Ergodis', souffle_1: 'Soufflé 2.5, one thread', duckdb_1: 'DuckDB, one thread', z3: 'Z3 Datalog, one thread', lower_bound: 'Hand-written C search, one thread', ergodis_proof: 'Ergodis with complete proofs'},
   best: {ergodis_n: 'Ergodis', souffle_n: 'Soufflé 2.5', duckdb_n: 'DuckDB', ergodis_proof_n: 'Ergodis with complete proofs'},
@@ -264,13 +294,15 @@ export const BENCHMARK_ORDER = [
   'matched:datalog-z3', 'matched:datalog-threads', 'datalog:blast', 'datalog:blast_mid', 'datalog:closure',
   'matched:access-complete-proofs', 'access:access',
   'smt:qf-uflia', 'smt:qf-uflia-par2',
+  'sat:kissat', 'sat:cadical', 'sat:cryptominisat',
 ];
 
-/** Outcome counts over every comparison the Benchmarks page shows, and the
- * competitor families measured. */
+/** Outcome counts over every comparison the Benchmarks page counts in its
+ * tally (groups marked `tally: false` are left out), and the competitor
+ * families measured. */
 export async function benchmarkTally() {
   const byKey = new Map((await loadComparisons()).map(g => [g.key, g]));
-  const groups = BENCHMARK_ORDER.flatMap(key => [byKey.get(key), byKey.get(`${key}@threads`)]).filter(Boolean);
+  const groups = BENCHMARK_ORDER.flatMap(key => [byKey.get(key), byKey.get(`${key}@threads`)]).filter(g => g && g.tally !== false);
   const tally = {win: 0, loss: 0, level: 0, only: 0, behind: 0, none: 0};
   const rivals = new Set();
   for (const g of groups) for (const r of summariseGroup(g).results) {
@@ -288,6 +320,7 @@ export async function loadComparisons() {
     ['datalog-scaling.json', d => scalingGroups(d, 'datalog', 'mean')],
     ['access-operation-comparison.json', d => scalingGroups(d, 'access', 'median')],
     ['smtlib-z3-comparison.json', normaliseSmt],
+    ['sat-structured-comparison.json', normaliseSat],
   ];
   const settled = await Promise.allSettled(sources.map(([name, fn]) => fetchJson(name).then(fn)));
   const groups = [];
@@ -392,7 +425,7 @@ export function groupVerdict(group) {
   const s = summariseGroup(group);
   const n = group.rows.length;
   const plural = group.unit ?? 'inputs';
-  const singular = plural === 'families' ? 'family' : plural === 'rows' ? 'row' : 'input';
+  const singular = plural === 'families' ? 'family' : plural === 'collections' ? 'collection' : plural === 'rows' ? 'row' : 'input';
   const parts = [];
   if (s.wins.length) parts.push(`faster on ${s.wins.length === n ? (n === 1 ? `the ${singular}` : `all ${spell(n)} ${plural}`) : `${spell(s.wins.length)}`} (${ratioRange(s.winRange)})`);
   if (s.only.length) parts.push(`the only finisher on ${spell(s.only.length)}`);
