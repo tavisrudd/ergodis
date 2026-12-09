@@ -23,6 +23,9 @@
 //   sat:BASELINE    /core/sat-structured-comparison.json, BASELINE one of
 //                   `kissat`, `cadical`, `cryptominisat`; data-row is a
 //                   collection label.
+//   frobenius:published  /core/sat-frobenius-published.json: Ergodis on this
+//                   host beside Frobenius's published times from another
+//                   host. Shown on the Benchmarks page, never tallied.
 //
 // The same normalised groups drive the Benchmarks page, which imports
 // loadComparisons(), compareRow() and summariseGroup() from this module.
@@ -67,6 +70,7 @@ const GROUPS = {
   'sat:kissat': {family: 'sat', title: 'Structured SAT against Kissat 4.0.4, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
   'sat:cadical': {family: 'sat', title: 'Structured SAT against CaDiCaL 3.0.0, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
   'sat:cryptominisat': {family: 'sat', title: 'Structured SAT against CryptoMiniSat 5.11.21, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
+  'frobenius:published': {family: 'sat-published', title: 'Structured SAT against Frobenius’s published times, by collection', problem: 'parity and clique formulas the Ergodis examples decide, beside the times published for Frobenius on another host', unit: 'collections'},
   'smt:qf-uflia-par2': {family: 'smt', title: 'SMT-LIB QF_UFLIA penalized average runtime (PAR-2), all 659 files', problem: 'penalized average runtime across all 659 SMT-LIB 2025 QF_UFLIA files, counting every timeout or refusal as 20 s', unit: 'rows'},
 };
 
@@ -78,6 +82,7 @@ export const FAMILIES = [
   {id: 'access', title: 'Access audit'},
   {id: 'smt', title: 'SMT-LIB formulas'},
   {id: 'sat', title: 'Structured SAT formulas'},
+  {id: 'sat-published', title: 'Structured SAT against published Frobenius times'},
 ];
 
 const Z3_SLUGS = {'Applications, one cold query': 'applications-cold', 'Applications, eight queries per process': 'applications-batch', 'Repeated and graded choices, one cold query': 'weighted-choices'};
@@ -205,19 +210,26 @@ function normaliseZ3(data) {
 // bound when it has no time (`at_most_ms` below its clock resolution,
 // `at_least_ms` at the time limit), and Ergodis's `outcome` against it by the
 // rule the row's counts use, where that rule ranks one. `arm` names the
-// competitor's arm and `name` the competitor in running text.
-function perFile(entries, arm, key, name) {
+// competitor's arm and `name` the competitor in running text. `penalty_ms`,
+// on penalized-average (PAR-2) rows, is the value an undecided file counts at.
+function perFile(entries, arm, key, name, extra = {}) {
   if (!entries?.length) return undefined;
-  return {arm, name, files: entries.map(e => ({file: e.file, ergodis: e.ergodis, rival: e[key], outcome: e.outcome}))};
+  return {arm, name, ...extra, files: entries.map(e => ({file: e.file, ergodis: e.ergodis, rival: e[key], outcome: e.outcome}))};
 }
 
 // SMT-LIB QF_UFLIA benchmark family groups: decided-file geometric means with
 // 95% confidence intervals, plus PAR-2 across all 659 files (20 s penalty for
 // timeouts and refusals). Z3 at default options is drawn as an unranked reference.
-// Family rows carry every file's times against Z3 with proofs on.
+// The data lists every file once per family (`per_file`); family rows with
+// a ratio and every PAR-2 row read it against Z3 with proofs on, the total
+// PAR-2 row over all families.
 function normaliseSmt(data) {
   const arm = (id, label, a, reference = false) => ({id, label, status: a?.status ?? 'ok', ms: a?.ms, interval: a?.interval, note: a?.note, reference, checking: a?.checking_ms_separate});
-  const mapRows = rows => (rows ?? []).map(r => ({label: r.label, human: r.label, family: r.family, files: r.files, both: r.both, z3Decided: r.z3_decided, perFile: perFile(r.per_file, 'z3', 'z3', 'Z3 with proofs on'), arms: [
+  const files = data.per_file ?? {};
+  const familyFiles = r => r.both > 0 ? perFile(files[r.family], 'z3', 'z3', 'Z3 with proofs on') : undefined;
+  const par2Files = r => perFile(r.family === 'All' ? Object.values(files).flat() : files[r.family], 'z3', 'z3', 'Z3 with proofs on',
+    {penalty_ms: data.par2_penalty_ms, limit_ms: data.limit_s * 1000});
+  const mapRows = (rows, filesOf) => (rows ?? []).map(r => ({label: r.label, human: r.label, family: r.family, files: r.files, both: r.both, z3Decided: r.z3_decided, perFile: filesOf(r), arms: [
     arm('ergodis', 'Ergodis', r.ergodis),
     arm('z3', 'Z3, proofs on', r.z3),
     ...(r.z3_default ? [arm('z3_default', 'Z3 at default options', r.z3_default, true)] : []),
@@ -229,7 +241,7 @@ function normaliseSmt(data) {
       key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'mean', interval: '95% confidence interval',
       note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
       decided: {files: data.files, ergodis: data.ergodis_decided, z3: data.z3_proofs_decided, z3Default: data.z3_default_decided, z3Version: /\d+\.\d+\.\d+/.exec(data.z3_version ?? '')?.[0]},
-      rows: mapRows(data.rows),
+      rows: mapRows(data.rows, familyFiles),
     });
   }
   if (data.par2_rows?.length) {
@@ -237,7 +249,7 @@ function normaliseSmt(data) {
     groups.push({
       key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'PAR-2', interval: null,
       note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
-      rows: mapRows(data.par2_rows),
+      rows: mapRows(data.par2_rows, par2Files),
     });
   }
   return groups;
@@ -285,6 +297,33 @@ function normaliseSat(data) {
   });
 }
 
+// Structured SAT beside Frobenius's published times. Frobenius is not
+// available to us, so its times are the ones the SAT-benchmarks repository
+// publishes, from another host and on its own self-reported clock. One group,
+// a row per collection with a published time: Ergodis and Frobenius at their
+// geometric means over those files, so the row's ratio is the mean of the
+// per-file ratios, and every file's two times. The Frobenius arm is a
+// reference, never a competitor, and the group is `excluded` from the tallies.
+export const PUBLISHED_FROBENIUS = 'Frobenius (published, other host)';
+function normaliseFrobenius(data) {
+  const key = 'frobenius:published', m = meta(key);
+  const rival = f => f.frobenius_ms > 0 ? {ms: f.frobenius_ms, status: 'published'}
+    : {ms: null, status: 'timeout', at_least_ms: f.frobenius_at_least_ms};
+  return [{
+    key, id: key, anchor: anchorOf(key), source: 'frobenius', ...m, clock: 'published', statistic: 'mean', interval: null, excluded: true,
+    published: {note: data.note, hosts: data.published_hosts, ergodisHost: data.ergodis_host, clocks: data.clocks, calibration: data.calibration,
+      clockBias: data.clock_bias, version: data.version, nearOne: data.near_one,
+      total: data.total, withoutCell: data.rows.filter(r => !r.published).map(r => ({collection: r.collection, formulas: r.formulas}))},
+    rows: data.rows.filter(r => r.published > 0).map(r => ({label: r.collection, human: r.collection, files: r.published,
+      perFile: {arm: 'frobenius', name: 'Frobenius (published)', files: r.per_file.filter(f => f.status !== 'no per-instance cell' && f.status !== 'other bytes only')
+        .map(f => ({file: f.file, ergodis: {ms: f.ergodis_ms, status: 'decided'}, rival: rival(f)}))},
+      arms: [
+        {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: r.ergodis_geomean_ms},
+        {id: 'frobenius', label: PUBLISHED_FROBENIUS, status: 'ok', ms: r.frobenius_geomean_ms, reference: true, published: true},
+      ]})),
+  }];
+}
+
 const SCALING_ARMS = {
   one: {ergodis: 'Ergodis', souffle_1: 'Soufflé 2.5, one thread', duckdb_1: 'DuckDB, one thread', z3: 'Z3 Datalog, one thread', lower_bound: 'Hand-written C search, one thread', ergodis_proof: 'Ergodis with complete proofs'},
   best: {ergodis_n: 'Ergodis', souffle_n: 'Soufflé 2.5', duckdb_n: 'DuckDB', ergodis_proof_n: 'Ergodis with complete proofs'},
@@ -327,14 +366,16 @@ export const BENCHMARK_ORDER = [
   'matched:access-complete-proofs', 'access:access',
   'smt:qf-uflia', 'smt:qf-uflia-par2',
   'sat:kissat', 'sat:cadical', 'sat:cryptominisat',
+  'frobenius:published',
 ];
 
 /** The results the tallies count for each group, in order: a group's compared
  * rows, or the per-formula list it shares with other groups (`tally`), which
- * is counted with the first group that carries it. */
+ * is counted with the first group that carries it. An `excluded` group, such
+ * as published times from another host, counts nothing. */
 export function tallyResults(groups) {
   const seen = new Set();
-  return groups.flatMap(g => {
+  return groups.filter(g => !g.excluded).flatMap(g => {
     if (!g.tally) return summariseGroup(g).results.map(r => ({g, r}));
     if (seen.has(g.tally.key)) return [];
     seen.add(g.tally.key);
@@ -368,6 +409,7 @@ export async function loadComparisons() {
     ['access-operation-comparison.json', d => scalingGroups(d, 'access', 'median')],
     ['smtlib-z3-comparison.json', normaliseSmt],
     ['sat-structured-comparison.json', normaliseSat],
+    ['sat-frobenius-published.json', normaliseFrobenius],
   ];
   const settled = await Promise.allSettled(sources.map(([name, fn]) => fetchJson(name).then(fn)));
   const groups = [];

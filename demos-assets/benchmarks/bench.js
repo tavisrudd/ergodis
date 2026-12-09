@@ -47,6 +47,10 @@ const METHOD = {
   'sat:kissat': [...SAT_METHOD, 'drat-trim verified 51 of Kissat\u2019s 52 UNSAT proofs and rejected none; one ran past its 600 s check limit.'],
   'sat:cadical': [...SAT_METHOD, 'drat-trim verified 47 of CaDiCaL\u2019s 48 UNSAT proofs and rejected none; one ran past its 600 s check limit.'],
   'sat:cryptominisat': [...SAT_METHOD, 'CryptoMiniSat writes FRAT proofs, which the pinned package set cannot check, so its UNSAT answers are checked for agreement with the declared answer and the other solvers only.'],
+  'frobenius:published': [
+    'The formulas and Ergodis times are those of the structured SAT comparison on this host. Each formula is matched to the Frobenius cells published for its file, or for a file the comparison records as the same formula; where several collections publish one, the cell for identical bytes is used and the others are kept in the evidence.',
+    'The Frobenius times are the single-core CNF column of each collection README at the pinned SAT-benchmarks revision, one core per run on the published host. Collection marks are geometric means over the formulas with a published time.',
+  ],
   'smt:qf-uflia-par2': 'Penalized average runtime (PAR-2) across all 659 files of the same SMT-LIB 2025 QF_UFLIA run, counting every undecided or refused file as 20 s (twice the 10 s limit). This reflects both solve speed and coverage, including the 76 refused Certora files and five wisas timeouts on Ergodis.',
 };
 // Groups whose clock is not the page's boundary.
@@ -54,6 +58,26 @@ const CLOCK = {
   process: 'Timed from process start to exit, including reading the input and writing the answer.',
   sat: 'No dense form; clock stops before JSON output. Ergodis is timed inside its process from before the file read; each baseline reports its own process CPU time from process start.',
 };
+// The visible header of a group of published times from another host: why
+// the times are published ones, then the hosts and clocks.
+function publishedHeader(group) {
+  const p = group.published, h = p.ergodisHost, cal = p.calibration;
+  const faster = Math.round((1 - cal.median) * 100);
+  const hardware = `Hardware and clocks: Frobenius’s times come from ${escape(list(p.hosts))}, the host the SAT-benchmarks READMEs name; Ergodis’s from ${escape(h.cpu_model)}, CPU ${escape(h.cpu)} at the ${escape(h.governor)} governor. `
+    + 'Frobenius’s figure is taken to be its self-reported time, whose coverage is not documented; Ergodis’s is its in-process interval from before the file read to the certificate in memory. '
+    + `No host factor is applied. For context, this host runs ${escape(cal.solver)}, the one solver release both hosts use, at a median ${cal.median.toFixed(2)} of its published time on ${cal.runs} published instances, so it takes about ${faster} per cent less time.`;
+  return `<p class="bench-clock bench-published-note"><strong>${escape(p.note)}</strong> We cannot run it on this host.</p><p class="bench-clock bench-hardware">${hardware}</p>`;
+}
+// Published times are not ranked: a sentence on where each side's time is lower.
+function publishedVerdict(group) {
+  const files = group.rows.flatMap(r => r.perFile.files.filter(f => f.rival.ms > 0).map(f => ({...f, ratio: f.rival.ms / f.ergodis.ms})));
+  const lower = files.filter(f => f.ratio < 1).sort((a, b) => a.ratio - b.ratio), rest = files.filter(f => f.ratio >= 1).map(f => f.ratio);
+  const lead = lower.length
+    ? `Frobenius’s published time is lower on ${spell(lower.length)} of the ${files.length} formulas with one, ${list(lower.map(f => `${escape(f.file)} (${formatRatio(1 / f.ratio)})`))}`
+    : `Frobenius’s published time is lower on none of the ${files.length} formulas with one`;
+  const others = rest.length ? `; on the other ${rest.length}, the Ergodis time is lower by ${formatRatio(Math.min(...rest))} to ${formatRatio(Math.max(...rest))}` : '';
+  return `${lead}${others}. These are not ranked: the hosts and clocks differ.`;
+}
 const FAMILY_INTRO = {
   datalog: 'These groups use positive Datalog: recursive rules without negation or aggregation, evaluated over generated graphs. Every engine returns the same answer. Only Ergodis also returns a certificate for the whole answer, which an independent checker accepts at every size; the other engines return the answer alone.',
   access: 'Only Ergodis can also return a complete proof of who can reach each system; where its time includes that proof, the group says so.',
@@ -78,6 +102,25 @@ const FAMILY_INTRO = {
     const rules = t ? [t.rules.count, t.rules.self_reported, t.rules.process_wall, t.rules.refused].filter(Boolean) : [];
     const counted = c ? `<details class="more"><summary>How the tally at the top of the page counts this family</summary><p>Of the ${c.win + c.only + c.level + c.loss + c.refused} formulas, Ergodis is faster on ${c.win}, the only solver to decide ${c.only}, level on ${c.level} and slower on ${c.loss || 'none'}; the other ${c.refused} count as refused.</p><ul>${rules.map(r => `<li>${escape(r)}</li>`).join('')}</ul></details>` : '';
     return `${lead}${tbl}${caveats}${counted}`;
+  },
+  'sat-published': groups => {
+    const g = groups.find(x => x.published);
+    if (!g) return '';
+    const p = g.published, files = g.rows.flatMap(r => r.perFile.files.filter(f => f.rival.ms > 0));
+    const lower = files.filter(f => f.rival.ms < f.ergodis.ms).length, none = p.withoutCell.reduce((n, r) => n + r.formulas, 0);
+    const floor = Math.min(...files.map(f => f.rival.ms));
+    const lead = `<p>The SAT-benchmarks repository publishes times for the Frobenius SAT solver on many of the formulas in the structured SAT comparison. This family sets the Ergodis times from that comparison beside them, for the ${files.length} of ${p.total.formulas} formulas with a published per-instance time.</p>`;
+    const counts = [['With a published Frobenius time', files.length], ['Frobenius’s published time lower', lower], ['Ergodis’s time lower', files.length - lower],
+      ...(none ? [[`No per-instance published time (${list(p.withoutCell.map(r => escape(r.collection)))})`, none]] : [])];
+    const tbl = `<div class="table-scroll"><table class="bench-table bench-intro-table"><thead><tr><th scope="col">Formulas</th><th scope="col" class="num">Count</th></tr></thead><tbody>${counts.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="num">${v}</td></tr>`).join('')}</tbody></table></div>`;
+    const caveats = '<ul><li>These are not ranked and do not enter the tally at the top of the page: the hosts and clocks differ, and Frobenius is not run here.</li>'
+      + `<li>${escape(p.nearOne)}</li>`
+      + `<li>${escape(p.clockBias)} On the smallest files Ergodis takes tens of microseconds against Frobenius’s published floor of ${formatMs(floor)}, so those ratios likely mostly reflect that difference in fixed cost.</li>`
+      + `<li>${escape(p.version)} Gate-family inputs (miters, chessboards, SHA-256) are outside this cohort.</li></ul>`;
+    const cal = p.calibration;
+    const detail = `<details class="more"><summary>The clocks and the host calibration</summary><p>Frobenius: ${escape(p.clocks.frobenius)}</p><p>Ergodis: ${escape(p.clocks.ergodis)}.</p>`
+      + `<p>The calibration ran ${escape(cal.solver)} on this host on one published instance per SAT-benchmarks collection, ${cal.runs} in all, and compared its process wall time with the published one: a median ${cal.median.toFixed(2)}, range ${cal.min.toFixed(2)} to ${cal.max.toFixed(2)}. ${escape(cal.meaning.replace(/^./, c => c.toUpperCase()))}. It describes Kissat and need not hold for Frobenius or Ergodis, so no factor is applied to any time.</p></details>`;
+    return `${lead}${tbl}${caveats}${detail}`;
   },
   smt: groups => {
     const g = groups.find(x => x.key === 'smt:qf-uflia');
@@ -184,7 +227,7 @@ function styles(group) {
   }
   const of = arm => arm.id === 'ergodis'
     ? {shape: 'circle', colour: 'var(--bx-ergodis)', hollow: false}
-    : {shape: SHAPES[families.indexOf(solverFamily(arm)) % SHAPES.length], colour: solverFamily(arm) === rival ? 'var(--bx-rival)' : 'var(--bx-other)', hollow: (variants.get(solverFamily(arm)) ?? []).indexOf(arm.label) > 0};
+    : {shape: SHAPES[families.indexOf(solverFamily(arm)) % SHAPES.length], colour: solverFamily(arm) === rival ? 'var(--bx-rival)' : 'var(--bx-other)', hollow: arm.published || (variants.get(solverFamily(arm)) ?? []).indexOf(arm.label) > 0};
   return of;
 }
 
@@ -193,7 +236,9 @@ function styles(group) {
 // on a log axis, so a mark right of the Ergodis line is a solver slower than
 // Ergodis and a mark left of it is faster.
 
-function annotation(c) {
+// A row of published times states their ratio, not a verdict.
+function annotation(c, group) {
+  if (group?.published) return measured(c.ours) ? [rel(c.row.arms.find(a => a.published).ms / c.ours.ms), 'published ÷ Ergodis'] : ['–', ''];
   const vs = c.best ? escape(solverFamily(c.best)) : '';
   switch (c.outcome) {
     case 'win': return [`${formatRatio(c.ratio)} faster`, `than ${vs}`];
@@ -230,6 +275,7 @@ function distribution(row, time) {
   return cached[time];
 }
 function spreadOf(pf, time) {
+  if (pf.penalty_ms > 0) return time ? par2Lane(pf, 'rival') : par2Ratios(pf);
   const points = [], upper = [], lower = [];
   let ergodisOff = 0, rivalOff = 0;
   for (const f of pf.files) {
@@ -250,12 +296,41 @@ function quantiles(points) {
   const q = logs.length ? Object.fromEntries([['p10', .1], ['p25', .25], ['p50', .5], ['p75', .75], ['p90', .9]].map(([k, v]) => [k, Math.exp(quantile(logs, v))])) : null;
   return {q, band: logs.length >= BAND_MIN};
 }
+// Penalized-average (PAR-2) rows. The row's value is the arithmetic mean of
+// per-file PAR-2 values: a file's time when decided, the penalty otherwise.
+// A penalty is not a time, so bands and quantiles cover decided files only,
+// and penalized files are counted and drawn as one penalty mark per lane in
+// time mode. In relative mode a file decided by one side only gives a bound
+// against the time limit: at most the competitor's time over the limit
+// where only it decided, at least the limit over Ergodis's time where only
+// Ergodis did. A file neither decided has no ratio and is counted.
+function par2Ratios(pf) {
+  const points = [], upper = [], lower = [];
+  let neither = 0;
+  for (const f of pf.files) {
+    const e = f.ergodis.ms > 0, r = f.rival.ms > 0;
+    if (e && r) points.push({f, v: f.rival.ms / f.ergodis.ms});
+    else if (e) lower.push({f, v: pf.limit_ms / f.ergodis.ms});
+    else if (r) upper.push({f, v: f.rival.ms / pf.limit_ms});
+    else neither++;
+  }
+  return {arm: pf.arm, name: pf.name, total: pf.files.length, points, upper, lower, ergodisOff: 0, rivalOff: 0, neither,
+    par2: true, ...quantiles(points), dots: pf.files.length <= DOT_LIMIT};
+}
+// One side's own per-file times on a PAR-2 row, with its penalized files counted.
+function par2Lane(pf, side) {
+  const points = pf.files.filter(f => f[side].ms > 0).map(f => ({f, v: f[side].ms}));
+  return {arm: side === 'ergodis' ? 'ergodis' : pf.arm, name: side === 'ergodis' ? 'Ergodis' : pf.name, total: pf.files.length,
+    points, upper: [], lower: [], penalty: pf.files.length - points.length, penaltyMs: pf.penalty_ms, par2: true,
+    ...quantiles(points), dots: pf.files.length <= DOT_LIMIT};
+}
 // In time mode, Ergodis's own per-file times over the files it decided, with
 // the same quantile and dot rules; the files it did not decide are counted.
 const ergodisSpreads = new WeakMap();
 function ergodisSpread(row) {
   const pf = row.perFile;
   if (!pf) return null;
+  if (!ergodisSpreads.has(row) && pf.penalty_ms > 0) ergodisSpreads.set(row, par2Lane(pf, 'ergodis'));
   if (!ergodisSpreads.has(row)) {
     const points = pf.files.filter(f => f.ergodis.ms > 0).map(f => ({f, v: f.ergodis.ms}));
     ergodisSpreads.set(row, {arm: 'ergodis', name: 'Ergodis', total: pf.files.length, points, upper: [], lower: [],
@@ -267,7 +342,7 @@ function ergodisSpread(row) {
 // first, then the competitor's; in relative mode the competitor's ratios only.
 const laneSpreads = (row, time) => !row.perFile ? [] : time ? [ergodisSpread(row), distribution(row, true)] : [distribution(row, false)];
 // The values a row's spread draws, so the axis covers them.
-const spreadValues = d => !d ? [] : [...(d.band ? [d.q.p10, d.q.p90] : []), ...(d.dots ? [...d.points, ...d.upper, ...d.lower].map(p => p.v) : [])];
+const spreadValues = d => !d ? [] : [...(d.band ? [d.q.p10, d.q.p90] : []), ...(d.dots ? [...d.points, ...d.upper, ...d.lower].map(p => p.v) : []), ...(d.penalty ? [d.penaltyMs] : [])];
 
 // The spread sits in lanes below the row's centreline, which keeps only the
 // mean marks and their interval whiskers: the band first, the dots below it.
@@ -290,6 +365,11 @@ function spreadSvg(d, x, y, colour) {
       + d.upper.map(p => chevron(x(p.v), sy, -1)).join('')
       + d.lower.map(p => chevron(x(p.v), sy, 1)).join('')
       + '</g>';
+  }
+  // Penalized files: one square at the penalty, with their count beside it.
+  if (d.penalty) {
+    const px = x(d.penaltyMs), py = y + BAND_LANE;
+    out += `<g class="dist-penalty ${who}"><rect x="${px - 3.5}" y="${py - 3.5}" width="7" height="7" fill="${colour}"/><text x="${px + 7}" y="${py + 3.5}">${d.penalty}</text></g>`;
   }
   return out;
 }
@@ -328,7 +408,7 @@ function dotChart(group, width, mode = 'relative') {
   const grid = ticks.map((v, i) => `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 4}" y2="${H - 46}" class="${!time && v === 1 ? 'one' : ''}"/>${(i + lo) % every === 0 ? `<text x="${x(v)}" y="${H - 30}" text-anchor="middle">${tick(v)}</text>` : ''}`).join('');
   const rows = group.rows.map((row, i) => {
     const c = compareRow(row), y = top + i * perRow + (narrow ? 32 : spreads ? 15 : 17);
-    const [a1, a2] = annotation(c);
+    const [a1, a2] = annotation({...c, row}, group);
     const room = Math.floor((narrow ? W - 24 : L - 18) / 6.1);
     const text = row.human.length > room ? `${row.human.slice(0, room - 1)}…` : row.human;
     const label = `<text class="row-label" ${narrow ? `x="${L}" y="${y - 15}"` : `x="${L - 12}" y="${y + 4}" text-anchor="end"`}><title>${escape(row.human)}</title>${escape(text)}</text>`;
@@ -344,7 +424,8 @@ function dotChart(group, width, mode = 'relative') {
     const marks = row.arms.filter(a => measured(a) && !a.self).sort((a, b) => (a.id === 'ergodis') - (b.id === 'ergodis')).map(a => {
       const v = a.ms / scale, st = style(a), cx = x(v);
       const whisker = a.interval && (time || a.id !== 'ergodis') ? `<line class="whisker" x1="${x(a.interval[0] / scale)}" x2="${x(a.interval[1] / scale)}" y1="${y}" y2="${y}" stroke="${st.colour}"/>` : '';
-      const ratio = a.id === 'ergodis' || !measured(ours) ? '' : a.ms > ours.ms ? `Ergodis ${formatRatio(a.ms / ours.ms)} faster` : `${formatRatio(ours.ms / a.ms)} faster than Ergodis`;
+      const ratio = a.id === 'ergodis' || !measured(ours) ? '' : a.published ? `Published time ÷ Ergodis time: ${rel(a.ms / ours.ms)}, not ranked`
+        : a.ms > ours.ms ? `Ergodis ${formatRatio(a.ms / ours.ms)} faster` : `${formatRatio(ours.ms / a.ms)} faster than Ergodis`;
       const range = a.interval ? `${group.interval === 'observed range' ? 'Observed range' : '95% interval'} ${formatMs(a.interval[0])}–${formatMs(a.interval[1])}` : '';
       return `${whisker}${mark(st.shape, cx, y, st.colour, st.hollow)}<circle class="chart-hit" cx="${cx}" cy="${y}" r="12" fill="transparent" tabindex="0" role="img" data-solver="${escape(a.label)}" data-time="${escape(formatMs(a.ms))}" data-stat="${group.statistic}" data-ratio="${escape(ratio)}" data-input="${escape(row.human)}" data-range="${escape(range)}" aria-label="${escape(`${row.human}: ${a.label} ${formatMs(a.ms)}${ratio ? `, ${ratio}` : ''}`)}"/>`;
     }).join('');
@@ -376,12 +457,17 @@ function dotChart(group, width, mode = 'relative') {
     const bandKey = colour => `<svg class="mark-key wide" viewBox="0 0 30 14" width="30" height="14" aria-hidden="true"><g fill="${colour}"><rect class="dist-outer" x="1" y="6" width="28" height="2"/><rect class="dist-inner" x="8" y="3" width="13" height="8" rx="2"/><line class="dist-median" x1="13" x2="13" y1="1" y2="13" stroke="${colour}"/></g></svg>`;
     // Lanes in drawing order: Ergodis's own times first in time mode.
     if (time) legendItems.push(`<span class="legend-spread">${bandKey(e)}Ergodis per file</span>`);
-    legendItems.push(`<span class="legend-spread">${bandKey(c)}${escape(spreadRow.perFile.name)} per file${time ? '' : ', relative to Ergodis'}: 10th–90th and 25th–75th percentiles, median</span>`);
-    if (dotted) legendItems.push(`<span class="legend-spread"><svg class="mark-key chevron-key${time ? ' two' : ''}" viewBox="0 0 ${time ? 25 : 18} 14" width="${time ? 25 : 18}" height="14" aria-hidden="true">${time ? `<g fill="${e}" class="dist-dots"><circle cx="3" cy="7" r="2.2"/></g>` : ''}<g fill="${c}" stroke="${c}" class="dist-dots"><circle cx="${time ? 10 : 3}" cy="7" r="2.2"/>${chevron(time ? 17 : 10, 7, -1)}</g></svg>one file; chevron: at most (‹) or at least (›)</span>`);
+    const par2 = spreadRow.perFile.penalty_ms > 0, penalty = par2 ? formatMs(spreadRow.perFile.penalty_ms) : '';
+    legendItems.push(`<span class="legend-spread">${bandKey(c)}${escape(spreadRow.perFile.name)} per file${time ? '' : ', relative to Ergodis'}${par2 ? `, ${time ? 'decided files' : 'files both decide'} only` : ''}: 10th–90th and 25th–75th percentiles, median</span>`);
+    if (par2 && time) legendItems.push(`<span class="legend-spread"><svg class="mark-key" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" fill="${c}"/></svg>not decided: counted at the ${penalty} penalty, with the number of files</span>`);
+    if (par2) legendItems.push(`<span class="legend-hint">Each row’s marks are arithmetic means of per-file PAR-2 values.</span>`);
+    // The chevron key appears only where some row has a file known only by a bound.
+    const bounded = group.rows.some(r => { const d = distribution(r, time); return d?.upper?.length || d?.lower?.length; });
+    if (dotted) legendItems.push(`<span class="legend-spread"><svg class="mark-key chevron-key${time ? ' two' : ''}" viewBox="0 0 ${time ? 25 : 18} 14" width="${time ? 25 : 18}" height="14" aria-hidden="true">${time ? `<g fill="${e}" class="dist-dots"><circle cx="3" cy="7" r="2.2"/></g>` : ''}<g fill="${c}" stroke="${c}" class="dist-dots"><circle cx="${time ? 10 : 3}" cy="7" r="2.2"/>${bounded ? chevron(time ? 17 : 10, 7, -1) : ''}</g></svg>${bounded ? 'one file; chevron: at most (‹) or at least (›)' : 'one file'}</span>`);
   }
   const legend = `<div class="legend bench-legend">${legendItems.join('')}</div>`;
   const hint = spreadRow ? '<p class="axis-note">Hover or focus a row for its per-file summary; click it or press Enter for every file.</p>' : '';
-  return `${legend}<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${escape(group.title)}: ${time ? "each solver's measured time" : "each solver's time relative to Ergodis"} on a log scale">${`<g class="grid">${grid}</g>`}${rows}<text class="axis-caption" x="${R}" y="${H - 6}" text-anchor="end">${time ? 'measured time, log scale' : 'time relative to Ergodis, log scale'} · left is faster</text></svg>${hint}<div class="comparison-tooltip" role="tooltip" hidden></div><div class="comparison-tooltip row-tip" role="tooltip" hidden></div>`;
+  return `${legend}<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${escape(group.title)}: ${time ? "each solver's measured time" : "each solver's time relative to Ergodis"} on a log scale">${`<g class="grid">${grid}</g>`}${rows}<text class="axis-caption" x="${R}" y="${H - 6}" text-anchor="end">${time ? 'measured time, log scale' : 'time relative to Ergodis, log scale'} · ${group.published ? 'left is lower; not ranked' : 'left is faster'}</text></svg>${hint}<div class="comparison-tooltip" role="tooltip" hidden></div><div class="comparison-tooltip row-tip" role="tooltip" hidden></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -389,14 +475,15 @@ function dotChart(group, width, mode = 'relative') {
 // click or Enter. The table holds every value the summary shows.
 
 // One ratio notation for axis ticks, summaries and tables: 3.4× above parity, 1/8.2 below.
-const rel = v => v >= 1 ? formatRatio(v) : `1/${formatRatio(1 / v).replace('×', '')}`;
+// A ratio that rounds to one reads 1× on either side.
+const rel = v => v >= 1 || formatRatio(1 / v) === '1×' ? formatRatio(Math.max(v, 1)) : `1/${formatRatio(1 / v).replace('×', '')}`;
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** Per-file ratios sorted from most favourable to Ergodis to least, on a log
  * axis with a hairline at parity. Each file's mark follows its outcome under
  * the comparison's own rule: filled where Ergodis is faster, a ring where it
  * is slower, a dash where the two are level. */
-function sparkline(d, colour) {
+function sparkline(d, colour, plain = false) {
   const pts = [...d.points].sort((a, b) => b.v - a.v);
   if (!pts.length) return '';
   const W = 290, H = 84, L = 56, R = 6, T = 7, B = 7;
@@ -405,7 +492,7 @@ function sparkline(d, colour) {
   const step = (W - L - R) / pts.length, r = pts.length > 60 ? 1.7 : 2.5;
   const dots = pts.map((p, i) => {
     const cx = L + (i + .5) * step, cy = y(p.v);
-    if (p.f.outcome === 'win') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${colour}"/>`;
+    if (plain || p.f.outcome === 'win') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${colour}"/>`;
     if (p.f.outcome === 'loss') return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--c-surface)" stroke="${colour}" stroke-width="1.2"/>`;
     return `<line class="spark-level" x1="${cx - r - 1}" x2="${cx + r + 1}" y1="${cy}" y2="${cy}" stroke="${colour}"/>`;
   }).join('');
@@ -416,6 +503,8 @@ function sparkline(d, colour) {
 
 const ERGODIS_STATUS = {refused: 'refused', timeout: 'did not finish', finding: 'had a finding', unconfirmed: 'was not confirmed by its checked run',
   rejected: 'had a certificate rejected', crash: 'crashed', untimed: 'returned no time', 'not run': 'was not run', 'no-check-sat': 'had no query to answer'};
+// Why a file was not decided, as a table cell says it beside its penalty.
+const STATUS_WORDS = {refused: 'refused', timeout: 'timed out', finding: 'finding', unconfirmed: 'not confirmed', rejected: 'rejected', crash: 'crashed', untimed: 'no time', 'not run': 'not run'};
 const ergodisStatus = status => `Ergodis ${ERGODIS_STATUS[status] ?? status}`;
 function rowTip(group, row, style, mode) {
   const d = distribution(row, false), arm = row.arms.find(a => a.id === d.arm), name = d.name;
@@ -426,21 +515,32 @@ function rowTip(group, row, style, mode) {
   // Quartiles of fewer files than the band needs would mislead; list the ratios instead.
   if (d.band) lines.push(`${plural(d.points.length, 'file')} with a ratio: median ${rel(d.q.p50)}, quartiles ${rel(d.q.p25)} to ${rel(d.q.p75)}, range ${rel(sorted[0])} to ${rel(sorted.at(-1))}.`);
   else if (sorted.length) lines.push(`${plural(sorted.length, 'file')} with a ratio: ${sorted.map(rel).join(', ')}.`);
-  lines.push(`Ergodis is faster on ${outcomes.win}, slower on ${outcomes.loss} and level on ${outcomes.level}.`);
+  if (group.published) lines.push(`Frobenius’s published time is lower on ${d.points.filter(p => p.v < 1).length} of these files; not ranked, because the hosts and clocks differ.`);
+  else lines.push(`Ergodis is faster on ${outcomes.win}, slower on ${outcomes.loss} and level on ${outcomes.level}.`);
   // Time mode draws each solver's own per-file times; give their medians, with quartiles where a band is drawn.
   if (mode === 'time') {
     const times = [ergodisSpread(row), distribution(row, true)].filter(t => t.q)
       .map(t => `${t.name} ${formatMs(t.q.p50)}${t.band ? ` (quartiles ${formatMs(t.q.p25)} to ${formatMs(t.q.p75)})` : ''}`);
-    if (times.length) lines.push(`Median time per file: ${times.join('; ')}.`);
+    if (times.length) lines.push(`Median time per file${d.par2 ? ', decided files only' : ''}: ${times.join('; ')}.`);
   }
-  if (d.upper.length) lines.push(`${plural(d.upper.length, 'file')} with only an upper bound: the clock of ${name} reads 0.00 s.`);
-  if (d.lower.length) lines.push(`${plural(d.lower.length, 'file')} with only a lower bound: ${name} reached the ${group.limit} wall-clock limit, so its time is at least about ${group.limit}.`);
+  if (d.par2) {
+    const pf = row.perFile, penalty = formatMs(pf.penalty_ms), limit = formatMs(pf.limit_ms);
+    const [ep, rp] = [ergodisSpread(row).penalty, distribution(row, true).penalty];
+    lines.push(ep || rp ? `Not decided, so counted at the ${penalty} penalty: ${plural(ep, 'file')} for Ergodis, ${plural(rp, 'file')} for ${name}.` : 'Both decided every file, so no penalty enters this row.');
+    if (d.upper.length) lines.push(`${plural(d.upper.length, 'file')} decided by ${name} only: the ratio is at most its time over the ${limit} limit.`);
+    if (d.lower.length) lines.push(`${plural(d.lower.length, 'file')} decided by Ergodis only: the ratio is at least about the ${limit} limit over Ergodis’s time.`);
+    if (d.neither) lines.push(`${plural(d.neither, 'file')} decided by neither: no ratio.`);
+    lines.push(`The row’s marks are arithmetic means of per-file PAR-2 values, each undecided file counted at ${penalty}; bands and quartiles cover decided files only.`);
+  }
+  if (!d.par2 && d.upper.length) lines.push(`${plural(d.upper.length, 'file')} with only an upper bound: the clock of ${name} reads 0.00 s.`);
+  if (!d.par2 && d.lower.length) lines.push(`${plural(d.lower.length, 'file')} with only a lower bound: ${name} reached the ${group.limit} wall-clock limit, so its time is at least about ${group.limit}.`);
   const off = new Map();
-  for (const f of row.perFile.files) if (!(f.ergodis.ms > 0)) off.set(f.ergodis.status, (off.get(f.ergodis.status) ?? 0) + 1);
+  if (!d.par2) for (const f of row.perFile.files) if (!(f.ergodis.ms > 0)) off.set(f.ergodis.status, (off.get(f.ergodis.status) ?? 0) + 1);
   for (const [status, n] of off) lines.push(`${ergodisStatus(status)} on ${plural(n, 'file')}, not drawn.`);
   if (d.rivalOff) lines.push(`${name} has no time or bound on ${plural(d.rivalOff, 'file')}, not drawn.`);
-  const spark = sparkline(d, style(arm).colour);
-  const plot = spark ? `<div class="tooltip-input">Each file’s time for ${escape(name)} relative to Ergodis, log scale</div>${spark}<p class="spark-key">Filled: Ergodis faster · ring: ${escape(name)} faster · dash: level, where the round times overlap</p>` : `<div class="tooltip-input">No file has a ratio against ${escape(name)}.</div>`;
+  const spark = sparkline(d, style(arm).colour, Boolean(group.published));
+  const key = group.published ? 'Each dot is one file: above the line the Ergodis time is lower, below it Frobenius’s published time.' : `Filled: Ergodis faster · ring: ${escape(name)} faster · dash: level, where the round times overlap`;
+  const plot = spark ? `<div class="tooltip-input">Each file’s time for ${escape(name)} relative to Ergodis, log scale</div>${spark}<p class="spark-key">${key}</p>` : `<div class="tooltip-input">No file has a ratio against ${escape(name)}.</div>`;
   return `<strong class="tooltip-solver">${escape(row.human)}</strong>${plot}${lines.map(l => `<small>${escape(l)}</small>`).join('')}<small class="spark-hint">Click or press Enter for every file.</small>`;
 }
 
@@ -448,11 +548,15 @@ function fileTable(group, row) {
   const d = distribution(row, false), name = d.name;
   const value = new Map([...d.points.map(p => [p.f, ['', p.v]]), ...d.upper.map(p => [p.f, ['≤ ', p.v]]), ...d.lower.map(p => [p.f, ['≥ ~', p.v]])]);
   const files = [...row.perFile.files].sort((a, b) => (value.get(b)?.[1] ?? -Infinity) - (value.get(a)?.[1] ?? -Infinity) || a.file.localeCompare(b.file));
-  const time = e => e.ms > 0 ? formatMs(e.ms) : e.status === 'below-resolution' ? `reads 0.00 s (at most ${formatMs(e.at_most_ms)})` : e.status === 'timeout' ? `timed out at the ${group.limit} wall-clock limit` : e.status;
-  const result = f => f.outcome === 'win' ? 'Ergodis faster' : f.outcome === 'loss' ? `${name} faster` : f.outcome === 'level' ? 'level' : !(f.ergodis.ms > 0) ? ergodisStatus(f.ergodis.status) : f.rival.status === 'below-resolution' ? 'not ranked: below the clock' : '–';
+  const pen = row.perFile.penalty_ms;
+  const time = e => e.ms > 0 ? formatMs(e.ms) : pen ? `penalty ${formatMs(pen)} (${STATUS_WORDS[e.status] ?? e.status})` : e.status === 'below-resolution' ? `reads 0.00 s (at most ${formatMs(e.at_most_ms)})` : e.status === 'timeout' ? `timed out at the ${group.limit} wall-clock limit` : e.status;
+  const result = f => group.published ? (!(f.rival.ms > 0) ? '–' : f.rival.ms < f.ergodis.ms ? `${name} time lower` : 'Ergodis time lower')
+    : f.outcome === 'win' ? 'Ergodis faster' : f.outcome === 'loss' ? `${name} faster` : f.outcome === 'level' ? 'level' : !(f.ergodis.ms > 0) ? ergodisStatus(f.ergodis.status) : f.rival.status === 'below-resolution' ? 'not ranked: below the clock' : '–';
   const body = files.map(f => { const v = value.get(f); return `<tr><th scope="row">${escape(f.file)}</th><td class="num">${escape(time(f.ergodis))}</td><td class="num">${escape(time(f.rival))}</td><td class="num">${v ? escape(v[0] + rel(v[1])) : '–'}</td><td>${escape(result(f))}</td></tr>`; }).join('');
   return `<div class="per-file-head"><h4>Every file: ${escape(row.human)}</h4><button type="button" class="per-file-close">Close</button></div>`
-    + `<p class="axis-note">Ratio: the time of ${escape(name)} divided by Ergodis’s time on the same file, on the clocks the row’s means use. ≤ marks an upper bound. ≥ ~ marks a lower bound that is approximate, because the time limit is on process wall time while the ratios use each solver’s own clock. Sorted from most favourable to Ergodis.</p>`
+    + (pen ? `<p class="axis-note">PAR-2 value: a file’s time when decided, else the ${escape(formatMs(pen))} penalty. Ratios use decided times only; a file decided by one side gives a bound against the ${escape(formatMs(row.perFile.limit_ms))} limit.</p>` : '')
+    + (group.published ? `<p class="axis-note">Ratio: the time published for Frobenius, on another host and its own clock, divided by Ergodis’s time on this host for the same formula. Not ranked. Sorted from most favourable to Ergodis.</p>` : '')
+    + (group.published ? '' : `<p class="axis-note">Ratio: the time of ${escape(name)} divided by Ergodis’s time on the same file, on the clocks the row’s means use. ≤ marks an upper bound. ≥ ~ marks a lower bound that is approximate, because the time limit is on process wall time while the ratios use each solver’s own clock. Sorted from most favourable to Ergodis.</p>`)
     + `<div class="table-scroll per-file-scroll"><table class="bench-table"><thead><tr><th scope="col">File</th><th scope="col" class="num">Ergodis</th><th scope="col" class="num">${escape(name)}</th><th scope="col" class="num">Ratio</th><th scope="col">Result</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
@@ -523,8 +627,8 @@ function table(group) {
     if (measured(a)) return `<td class="num">${formatMs(a.ms)}${a.interval ? `<small>${formatMs(a.interval[0])}–${formatMs(a.interval[1])}</small>` : ''}${group.scaling && a.threads > 1 ? `<small>${spell(a.threads)} threads</small>` : ''}</td>`;
     return `<td class="status">${escape(a.budgets ? `${a.budgets[1]} of 16 budgets proved` : a.status === 'refused' ? 'refused (>64-bit)' : a.status === 'bounded' ? 'no optimum within limit' : a.status === 'timeout' ? 'time limit' : a.status === 'oom' ? 'out of memory' : String(a.status).startsWith('not run') ? 'not run' : a.status)}</td>`;
   };
-  const verdict = c => annotation(c).join(' ');
-  return `<div class="table-scroll"><table class="bench-table"><thead><tr><th>Input</th>${arms.map(n => `<th class="num">${escape(n)}</th>`).join('')}<th>Result</th></tr></thead><tbody>${group.rows.map(r => `<tr><td>${escape(r.human)}</td>${arms.map(n => cell(r, n)).join('')}<td>${escape(verdict(compareRow(r)))}</td></tr>`).join('')}</tbody></table></div>`;
+  const verdict = (c, row) => annotation({...c, row}, group).join(' ');
+  return `<div class="table-scroll"><table class="bench-table"><thead><tr><th>Input</th>${arms.map(n => `<th class="num">${escape(n)}</th>`).join('')}<th>Result</th></tr></thead><tbody>${group.rows.map(r => `<tr><td>${escape(r.human)}</td>${arms.map(n => cell(r, n)).join('')}<td>${escape(verdict(compareRow(r), r))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -599,7 +703,8 @@ function groupSection(group, twin) {
     return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${cert}${proofLine}${scaleToggle()}<div class="bench-panels${crowded ? ' stacked' : ''}" data-mode="relative">${lines}</div>${method}</article>`;
   }
   const fails = incompleteLine(group.rows, group);
-  return `<article class="bench-group" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${clock}${proof}<p class="bench-verdict">${groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${unrankedLine(group)}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${group.rows.some(r => r.perFile) ? `<div class="per-file-panel" id="pf-${escape(group.anchor)}" hidden></div>` : ''}${method}</article>`;
+  const head = group.published ? publishedHeader(group) : clock;
+  return `<article class="bench-group${group.published ? ' bench-published' : ''}" id="${escape(group.anchor)}"><h3><a href="#${escape(group.anchor)}">${escape(group.title)}</a></h3>${head}${proof}<p class="bench-verdict">${group.published ? publishedVerdict(group) : groupVerdict(group)}</p>${fails.length ? `<p class="bench-incomplete">${escape(fails.join('. '))}.</p>` : ''}${unrankedLine(group)}${modeToggle()}<div class="bench-chart solver-comparison" data-key="${escape(group.key)}" data-mode="relative"></div>${group.rows.some(r => r.perFile) ? `<div class="per-file-panel" id="pf-${escape(group.anchor)}" hidden></div>` : ''}${method}</article>`;
 }
 
 /** Files whose baseline clock reads 0.00 s: counted apart, with their

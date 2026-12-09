@@ -24,7 +24,9 @@
 .bench-toc a { color: var(--c-text-2); text-decoration: none; border-bottom: 1px solid var(--c-border-2); }
 .bench-toc a:hover { color: var(--c-accent); }
 
-.bench-group { margin-top: 1.6rem; scroll-margin-top: 1rem; }
+/* Clear the shell's sticky breadcrumb bar when a link or a script scrolls here. */
+.bench-group { margin-top: 1.6rem; scroll-margin-top: 4.5rem; }
+.bench-family { scroll-margin-top: 4.5rem; }
 .bench-group h3 { font-size: var(--c-fs-h3); margin: 0 0 .3rem; }
 .bench-group h3 a { color: var(--c-text); text-decoration: none; }
 .bench-group h3 a:hover { color: var(--c-accent); }
@@ -57,6 +59,7 @@
 :root[data-theme="dark"] .bench-page { --dist-inner: .36; --dist-outer: .55; }
 .mark-key.wide { width: 30px; }
 .mark-key.chevron-key { width: 18px; }
+.dist-penalty text { fill: var(--c-text-2); font-size: 10px; }
 .mark-key.chevron-key.two { width: 25px; }
 
 /* Row targets: the whole row opens its per-file summary and table. */
@@ -78,7 +81,7 @@
 .per-file-close { font: inherit; font-size: var(--c-fs-meta); }
 .per-file-scroll { max-height: 26rem; overflow-y: auto; scrollbar-color: var(--c-border-2) transparent; }
 .per-file-scroll thead th { position: sticky; top: 0; background: var(--c-bg); }
-.per-file-scroll tbody th { font-weight: 400; color: var(--c-text); }
+.per-file-scroll tbody th { font-weight: 400; color: var(--c-text); overflow-wrap: anywhere; }
 .bench-chart .chart-hit:focus { outline: none; stroke: var(--c-text); stroke-width: 1.5; }
 .bench-legend { gap: .3rem 1rem; }
 .bench-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
