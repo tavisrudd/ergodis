@@ -217,7 +217,7 @@ function perFile(entries, arm, key, name) {
 // Family rows carry every file's times against Z3 with proofs on.
 function normaliseSmt(data) {
   const arm = (id, label, a, reference = false) => ({id, label, status: a?.status ?? 'ok', ms: a?.ms, interval: a?.interval, note: a?.note, reference, checking: a?.checking_ms_separate});
-  const mapRows = rows => (rows ?? []).map(r => ({label: r.label, human: r.label, files: r.files, both: r.both, perFile: perFile(r.per_file, 'z3', 'z3', 'Z3 with proofs on'), arms: [
+  const mapRows = rows => (rows ?? []).map(r => ({label: r.label, human: r.label, family: r.family, files: r.files, both: r.both, z3Decided: r.z3_decided, perFile: perFile(r.per_file, 'z3', 'z3', 'Z3 with proofs on'), arms: [
     arm('ergodis', 'Ergodis', r.ergodis),
     arm('z3', 'Z3, proofs on', r.z3),
     ...(r.z3_default ? [arm('z3_default', 'Z3 at default options', r.z3_default, true)] : []),
@@ -228,6 +228,7 @@ function normaliseSmt(data) {
     groups.push({
       key, id: key, anchor: anchorOf(key), source: 'smt', ...m, clock: 'operation', statistic: 'mean', interval: '95% confidence interval',
       note: data.note, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
+      decided: {files: data.files, ergodis: data.ergodis_decided, z3: data.z3_proofs_decided, z3Default: data.z3_default_decided, z3Version: /\d+\.\d+\.\d+/.exec(data.z3_version ?? '')?.[0]},
       rows: mapRows(data.rows),
     });
   }
@@ -273,7 +274,9 @@ function normaliseSat(data) {
     return {
       key, id: key, anchor: anchorOf(key), source: 'sat', ...m, clock: 'sat', statistic: 'mean', interval: null, tally,
       note: data.cohort, limit: `${data.limit_s} s`, processLimit: `${data.limit_s} s`,
-      unranked: {name: b.label.split(' ')[0], files: b.below_resolution, collections: b.below_resolution_collections, resolved: b.resolved?.total},
+      cohort: {files: data.files, decided: data.ergodis_decided, limit: data.limit_s},
+      baseline: {label: b.label, decided: b.decided, faster: b.ergodis_faster, slower: b.baseline_faster, below: b.below_resolution},
+      unranked: {name: b.label.split(' ')[0], files: b.below_resolution, collections: b.below_resolution_collections, resolved: b.resolved?.total, byCollection: b.resolved?.rows ?? []},
       rows: b.rows.map(r => ({label: r.label, human: r.label, files: r.files, perFile: perFile(r.per_file, b.id, 'baseline', b.label), arms: [
         {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: r.ergodis.ms},
         {id: b.id, label: b.label, status: r.baseline.status ?? 'ok', ms: r.baseline.ms},

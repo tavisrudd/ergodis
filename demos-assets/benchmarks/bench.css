@@ -57,6 +57,7 @@
 :root[data-theme="dark"] .bench-page { --dist-inner: .36; --dist-outer: .55; }
 .mark-key.wide { width: 30px; }
 .mark-key.chevron-key { width: 18px; }
+.mark-key.chevron-key.two { width: 25px; }
 
 /* Row targets: the whole row opens its per-file summary and table. */
 .bench-chart .row-hit { cursor: pointer; }
@@ -106,6 +107,17 @@
 .bench-read { max-width: 46rem; margin: .9rem 0 0; font-size: var(--c-fs-meta); color: var(--c-muted); }
 @media (max-width: 500px) { .bench-tally th, .bench-tally td { padding: .3rem .3rem; } }
 .bench-intro { max-width: 46rem; margin: 0 0 .4rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.bench-intro p, .bench-lead p { margin: 0 0 .4rem; }
+.bench-intro ul, .bench-lead ul, .bench-incomplete ul, .bench-proof-summary ul { margin: .3rem 0 .5rem; padding-left: 1.1rem; }
+.bench-intro li + li, .bench-lead li + li, .bench-incomplete li + li, .bench-proof-summary li + li { margin-top: .2rem; }
+.bench-lead ul { font-size: var(--c-fs-small); color: var(--c-text-2); }
+.bench-incomplete p { margin: 0; }
+.bench-incomplete details.more { font-size: inherit; color: inherit; }
+.bench-intro details.more, .bench-incomplete details.more { margin: .3rem 0 .5rem; }
+.bench-intro details.more p, .bench-incomplete details.more p { margin: .35rem 0; }
+/* Small count tables in introductions: as wide as their content. */
+.bench-intro-table { min-width: 0; width: auto; }
+.bench-intro-table tbody th { font-weight: 400; color: var(--c-text); }
 
 /* Second line under a figure in a comparison table. */
 .bench-table td small { display: block; font-size: var(--c-fs-meta); color: var(--c-muted); font-weight: 400; }

@@ -46,12 +46,31 @@
     .liq-snippet { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .9rem; margin: .4rem 0 .8rem; color: var(--c-text); white-space: pre-wrap; }
     .err-msg { color: var(--c-bad); font-size: var(--c-fs-small); margin-top: .5rem; }
 
+    .try-list { margin: .3rem 0 .8rem; padding-left: 1.25rem; }
+    .try-list li { margin: .25rem 0; }
+    .tab-intro { margin: .25rem 0 .4rem; max-width: 52rem; }
+    .how { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--c-border); max-width: 52rem; }
+    .how h3 { margin: 1.4rem 0 .4rem; font-size: var(--c-fs-h3, 1.05rem); }
+    .flow-figure { margin: 1.25rem 0; }
+    .flow { display: block; width: 100%; max-width: 30rem; height: auto; margin: 0 auto; }
+    .flow rect { fill: var(--c-surface-2); stroke: var(--c-border-2); stroke-width: 1.2; }
+    .flow rect.flow-check { stroke: var(--c-accent); stroke-width: 2; }
+    .flow text { fill: var(--c-text); font: 13px var(--c-font); text-anchor: middle; }
+    .flow text.flow-strong { font-weight: 650; }
+    .flow text.flow-muted { fill: var(--c-text-2); }
+    .flow path { stroke: var(--c-muted); stroke-width: 1.5; fill: none; }
+    .flow path.flow-head { fill: var(--c-muted); stroke: none; }
+    .flow-figure figcaption { text-align: center; margin-top: .5rem; }
+
     /* Code verifier lines & obligation cards */
     .code-view { font: var(--c-fs-meta)/1.65 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem 0; overflow-x: auto; margin: .5rem 0 .85rem; }
     .code-line { display: flex; gap: .75rem; padding: .08rem .9rem; }
     .code-line.bug-line { background: rgba(220, 38, 38, .12); border-left: 3px solid #dc2626; padding-left: calc(.9rem - 3px); }
     .code-line.ok-line { background: rgba(22, 163, 74, .09); border-left: 3px solid #16a34a; padding-left: calc(.9rem - 3px); }
     .ln { color: var(--c-muted); min-width: 1.5rem; text-align: right; user-select: none; }
+    .code-line > span:last-child { white-space: pre-wrap; }
+    #fn-src-in, #infer-src-in { min-height: 7.5rem; }
+    #fn-src-in, #infer-src-in, #fn-goals-in { white-space: pre; overflow-wrap: normal; }
     .vc-list { display: grid; gap: .55rem; margin: .5rem 0; }
     .vc-item { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .65rem .8rem; background: var(--c-surface-2); cursor: pointer; transition: border-color .15s; }
     .vc-item:hover { border-color: var(--c-accent); }
@@ -60,7 +79,7 @@
     .vc-item-title { font-weight: 600; font-size: var(--c-fs-small); }
     .vc-item-goal { font: var(--c-fs-meta) var(--c-mono); color: var(--c-text-2); margin-top: .25rem; }
 
-    /* Houdini qualifier pills */
+    /* Candidate qualifier pills */
     .qual-grid { display: grid; gap: .5rem; margin: .75rem 0; }
     .qual-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .55rem .8rem; border-radius: var(--c-radius); border: 1px solid var(--c-border); background: var(--c-surface-2); font: var(--c-fs-meta) var(--c-mono); }
     .qual-row.kept { border-color: #16a34a; background: rgba(22, 163, 74, .08); }
@@ -111,34 +130,64 @@
     <p class="eyebrow">Refinement types</p>
     <h1>Check Liquid refinement types in your browser</h1>
     <p class="lede">
-      This page checks refinement-type obligations in a WebAssembly (WASM) worker in your browser. An
-      obligation can combine linear integer arithmetic, integer difference bounds, uninterpreted measures
-      and Boolean connectives, which together make up the SMT-LIB logic <code>QF_UFLIA</code>:
-      quantifier-free linear integer arithmetic with uninterpreted functions. Typical obligations are
-      <code>len(append(xs, ys)) == len(xs) + len(ys)</code>, <code>2*mid &lt;= lo + hi</code> and
-      <code>bal_a' + bal_b' == bal_a + bal_b</code>. The solver for all of <code>QF_UFLIA</code> and its
-      independent certificate verifier add about 155 KiB gzipped to the WebAssembly bundle.
+      Each panel below states refinement-type obligations, such as <code>len(append(xs, ys)) &gt;= 2</code>
+      for non-empty lists, and a solver running in your browser decides them. A valid obligation comes with a
+      proof and a failing one with a counterexample. A separate checker replays each certificate, and the
+      page marks an answer as checked only when the checker accepts it. Obligations may use linear integer arithmetic, functions you name yourself such as measures,
+      and Boolean connectives: the SMT-LIB logic <code>QF_UFLIA</code>.
+    </p>
+    <p>Things to try:</p>
+    <ul class="try-list">
+      <li>In the first tab, press the <strong>Inject</strong> button to see a counterexample, then <strong>Edit</strong> to
+        write your own obligations, for example with a new function: assume <code>i == j</code> and check
+        <code>f(i + 1) == f(j + 1)</code>.</li>
+      <li>In the third tab, press <strong>Tamper with the proof</strong> to see the checker reject a changed proof.</li>
+      <li>In the last tab, write SMT-LIB scripts with <code>declare-fun</code>, <code>push</code> and <code>pop</code>.</li>
+    </ul>
+    <p class="muted" id="about-solver">
+      <a href="#how-it-works">How it works</a> is summarized at the end of this page; the
+      <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/refinement-checking.md">full write-up</a>
+      gives the detail.
     </p>
   </header>
 
   <div class="tab-bar" role="tablist" aria-label="Liquid demo modes">
-    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Break and fix real functions</button>
-    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Infer a Liquid type (Houdini)</button>
-    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Edit an obligation and tamper with its proof</button>
-    <button type="button" role="tab" id="tab-smt" aria-selected="false" aria-controls="panel-smt">4. Run SMT-LIB2 scripts</button>
+    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Check a function's obligations</button>
+    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Infer a refinement from candidate qualifiers</button>
+    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Check one obligation and tamper with its proof</button>
+    <button type="button" role="tab" id="tab-smt" aria-selected="false" aria-controls="panel-smt">4. Run SMT-LIB scripts</button>
   </div>
 
   <!-- TAB 1: Break it / Fix it in real functions -->
   <section id="panel-code" class="tab-panel" role="tabpanel" aria-labelledby="tab-code">
+    <p class="tab-intro">Pick a function. Its code is annotated with the facts it relies on, and each obligation
+      below the code is checked on its own. Select an obligation to see its proof or counterexample.</p>
     <div class="preset-row" id="code-presets" role="group" aria-label="Function examples"></div>
     <div class="liq-grid">
       <div class="liq-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
           <h2 id="fn-title" style="margin:0">Function</h2>
-          <button id="bug-toggle" class="primary" type="button">Inject bug</button>
+          <div class="button-row" style="margin:0">
+            <button id="fn-edit-btn" class="secondary" type="button" aria-pressed="false">Edit</button>
+            <button id="bug-toggle" class="primary" type="button">Inject bug</button>
+          </div>
         </div>
         <p class="muted" id="fn-desc" style="margin:.35rem 0 .5rem"></p>
         <div id="fn-code" class="code-view"></div>
+        <div id="fn-editor" hidden>
+          <label for="fn-src-in">Code (for reference; only the two boxes below are checked)</label>
+          <textarea id="fn-src-in" spellcheck="false" wrap="off"></textarea>
+          <label for="fn-assume-in">Assumptions shared by every obligation (one per line)</label>
+          <textarea id="fn-assume-in" spellcheck="false"></textarea>
+          <label for="fn-goals-in">Obligations (one per line, with an optional <code># title</code>)</label>
+          <textarea id="fn-goals-in" spellcheck="false" wrap="off"></textarea>
+          <div class="button-row" style="margin-top:.75rem">
+            <button id="fn-run" class="primary" type="button">Check</button>
+            <button id="fn-reset" class="secondary" type="button">Reset example</button>
+          </div>
+          <p id="fn-err" class="err-msg" hidden></p>
+          <p class="muted syntax-note"></p>
+        </div>
         <p class="eyebrow" style="margin-top:.8rem">Verification conditions</p>
         <div id="fn-vcs" class="vc-list"></div>
       </div>
@@ -149,7 +198,7 @@
         <p class="muted" id="fn-summary"></p>
         <div id="fn-proof"></div>
         <div class="button-row" style="margin-top:.75rem">
-          <button id="fn-tamper-btn" class="secondary" type="button" hidden>Tamper with proof (test verifier)</button>
+          <button id="fn-tamper-btn" class="secondary" type="button" hidden>Tamper with the proof</button>
         </div>
         <div id="fn-tamper-out" class="tamper-out" hidden></div>
         <p class="muted" id="fn-timing" style="margin-top:.6rem"></p>
@@ -157,17 +206,31 @@
     </div>
   </section>
 
-  <!-- TAB 2: Live Liquid Type Inference (Houdini loop) -->
+  <!-- TAB 2: Refinement inference from candidate qualifiers -->
   <section id="panel-infer" class="tab-panel" role="tabpanel" aria-labelledby="tab-infer" hidden>
+    <p class="tab-intro">Given facts about a function's result <code>v</code> and a list of candidate qualifiers,
+      the page keeps the candidates the facts imply. Their conjunction is the inferred refinement.</p>
     <div class="preset-row" id="infer-presets" role="group" aria-label="Inference functions"></div>
     <div class="liq-grid">
       <div class="liq-card">
-        <h2 id="infer-title">Liquid type inference (Houdini loop)</h2>
+        <h2 id="infer-title">Refinement inference from candidate qualifiers</h2>
         <p class="muted" id="infer-desc"></p>
         <div id="infer-code" class="liq-snippet"></div>
-        <div class="button-row">
-          <button id="infer-run" class="primary" type="button">Run Houdini inference in WASM</button>
+        <div id="infer-editor" hidden>
+          <label for="infer-src-in">Code (for reference; only the two boxes below are checked)</label>
+          <textarea id="infer-src-in" spellcheck="false" wrap="off"></textarea>
+          <label for="infer-assume-in">Assumptions about the inputs and the result <code>v</code> (one per line)</label>
+          <textarea id="infer-assume-in" spellcheck="false"></textarea>
+          <label for="infer-quals-in">Candidate qualifiers (one per line)</label>
+          <textarea id="infer-quals-in" spellcheck="false"></textarea>
+          <p class="muted syntax-note"></p>
         </div>
+        <div class="button-row">
+          <button id="infer-run" class="primary" type="button">Check the candidates</button>
+          <button id="infer-edit-btn" class="secondary" type="button" aria-pressed="false">Edit</button>
+          <button id="infer-reset" class="secondary" type="button" hidden>Reset example</button>
+        </div>
+        <p id="infer-err" class="err-msg" hidden></p>
         <p class="eyebrow" style="margin-top:1rem">Inferred Liquid refinement type</p>
         <div id="infer-type" class="inferred-type">Running…</div>
         <p class="muted" id="infer-timing"></p>
@@ -175,7 +238,11 @@
 
       <div class="liq-card">
         <h2>Which candidate qualifiers survive?</h2>
-        <p class="muted">Every surviving qualifier is backed by an independently verified Farkas or negative-cycle proof; every dropped qualifier shows the concrete counterexample that refuted it.</p>
+        <p class="muted">Each candidate is checked separately against the facts. A kept candidate has a
+          checked proof; a dropped one shows the counterexample that refutes it, or is marked not verified
+          when no checked answer was found. These functions make no
+          recursive call that could assume the kept candidates, so iterating to a fixed point, as Houdini-style
+          inference does for recursive functions, would keep the same set.</p>
         <div id="infer-quals" class="qual-grid"></div>
       </div>
     </div>
@@ -183,6 +250,8 @@
 
   <!-- TAB 3: Custom VC & Tamper Lab -->
   <section id="panel-lab" class="tab-panel" role="tabpanel" aria-labelledby="tab-lab" hidden>
+    <p class="tab-intro">Write assumptions and a goal, check them, and see the certificate in full. Tampering
+      changes one step of the proof and sends it to the checker again.</p>
     <div class="preset-row" id="presets" role="group" aria-label="Refinement presets"></div>
     <div class="liq-grid">
       <section class="liq-card" aria-labelledby="vc-heading">
@@ -193,15 +262,12 @@
         <label for="goal-in">Goal obligation</label>
         <input id="goal-in" type="text" spellcheck="false">
         <div class="button-row" style="margin-top:.85rem">
-          <button id="check-btn" class="primary" type="button">Check &amp; verify in WASM</button>
-          <button id="lab-tamper-btn" class="secondary" type="button" hidden>Tamper with proof</button>
+          <button id="check-btn" class="primary" type="button">Check</button>
+          <button id="lab-reset" class="secondary" type="button">Reset example</button>
+          <button id="lab-tamper-btn" class="secondary" type="button" hidden>Tamper with the proof</button>
         </div>
         <p id="parse-err" class="err-msg" hidden></p>
-        <p class="muted" style="margin-top:.75rem">
-          Supported syntax: general linear expressions (<code>2*mid &lt;= lo + hi</code>,
-          <code>len(append(xs, ys)) == len(xs) + len(ys)</code>), bounds (<code>0 &lt;= i &lt; n</code>),
-          <code>==</code>, <code>!=</code>, measures, and <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code>.
-        </p>
+        <p class="muted syntax-note" style="margin-top:.75rem"></p>
       </section>
 
       <section class="liq-card" aria-labelledby="res-heading">
@@ -221,63 +287,163 @@
 
   <!-- TAB 4: Interactive SMT-LIB2 & CDCL(T) Playground -->
   <section id="panel-smt" class="tab-panel" role="tabpanel" aria-labelledby="tab-smt" hidden>
+    <p class="tab-intro">Run SMT-LIB 2 scripts. Each <code>check-sat</code> prints <code>sat</code> or
+      <code>unsat</code> once its certificate has been checked, and <code>get-model</code> prints the values
+      of the constants.</p>
     <div class="preset-row" id="smt-presets" role="group" aria-label="SMT-LIB2 presets"></div>
     <div class="liq-grid">
       <section class="liq-card" aria-labelledby="smt-edit-heading">
-        <h2 id="smt-edit-heading">SMT-LIB2 script (<code>QF_UFLIA</code>)</h2>
+        <h2 id="smt-edit-heading">SMT-LIB script (<code>QF_UFLIA</code>)</h2>
         <p class="muted" id="smt-desc" style="margin:.25rem 0 .6rem"></p>
-        <label for="smt-in">Incremental script (<code>push</code>/<code>pop</code>, <code>check-sat</code>, <code>get-model</code>)</label>
+        <label for="smt-in">Script</label>
         <div class="smt-editor">
           <pre id="smt-hl" class="smt-hl" aria-hidden="true"></pre>
           <textarea id="smt-in" class="smt-ta" spellcheck="false" wrap="off"></textarea>
         </div>
         <div class="controls" style="margin-top:.75rem">
-          <button id="smt-run-btn" class="primary" type="button">Run SMT-LIB2 in WASM</button>
+          <button id="smt-run-btn" class="primary" type="button">Run script</button>
+          <button id="smt-reset" class="secondary" type="button">Reset example</button>
         </div>
         <p class="err-msg" id="smt-err" hidden></p>
-        <p class="muted" style="margin-top:.75rem">
-          The button runs <code>runSmtLib</code> in the WebAssembly worker with Ergodis's CDCL(T) solver,
-          which performs conflict-driven clause learning over theory solvers. It learns Boolean clauses at the first unique implication point (1-UIP)
-          and uses an incremental exact-rational simplex and congruence closure for equality with uninterpreted
-          functions (EUF). Every unsat certificate and sat model is independently checked.
-        </p>
       </section>
 
       <section class="liq-card" aria-labelledby="smt-res-heading">
-        <h2 id="smt-res-heading">Incremental session output</h2>
+        <h2 id="smt-res-heading">Answers</h2>
         <div class="verdict-row" id="smt-badges"><span class="badge">Ready</span></div>
         <div id="smt-steps"></div>
-        <label style="margin-top:.85rem">Raw SMT-LIB2 responses</label>
-        <div class="proof-box" id="smt-raw">Click "Run SMT-LIB2 in WASM" to execute.</div>
+        <label style="margin-top:.85rem">Solver output</label>
+        <div class="proof-box" id="smt-raw">Press Run script.</div>
         <p class="muted" id="smt-timing"></p>
       </section>
     </div>
   </section>
 
-  <details>
-    <summary>What this kernel decides, and where Z3 is still needed</summary>
-    <p class="muted">
-      This kernel decides <code>QF_UFLIA</code>, linear integer arithmetic with uninterpreted functions.
-      Tabs 1–3 check single obligations by case splitting, with exact-rational Dual Simplex, integer
-      branch-and-bound, and an optimized <code>QF_UFIDL</code> difference-logic fast path. Tab 4 runs
-      incremental SMT-LIB2 scripts, with <code>push</code> and <code>pop</code>, through a CDCL(T) search.
-      The search orders decisions by activity and restarts, keeps one incremental exact simplex per input
-      and checks it after every propagation, learns Farkas conflict lemmas, and moves an integer split to
-      a row's integer part when one term keeps splitting. Every <code>unsat</code> answer is checked by an independent verifier that replays the
-      theory lemmas, the splits and the learned-clause trace, and every <code>sat</code> model is checked
-      too. The whole core WebAssembly bundle is about 754 KiB gzipped, of which
-      <code>ergodis-ufidl</code> adds about 155 KiB. Unsupported input, such as <code>div</code>, <code>mod</code> or integers
-      beyond 64 bits, is refused rather than answered. Quantifiers, arrays, bitvectors, strings and nonlinear
-      arithmetic are out of scope; use Z3 for them. Z3 also still decides many integer-heavy
-      <code>QF_UFLIA</code> problems that this kernel cannot.
+  <section id="how-it-works" class="how" aria-labelledby="how-heading">
+    <h2 id="how-heading">How it works</h2>
+    <p>
+      An obligation <code>assumptions =&gt; goal</code> is valid when no integer values and no
+      interpretation of the functions make the assumptions true and the goal false. The page parses each
+      obligation into a verification condition: numbered terms, which are variables and applications such
+      as <code>len(xs)</code>, and atoms, which are difference bounds <code>a - b &lt;= c</code>, linear
+      bounds, equalities and disequalities. The solver then looks for values that satisfy the assumptions
+      and the negated goal. Finding none proves the obligation; finding some gives a counterexample.
     </p>
-  </details>
+    <figure class="flow-figure">
+      <svg class="flow" viewBox="0 0 360 520" role="img" aria-labelledby="flow-title flow-desc">
+        <title id="flow-title">From a refinement obligation to a checked answer</title>
+        <desc id="flow-desc">An obligation becomes a verification condition. A single obligation is decided by
+          case splitting with congruence closure, a negative-cycle search or simplex with branch and bound; an
+          SMT-LIB script is decided by CDCL(T). The answer carries a certificate, which an independent checker
+          replays before the page shows it as checked.</desc>
+        <defs>
+          <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0L10 5L0 10z" class="flow-head"/>
+          </marker>
+        </defs>
+        <rect x="40" y="6" width="280" height="50" rx="8"/>
+        <text x="180" y="27" class="flow-strong">Refinement obligation</text>
+        <text x="180" y="46">assumptions =&gt; goal</text>
+        <path d="M180 56V80" marker-end="url(#flow-arrow)"/>
+        <rect x="20" y="82" width="320" height="68" rx="8"/>
+        <text x="180" y="103" class="flow-strong">Verification condition (QF_UFLIA)</text>
+        <text x="180" y="122">terms, bounds, equalities</text>
+        <text x="180" y="140">search: assumptions and not goal</text>
+        <path d="M92 150V182" marker-end="url(#flow-arrow)"/>
+        <path d="M268 150V182" marker-end="url(#flow-arrow)"/>
+        <rect x="8" y="184" width="168" height="160" rx="8"/>
+        <text x="92" y="205" class="flow-strong">One obligation</text>
+        <text x="92" y="223" class="flow-muted">tabs 1 to 3</text>
+        <text x="92" y="247">case splitting:</text>
+        <text x="92" y="266">congruence closure,</text>
+        <text x="92" y="285">negative-cycle search</text>
+        <text x="92" y="304">or exact simplex with</text>
+        <text x="92" y="323">branch and bound</text>
+        <rect x="184" y="184" width="168" height="160" rx="8"/>
+        <text x="268" y="205" class="flow-strong">SMT-LIB script</text>
+        <text x="268" y="223" class="flow-muted">tab 4</text>
+        <text x="268" y="247">CDCL(T): clause</text>
+        <text x="268" y="266">learning over</text>
+        <text x="268" y="285">congruence closure</text>
+        <text x="268" y="304">and an incremental</text>
+        <text x="268" y="323">exact simplex</text>
+        <path d="M92 344V376" marker-end="url(#flow-arrow)"/>
+        <path d="M268 344V376" marker-end="url(#flow-arrow)"/>
+        <rect x="20" y="378" width="320" height="58" rx="8"/>
+        <text x="180" y="400" class="flow-strong">Answer with a certificate</text>
+        <text x="180" y="420">valid: proof; invalid: values</text>
+        <path d="M180 436V458" marker-end="url(#flow-arrow)"/>
+        <rect x="20" y="460" width="320" height="54" rx="8" class="flow-check"/>
+        <text x="180" y="482" class="flow-strong">Independent checker</text>
+        <text x="180" y="501">replays it: accepted or rejected</text>
+      </svg>
+      <figcaption class="muted">The two solver paths share the certificate format and the checker.</figcaption>
+    </figure>
+    <p>
+      The first three tabs decide each obligation by case splitting. Congruence closure merges terms
+      known to be equal, then merges two applications of one function whose arguments are merged, so
+      <code>xs == ys</code> merges <code>len(xs)</code> and <code>len(ys)</code>. When only difference bounds
+      remain, a shortest-path search looks for a negative cycle, which refutes the case. Otherwise an exact
+      rational simplex either finds Farkas multipliers that add the bounds up to <code>0 &lt;= c</code> with
+      <code>c</code> negative, or finds values; a fractional value of a term <code>t</code> splits the case
+      into <code>t &lt;= k</code> and <code>t &gt;= k + 1</code>, where <code>k</code> is its floor (branch and bound). A disequality, a disjunction, or two applications whose
+      arguments are equal in value but whose results differ split the case only when the values found
+      violate them.
+    </p>
+    <p>
+      The SMT-LIB tab turns each <code>check-sat</code> into the same kind of verification condition and
+      decides it with CDCL(T): conflict-driven clause learning over the Boolean structure, with an
+      incremental simplex checked after each round of propagation, and with congruence, integer and
+      disequality checks that add their splits as clauses. Each theory conflict is learned as a clause and
+      kept as a lemma.
+    </p>
+    <h3>What a certificate records and what the checker trusts</h3>
+    <ul>
+      <li>A counterexample gives a value to every term. The checker requires applications of one function
+        to equal argument values to have equal values, then evaluates every assumption to true and the goal
+        to false.</li>
+      <li>A proof is a tree of case splits whose leaves are negative cycles, Farkas combinations or a
+        direct contradiction. Cycles and Farkas combinations list the congruence steps they use, and the
+        checker replays every step against the facts of its case. A CDCL(T) proof lists theory lemmas, integer splits and learned clauses; the checker checks
+        each lemma and replays the clauses by unit propagation.</li>
+      <li>The checker imports no search code. It shares with the solver the input format and its
+        validation, the normal form, the canonical form and divisor tightening of linear bounds, the clause encoding and exact
+        rational arithmetic. It also relies on the parser that built the verification condition: a
+        certificate shows that the condition holds, not that the condition says what the program needs.</li>
+    </ul>
+    <h3>Limits</h3>
+    <ul>
+      <li>Only <code>QF_UFLIA</code>: no quantifiers, arrays, bitvectors, strings, real or nonlinear
+        arithmetic, and no <code>div</code>, <code>mod</code> or <code>abs</code>. Use Z3 for those. Z3 also
+        decides many integer-heavy <code>QF_UFLIA</code> problems that this solver does not.</li>
+      <li>Functions map integers to integers and carry no definitions, so a fact about a measure, such as
+        <code>len(xs) &gt;= 0</code>, holds only when an assumption states it.</li>
+      <li>Integers are 64-bit, and a bound in a verification condition is at most 10^12 in magnitude. In
+        the browser a search stops at fixed limits on its steps and is then reported as undecided.</li>
+    </ul>
+    <p>
+      The <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/refinement-checking.md">full write-up</a>
+      follows one obligation through each step, shows a worked certificate, and lists every certificate
+      node and what the checker confirms for it.
+    </p>
+  </section>
 
   <nav data-tour-next></nav>
 
   <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
   <script type="module">
     // --- Shared QF_UFLIA parser & proof formatter ---
+    const COMPARISONS = new Set(['<=', '<', '>=', '>', '==', '!=']);
+    const INTERPRETED = new Set(['div', 'mod', 'abs']);
+    const stripComment = s => s.replace(/(#|\/\/).*$/, '').trim();
+    const SYNTAX_NOTE = `Syntax: linear expressions over integer variables (<code>2*mid &lt;= lo + hi</code>),
+      chained bounds (<code>0 &lt;= i &lt; n</code>), <code>==</code>, <code>!=</code>, and
+      <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code> (grouping to the right), <code>!</code>. Any name except
+      <code>div</code>, <code>mod</code> and <code>abs</code> applied to
+      arguments, such as <code>len(xs)</code> or <code>f(x, y)</code>, is an uninterpreted function from
+      integers to an integer. An argument that is an expression or a constant, as in <code>f(i + 1)</code>, is named by a
+      fresh variable <code>[i + 1]</code> with the assumption <code>[i + 1] == i + 1</code>. Text after <code>#</code> or <code>//</code> is a comment.`;
+    for (const el of document.querySelectorAll('.syntax-note')) el.innerHTML = SYNTAX_NOTE;
+
     function tokenize(src) {
       const re = /\s*(?:(=>|<=|>=|==|!=|&&|\|\||[()!,+\-*<>])|(\d+)|([A-Za-z_][A-Za-z0-9_']*))/gy;
       const out = [];
@@ -286,8 +452,13 @@
         if (/\s/.test(src[pos])) { pos++; continue; }
         re.lastIndex = pos;
         const m = re.exec(src);
-        if (!m) throw new Error(`Unexpected character at '${src.slice(pos, pos + 12)}'`);
+        if (!m && (src[pos] === '/' || src[pos] === '%')) {
+          throw new Error(`Division and remainder are not linear arithmetic: introduce the quotient as a variable with bounds, as in 2*mid <= lo + hi && lo + hi <= 2*mid + 1`);
+        }
+        if (!m && src[pos] === '=') throw new Error(`Write equality as ==, not =`);
+        if (!m) throw new Error(`Unsupported character at '${src.slice(pos, pos + 12)}'`);
         if (m[1]) out.push({ kind: 'sym', val: m[1] });
+        else if (m[2] && !Number.isSafeInteger(Number(m[2]))) throw new Error(`Integer ${m[2]} is beyond the range this page reads exactly (2^53 - 1)`);
         else if (m[2]) out.push({ kind: 'num', val: Number(m[2]) });
         else out.push({ kind: 'id', val: m[3] });
         pos = re.lastIndex;
@@ -297,7 +468,7 @@
 
     function parseVcText(assumptionsText, goalText) {
       const terms = [{ kind: 'zero' }];
-      const termIds = new Map();
+      const termIds = new Map(), defs = [];
       function internVar(name) {
         const key = `var:${name}`;
         if (!termIds.has(key)) { termIds.set(key, terms.length); terms.push({ kind: 'var', name }); }
@@ -312,8 +483,14 @@
         const toks = tokenize(src);
         let p = 0;
         const peek = () => toks[p];
+        // The coefficient of a term, times a trailing constant factor (len(xs) * 2).
+        const scaled = (tid, coeff) => {
+          if (!eat('*')) return coeff;
+          if (peek()?.kind === 'num') return coeff * toks[p++].val;
+          throw new Error(`Nonlinear product at '${terms[tid].name} * ${peek()?.val ?? ''}': multiply terms only by integer constants (2*x, not x*y)`);
+        };
         const eat = sym => { if (toks[p]?.kind === 'sym' && toks[p].val === sym) { p++; return true; } return false; };
-        function parseImplies() { let lhs = parseOr(); while (eat('=>')) lhs = { kind: 'implies', lhs, rhs: parseOr() }; return lhs; }
+        function parseImplies() { const lhs = parseOr(); return eat('=>') ? { kind: 'implies', lhs, rhs: parseImplies() } : lhs; }
         function parseOr() { const items = [parseAnd()]; while (eat('||')) items.push(parseAnd()); return items.length === 1 ? items[0] : { kind: 'or', items }; }
         function parseAnd() { const items = [parseUnary()]; while (eat('&&')) items.push(parseUnary()); return items.length === 1 ? items[0] : { kind: 'and', items }; }
         function parseUnary() {
@@ -326,12 +503,28 @@
           if (!t || t.kind !== 'id') throw new Error(`Expected term identifier, got '${t?.val ?? 'EOF'}'`);
           p++;
           if (eat('(')) {
+            if (INTERPRETED.has(t.val)) throw new Error(`'${t.val}' is not linear arithmetic: rename it to treat it as an uninterpreted function, or describe it with linear bounds`);
             const args = [], names = [];
-            do { const a = parseBareTerm(); args.push(a); names.push(terms[a].name || '0'); } while (eat(','));
-            if (!eat(')')) throw new Error(`Missing ) in ${t.val}(...)`);
+            do { const [a, name] = parseArg(); args.push(a); names.push(name); } while (eat(','));
+            if (!eat(')')) throw new Error(`Expected , or ) in ${t.val}(...)${peek() ? `, got '${peek().val}'` : ''}`);
             return internApp(t.val, args, `${t.val}(${names.join(', ')})`);
           }
           return internVar(t.val);
+        }
+        // An argument that is not a plain term is named by a fresh variable
+        // [e] with the assumption [e] == e. Equal expressions share the
+        // variable, so congruence still applies to them.
+        function parseArg() {
+          const e = parseLinearExpr();
+          const parts = [...e.coeffs].filter(([, c]) => c).sort((a, b) => a[0] - b[0]);
+          if (!e.constant && parts.length === 1 && parts[0][1] === 1) return [parts[0][0], terms[parts[0][0]].name];
+          const text = [...parts.map(([tid, c]) => [c, terms[tid].name]), ...(e.constant || !parts.length ? [[e.constant, '']] : [])]
+            .map(([c, name], i) => `${c < 0 ? (i ? ' - ' : '-') : (i ? ' + ' : '')}${name ? (Math.abs(c) === 1 ? '' : `${Math.abs(c)}*`) + name : Math.abs(c)}`)
+            .join('');
+          const fresh = !termIds.has(`var:[${text}]`);
+          const k = internVar(`[${text}]`);
+          if (fresh) defs.push(compare({ coeffs: new Map([[k, 1]]), constant: 0 }, '==', { coeffs: new Map(parts), constant: e.constant }));
+          return [k, text];
         }
         function parseLinearExpr() {
           const coeffs = new Map();
@@ -343,11 +536,11 @@
             if (!t) throw new Error('Unexpected end of linear expression');
             if (t.kind === 'num') {
               p++;
-              if (eat('*')) { const tid = parseBareTerm(); coeffs.set(tid, (coeffs.get(tid) || 0) + sign * t.val); }
+              if (eat('*')) { const tid = parseBareTerm(); coeffs.set(tid, (coeffs.get(tid) || 0) + scaled(tid, sign * t.val)); }
               else { constant += sign * t.val; }
             } else if (t.kind === 'id') {
               const tid = parseBareTerm();
-              coeffs.set(tid, (coeffs.get(tid) || 0) + sign);
+              coeffs.set(tid, (coeffs.get(tid) || 0) + scaled(tid, sign));
             } else throw new Error(`Expected number or term, got '${t.val}'`);
           }
           return { coeffs, constant };
@@ -360,12 +553,20 @@
           if (pairs.length === 2 && pairs[0][1] === -1 && pairs[1][1] === 1) return { kind: 'atom', atom: { op: 'diff_le', lhs: pairs[1][0], rhs: pairs[0][0], bound } };
           return { kind: 'atom', atom: { op: 'linear_le', terms: pairs, bound } };
         }
+        // A chain such as 0 <= i < n is the conjunction of its adjacent comparisons.
         function parseAtom() {
-          const L = parseLinearExpr();
-          const opTok = peek();
-          if (!opTok || opTok.kind !== 'sym') throw new Error('Expected comparison operator (<=, <, >=, >, ==, !=)');
-          const op = opTok.val; p++;
-          const R = parseLinearExpr();
+          let L = parseLinearExpr();
+          const links = [];
+          while (COMPARISONS.has(peek()?.val)) {
+            const op = toks[p++].val;
+            const R = parseLinearExpr();
+            links.push(compare(L, op, R));
+            L = R;
+          }
+          if (!links.length) throw new Error(`Expected a comparison (<=, <, >=, >, ==, !=)${peek() ? `, got '${peek().val}'` : ''}`);
+          return links.length === 1 ? links[0] : { kind: 'and', items: links };
+        }
+        function compare(L, op, R) {
           const diffCoeffs = new Map(L.coeffs);
           for (const [tid, c] of R.coeffs.entries()) diffCoeffs.set(tid, (diffCoeffs.get(tid) || 0) - c);
           const negCoeffs = new Map();
@@ -396,9 +597,29 @@
         if (p !== toks.length) throw new Error(`Unexpected token '${toks[p].val}'`);
         return out;
       }
-      const assumptions = assumptionsText.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//') && !s.startsWith('#')).map(parseFormulaStr);
-      const goal = parseFormulaStr(goalText.trim());
-      return { terms, assumptions, goal };
+      // Text after # or // is a comment; an error names the line it is on.
+      const parseIn = (where, src) => {
+        try { return parseFormulaStr(stripComment(src)); } catch (err) { throw new Error(`${where}: ${err.message}`); }
+      };
+      const assumptions = assumptionsText.split('\n')
+        .map((s, i) => [s, i + 1]).filter(([s]) => stripComment(s))
+        .map(([s, line]) => parseIn(`Assumption line ${line}`, s));
+      const goal = parseIn('Goal', goalText);
+      return { terms, assumptions: [...assumptions, ...defs], goal };
+    }
+
+    // The fresh variables that name function arguments, with their definitions.
+    function flattenNote(vc) {
+      const defs = vc.terms.filter(t => t.kind === 'var' && t.name.startsWith('['));
+      return defs.length ? `Arguments named by fresh variables:\n${defs.map(t => `  ${t.name} == ${t.name.slice(1, -1)}\n`).join('')}` : '';
+    }
+
+    function modelTable(vc, model, heading) {
+      const rows = vc.terms.slice(1).map((t, i) =>
+        `<tr><td><code>${escHtml(t.name)}</code></td><td class="num">${model.values[i + 1]}</td></tr>`,
+      ).join('');
+      const note = flattenNote(vc);
+      return (note ? `<div class="proof-box">${escHtml(note)}</div>` : '') + `<table class="model-table"><thead><tr><th>Term</th><th style="text-align:right">${heading}</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
 
     function termName(terms, id) { const t = terms[id]; return t.kind === 'zero' ? '0' : t.name; }
@@ -443,8 +664,9 @@
       const copy = structuredClone(check);
       function mutate(node) {
         if (node.node === 'farkas' && node.terms.length > 0) {
-          node.terms[0].bound += 1000;
-          return 'Inflated Farkas RHS bound by +1000 (breaks strictly negative RHS)';
+          // Scaled by the multiplier, so the weighted sum rises by at least 1000.
+          node.terms[0].bound += Math.ceil(1000 * Number(node.terms[0].den) / Number(node.terms[0].num));
+          return 'Raised the first Farkas bound so the weighted sum rises by at least 1000 (breaks the negative constant)';
         }
         if (node.node === 'negative_cycle' && node.edges.length > 0) {
           node.edges[0].bound += 1000;
@@ -453,7 +675,9 @@
         if (node.node === 'case_split' && node.branches.length > 0) {
           return mutate(node.branches[0]);
         }
-        return 'Mutated proof leaf';
+        // A leaf with no bound to change becomes a cycle no fact justifies.
+        Object.assign(node, { node: 'negative_cycle', congruences: [], edges: [{ lhs: 0, rhs: 0, bound: -1 }] });
+        return 'Replaced the proof leaf with the unjustified bound 0 - 0 <= -1';
       }
       const desc = mutate(copy.proof);
       return { tampered: copy, desc };
@@ -528,7 +752,7 @@
         id: 'bsearch',
         label: 'Binary search',
         title: 'Binary search midpoint & array bounds',
-        desc: 'The solver proves, with QF_UFLIA dual simplex, that the midpoint stays inside [lo, hi] and safely indexes arr[mid].',
+        desc: 'The midpoint stays inside [lo, hi], so arr[mid] is a safe index.',
         bugLabel: 'Inject buggy midpoint (mid = hi + 1)',
         fixLabel: 'Fix midpoint (mid = floor((lo + hi) / 2))',
         linesOk: [
@@ -540,7 +764,7 @@
         ],
         linesBug: [
           'fun bsearch(arr, lo, hi):  # 0 <= lo <= hi < len(arr)',
-          '  mid = hi + 1                 # BUG: steps past hi!',
+          '  mid = hi + 1                 # bug: steps past hi',
           '  x = arr[mid]                 # VC 1: 0 <= mid && mid < len(arr)',
           '  if x < target: bsearch(arr, mid + 1, hi)',
           '  else:          bsearch(arr, lo, mid)  # VC 2: lo <= mid <= hi',
@@ -559,7 +783,7 @@
         id: 'ledger',
         label: 'Ledger transfer & fee split',
         title: 'Ledger conservation of funds & fee rounding',
-        desc: 'This example needs general linear arithmetic (QF_LIA). The solver proves that the total balance is conserved and that net >= fee.',
+        desc: 'A transfer conserves the total balance, and the fee is at most half the amount, so net >= fee.',
         bugLabel: 'Inject fee bug (drop 2*fee <= amt)',
         fixLabel: 'Restore fee bound (2*fee <= amt)',
         linesOk: [
@@ -567,14 +791,14 @@
           '  # pre: bal_a >= 0, bal_b >= 0, 0 <= amt <= bal_a, 0 <= 2*fee <= amt',
           '  bal_a\' = bal_a - amt',
           '  bal_b\' = bal_b + amt',
-          '  net = amt - fee   # VC 1: conserved; VC 2: net >= fee',
+          '  net = amt - fee   # VCs: conserved, no overdraft, net >= fee',
         ],
         linesBug: [
           'fun transfer(bal_a, bal_b, amt, fee):',
-          '  # BUG: forgot 2*fee <= amt (only checked fee <= amt)',
+          '  # bug: checks fee <= amt instead of 2*fee <= amt',
           '  bal_a\' = bal_a - amt',
           '  bal_b\' = bal_b + amt',
-          '  net = amt - fee   # VC 2 fails when fee > amt / 2!',
+          '  net = amt - fee   # net >= fee fails when fee > amt / 2',
         ],
         highlightLine: 1,
         vcs(buggy) {
@@ -591,18 +815,18 @@
         id: 'stencil',
         label: 'Compiler bounds-check elimination',
         title: 'JIT loop bounds-check elimination',
-        desc: 'The solver proves that every array access in dst[i] = src[i] + src[i+1] is safe, so the compiler can delete all 3 runtime checks.',
+        desc: 'Every array access in dst[i] = src[i] + src[i + 1] is in bounds, so a compiler could drop each runtime bounds check.',
         bugLabel: 'Inject off-by-one (len(src) == n)',
         fixLabel: 'Fix precondition (len(src) == n + 1)',
         linesOk: [
           'fun stencil(src, dst, n):  # len(src) == n + 1, len(dst) == n',
           '  for i in 0 .. n - 1:',
-          '    dst[i] = src[i] + src[i + 1]  # all 3 bounds checks eliminated!',
+          '    dst[i] = src[i] + src[i + 1]  # every bounds check is provably redundant',
         ],
         linesBug: [
-          'fun stencil(src, dst, n):  # BUG: len(src) == n (missing +1!)',
+          'fun stencil(src, dst, n):  # bug: len(src) == n, missing + 1',
           '  for i in 0 .. n - 1:',
-          '    dst[i] = src[i] + src[i + 1]  # src[i + 1] overflows at i = n - 1!',
+          '    dst[i] = src[i] + src[i + 1]  # src[i + 1] is out of bounds at i = n - 1',
         ],
         highlightLine: 0,
         vcs(buggy) {
@@ -631,13 +855,61 @@
         curDemo = CODE_DEMOS.find(d => d.id === btn.dataset.id);
         curBuggy = false;
         curVcIdx = 0;
+        loadFnEditor();
         renderCodeDemo();
       });
     }
     document.getElementById('bug-toggle').addEventListener('click', () => {
       curBuggy = !curBuggy;
+      loadFnEditor();
       renderCodeDemo();
     });
+
+    // Edit mode: the example's code, shared assumptions and obligations become
+    // text boxes that feed the same parser and worker as the fixed example.
+    const fnSrcEl = document.getElementById('fn-src-in');
+    const fnAssumeEl = document.getElementById('fn-assume-in');
+    const fnGoalsEl = document.getElementById('fn-goals-in');
+    const fnErrEl = document.getElementById('fn-err');
+    const fnEdit = editToggle('fn-edit-btn', 'fn-code', 'fn-editor', 'fn-reset', loadFnEditor, renderCodeDemo);
+    document.getElementById('fn-run').addEventListener('click', renderCodeDemo);
+    function loadFnEditor() {
+      const specs = curDemo.vcs(curBuggy);
+      fnSrcEl.value = (curBuggy ? curDemo.linesBug : curDemo.linesOk).join('\n');
+      fnAssumeEl.value = specs[0].assumptions;
+      fnGoalsEl.value = specs.map(s => `${s.goal}  # ${s.title}`).join('\n');
+    }
+    function fnEditorSpecs() {
+      const specs = fnGoalsEl.value.split('\n').filter(line => stripComment(line)).map((line, i) => ({
+        title: line.match(/(?:#|\/\/)\s*(.*)$/)?.[1].trim() || `Obligation ${i + 1}`,
+        assumptions: fnAssumeEl.value,
+        goal: stripComment(line),
+      }));
+      if (!specs.length) throw new Error('Write at least one obligation');
+      return specs;
+    }
+
+    // An Edit button that swaps a fixed view for its editor; the reset button
+    // reloads the example into the editor. Both rerun the panel.
+    function editToggle(btnId, viewId, editorId, resetId, load, run) {
+      const btn = document.getElementById(btnId), state = { on: false };
+      btn.addEventListener('click', () => {
+        state.on = !state.on;
+        btn.setAttribute('aria-pressed', String(state.on));
+        btn.textContent = state.on ? 'Show example' : 'Edit';
+        document.getElementById(viewId).hidden = state.on;
+        document.getElementById(editorId).hidden = !state.on;
+        if (state.on) load();
+        run();
+      });
+      document.getElementById(resetId).addEventListener('click', () => { load(); run(); });
+      return state;
+    }
+
+    function verdictBadge(res, ok, bad) {
+      if (res.check.status === 'budget_exceeded') return '<span class="badge">Undecided (search budget reached)</span>';
+      return res.check.status === 'valid' && res.verified ? `<span class="badge ok">${ok}</span>` : `<span class="badge bad">${bad}</span>`;
+    }
 
     function renderSelectedVc() {
       const item = curVcResults[curVcIdx];
@@ -653,11 +925,16 @@
       const tamperOut = document.getElementById('fn-tamper-out');
       tamperOut.hidden = true;
 
-      if (check.status === 'valid') {
+      if (check.status === 'budget_exceeded') {
+        badges.push(verdictBadge(res));
+        document.getElementById('fn-summary').textContent = `${item.goal}: the solver reached its search budget without an answer.`;
+        proofEl.innerHTML = '';
+        tamperBtn.hidden = true;
+      } else if (check.status === 'valid') {
         badges.push('<span class="badge ok">✓ VALID</span>');
-        badges.push(verified ? '<span class="badge ok">✓ Proof verified (solver-free)</span>' : '<span class="badge bad">✗ Verifier failed</span>');
-        document.getElementById('fn-summary').textContent = `${item.title} holds for all integer inputs.`;
-        proofEl.innerHTML = `<div class="proof-box">${formatProof(vc.terms, check.proof)}</div>`;
+        badges.push(verified ? '<span class="badge ok">✓ Proof verified by the checker</span>' : '<span class="badge bad">✗ Checker rejected it</span>');
+        document.getElementById('fn-summary').textContent = `${item.goal} holds for all integer inputs and every interpretation of the functions.`;
+        proofEl.innerHTML = `<div class="proof-box">${escHtml(flattenNote(vc) + formatProof(vc.terms, check.proof))}</div>`;
         tamperBtn.hidden = false;
         tamperBtn.onclick = async () => {
           const { tampered, desc } = tamperProof(check);
@@ -668,19 +945,19 @@
       } else {
         badges.push('<span class="badge bad">✗ INVALID (counterexample)</span>');
         badges.push(verified ? '<span class="badge ok">✓ Counterexample verified</span>' : '<span class="badge bad">✗ Verifier failed</span>');
-        document.getElementById('fn-summary').textContent = `Counterexample violating ${item.title}:`;
-        const rows = vc.terms.slice(1).map((t, i) =>
-          `<tr><td><code>${t.name}</code></td><td class="num">${check.model.values[i + 1]}</td></tr>`,
-        ).join('');
-        proofEl.innerHTML = `<table class="model-table"><thead><tr><th>Term</th><th style="text-align:right">Counterexample</th></tr></thead><tbody>${rows}</tbody></table>`;
+        document.getElementById('fn-summary').textContent = `Counterexample to ${item.goal}:`;
+        proofEl.innerHTML = modelTable(vc, check.model, 'Counterexample');
         tamperBtn.hidden = true;
       }
       document.getElementById('fn-badges').innerHTML = badges.join('');
       document.getElementById('fn-timing').textContent =
-        `solve ${solveMs.toFixed(2)} ms · independent verify ${verifyMs.toFixed(2)} ms · ${check.stats.idl_runs} IDL run(s) · ${check.stats.simplex_pivots} simplex pivot(s)`;
+        `solve ${solveMs.toFixed(2)} ms · check ${verifyMs.toFixed(2)} ms · ${check.stats.idl_runs} difference-logic run(s) · ${check.stats.simplex_pivots} simplex pivot(s)`;
     }
 
+    // A run that a newer run of the same panel has overtaken draws nothing.
+    const latestRun = { fn: 0, infer: 0 };
     async function renderCodeDemo() {
+      const run = ++latestRun.fn;
       for (const b of codePresetsEl.querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(b.dataset.id === curDemo.id));
       }
@@ -691,28 +968,39 @@
       const lines = curBuggy ? curDemo.linesBug : curDemo.linesOk;
       document.getElementById('fn-code').innerHTML = lines.map((txt, i) => {
         const cls = i === curDemo.highlightLine ? (curBuggy ? 'bug-line' : 'ok-line') : '';
-        return `<div class="code-line ${cls}"><span class="ln">${i + 1}</span><span>${txt.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</span></div>`;
+        return `<div class="code-line ${cls}"><span class="ln">${i + 1}</span><span>${escHtml(txt)}</span></div>`;
       }).join('');
 
-      const specs = curDemo.vcs(curBuggy);
-      curVcResults = [];
-      for (const spec of specs) {
-        const vc = parseVcText(spec.assumptions, spec.goal);
-        const res = await checkInWorker(vc);
-        curVcResults.push({ ...spec, vc, res });
+      fnErrEl.hidden = true;
+      const results = [];
+      try {
+        for (const spec of fnEdit.on ? fnEditorSpecs() : curDemo.vcs(curBuggy)) {
+          const vc = parseVcText(spec.assumptions, spec.goal);
+          results.push({ ...spec, vc, res: await checkInWorker(vc) });
+        }
+      } catch (err) {
+        if (run !== latestRun.fn) return;
+        fnErrEl.textContent = `Not checked. ${err.message}`;
+        fnErrEl.hidden = false;
+        document.getElementById('fn-badges').innerHTML = '<span class="badge bad">Input refused</span>';
+        for (const id of ['fn-vcs', 'fn-proof', 'fn-timing']) document.getElementById(id).textContent = '';
+        document.getElementById('fn-summary').textContent = 'Nothing was sent to the solver; the message under the check button says why.';
+        document.getElementById('fn-tamper-btn').hidden = true;
+        document.getElementById('fn-tamper-out').hidden = true;
+        return;
       }
+      if (run !== latestRun.fn) return;
+      curVcResults = results;
       if (curVcIdx >= curVcResults.length) curVcIdx = 0;
 
-      // Auto-select the first failing VC when buggy so the counterexample pops up immediately!
+      // Auto-select the first failing VC when buggy so the counterexample pops up immediately.
       const firstFail = curVcResults.findIndex(r => r.res.check.status !== 'valid');
-      if (curBuggy && firstFail >= 0) curVcIdx = firstFail;
+      if ((curBuggy || fnEdit.on) && firstFail >= 0) curVcIdx = firstFail;
 
       document.getElementById('fn-vcs').innerHTML = curVcResults.map((item, idx) => {
-        const ok = item.res.check.status === 'valid' && item.res.verified;
-        const badge = ok
-          ? `<span class="badge ok">✓ Verified (${item.res.solveMs.toFixed(2)} ms)</span>`
-          : `<span class="badge bad">✗ Counterexample (${item.res.solveMs.toFixed(2)} ms)</span>`;
-        return `<div class="vc-item" data-idx="${idx}"><div class="vc-item-head"><span class="vc-item-title">${item.title}</span>${badge}</div><div class="vc-item-goal">${item.goal.replaceAll('<', '&lt;')}</div></div>`;
+        const ms = item.res.solveMs.toFixed(2);
+        const badge = verdictBadge(item.res, `✓ Verified (${ms} ms)`, `✗ Counterexample (${ms} ms)`);
+        return `<div class="vc-item" data-idx="${idx}"><div class="vc-item-head"><span class="vc-item-title">${escHtml(item.title)}</span>${badge}</div><div class="vc-item-goal">${escHtml(item.goal)}</div></div>`;
       }).join('');
       for (const el of document.querySelectorAll('#fn-vcs .vc-item')) {
         el.addEventListener('click', () => { curVcIdx = Number(el.dataset.idx); renderSelectedVc(); });
@@ -721,14 +1009,14 @@
     }
 
     // =========================================================================
-    // TAB 2: Live Liquid Type Inference (Houdini qualifier-weakening loop)
+    // TAB 2: Refinement inference: each candidate qualifier checked separately
     // =========================================================================
     const INFER_DEMOS = [
       {
         id: 'clamp',
         label: 'clamp(x, lo, hi)',
         title: 'Inferring the return refinement of clamp(x, lo, hi)',
-        desc: 'Given lo <= hi and clamp returning lo (if x < lo), hi (if x > hi), or x otherwise, Ergodis tests every candidate qualifier and keeps only the provably valid ones.',
+        desc: 'clamp returns lo when x < lo, hi when x > hi, and x otherwise, with 0 <= lo <= hi.',
         code: 'fun clamp(x, lo, hi) -> {v: Int | ???}:\n  # pre: 0 <= lo && lo <= hi\n  if x < lo: lo\n  else if x > hi: hi\n  else: x',
         assumptions: '0 <= lo\nlo <= hi\n(x < lo && v == lo) || (x > hi && v == hi) || (lo <= x && x <= hi && v == x)',
         qualifiers: ['v >= 0', 'v > 0', 'v >= lo', 'v <= hi', 'v < hi', 'v == x'],
@@ -737,7 +1025,7 @@
         id: 'append',
         label: 'append(xs, ys)',
         title: 'Inferring the length refinement of append(xs, ys)',
-        desc: 'Given non-empty xs and ys with len(out) == len(xs) + len(ys), Ergodis infers the strongest provable length refinement over the qualifier pool.',
+        desc: 'append of non-empty xs and ys, with len(out) == len(xs) + len(ys).',
         code: 'fun append(xs, ys) -> {out | ???}:\n  # pre: len(xs) >= 1 && len(ys) >= 1\n  # spec: len(out) == len(xs) + len(ys)',
         assumptions: 'len(xs) >= 1\nlen(ys) >= 1\nlen(out) == len(xs) + len(ys)',
         qualifiers: ['len(out) >= 0', 'len(out) >= 1', 'len(out) >= 2', 'len(out) >= 3', 'len(out) > len(xs)', 'len(out) == len(xs)'],
@@ -746,7 +1034,7 @@
         id: 'midpoint',
         label: 'midpoint(lo, hi)',
         title: 'Inferring bounds on binary-search midpoint',
-        desc: 'Ergodis tests 6 candidate qualifiers against 0 <= lo <= hi and 2*v <= lo + hi <= 2*v + 1.',
+        desc: 'The midpoint of lo and hi, with 0 <= lo <= hi and 2*v <= lo + hi <= 2*v + 1.',
         code: 'fun midpoint(lo, hi) -> {v: Int | ???}:\n  # pre: 0 <= lo && lo <= hi\n  # body: floor((lo + hi) / 2)',
         assumptions: '0 <= lo\nlo <= hi\n2*v <= lo + hi\nlo + hi <= 2*v + 1',
         qualifiers: ['v >= 0', 'v >= lo', 'v <= hi', 'v < hi', '2*v <= lo + hi', 'v == lo'],
@@ -761,40 +1049,72 @@
     for (const btn of inferPresetsEl.querySelectorAll('button')) {
       btn.addEventListener('click', () => {
         curInfer = INFER_DEMOS.find(d => d.id === btn.dataset.id);
-        runHoudini();
+        loadInferEditor();
+        runInference();
       });
     }
-    document.getElementById('infer-run').addEventListener('click', runHoudini);
+    document.getElementById('infer-run').addEventListener('click', runInference);
+    const inferSrcEl = document.getElementById('infer-src-in');
+    const inferAssumeEl = document.getElementById('infer-assume-in');
+    const inferQualsEl = document.getElementById('infer-quals-in');
+    const inferErrEl = document.getElementById('infer-err');
+    const inferEdit = editToggle('infer-edit-btn', 'infer-code', 'infer-editor', 'infer-reset', loadInferEditor, runInference);
+    document.getElementById('infer-edit-btn').addEventListener('click', () => {
+      document.getElementById('infer-reset').hidden = !inferEdit.on;
+    });
+    function loadInferEditor() {
+      inferSrcEl.value = curInfer.code;
+      inferAssumeEl.value = curInfer.assumptions;
+      inferQualsEl.value = curInfer.qualifiers.join('\n');
+    }
 
-    async function runHoudini() {
+    async function runInference() {
+      const run = ++latestRun.infer;
       for (const b of inferPresetsEl.querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(b.dataset.id === curInfer.id));
       }
       document.getElementById('infer-title').textContent = curInfer.title;
       document.getElementById('infer-desc').textContent = curInfer.desc;
       document.getElementById('infer-code').textContent = curInfer.code;
+      const assumptions = inferEdit.on ? inferAssumeEl.value : curInfer.assumptions;
+      const qualifiers = inferEdit.on
+        ? inferQualsEl.value.split('\n').map(stripComment).filter(Boolean)
+        : curInfer.qualifiers;
 
+      inferErrEl.hidden = true;
       const t0 = performance.now();
       const kept = [];
       const rowsHtml = [];
-      for (const q of curInfer.qualifiers) {
-        const vc = parseVcText(curInfer.assumptions, q);
-        const res = await checkInWorker(vc);
-        if (res.check.status === 'valid' && res.verified) {
-          kept.push(q);
-          rowsHtml.push(`<div class="qual-row kept"><span>${q.replaceAll('<', '&lt;')}</span><span class="badge ok">✓ Proved (${res.solveMs.toFixed(2)} ms)</span></div>`);
-        } else {
-          const vals = res.check.model
-            ? vc.terms.slice(1).map((t, i) => `${t.name}=${res.check.model.values[i + 1]}`).join(', ')
-            : 'refuted';
-          rowsHtml.push(`<div class="qual-row dropped"><span>${q.replaceAll('<', '&lt;')}</span><span class="badge bad">✗ Refuted (${vals})</span></div>`);
+      try {
+        if (!qualifiers.length) throw new Error('Write at least one candidate qualifier');
+        for (const q of qualifiers) {
+          const vc = parseVcText(assumptions, q);
+          const res = await checkInWorker(vc);
+          if (res.check.status === 'valid' && res.verified) {
+            kept.push(q);
+            rowsHtml.push(`<div class="qual-row kept"><span>${escHtml(q)}</span><span class="badge ok">✓ Proved (${res.solveMs.toFixed(2)} ms)</span></div>`);
+          } else if (!res.check.model) {
+            rowsHtml.push(`<div class="qual-row dropped"><span>${escHtml(q)}</span>${verdictBadge(res, '', '✗ Not verified')}</div>`);
+          } else {
+            const vals = vc.terms.slice(1).map((t, i) => `${t.name}=${res.check.model.values[i + 1]}`).join(', ');
+            rowsHtml.push(`<div class="qual-row dropped"><span>${escHtml(q)}</span><span class="badge bad">✗ Refuted (${escHtml(vals)})</span></div>`);
+          }
         }
+      } catch (err) {
+        if (run !== latestRun.infer) return;
+        inferErrEl.textContent = `Not checked. ${err.message}`;
+        inferErrEl.hidden = false;
+        document.getElementById('infer-quals').innerHTML = '';
+        document.getElementById('infer-type').textContent = 'Input refused';
+        document.getElementById('infer-timing').textContent = '';
+        return;
       }
+      if (run !== latestRun.infer) return;
       const totalMs = performance.now() - t0;
       document.getElementById('infer-quals').innerHTML = rowsHtml.join('');
       document.getElementById('infer-type').textContent = `{ v | ${kept.join(' && ') || 'true'} }`;
       document.getElementById('infer-timing').textContent =
-        `Checked ${curInfer.qualifiers.length} qualifiers in ${totalMs.toFixed(1)} ms total (${kept.length} proved and verified, ${curInfer.qualifiers.length - kept.length} refuted with counterexamples).`;
+        `Checked ${qualifiers.length} qualifiers in ${totalMs.toFixed(1)} ms total (${kept.length} proved and verified, ${qualifiers.length - kept.length} dropped).`;
     }
 
     // =========================================================================
@@ -803,50 +1123,50 @@
     const PRESETS = [
       {
         id: 'append-len',
-        label: 'Append length (QF_UFLIA)',
-        snippet: '// Liquid type: append(xs: NonEmpty, ys: NonEmpty) -> {v | len(v) >= 2}\n// Discharged by exact-rational Dual Simplex + Farkas proof.',
+        label: 'Append length',
+        snippet: '// Liquid type: append(xs: NonEmpty, ys: NonEmpty) -> {v | len(v) >= 2}\n// Holds because len(v) == len(xs) + len(ys) and both are at least 1.',
         assumptions: 'len(xs) >= 1\nlen(ys) >= 1\nlen(append(xs, ys)) == len(xs) + len(ys)',
         goal: 'len(append(xs, ys)) >= 2',
       },
       {
         id: 'midpoint',
         label: 'Binary search midpoint',
-        snippet: '// Liquid invariant: mid = floor((lo + hi) / 2) satisfies lo <= mid <= hi\n// Discharged via Dual Simplex + Farkas multipliers.',
+        snippet: '// Refinement: mid = floor((lo + hi) / 2) satisfies lo <= mid <= hi',
         assumptions: '0 <= lo\nlo <= hi\n2*mid <= lo + hi\nlo + hi <= 2*mid + 1',
         goal: 'lo <= mid && mid <= hi',
       },
       {
         id: 'bounds-ok',
         label: 'Safe indexing + len congruence',
-        snippet: '// Liquid type: get(xs, i: {v | 0 <= v && v < len(xs)}) when xs == ys\n// Hits the optimized QF_UFIDL fast path + EUF congruence.',
+        snippet: '// get(ys, i) needs 0 <= i < len(ys); i is in bounds for xs and xs == ys.\n// Uses only difference bounds and congruence: xs == ys gives len(xs) == len(ys).',
         assumptions: '0 <= i\ni < len(xs)\nxs == ys',
         goal: '0 <= i && i < len(ys)',
       },
       {
         id: 'off-by-one',
         label: 'Off-by-one bounds bug',
-        snippet: '// Buggy loop guard: i <= len(xs) instead of i < len(xs)\n// Solver finds an exact counterexample where i == len(xs).',
+        snippet: '// Buggy loop guard: i <= len(xs) instead of i < len(xs)\n// The counterexample has i == len(xs).',
         assumptions: '0 <= i\ni <= len(xs)',
         goal: 'i < len(xs)',
       },
       {
         id: 'branch-bound',
         label: 'Integer branch & bound',
-        snippet: '// 2*x + 3*y == 5 on 0 <= x,y <= 1 forces x == 1 && y == 1\n// Discharged by Dual Simplex + integer branch-and-bound.',
-        assumptions: '2*x + 3*y == 5\n0 <= x\nx <= 1\n0 <= y\ny <= 1',
-        goal: 'x == 1 && y == 1',
+        snippet: '// No integers x, y in [0, 1] give 2*x + 3*y == 4, but x = 1/2, y = 1 does,\n// so the proof needs integer branching, not only the simplex.',
+        assumptions: '0 <= x <= 1\n0 <= y <= 1',
+        goal: '2*x + 3*y != 4',
       },
       {
         id: 'safe-div',
-        label: 'Safe division (v != 0)',
-        snippet: '// Branch refinement: if x >= 1 || x <= -1 then safe_div(y, x)\n// Discharged by case split + two negative cycles.',
+        label: 'Safe division (x != 0)',
+        snippet: '// Branch refinement: if x >= 1 || x <= -1 then safe_div(y, x)\n// Each case of the disjunction excludes x == 0.',
         assumptions: 'x >= 1 || x <= -1',
         goal: 'x != 0',
       },
       {
         id: 'contrapositive',
-        label: 'Measure contrapositive (EUF)',
-        snippet: '// Nelson-Oppen trichotomy + congruence:\n// If len(xs) != len(ys), then xs and ys cannot be equal.',
+        label: 'Measure contrapositive',
+        snippet: '// Congruence: xs == ys would give len(xs) == len(ys),\n// so len(xs) != len(ys) implies xs != ys.',
         assumptions: 'len(xs) != len(ys)',
         goal: 'xs != ys',
       },
@@ -864,7 +1184,10 @@
     for (const btn of presetsEl.querySelectorAll('button')) {
       btn.addEventListener('click', () => loadPreset(PRESETS.find(p => p.id === btn.dataset.id)));
     }
+    let curPreset = PRESETS[0];
+    document.getElementById('lab-reset').addEventListener('click', () => loadPreset(curPreset));
     function loadPreset(preset) {
+      curPreset = preset;
       for (const b of presetsEl.querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
       }
@@ -881,11 +1204,15 @@
       try {
         vc = parseVcText(assumptionsEl.value, goalEl.value);
       } catch (err) {
-        parseErrEl.textContent = `Parse error: ${err.message}`;
+        parseErrEl.textContent = `Not checked. ${err.message}`;
         parseErrEl.hidden = false;
+        document.getElementById('verdict-badges').innerHTML = '<span class="badge bad">Input refused</span>';
+        for (const id of ['proof-area', 'timing-line']) document.getElementById(id).textContent = '';
+        document.getElementById('verdict-summary').textContent = 'Nothing was sent to the solver; the message under the check button says why.';
+        document.getElementById('lab-tamper-btn').hidden = true;
         return;
       }
-      document.getElementById('verdict-badges').innerHTML = '<span class="badge">Checking in WASM…</span>';
+      document.getElementById('verdict-badges').innerHTML = '<span class="badge">Checking…</span>';
       try {
         const res = await checkInWorker(vc);
         const { check, verified, verifyError, solveMs, verifyMs, loadMs } = res;
@@ -897,11 +1224,11 @@
         if (check.status === 'valid') {
           badges.push('<span class="badge ok">✓ VALID</span>');
           badges.push(verified
-            ? '<span class="badge ok">✓ Proof verified (solver-free)</span>'
+            ? '<span class="badge ok">✓ Proof verified by the checker</span>'
             : `<span class="badge bad">✗ Verifier error: ${verifyError}</span>`);
           document.getElementById('verdict-summary').textContent =
             'All assumptions imply the goal for every integer assignment and uninterpreted function.';
-          proofArea.innerHTML = `<div class="proof-box">${formatProof(vc.terms, check.proof)}</div>`;
+          proofArea.innerHTML = `<div class="proof-box">${escHtml(flattenNote(vc) + formatProof(vc.terms, check.proof))}</div>`;
           labTamperBtn.hidden = false;
           labTamperBtn.onclick = async () => {
             const { tampered, desc } = tamperProof(check);
@@ -915,11 +1242,8 @@
             ? '<span class="badge ok">✓ Counterexample verified</span>'
             : `<span class="badge bad">✗ Verifier error: ${verifyError}</span>`);
           document.getElementById('verdict-summary').textContent =
-            'Found a concrete congruent assignment where every assumption holds and the goal fails:';
-          const rows = vc.terms.slice(1).map((t, i) =>
-            `<tr><td><code>${t.name}</code></td><td class="num">${check.model.values[i + 1]}</td></tr>`,
-          ).join('');
-          proofArea.innerHTML = `<table class="model-table"><thead><tr><th>Term</th><th style="text-align:right">Counterexample value</th></tr></thead><tbody>${rows}</tbody></table>`;
+            'Found values, consistent with congruence, where every assumption holds and the goal fails:';
+          proofArea.innerHTML = modelTable(vc, check.model, 'Counterexample value');
           labTamperBtn.hidden = true;
         } else {
           badges.push('<span class="badge">Budget exceeded</span>');
@@ -929,7 +1253,7 @@
         document.getElementById('verdict-badges').innerHTML = badges.join('');
         const stats = check.stats;
         document.getElementById('timing-line').textContent =
-          `solve ${solveMs.toFixed(2)} ms · independent verify ${verifyMs.toFixed(2)} ms · ${stats.branches_explored} branch(es) · ${stats.idl_runs} IDL run(s) · ${stats.simplex_pivots} simplex pivot(s) · ${stats.congruence_steps} congruence(s)` +
+          `solve ${solveMs.toFixed(2)} ms · check ${verifyMs.toFixed(2)} ms · ${stats.branches_explored} branch(es) · ${stats.idl_runs} difference-logic run(s) · ${stats.simplex_pivots} simplex pivot(s) · ${stats.congruence_steps} congruence(s)` +
           (loadMs > 0 ? ` · WASM init ${loadMs.toFixed(0)} ms` : '');
         document.getElementById('raw-json').textContent = JSON.stringify({ vc, result: check }, null, 2);
       } catch (err) {
@@ -962,7 +1286,7 @@
 (assert (<= (* 2 mid) (+ lo hi)))
 (assert (<= (+ lo hi) (+ (* 2 mid) 1)))
 
-; Check 1: Is arr[mid] ever out of bounds? (unsat => safe!)
+; Check 1: Is arr[mid] ever out of bounds? (unsat means safe)
 (push 1)
 (assert (or (< mid 0) (>= mid len_arr)))
 (check-sat)
@@ -977,9 +1301,9 @@
       },
       {
         id: 'cdcl_diamond',
-        label: 'CDCL(T) Boolean + LIA diamond',
-        desc: 'This script combines Boolean disjunctions with linear integer bounds, so the CDCL(T) loop learns 1-UIP theory lemmas instead of splitting cases by brute force.',
-        script: `; CDCL(T) Boolean + linear integer arithmetic diamond
+        label: 'Disjunctions over integer bounds',
+        desc: 'Boolean disjunctions over linear integer bounds: the CDCL(T) search learns a clause from each theory conflict, so it does not revisit that combination.',
+        script: `; Disjunctions over linear integer bounds
 (set-logic QF_UFLIA)
 (declare-const a Int)
 (declare-const x Int)
@@ -1010,9 +1334,9 @@
       },
       {
         id: 'lease_bmc',
-        label: 'Mini BMC: lease fencing',
-        desc: 'This script runs a 2-step bounded model check of a distributed lease protocol. It proves that fencing tokens reject stale writes (unsat), then shows a concrete stale-write bug when the guard is removed (sat).',
-        script: `; Bounded model check (2 steps): distributed lease fencing
+        label: 'Lease fencing',
+        desc: 'Check 1 shows the fencing check rejects client A\'s stale token (unsat). Check 2 shows A\'s local clock does not: A can still believe it holds the lease after B has taken it (sat).',
+        script: `; Lease fencing: a stale client against the server's token check
 (set-logic QF_UFLIA)
 (declare-const expA Int)
 (declare-const tA Int)
@@ -1030,14 +1354,14 @@
 (assert (< local_clockA expA))
 
 ; Check 1 (WITH fencing guard): server requires token >= last_token.
-; Can stale Client A's write succeed? unsat => mutual exclusion holds!
+; Can stale Client A's token pass? unsat means the server rejects it.
 (push 1)
 (assert (>= tA last_token))
 (check-sat)
 (pop 1)
 
-; Check 2 (BUG: without fencing guard, relying only on local clock):
-; Can stale Client A overwrite Client B? sat => concrete bug trace!
+; Check 2 (without the fencing check, relying only on the local clock):
+; Can Client A still believe it holds the lease? sat gives the values.
 (push 1)
 (assert (< local_clockA expA))
 (check-sat)
@@ -1047,7 +1371,7 @@
       {
         id: 'schedule_uf',
         label: 'Scheduling + uninterpreted cost',
-        desc: 'This script schedules jobs without overlap, using Boolean ordering choices, integer deadlines and uninterpreted function congruence.',
+        desc: 'Two jobs without overlap, with Boolean ordering choices, integer deadlines and an uninterpreted cost function.',
         script: `; Non-overlapping 2-job schedule + uninterpreted cost(job)
 (set-logic QF_UFLIA)
 (declare-const s1 Int)
@@ -1177,7 +1501,7 @@
 
     async function runSmtScript() {
       smtErrEl.hidden = true;
-      smtBadgesEl.innerHTML = '<span class="badge">Running CDCL(T) in WASM…</span>';
+      smtBadgesEl.innerHTML = '<span class="badge">Running…</span>';
       try {
         const res = await runSmtInWorker(smtInEl.value);
         const steps = parseSmtTranscript(res.output);
@@ -1205,7 +1529,10 @@
       }
     }
 
+    let curSmt = SMT_PRESETS[0];
+    document.getElementById('smt-reset').addEventListener('click', () => loadSmtPreset(curSmt));
     function loadSmtPreset(preset) {
+      curSmt = preset;
       for (const b of smtPresetsEl.querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
       }
@@ -1220,10 +1547,11 @@
     // Initialize all four tabs cleanly in parallel.
     await Promise.all([
       renderCodeDemo(),
-      runHoudini(),
+      runInference(),
       loadPreset(PRESETS[0]),
       loadSmtPreset(SMT_PRESETS[0]),
     ]);
+    document.body.dataset.ready = 'true';
   </script>
 </main>
 </body>
