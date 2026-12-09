@@ -317,6 +317,7 @@ Ordinary solves do not compile this layer or pay its search-path costs.
 - [Getting started and testing guide](docs/getting-started.md) — Cargo and Nix builds, feature flags, and troubleshooting.
 - [AI agent cheatsheet](docs/agent-guide.md) — Routing table, JSON stdin/stdout templates, proposer-verifier loops, and pitfalls for AI agents.
 - [Datalog & optimization for IDEs and formal methods](docs/datalog-and-ide-analysis.md) — Browser-native Datalog, shortest blame paths, completeness proofs, and pairing with Z3.
+- [How refinement-type obligations are checked](docs/refinement-checking.md) — From a Liquid-style verification condition to a `QF_UFLIA` problem, the two solver paths, and how their certificates are checked.
 - [Tailoring Ergodis to specialized domains](docs/domain-case-studies.md) — Domain case studies and bundled `ergodis demo-app` models.
 - [Documentation index](docs/README.md) — Complete task-oriented index of all reference guides.
 - [Component guide (DESIGN.md)](DESIGN.md) — Workspace crate boundaries and trust model.

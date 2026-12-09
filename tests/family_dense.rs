@@ -12,7 +12,14 @@ fn default_organisation_has_checked_full_universe_minimum() {
             "/crates/datalog-module"
         ))
         .output()
-        .unwrap();
+        .unwrap_or_else(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => panic!(
+                "this test runs `node tests/access-repair-source.mjs` to build its input, \
+                 and no `node` executable is on PATH; run the tests inside the pinned \
+                 development shell (`nix develop path:./nix`), which provides Node.js"
+            ),
+            _ => panic!("could not start `node tests/access-repair-source.mjs`: {error}"),
+        });
     assert!(
         output.status.success(),
         "{}",

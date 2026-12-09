@@ -26,6 +26,10 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
   SMT-LIB 2 solving (`ergodis-ufidl`), shortest min-plus blame paths,
   completeness certificates, pairing with Z3, and student/research project
   ideas.
+- [How refinement-type obligations are checked](refinement-checking.md): how
+  a verification condition becomes a `QF_UFLIA` problem, how case splitting
+  and CDCL(T) decide it, what the certificates contain and how they are
+  checked, and the current limits.
 - [Computational mathematics research](computational-mathematics.md):
   producer/verifier supplements, independent `F_2` rank replays alongside
   PARI/GP and SageMath, and Lean 4 proof export from recent algebraic-geometry

@@ -187,6 +187,8 @@ about 155 KiB gzipped to the WASM bundle):
   64 bits are refused. This is an internal check, not a maintained public
   comparison.
 - **Try it live:** [Liquid refinement types & SMT-LIB2 demo](https://tavisrudd.github.io/ergodis/demos/liquid).
+  [How refinement-type obligations are checked](refinement-checking.md)
+  walks one obligation from its text to its checked certificate.
 
 ## Pairing Ergodis with Z3 in a type system
 
