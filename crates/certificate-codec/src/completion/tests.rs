@@ -131,3 +131,18 @@ fn standard_reader_refuses_json_during_output_and_abandonment_releases_the_guard
         .unwrap();
     assert!(!output.is_empty());
 }
+
+#[test]
+fn publish_into_reuses_a_presized_buffer_and_stops_after_the_flush() {
+    let bytes = crate::artifact_bytes(&Payload).unwrap();
+    let mut buffer = Vec::with_capacity(bytes as usize);
+    buffer.extend_from_slice(b"stale");
+    for _ in 0..2 {
+        let done = publish_into(&mut buffer, &Payload, || "stopped").unwrap();
+        assert_eq!(done.stopped, "stopped");
+        assert_eq!(done.publication.total_bytes, bytes);
+        assert_eq!(done.publication.format_id, "completion-test.le.v1");
+        assert_eq!(done.sink.len() as u64, bytes);
+    }
+    assert_eq!(buffer.capacity() as u64, bytes);
+}

@@ -269,7 +269,8 @@ impl Drop for FinishOnPanic<'_> {
 
 /// Cancels the other arm if this arm's thread panics, so that the calling
 /// thread is not left waiting for a search nobody will answer for. The
-/// panic itself resumes in the calling thread when the threads are joined.
+/// calling thread then panics once the scope has waited for both threads;
+/// the original panic message is not kept.
 struct CancelOnPanic<'a>(&'a Control<'a>);
 
 impl Drop for CancelOnPanic<'_> {
@@ -399,7 +400,9 @@ pub fn check_vc_cdcl_race(
 /// complete congruence's statistics. An error from either search is the
 /// portfolio's error. Where the second thread cannot start, as in browser
 /// WebAssembly, the result is complete congruence's alone, as
-/// [`super::check_vc_cdcl_with`] gives it.
+/// [`super::check_vc_cdcl_with`] gives it. A panic in the second search
+/// makes the caller panic once both searches have ended, without the
+/// original message; a panic in the first reaches the caller unchanged.
 pub(crate) fn check_vc_cdcl_portfolio(
     vc: &RefinementVc,
     limits: SolveLimits,
@@ -419,59 +422,76 @@ pub(crate) fn check_vc_cdcl_portfolio(
         Control::new(Some((&turns, 1))),
     ];
     let start = Instant::now();
-    thread::scope(|scope| {
-        let early = &controls[1];
-        let turns = &turns;
-        let spawned = thread::Builder::new().spawn_scoped(scope, move || {
-            let _finish = FinishOnPanic(turns, 1);
-            if turns.start(1) {
-                return None;
-            }
-            let done = solo(vc, limits, arms[1], Some(early));
-            turns.finish(1, !matches!(done, Ok(CheckResult::BudgetExceeded { .. })));
-            Some(done)
-        });
-        let Ok(handle) = spawned else {
-            // No second thread: complete congruence alone, unchanged.
-            let done = solo(vc, limits, arms[0], None)?;
-            let report = RaceReport {
-                answered: (!matches!(done, CheckResult::BudgetExceeded { .. }))
-                    .then_some(CongruenceMode::Complete),
-                arms: [done.stats(), CheckStats::default()],
-                thread_ns: elapsed_ns(start),
-            };
-            return Ok((done, report));
-        };
-        let first = {
-            let _finish = FinishOnPanic(turns, 0);
-            let done = if turns.start(0) {
-                // Early congruence answered in its probe.
-                Ok(CheckResult::BudgetExceeded {
-                    stats: CheckStats::default(),
-                })
-            } else {
-                solo(vc, limits, arms[0], Some(&controls[0]))
-            };
-            turns.finish(0, !matches!(done, Ok(CheckResult::BudgetExceeded { .. })));
-            done
-        };
-        let second = match handle.join() {
-            Ok(done) => done,
-            Err(panic) => std::panic::resume_unwind(panic),
-        };
-        let second = second.unwrap_or(Ok(CheckResult::BudgetExceeded {
-            stats: CheckStats::default(),
-        }));
-        let (a, b) = (first?, second?);
-        let answered = [&a, &b]
-            .iter()
-            .position(|r| !matches!(r, CheckResult::BudgetExceeded { .. }));
+    let Some([first, second]) =
+        take_turns(&turns, |i| solo(vc, limits, arms[i], Some(&controls[i])))
+    else {
+        // No second thread: complete congruence alone, unchanged.
+        let done = solo(vc, limits, arms[0], None)?;
         let report = RaceReport {
-            answered: answered.map(|i| arms[i].congruence),
-            arms: [a.stats(), b.stats()],
+            answered: (!matches!(done, CheckResult::BudgetExceeded { .. }))
+                .then_some(CongruenceMode::Complete),
+            arms: [done.stats(), CheckStats::default()],
             thread_ns: elapsed_ns(start),
         };
-        Ok((if answered == Some(1) { b } else { a }, report))
+        return Ok((done, report));
+    };
+    let (a, b) = (first?, second?);
+    let answered = [&a, &b]
+        .iter()
+        .position(|r| !matches!(r, CheckResult::BudgetExceeded { .. }));
+    let report = RaceReport {
+        answered: answered.map(|i| arms[i].congruence),
+        arms: [a.stats(), b.stats()],
+        thread_ns: elapsed_ns(start),
+    };
+    Ok((if answered == Some(1) { b } else { a }, report))
+}
+
+/// Run a portfolio's two searches in `turns`: `search(1)` on a second
+/// scoped thread and `search(0)` on the calling thread, each from its
+/// first turn. An arm that is never to run, because the other answered
+/// first, ends at a limit with empty statistics. `None` when the second
+/// thread cannot start, before either search ran. If the second search
+/// panics, so does the caller, once the scope has waited for the thread;
+/// the original panic message is not kept.
+fn take_turns<F>(turns: &Turns, search: F) -> Option<[Result<CheckResult, UfidlError>; 2]>
+where
+    F: Fn(usize) -> Result<CheckResult, UfidlError> + Sync,
+{
+    let arm = |i: usize| {
+        let _finish = FinishOnPanic(turns, i);
+        let done = if turns.start(i) {
+            Ok(CheckResult::BudgetExceeded {
+                stats: CheckStats::default(),
+            })
+        } else {
+            search(i)
+        };
+        turns.finish(i, !matches!(done, Ok(CheckResult::BudgetExceeded { .. })));
+        done
+    };
+    // The second search's result comes back over a channel and its thread
+    // is joined when the scope ends, as a race's are. Joining its handle
+    // would import `pthread_join`, which every start of the program would
+    // then resolve; that saving holds only while no other code in the
+    // program joins a thread handle.
+    let (send, result) = mpsc::sync_channel(1);
+    thread::scope(|scope| {
+        let arm = &arm;
+        let spawned = thread::Builder::new().spawn_scoped(scope, move || {
+            // The receiver lives until this thread has ended.
+            let _ = send.send(arm(1));
+        });
+        if spawned.is_err() {
+            return None;
+        }
+        let first = arm(0);
+        // A second search that sent nothing panicked; the scope waits for
+        // its thread and then resumes this panic.
+        let Ok(second) = result.recv() else {
+            panic!("the second search of a portfolio panicked");
+        };
+        Some([first, second])
     })
 }
 

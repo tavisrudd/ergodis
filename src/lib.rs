@@ -76,6 +76,9 @@ pub mod selector;
 pub mod semantic_symmetry;
 pub mod semantic_theorems;
 mod slice_ops;
+/// Dense SMT certificates; needs the SMT solver crate that `cli` brings in.
+#[cfg(feature = "cli")]
+pub mod smt_dense;
 pub mod span;
 pub mod structured_integer_set;
 pub mod subset_dense;

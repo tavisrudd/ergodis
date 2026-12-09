@@ -47,14 +47,12 @@ import contextlib
 import bisect
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import random
 import re
 import selectors
 import shutil
-import signal
 import statistics
 import subprocess
 import sys
@@ -65,7 +63,10 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'python'))
 
-from provenance import machine_record, public_path, require_same_cohort, retained_build  # noqa: E402
+from provenance import machine_record, require_same_cohort  # noqa: E402
+from comparison_harness import (  # noqa: E402
+    Child, faster, fmt_ms, host_text, pin_harness, quantile, run_captured, script_hashes,
+    solver_identity, table)
 
 SOLVERS = {
     # Checked, as a user runs it; the solve and check times are recorded too.
@@ -258,63 +259,6 @@ def split_commands(data):
     if depth:
         raise ValueError('unbalanced parentheses')
     return cmds
-
-
-class Child:
-    """One solver process under GNU time, in its own session, killed with its
-    process group at a deadline measured from launch. GNU time reports the
-    solver's own peak resident memory: the wait status of a process forked from
-    this script would carry the script's memory as a floor."""
-
-    def __init__(self, cmd, limit_s, gnu_time, **popen):
-        self.report = tempfile.NamedTemporaryFile(mode='r')
-        self.start = time.perf_counter_ns()
-        self.proc = subprocess.Popen([gnu_time, '-o', self.report.name, '-f', '%M %U %S', *cmd],
-                                     start_new_session=True, **popen)
-        self.pidfd = os.pidfd_open(self.proc.pid)
-        self.deadline = self.start + int(limit_s * 1e9)
-        self.killed = False
-
-    def remaining_s(self):
-        return max(0.0, (self.deadline - time.perf_counter_ns()) / 1e9)
-
-    def kill(self):
-        # The group leader is not reaped before `reap`, so its group ID is not reused.
-        try:
-            os.killpg(self.proc.pid, signal.SIGKILL)
-            self.killed = True
-        except ProcessLookupError:
-            pass
-
-    def wait(self):
-        """Wait for exit until the deadline, killing the process at it."""
-        with selectors.DefaultSelector() as sel:
-            sel.register(self.pidfd, selectors.EVENT_READ)
-            if not sel.select(self.remaining_s()):
-                self.kill()
-
-    def reap(self):
-        _, status, _ = os.wait4(self.proc.pid, 0)
-        wall_ns = time.perf_counter_ns() - self.start
-        os.close(self.pidfd)
-        self.proc.returncode = os.waitstatus_to_exitcode(status)
-        fields = (self.report.read().strip().splitlines() or [''])[-1].split()
-        self.report.close()
-        usage = len(fields) == 3 and fields[0].isdigit()
-        return {'exit': self.proc.returncode, 'killed': self.killed, 'wall_ns': wall_ns,
-                'cpu_ms': (float(fields[1]) + float(fields[2])) * 1e3 if usage else None,
-                'maxrss_kib': int(fields[0]) if usage else None}
-
-
-def run_captured(cmd, limit_s, gnu_time):
-    """Run one process to exit or its deadline; return its usage record, stdout and stderr."""
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        child = Child(cmd, limit_s, gnu_time, stdout=out, stderr=err)
-        child.wait()
-        rec = child.reap()
-        out.seek(0)
-        err.seek(0)
-        return rec, out.read().decode(errors='replace'), err.read().decode(errors='replace')
 
 
 def answers_of(stdout):
@@ -734,40 +678,6 @@ def run(args):
             print(f'{result:8} {rec["wall_ns"] / 1e6:10.1f} ms  {f["path"][-80:]}')
 
 
-def pin_harness(host):
-    """Move this process off the measured CPU and its hyperthread siblings."""
-    cpu = host['measured_cpu']
-    away = os.sched_getaffinity(0) - set(cpu['thread_siblings']) - {cpu['cpu']}
-    if not away:
-        raise SystemExit('no CPU is left for the harness besides the measured CPU and its sibling')
-    os.sched_setaffinity(0, away)
-    return sorted(away)
-
-
-def script_hashes():
-    """SHA-256 of the harness's source files."""
-    here = Path(__file__).resolve()
-    files = (here, here.parent.parent / 'python' / 'provenance.py')
-    return {public_path(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
-
-
-def solver_identity(exe, version_args):
-    """An executable's public name, SHA-256, version text and, for a retained
-    build, its build record."""
-    resolved = Path(exe).resolve()
-    digest = hashlib.sha256(resolved.read_bytes()).hexdigest()
-    version = subprocess.run([exe, *version_args], capture_output=True, text=True).stdout.strip()
-    return {'exe': public_path(resolved), 'sha256': digest, 'version': version,
-            'build': retained_build(resolved, digest)}
-
-
-def host_text(host):
-    """One line naming the measured CPU, from the current or the first header format."""
-    cpu = host.get('measured_cpu') or host
-    return (f'CPU {cpu["cpu"]} ({host.get("cpu_model") or host.get("model")}, '
-            f'max {cpu.get("max_khz")} kHz, governor {cpu.get("governor")})')
-
-
 def load_compare(path, root=None):
     """The header, the file rows and the other records of a compare output. Checked
     runs recorded after their rows are merged into them, and Z3 records of
@@ -892,7 +802,7 @@ def compare_into(args, dense_dir):
     files = json.loads(manifest_bytes)['files']
     host = machine_record(args.cpu)
     harness = {'cpus': pin_harness(host), 'started': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
-               'scripts': script_hashes()}
+               'scripts': script_hashes(__file__)}
     header = {
         'schema': SCHEMAS[-1], 'manifest': args.manifest.name,
         'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(), 'files': len(files),
@@ -968,16 +878,6 @@ def compare_into(args, dense_dir):
     print(f'{findings} new files with findings')
 
 
-def fmt_ms(ns):
-    return '-' if ns is None else f'{ns / 1e6:.2f}ms'
-
-
-def quantile(values, q):
-    """Nearest-rank quantile of a non-empty list."""
-    v = sorted(values)
-    return v[max(0, math.ceil(q * len(v)) - 1)]
-
-
 def solve_clock(rec):
     """The clock rankings use: Ergodis's solve to the in-memory answer, or Z3's
     check-sat; seconds, or None."""
@@ -1019,29 +919,6 @@ def per_file(row, who, limit_s, check_limit_s, clock=solve_clock):
     return {'status': status, 's': s, 'range': (min(solved), max(solved)) if s is not None else None,
             'par2': s if s is not None else 2 * limit_s,
             'unstable': 0 < len(solved) < len(outcomes)}
-
-
-def table(headers, rows):
-    """A Markdown table with width-aligned columns; numeric columns align right."""
-    cells = [headers] + [[str(c) for c in r] for r in rows]
-    width = [max(len(r[i]) for r in cells) for i in range(len(headers))]
-    right = [i > 0 for i in range(len(headers))]
-
-    def line(r):
-        return '| ' + ' | '.join(c.rjust(w) if right[i] else c.ljust(w)
-                                 for i, (c, w) in enumerate(zip(r, width))) + ' |'
-    rule = '|' + '|'.join(('-' * (w + 1) + ':') if right[i] else ('-' * (w + 2))
-                          for i, w in enumerate(width)) + '|'
-    return '\n'.join([line(cells[0]), rule] + [line(r) for r in cells[1:]])
-
-
-def faster(a, b):
-    """-1 when Ergodis is faster, 1 when Z3 is, 0 for a tie: both decided and the
-    ranges of their round times overlap. A solver that alone decided is faster."""
-    if a['status'] == 'decided' and b['status'] == 'decided':
-        (alo, ahi), (blo, bhi) = a['range'], b['range']
-        return -1 if ahi < blo else 1 if bhi < alo else 0
-    return -1 if a['status'] == 'decided' else 1
 
 
 def summary(args):

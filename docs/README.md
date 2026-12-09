@@ -67,6 +67,7 @@ and dense binary formats.
   - [Scheduling dense certificates](scheduling-dense-certificates.md) and
     [scheduling dominance dense format](scheduling-dominance-dense.md)
   - [Subset-sum dense certificates](subset-dense-certificates.md)
+  - [SMT check dense certificates](smt-dense-certificates.md)
 
 ## Control work and keep results
 

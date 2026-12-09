@@ -184,3 +184,16 @@ fn deserialized_zero_and_negative_multipliers_are_rejected_by_the_verifier() {
         assert!(err.0.contains("strictly positive"), "{json}: {err}");
     }
 }
+
+#[test]
+fn parts_borrow_the_canonical_form_at_the_64_bit_edges() {
+    let min = ExactRat::from_i64(i64::MIN);
+    assert_eq!(min.parts(), RatParts::Small(i64::MIN, 1));
+    let tiny = ExactRat::from_big(BigInt::from(1), BigInt::from(u64::MAX));
+    assert_eq!(tiny.parts(), RatParts::Small(1, u64::MAX));
+    let two63: BigInt = BigInt::from(1u8) << 63;
+    let wide = ExactRat::from_big(two63.clone(), BigInt::from(1));
+    assert_eq!(wide.parts(), RatParts::Big(&two63, &BigInt::from(1)));
+    let below = ExactRat::from_big(-two63, BigInt::from(1));
+    assert_eq!(below.parts(), RatParts::Small(i64::MIN, 1));
+}

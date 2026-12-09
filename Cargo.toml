@@ -73,6 +73,11 @@ name = "ergodis-rpc"
 path = "src/bin/ergodis_rpc.rs"
 test = false
 
+# The parity example's option parsing has unit tests that `cargo test --tests` runs.
+[[example]]
+name = "xor_certificate"
+test = true
+
 [[bench]]
 name = "scheduler_locality"
 harness = false

@@ -405,7 +405,7 @@ specialized witness construction.
 
 See [BENCHMARKS.md](BENCHMARKS.md) for complete scales, control formulations,
 peak resident memory, replay commands, hardware flags, and crossover data.
-Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs27/evidence/benchmarks.json).
+Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs28/evidence/benchmarks.json).
 
 ## Try the main workflows
 

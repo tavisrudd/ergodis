@@ -199,6 +199,13 @@ enum Command {
         /// written, for comparing the two.
         #[arg(long, value_enum, hide = true)]
         plan: Option<SmtPlanMode>,
+        /// Write each check's dense certificate, format `smt-check.le.v1`,
+        /// to `DIR/check-N.dense`, numbering checks from zero; `DIR` must
+        /// already exist. Encoding each into a reused memory buffer is timed
+        /// as `emit_ns` on the `--check-time` line, and the files are written
+        /// after that clock stops.
+        #[arg(long, value_name = "DIR")]
+        dense_out: Option<PathBuf>,
     },
 }
 
@@ -1531,8 +1538,21 @@ fn main() -> Result<()> {
             race,
             threads,
             plan,
+            dense_out,
         } => {
             let script = read_text(&input)?;
+            // The script is hashed only for dense output.
+            let dense_out = match dense_out {
+                Some(dir) => {
+                    if !dir.is_dir() {
+                        anyhow::bail!("--dense-out {} is not an existing directory", dir.display());
+                    }
+                    let source = ergodis::smt_dense::SmtScriptSource::new(script.as_bytes());
+                    Some((dir, source))
+                }
+                None => None,
+            };
+            let (mut dense, mut emit_ns, mut dense_error) = (Vec::new(), 0u64, None);
             let timeout = timeout
                 .map(std::time::Duration::try_from_secs_f64)
                 .transpose()
@@ -1570,9 +1590,29 @@ fn main() -> Result<()> {
                             .result
                             .map(|res| (ergodis_ufidl::SmtWork::of(res), check.plan));
                     }
+                    if let (Some((dir, source)), None) = (&dense_out, &dense_error) {
+                        let emitted = emit_dense(source, check, &mut dense);
+                        dense_error = emitted
+                            .and_then(|ns| {
+                                emit_ns += ns;
+                                let path = dir.join(format!("check-{}.dense", check.index));
+                                std::fs::write(&path, &dense)
+                                    .with_context(|| format!("Failed to write {}", path.display()))
+                            })
+                            .err();
+                    }
                 });
+            if let Some(e) = dense_error {
+                return Err(e);
+            }
             if check_time {
-                eprintln!("solve_ns={} check_ns={}", total.solve_ns, total.check_ns);
+                let emit = dense_out.map(|_| format!(" emit_ns={emit_ns}"));
+                eprintln!(
+                    "solve_ns={} check_ns={}{}",
+                    total.solve_ns,
+                    total.check_ns,
+                    emit.unwrap_or_default()
+                );
                 // The latest check's race alone; the line above is the
                 // session's total.
                 if let Some(r) = last_race {
@@ -1613,6 +1653,25 @@ fn main() -> Result<()> {
             refusal.map_or(Ok(()), |e| Err(anyhow::anyhow!("{e}")))
         }
     }
+}
+
+/// Encode one check's dense certificate into `buffer`, sized beforehand,
+/// and return the nanoseconds from building the payload to the flush.
+fn emit_dense(
+    source: &ergodis::smt_dense::SmtScriptSource,
+    check: &ergodis_ufidl::SmtCheck<'_>,
+    buffer: &mut Vec<u8>,
+) -> Result<u64> {
+    use ergodis::smt_dense::SmtCheckPayload;
+    use ergodis_certificate_codec::{artifact_bytes, completion::publish_into};
+    let (index, answer, result) = (check.index, check.answer.ok(), check.result);
+    let bytes = artifact_bytes(&SmtCheckPayload::new(source, index, answer, result))?;
+    buffer.clear();
+    buffer.reserve(usize::try_from(bytes)?);
+    let start = std::time::Instant::now();
+    let payload = SmtCheckPayload::new(source, index, answer, result);
+    let done = publish_into(buffer, &payload, || start.elapsed())?;
+    Ok(u64::try_from(done.stopped.as_nanos()).unwrap_or(u64::MAX))
 }
 
 fn read_text(path: &Path) -> Result<String> {

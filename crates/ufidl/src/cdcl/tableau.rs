@@ -753,8 +753,17 @@ impl Tableau {
         // Every other row holding `j` takes it out, in ascending order as
         // in [`Tableau::update`]; adding the pivot row never adds `j` back.
         // Rows other than `q` keep their entry positions while `q` changes.
-        let row_len = self.scratch_cols.len() as u64;
-        let mut work = row_len;
+        // The pivoting work is counted before the rows are rewritten, so
+        // no count is live across the elimination loops; eliminating changes
+        // neither the scratch row nor the number of rows. A failed
+        // elimination ends the search before the count is read again, so
+        // counting first is safe then too. An unlisted column is dense:
+        // every row counts as rewritten.
+        let rewritten = match listed {
+            Some(n) => n,
+            None => self.rows.len(),
+        };
+        self.pivot_work += (1 + rewritten as u64) * self.scratch_cols.len() as u64;
         match listed {
             Some(n) => {
                 for i in 0..n {
@@ -763,7 +772,6 @@ impl Tableau {
                         self.eliminate(q, p, &theta)?;
                     }
                 }
-                work += n as u64 * row_len;
             }
             None => {
                 for q in 0..self.rows.len() {
@@ -771,11 +779,8 @@ impl Tableau {
                         self.eliminate(q, p, &theta)?;
                     }
                 }
-                // An unlisted column is dense: count every row as rewritten.
-                work += self.rows.len() as u64 * row_len;
             }
         }
-        self.pivot_work += work;
         self.rows.clear_entries_of(j);
         self.enqueue(r as u32);
         Ok(())

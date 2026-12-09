@@ -103,18 +103,30 @@ pub struct WriteReceipt<'a> {
     pub total_bytes: u64,
 }
 
+/// Bytes of the artifact `payload` encodes to, header included, for sizing
+/// an output buffer before a timed operation starts.
+pub fn artifact_bytes(payload: &impl DensePayload) -> Result<u64> {
+    sizes(payload).map(|(_, _, total)| total)
+}
+
+/// A payload's checked header, payload and total byte counts.
+fn sizes(payload: &impl DensePayload) -> Result<(u32, u64, u64)> {
+    identifier(payload.format_id().as_bytes())?;
+    let header_bytes = header_bytes(payload.format_id().len());
+    let payload_bytes = payload.encoded_len()?;
+    let total_bytes = u64::from(header_bytes)
+        .checked_add(payload_bytes)
+        .ok_or(Error::Overflow)?;
+    Ok((header_bytes, payload_bytes, total_bytes))
+}
+
 /// Emit exactly one envelope and payload, then flush. A failed call has no receipt.
 pub fn write_dense<'a, W: Write + ?Sized>(
     sink: &mut W,
     payload: &'a impl DensePayload,
 ) -> Result<WriteReceipt<'a>> {
     let id = payload.format_id();
-    identifier(id.as_bytes())?;
-    let payload_bytes = payload.encoded_len()?;
-    let header_bytes = header_bytes(id.len());
-    let total_bytes = u64::from(header_bytes)
-        .checked_add(payload_bytes)
-        .ok_or(Error::Overflow)?;
+    let (header_bytes, payload_bytes, total_bytes) = sizes(payload)?;
     let mut prefix = [0u8; PREFIX_BYTES as usize];
     prefix[0..4].copy_from_slice(&VERSION.to_le_bytes());
     prefix[4..12].copy_from_slice(MAGIC);

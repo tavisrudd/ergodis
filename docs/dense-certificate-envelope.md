@@ -210,8 +210,11 @@ construct the instance and witness, then call `publish` through the standard
 writer. `finish` captures a caller-supplied stop marker only after a successful
 write and flush. A failed write or flush produces no completed operation.
 Repeated writes can reuse a bounded byte buffer, clearing it before each
-publication and retaining the final artifact for presentation. Mutable sink
-access invalidates the preceding publication until another successful flush.
+publication and retaining the final artifact for presentation.
+`completion::publish_into` runs one such operation into a reused `Vec<u8>`;
+`artifact_bytes` gives the artifact's length, so the caller can reserve the
+buffer before the operation starts. Mutable sink access invalidates the
+preceding publication until another successful flush.
 
 The standard reader refuses JSON conversion while the calling thread owns an
 open output window. `CompletedOutput::present` uses the same guard for text

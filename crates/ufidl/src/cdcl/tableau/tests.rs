@@ -501,18 +501,52 @@ fn adding_a_scratch_row_agrees_with_the_operators_at_the_i64_limits() {
     assert!(product_overflow > 0 && sum_overflow > 0 && cancelled > 0 && fractional_old > 0);
 }
 
+/// Assert the trail's bounds one pivot at a time and return the pivoting
+/// work and pivot count the check adds.
+fn pivot_work_of(t: &mut Tableau, trail: &[Lit]) -> (u64, u32) {
+    let before = t.pivot_work();
+    let mut pivots = 0;
+    assert!(conflict_of(
+        t.sync(trail, 0)
+            .and_then(|()| t.check(&mut pivots, u32::MAX))
+    )
+    .is_none());
+    (t.pivot_work() - before, pivots)
+}
+
 #[test]
 fn pivot_work_counts_rewritten_entries_only_when_pivoting() {
-    // `x1 + x2 >= 5` and `x1 + x3 <= 100`: the first needs a pivot on a
-    // column the second row also holds.
+    // `x1 + x2 >= 5`, `x1 + x3 <= 100` and `x4 + x5 <= 100`: the first
+    // needs a pivot. With three rows every column is dense, so the pivot
+    // counts all three rows as rewritten, not only those holding its column.
     let le = |terms: Vec<(u32, i64)>, bound| Atom::LinearLe { terms, bound };
     let mut table = AtomTable::new();
     let goal = table.intern(le(vec![(1, -1), (2, -1)], -5));
     let other = table.intern(le(vec![(1, 1), (3, 1)], 100));
-    let mut t = Tableau::new(4, &table).expect("tableau");
-    assert!(run(&mut t, &[other], usize::MAX).is_none());
-    assert_eq!(t.pivot_work(), 0, "a satisfied bound needs no pivot");
-    assert!(run(&mut t, &[other, goal], 1).is_none());
-    // The pivot row has two entries, and at least the pivot row is written.
-    assert!(t.pivot_work() >= 2, "{}", t.pivot_work());
+    table.intern(le(vec![(4, 1), (5, 1)], 100));
+    let mut t = Tableau::new(6, &table).expect("tableau");
+    assert_eq!(
+        pivot_work_of(&mut t, &[other]),
+        (0, 0),
+        "a satisfied bound needs no pivot"
+    );
+    // One pivot on an unlisted column: (1 + 3 rows) times a two-entry row.
+    assert_eq!(pivot_work_of(&mut t, &[other, goal]), ((1 + 3) * 2, 1));
+}
+
+#[test]
+fn pivot_work_of_a_listed_column_counts_its_rows() {
+    // Seven rows over their own pairs of terms, then `x1 + x2 >= 5`. The
+    // goal row is registered among seven others, so its columns stay
+    // listed: each holds one entry, below the dense share of the rows.
+    let le = |terms: Vec<(u32, i64)>, bound| Atom::LinearLe { terms, bound };
+    let mut table = AtomTable::new();
+    for i in 0..7u32 {
+        table.intern(le(vec![(3 + 2 * i, 1), (4 + 2 * i, 1)], 100));
+    }
+    let goal = table.intern(le(vec![(1, -1), (2, -1)], -5));
+    let mut t = Tableau::new(17, &table).expect("tableau");
+    // One pivot on a column listed in the pivot row alone: (1 + 1 row)
+    // times a two-entry row.
+    assert_eq!(pivot_work_of(&mut t, &[goal]), ((1 + 1) * 2, 1));
 }

@@ -285,7 +285,8 @@ class ResumeTests(unittest.TestCase):
         records = [json.loads(l) for l in self.args.output.read_text().splitlines()]
         self.assertEqual([r.get('kind') for r in records[1:]], [None, 'resume', None])
         self.assertEqual(set(records[2]['harness']['scripts']),
-                         {'scripts/smtlib_z3_comparison.py', 'python/provenance.py'})
+                         {'scripts/smtlib_z3_comparison.py', 'scripts/comparison_harness.py',
+                          'python/provenance.py'})
         self.assertEqual(records[-1]['path'], first['path'])
         self.assertEqual([s['order'] for s in records[1]['rounds']], [list(sr.ARMS)])
 

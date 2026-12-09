@@ -6,6 +6,7 @@
 //! in memory and stops at the dense in-memory result; replay and serialization
 //! occur after it stops. `--no-clock` uses the counted diagnostic entry point;
 //! timed runs use the production entry point without work instrumentation.
+//! `--include-input-loading` starts the clock before the CNF file read.
 //! `--algebra` adds a diagnostic clock after recognition, including matrix
 //! setup, elimination and back-substitution or proof recovery only.
 
@@ -20,7 +21,7 @@ fn main() -> anyhow::Result<()> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let path = arguments.first().ok_or_else(|| {
         anyhow::anyhow!(
-            "usage: xor_certificate INSTANCE.cnf [--check CERTIFICATE.json | --proof-free] [--no-clock | --algebra] | INSTANCE.cnf --comparison"
+            "usage: xor_certificate INSTANCE.cnf [--check CERTIFICATE.json | --proof-free] [--no-clock | --algebra] [--include-input-loading] | INSTANCE.cnf --comparison"
         )
     })?;
     if arguments
@@ -55,42 +56,20 @@ fn main() -> anyhow::Result<()> {
         result.write(std::io::stdout().lock(), elapsed)?;
         return Ok(());
     }
-    let options = &arguments[1..];
-    anyhow::ensure!(
-        options
-            .iter()
-            .all(|option| matches!(option.as_str(), "--proof-free" | "--no-clock" | "--algebra"))
-            && options
-                .iter()
-                .filter(|option| *option == "--proof-free")
-                .count()
-                <= 1
-            && options
-                .iter()
-                .filter(|option| *option == "--no-clock")
-                .count()
-                <= 1
-            && options
-                .iter()
-                .filter(|option| *option == "--algebra")
-                .count()
-                <= 1,
-        "unknown or duplicate option"
-    );
-    let proof_free = options.iter().any(|option| option == "--proof-free");
+    let Options {
+        proof_free,
+        clock_enabled,
+        algebra,
+        include_input_loading,
+    } = Options::parse(&arguments[1..])?;
     let mode = if proof_free {
         ParityProofMode::ProofFree
     } else {
         ParityProofMode::Certified
     };
-    let clock_enabled = !options.iter().any(|option| option == "--no-clock");
-    let algebra = options.iter().any(|option| option == "--algebra");
-    anyhow::ensure!(
-        !algebra || clock_enabled,
-        "algebra diagnostic requires the clock"
-    );
+    let before_input = include_input_loading.then(Instant::now);
     let input = std::fs::read(path)?;
-    let start = clock_enabled.then(Instant::now);
+    let start = before_input.or_else(|| clock_enabled.then(Instant::now));
     let input = Cnf::parse(&input, ParityLimits::default().input_bytes)
         .map_err(|error| ParityLimits::default().classify_parse_error(error, input.len()))?;
     let (decision, work, algebra_ns) = if algebra {
@@ -121,7 +100,7 @@ fn main() -> anyhow::Result<()> {
             "clock": if proof_free { "in-memory-result" } else { "in-memory-certificate" },
             "proof_mode": mode, "elapsed_ns": elapsed_ns, "work": work,
             "algebra_ns": algebra_ns, "algebra_diagnostic": algebra,
-            "clock_start": "CNF bytes in memory",
+            "clock_start": clock_start(include_input_loading),
             "replay": certificate.is_some(),
         })
     );
@@ -134,3 +113,60 @@ fn main() -> anyhow::Result<()> {
     println!();
     Ok(())
 }
+
+/// The timed-run options after the instance path.
+#[derive(Debug, PartialEq, Eq)]
+struct Options {
+    proof_free: bool,
+    clock_enabled: bool,
+    algebra: bool,
+    include_input_loading: bool,
+}
+
+impl Options {
+    fn parse(options: &[String]) -> anyhow::Result<Self> {
+        const OPTIONS: [&str; 4] = [
+            "--proof-free",
+            "--no-clock",
+            "--algebra",
+            "--include-input-loading",
+        ];
+        let count = |name: &&str| options.iter().filter(|option| option == name).count();
+        anyhow::ensure!(
+            options
+                .iter()
+                .all(|option| OPTIONS.contains(&option.as_str()))
+                && OPTIONS.iter().all(|name| count(name) <= 1),
+            "unknown or duplicate option"
+        );
+        let given = |name: &str| options.iter().any(|option| option == name);
+        let parsed = Self {
+            proof_free: given("--proof-free"),
+            clock_enabled: !given("--no-clock"),
+            algebra: given("--algebra"),
+            include_input_loading: given("--include-input-loading"),
+        };
+        anyhow::ensure!(
+            !parsed.algebra || parsed.clock_enabled,
+            "algebra diagnostic requires the clock"
+        );
+        anyhow::ensure!(
+            !parsed.include_input_loading || parsed.clock_enabled,
+            "input loading is timed only with the clock"
+        );
+        Ok(parsed)
+    }
+}
+
+/// Where the reported interval starts.
+fn clock_start(include_input_loading: bool) -> &'static str {
+    if include_input_loading {
+        "before CNF file read"
+    } else {
+        "CNF bytes in memory"
+    }
+}
+
+#[cfg(test)]
+#[path = "xor_certificate/tests.rs"]
+mod tests;

@@ -23,6 +23,9 @@ mod python_parity;
 mod rpc_jsonl;
 #[path = "../rpc_request_ids.rs"]
 mod rpc_request_ids;
+#[cfg(feature = "cli")]
+#[path = "../smt_dense.rs"]
+mod smt_dense;
 #[path = "../toolchain_pin.rs"]
 mod toolchain_pin;
 #[path = "../verifier_boundary.rs"]

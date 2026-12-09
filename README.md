@@ -119,6 +119,7 @@ listed implementations and controls, not Evolve's discovery cost.
 | QC-LDPC failure search | lift 50,000, weight 4 | 2.55 ms | CryptoMiniSat XOR (712.1 ms) | 280x |
 | IBM gross code `[[144,12,12]]` | exact distance to weight 24 | 1.07 s (1t) / 243 ms (8t) | Gurobi 13.0.2 symmetry-broken MILP (3.78 s, 1t) | ~3.5x (1t) |
 | SMT-LIB `QF_UFLIA` (standard suite) | 577 decided of 659 files | 2.39 ms median (0.019 ms check) | Z3 4.16.0 proofs-on (4.21 ms median) | 1.38x geomean (3.50x Wisa, 3.40x TwoSquares) |
+| Structured SAT: parity and clique formulas selected because the core examples decide them (not a neutral suite) | 71 decided of 71 formulas | 0.054 ms median (no dense form; clock stops before JSON output) | Kissat 4.0.4 (15.00 ms median, self-reported process CPU time from launch at 10 ms resolution; 60 decided in 300 s) | 5,934x geomean over 36 files with a nonzero Kissat reading |
 
 **Standard SMT-LIB `QF_UFLIA` status:** On the full 659-file SMT-LIB 2025
 `QF_UFLIA` suite (10 s limit, 3 rotated rounds, in-memory certificate boundary),
@@ -134,6 +135,9 @@ and near parity on Hash at 0.89x and `wisas` at 0.87x).
   before search because their integer literals exceed 64 bits (Z3 decides 24),
   leaving overall PAR-2 at 2.554 s vs. Z3's 1.758 s, and reaches 2.5 GiB peak
   RSS on its worst `wisas` file (median 4.9 MiB vs. Z3's 27.5 MiB).
+- **General CNF:** Ergodis has no general SAT search. Its SAT comparison
+  covers only parity and clique formulas its examples decide; for general
+  CNF, including random 3-SAT, use Kissat, CaDiCaL or CryptoMiniSat.
 - **Tightly contended single-budget schedules:** On problems lacking reusable
   multi-budget structure (e.g., a 36-task contended DAG, 111.6 ms vs. CP-SAT's
   48.1 ms), general CP-SAT wins.

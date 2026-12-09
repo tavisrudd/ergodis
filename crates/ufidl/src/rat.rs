@@ -16,6 +16,13 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 #[derive(Clone, Debug)]
 pub struct ExactRat(Repr);
 
+/// The parts of an [`ExactRat`] from [`ExactRat::parts`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RatParts<'a> {
+    Small(i64, u64),
+    Big(&'a BigInt, &'a BigInt),
+}
+
 #[derive(Clone, Debug)]
 enum Repr {
     Small { num: i64, den: u64 },
@@ -127,6 +134,15 @@ impl ExactRat {
             ));
         }
         Ok(Self::from_big(num, den))
+    }
+
+    /// The canonical numerator and denominator, borrowed without allocating:
+    /// 64-bit parts whenever both fit, otherwise the big integers.
+    pub fn parts(&self) -> RatParts<'_> {
+        match &self.0 {
+            Repr::Small { num, den } => RatParts::Small(*num, *den),
+            Repr::Big { num, den } => RatParts::Big(num, den),
+        }
     }
 
     pub fn to_string_pair(&self) -> (String, String) {

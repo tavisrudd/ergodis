@@ -258,6 +258,50 @@ fn a_panicking_arm_cancels_the_other() {
 }
 
 #[test]
+fn a_panicking_second_search_stops_the_first_and_panics_the_caller() {
+    let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], u64::MAX);
+    let work = |decisions| Work {
+        decisions,
+        pivot_work: 0,
+        congruence_steps: 0,
+        learned: 0,
+        bytes: 0,
+    };
+    let early_work = |pivot_work| Work {
+        pivot_work,
+        ..work(0)
+    };
+    let first_stopped = AtomicBool::new(false);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        take_turns(&turns, |i| {
+            if i == 1 {
+                // Finish the probe, wait for the turn to come back after
+                // the first search's head start, then fail.
+                assert!(!turns.turn(1, early_work(PROBE.div_ceil(EARLY_WEIGHTS.pivot_work))));
+                panic!("the second search fails");
+            }
+            // The first search works until it is told to stop; the bound
+            // turns a hang into a failure.
+            for d in 1..1_000_000u32 {
+                if turns.turn(0, work(d)) {
+                    first_stopped.store(true, Ordering::Relaxed);
+                    return Ok(CheckResult::BudgetExceeded {
+                        stats: CheckStats::default(),
+                    });
+                }
+            }
+            panic!("the first search was never stopped");
+        })
+    }));
+    let panic = outcome.expect_err("the caller panics");
+    assert_eq!(
+        panic.downcast_ref::<&str>(),
+        Some(&"the second search of a portfolio panicked")
+    );
+    assert!(first_stopped.load(Ordering::Relaxed));
+}
+
+#[test]
 fn the_schedule_probes_early_then_gives_complete_a_head_start_then_shares() {
     let open = [true, true];
     assert_eq!(next_arm([0, 0], open), 1);

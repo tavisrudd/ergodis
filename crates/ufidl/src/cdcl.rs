@@ -1423,7 +1423,10 @@ struct Closure<const UNDO: bool> {
 
 impl<const UNDO: bool> Closure<UNDO> {
     /// A closure with room in its graph for `literal_merges` merges by
-    /// literals beside one per term.
+    /// literals beside one per term. Kept out of line: inlined into the
+    /// search's setup it worsens register allocation in the search loop,
+    /// and it runs once per search, so the call costs nothing.
+    #[inline(never)]
     fn new(vc: &RefinementVc, sigs: &mut Signatures, literal_merges: usize) -> Self {
         let n = vc.terms.len();
         let mut uf = UnionFind::new(n);
