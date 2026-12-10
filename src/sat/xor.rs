@@ -5,10 +5,10 @@
 //! Admission and replay read the same `Cnf`, so they share its trusted base;
 //! [`verify_parity`] names that code and why sharing it is acceptable.
 
-use super::{bucket_by_key, StructuredSatError};
-use crate::matrix::PackedBinaryReducer;
+use super::{bucket_by_key, within, StructuredSatError};
+use crate::matrix::{MatrixError, PackedBinaryReducer};
 use ergodis_sat::cnf::Cnf;
-use ergodis_sat::outcome::Dimensions;
+use ergodis_sat::outcome::{Dimensions, ParseError, Refusal, Resource, Shape};
 use ergodis_sat::plan::{append_fixed, append_literals};
 use serde::{Deserialize, Serialize};
 
@@ -43,34 +43,49 @@ impl ParityLimits {
     /// The dimensions come from that parse, never from another input scan.
     pub fn classify_parse_error(
         self,
-        error: ergodis_sat::outcome::ParseError,
+        error: ParseError,
         source_bytes: usize,
     ) -> StructuredSatError {
-        use ergodis_sat::outcome::{ParseError, Refusal, Resource};
         if let ParseError::Malformed {
             dimensions: Some(Dimensions { variables, clauses }),
         }
         | ParseError::Refused {
-            refusal: _,
             dimensions: Some(Dimensions { variables, clauses }),
-        } = &error
+            ..
+        } = error
         {
-            if *clauses as usize <= source_bytes
-                && (*variables >= u32::from(u16::MAX)
-                    || (*clauses as u128) * CLAUSE_WORKSPACE_BYTES as u128
-                        > self.workspace_bytes as u128)
-            {
-                let (resource, limit) = if *variables >= u32::from(u16::MAX) {
-                    (Resource::Variables, u64::from(u16::MAX) - 1)
-                } else {
-                    (Resource::WorkspaceBytes, self.workspace_bytes as u64)
-                };
-                return Refusal::Capacity { resource, limit }.into();
+            if clauses as usize <= source_bytes {
+                if let Err(refusal) = within(Resource::Variables, variables.into(), MAX_VARIABLES)
+                    .and_then(|()| self.records(clauses as usize))
+                {
+                    return refusal;
+                }
             }
         }
         error.into()
     }
+
+    fn input(self, input: &Cnf<'_>) -> Result<(), StructuredSatError> {
+        let bytes = input.source().bytes().len() as u128;
+        within(Resource::InputBytes, bytes, self.input_bytes as u64)
+    }
+
+    /// Refuse clause records for `clauses` above the workspace budget.
+    fn records(self, clauses: usize) -> Result<(), StructuredSatError> {
+        let bytes = clauses as u128 * CLAUSE_WORKSPACE_BYTES as u128;
+        within(Resource::WorkspaceBytes, bytes, self.workspace_bytes as u64)
+    }
 }
+
+/// Clause records hold sixteen-bit variables.
+const MAX_VARIABLES: u64 = u16::MAX as u64 - 1;
+/// Recognized rows are numbered in sixteen bits.
+const MAX_ROWS: u64 = u16::MAX as u64;
+/// The packed reducers are presized from checked dimensions, so construction
+/// and insertion cannot fail; such a failure has no resource. Kernels return
+/// the reducer's error and callers map it outside their loops.
+const PRESIZED: StructuredSatError =
+    StructuredSatError::Refused(Refusal::NotApplicable(Shape::Width));
 
 /// Cold certificate descriptor; support IDs are one-based, ascending, and padded
 /// with zero. Clause ordinals occupy the corresponding range in `clause_ids`.
@@ -192,7 +207,7 @@ const CLAUSE_WORKSPACE_BYTES: usize = 32
 ///
 /// Deferring provenance admits SAT inputs that the eager workspace rejected
 /// for capacity. Certified UNSAT can complete decision elimination and then
-/// return [`StructuredSatError::Capacity`] if its proof workspace exceeds the
+/// return [`StructuredSatError::Refused`] if its proof workspace exceeds the
 /// budget.
 pub fn certify_parity(
     input: &Cnf<'_>,
@@ -297,6 +312,7 @@ macro_rules! eliminate {
         } else {
             eliminate_parity_rows::<$count, $labels, false>($($argument),+)
         }
+        .map_err(|_| PRESIZED)
     };
 }
 
@@ -309,24 +325,18 @@ macro_rules! parity_implementation {
             limits: ParityLimits,
             algebra: &mut impl FnMut(bool),
         ) -> Result<(Option<ParityDecision>, ParityWork), StructuredSatError> {
-            if input.source().bytes().len() > limits.input_bytes {
-                return Err(StructuredSatError::Capacity);
-            }
+            limits.input(input)?;
             let Dimensions { variables, clauses } = input.dimensions();
             let n = variables as usize;
             if n >= usize::from(u16::MAX) {
                 return if narrow_clauses_are_uncovered(input, limits)? {
                     Ok((None, ParityWork::default()))
                 } else {
-                    Err(StructuredSatError::Capacity)
+                    Err(Refusal::capacity(Resource::Variables, MAX_VARIABLES).into())
                 };
             }
             // Records, row descriptors, ordinal pools, and a clause membership bitmap.
-            check_bytes(
-                clauses as usize,
-                CLAUSE_WORKSPACE_BYTES,
-                limits.workspace_bytes,
-            )?;
+            limits.records(clauses as usize)?;
             let mut records = Vec::with_capacity(clauses as usize);
             {
                 #[cfg(test)]
@@ -364,14 +374,10 @@ macro_rules! parity_implementation {
                 return Ok((None, work));
             }
             let m = rows.len();
-            if m > usize::from(u16::MAX) {
-                return Err(StructuredSatError::Capacity);
-            }
+            within(Resource::References, m as u128, MAX_ROWS)?;
             let maximum_rows = m.min(n + 1);
             let wide = (n + 1).div_ceil(64) > VARIABLE_ORDER_MAXIMUM_WORDS;
-            let records_bytes = (clauses as usize)
-                .checked_mul(CLAUSE_WORKSPACE_BYTES)
-                .ok_or(StructuredSatError::Capacity)?;
+            let records_bytes = clauses as usize * CLAUSE_WORKSPACE_BYTES;
             // The census counts into the grouping scratch, or into a table of
             // its own when the scratch is shorter than the variable range.
             let spare_count_bytes = if wide && scratch.len() <= n {
@@ -417,7 +423,7 @@ macro_rules! parity_implementation {
             } else {
                 PackedBinaryReducer::<0, false>::new(n + 1, maximum_rows, 0)
             }
-            .map_err(|_| StructuredSatError::Capacity)?;
+            .map_err(|_| PRESIZED)?;
             let mut assignment = vec![0_u64; n.div_ceil(64)];
             let contradiction = eliminate!(
                 spanned,
@@ -458,7 +464,7 @@ macro_rules! parity_implementation {
                 } else {
                     PackedBinaryReducer::<0>::new(n + 1, used.min(n + 1), label_words)
                 }
-                .map_err(|_| StructuredSatError::Capacity)?;
+                .map_err(|_| PRESIZED)?;
                 let mut selected = vec![0_u64; label_words];
                 if eliminate!(
                     spanned,
@@ -558,22 +564,15 @@ fn check_elimination_workspace(
 ) -> Result<(), StructuredSatError> {
     let coefficient_words = (variables + 1).div_ceil(64);
     let maximum_rows = rows.min(variables + 1);
-    let required = maximum_rows
-        .checked_mul(coefficient_words + label_words)
-        .and_then(|words| {
-            words.checked_add(2 * coefficient_words + label_words + variables.div_ceil(64))
-        })
-        .and_then(|words| words.checked_mul(8))
-        .and_then(|bytes| {
-            let bounds = if spanned { maximum_rows } else { 0 };
-            bytes.checked_add((variables + 1 + maximum_rows + bounds).checked_mul(4)?)
-        })
-        .and_then(|bytes| bytes.checked_add(records_bytes))
-        .ok_or(StructuredSatError::Capacity)?;
-    if required > budget {
-        return Err(StructuredSatError::Capacity);
-    }
-    Ok(())
+    let bounds = if spanned { maximum_rows } else { 0 };
+    let words = maximum_rows as u128 * (coefficient_words + label_words) as u128
+        + (2 * coefficient_words + label_words + variables.div_ceil(64)) as u128;
+    let bytes = words * 8 + (variables + 1 + maximum_rows + bounds) as u128 * 4;
+    within(
+        Resource::WorkspaceBytes,
+        bytes + records_bytes as u128,
+        budget as u64,
+    )
 }
 
 // Decision and proof recovery share row packing and reduction. Rows are
@@ -595,7 +594,7 @@ fn eliminate_parity_rows<const COUNT: bool, const TRACK_LABELS: bool, const SPAN
     reducer: &mut PackedBinaryReducer<0, TRACK_LABELS>,
     label: &mut [u64],
     assignment: &mut [u64],
-) -> Result<Option<usize>, StructuredSatError> {
+) -> Result<Option<usize>, MatrixError> {
     #[cfg(test)]
     let _allocation_guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
     // Materialize one zero block so short label resets remain fixed-width
@@ -641,9 +640,7 @@ fn eliminate_parity_rows<const COUNT: bool, const TRACK_LABELS: bool, const SPAN
             },
             _ => reducer.insert_prepared::<COUNT, SPAN>(label, begin, end),
         };
-        if inserted.map_err(|_| StructuredSatError::Capacity)?
-            && reducer.pivot_to_row_for_column(variables).is_some()
-        {
+        if inserted? && reducer.pivot_to_row_for_column(variables).is_some() {
             return Ok(Some(i));
         }
     }
@@ -731,13 +728,6 @@ impl ColumnOrder {
             assignment[bit / 64] |= value << (bit % 64);
         }
     }
-}
-
-fn check_bytes(count: usize, stride: usize, budget: usize) -> Result<(), StructuredSatError> {
-    if count.checked_mul(stride).is_none_or(|size| size > budget) {
-        return Err(StructuredSatError::Capacity);
-    }
-    Ok(())
 }
 
 fn group_clauses(
@@ -861,7 +851,7 @@ fn narrow_clauses_are_uncovered(
     limits: ParityLimits,
 ) -> Result<bool, StructuredSatError> {
     let clauses = input.dimensions().clauses as usize;
-    check_bytes(clauses, CLAUSE_WORKSPACE_BYTES, limits.workspace_bytes)?;
+    limits.records(clauses)?;
     let narrow = |literals: &[i32]| {
         literals
             .iter()
@@ -968,9 +958,7 @@ pub fn verify_parity(
     certificate: &ParityCertificate,
     limits: ParityLimits,
 ) -> Result<(), StructuredSatError> {
-    if input.source().bytes().len() > limits.input_bytes {
-        return Err(StructuredSatError::Capacity);
-    }
+    limits.input(input)?;
     let header = input.dimensions();
     if header.variables != certificate.variables || header.clauses != certificate.clauses {
         return Err(StructuredSatError::Certificate);
@@ -987,10 +975,12 @@ pub fn verify_parity(
             check_assignment(input, assignment)
         }
         ParityWitness::Unsat { rows, clause_ids } => {
-            check_bytes(clause_ids.len(), 16, limits.workspace_bytes)?;
-            if (n as u64) + (clause_ids.len() as u64) * 16 > limits.workspace_bytes as u64 {
-                return Err(StructuredSatError::Capacity);
-            }
+            let bytes = n as u128 + clause_ids.len() as u128 * 16;
+            within(
+                Resource::WorkspaceBytes,
+                bytes,
+                limits.workspace_bytes as u64,
+            )?;
             let mut queries = Vec::with_capacity(clause_ids.len());
             let mut parity = vec![0_u8; n];
             #[cfg(test)]
@@ -1031,7 +1021,9 @@ pub fn verify_parity(
                     }
                     queries.push((
                         id,
-                        u32::try_from(i).map_err(|_| StructuredSatError::Capacity)?,
+                        // Past u32 rows, two of the cited clause IDs below
+                        // the u32 clause count are equal.
+                        u32::try_from(i).map_err(|_| StructuredSatError::Certificate)?,
                         assignment as u8,
                     ));
                 }

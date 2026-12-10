@@ -68,7 +68,7 @@ pub fn verify_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), U
 
 /// [`verify_model`] for a validated `vc`, whose limits keep the exact
 /// evaluation in range.
-fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), UfidlError> {
+pub(crate) fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), UfidlError> {
     if model.values.len() != vc.terms.len() {
         return Err(UfidlError(format!(
             "Model length {} does not match term count {}",

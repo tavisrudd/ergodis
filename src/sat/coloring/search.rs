@@ -9,7 +9,12 @@ pub(super) struct Exact {
     vertices: usize,
 }
 impl Exact {
-    pub fn new(graph: &DirectColoringGraph, limits: Limits) -> Result<Self, StructuredSatError> {
+    /// Admit the search after `spent` work and workspace bytes of the caller's limits.
+    pub fn new(
+        graph: &DirectColoringGraph,
+        limits: Limits,
+        spent: [u64; 2],
+    ) -> Result<Self, StructuredSatError> {
         let target = graph.colors + 1;
         let depth = target.min(graph.vertices) + 1;
         let (mut binomial, mut subsets) = (1u128, 1u128);
@@ -17,20 +22,15 @@ impl Exact {
             for d in 1..=target {
                 binomial = binomial.saturating_mul((graph.vertices - d + 1) as u128) / (d as u128);
                 subsets = subsets.saturating_add(binomial);
-                if subsets > limits.work as u128 {
-                    return Err(StructuredSatError::Capacity);
-                }
+                let total = subsets.saturating_add(spent[0].into());
+                within(Resource::Work, total, limits.work)?;
             }
         }
         let bytes = (depth as u128) * (graph.words as u128 * 8 + 4);
         let work = subsets
             .saturating_mul(32 + 8 * graph.words as u128)
             .saturating_add(bytes);
-        if work > limits.work.min(1 << 27) as u128
-            || bytes > limits.workspace_bytes.min(128 << 20) as u128
-        {
-            return Err(StructuredSatError::Capacity);
-        }
+        limits.admit(work, bytes, spent)?;
         Ok(Self {
             candidates: vec![0; depth * graph.words],
             chosen: vec![0; depth],

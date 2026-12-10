@@ -1,5 +1,6 @@
 use super::*;
 pub(super) mod input;
+use crate::sat::tests::assert_refused;
 use input::{
     certify_parity, certify_parity_counted, decide_parity, decide_parity_counted,
     decide_parity_profiled, parity_candidate, verify_parity,
@@ -346,25 +347,30 @@ fn malformed_suffix_is_not_hidden_by_a_miss_and_limits_are_errors() {
             Err(StructuredSatError::Format)
         ));
     }
-    assert!(matches!(
-        certify_parity(b"p cnf 65535 0\n", ParityLimits::default()),
-        Err(StructuredSatError::Capacity | StructuredSatError::Refused(_))
-    ));
-    assert!(matches!(
-        certify_parity(
-            b"p cnf 1 1\n1 0\n",
-            ParityLimits {
-                input_bytes: 100,
-                workspace_bytes: 1
-            }
-        ),
-        Err(StructuredSatError::Capacity | StructuredSatError::Refused(_))
-    ));
+    let result = certify_parity(b"p cnf 65535 0\n", ParityLimits::default());
+    assert_refused(result, Resource::Variables, 65_534);
+    assert!(certify_parity(b"p cnf 65534 0\n", ParityLimits::default()).is_ok());
+    let result = certify_parity(
+        b"p cnf 1 1\n1 0\n",
+        ParityLimits {
+            input_bytes: 100,
+            workspace_bytes: 1,
+        },
+    );
+    assert_refused(result, Resource::WorkspaceBytes, 1);
     let input = format!("p cnf 1 1\n{}0\n", "1 ".repeat(1025));
+    let error = certify_parity(input.as_bytes(), ParityLimits::default()).unwrap_err();
     assert!(matches!(
-        certify_parity(input.as_bytes(), ParityLimits::default()),
-        Err(StructuredSatError::Width(_))
+        error,
+        StructuredSatError::Refused(Refusal::Capacity {
+            resource: Resource::ClauseWidth,
+            ..
+        })
     ));
+    assert_eq!(
+        error.to_string(),
+        "the structured recognizer exceeded a fixed-width limit"
+    );
 }
 
 #[test]
@@ -803,10 +809,12 @@ fn proof_workspace_is_admitted_only_for_a_contradiction() {
         };
         let (_, sat_work) = certify_parity_counted(&sat, limits).unwrap();
         assert_eq!(sat_work.provenance_word_updates, 0);
-        assert!(matches!(
+        let limit = limits.workspace_bytes as u64;
+        assert_refused(
             certify_parity(&unsat, limits),
-            Err(StructuredSatError::Capacity | StructuredSatError::Refused(_))
-        ));
+            Resource::WorkspaceBytes,
+            limit,
+        );
         assert!(matches!(
             decide_parity(&unsat, limits, ParityProofMode::ProofFree).unwrap(),
             Some(ParityDecision::UncertifiedUnsat { .. })
@@ -867,21 +875,33 @@ fn declared_clause_count_bounds_record_storage() {
 
 #[test]
 fn admission_resource_limits_precede_malformed_body_validation() {
-    for (input, limits) in [
-        (&b"p cnf 65535 1\nx\n"[..], ParityLimits::default()),
-        (&b"p cnf 65535 1\n"[..], ParityLimits::default()),
+    let tight = ParityLimits {
+        input_bytes: 100,
+        workspace_bytes: 1,
+    };
+    for (input, limits, resource, limit) in [
         (
-            &b"p cnf 1 1\nx\n"[..],
-            ParityLimits {
-                input_bytes: 100,
-                workspace_bytes: 1,
-            },
+            &b"p cnf 65535 1\nx\n"[..],
+            ParityLimits::default(),
+            Resource::Variables,
+            65_534,
         ),
+        (
+            &b"p cnf 65535 1\n"[..],
+            ParityLimits::default(),
+            Resource::Variables,
+            65_534,
+        ),
+        // Variables precede the records workspace.
+        (
+            &b"p cnf 65535 1\nx\n"[..],
+            tight,
+            Resource::Variables,
+            65_534,
+        ),
+        (&b"p cnf 1 1\nx\n"[..], tight, Resource::WorkspaceBytes, 1),
     ] {
-        assert!(matches!(
-            certify_parity(input, limits),
-            Err(StructuredSatError::Capacity | StructuredSatError::Refused(_))
-        ));
+        assert_refused(certify_parity(input, limits), resource, limit);
     }
     assert!(matches!(
         certify_parity(b"p cnf 1 1\nx\n", ParityLimits::default()),
@@ -1121,10 +1141,8 @@ fn inputs_beyond_record_variables_refuse_only_when_fitting_clauses_are_affine() 
     let mut wide = affine.clone();
     wide.push(vec![70_000]);
     let wide = cnf(70_000, &wide);
-    assert!(matches!(
-        certify_parity(&wide, ParityLimits::default()),
-        Err(StructuredSatError::Capacity)
-    ));
+    let result = certify_parity(&wide, ParityLimits::default());
+    assert_refused(result, Resource::Variables, 65_534);
     let mut not_affine = affine;
     not_affine.push(vec![1, 2]);
     not_affine.push(vec![-3, 70_000]);
@@ -1261,4 +1279,56 @@ fn parity_rows(input: &Cnf<'_>) -> Vec<ParityRow> {
         &mut scratch,
     );
     rows
+}
+
+#[test]
+fn recognition_and_replay_report_their_input_rows_and_query_limits() {
+    let source = b"p cnf 1 2\n1 0\n-1 0\n";
+    let parsed = Cnf::parse(source, usize::MAX).unwrap();
+    let input_bytes = |input_bytes| ParityLimits {
+        input_bytes,
+        ..ParityLimits::default()
+    };
+    let exact = input_bytes(source.len());
+    let short = input_bytes(source.len() - 1);
+    let limit = short.input_bytes as u64;
+    let proof = super::certify_parity(&parsed, exact).unwrap().unwrap();
+    let result = super::certify_parity(&parsed, short);
+    assert_refused(result, Resource::InputBytes, limit);
+    super::verify_parity(&parsed, &proof, exact).unwrap();
+    let result = super::verify_parity(&parsed, &proof, short);
+    assert_refused(result, Resource::InputBytes, limit);
+    assert!(super::recognize_parity_part(&parsed, exact).is_ok());
+    let result = super::recognize_parity_part(&parsed, short);
+    assert_refused(result, Resource::InputBytes, limit);
+
+    // Replay holds one byte per variable and sixteen per cited clause.
+    let ParityWitness::Unsat { clause_ids, .. } = &proof.witness else {
+        panic!("the contradiction has no refutation");
+    };
+    let workspace = 1 + 16 * clause_ids.len();
+    let replay = |workspace_bytes| ParityLimits {
+        workspace_bytes,
+        ..ParityLimits::default()
+    };
+    super::verify_parity(&parsed, &proof, replay(workspace)).unwrap();
+    let result = super::verify_parity(&parsed, &proof, replay(workspace - 1));
+    assert_refused(result, Resource::WorkspaceBytes, workspace as u64 - 1);
+
+    // Equality rows over pairs of 363 variables: 65,535 rows are admitted
+    // and one more is refused.
+    let rows = |count| {
+        let mut clauses = Vec::new();
+        for (low, high) in (1..=363)
+            .flat_map(|low| (low + 1..=363).map(move |high| (low, high)))
+            .take(count)
+        {
+            clauses.push(vec![low, -high]);
+            clauses.push(vec![-low, high]);
+        }
+        cnf(363, &clauses)
+    };
+    assert!(certify_parity(&rows(65_535), ParityLimits::default()).is_ok());
+    let result = certify_parity(&rows(65_536), ParityLimits::default());
+    assert_refused(result, Resource::References, 65_535);
 }

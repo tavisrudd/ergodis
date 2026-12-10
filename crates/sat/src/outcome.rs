@@ -32,6 +32,17 @@ impl Refusal {
     pub const fn capacity(resource: Resource, limit: u64) -> Self {
         Self::Capacity { resource, limit }
     }
+    /// A clause wider than a fixed-width reader admits: a source shape rather than a workspace
+    /// capacity.
+    pub const fn is_clause_width(self) -> bool {
+        matches!(
+            self,
+            Self::Capacity {
+                resource: Resource::ClauseWidth,
+                ..
+            }
+        )
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Dimensions {

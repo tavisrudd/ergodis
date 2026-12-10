@@ -109,19 +109,17 @@ fn packed_input_rejects_shape_padding_permutation_and_capacity_errors() {
         )
         .is_err());
     }
-    assert!(matches!(
-        reduce_affine_rows(
-            &[1],
-            &[1],
-            false,
-            AffineReductionMode::Full,
-            ParityLimits {
-                input_bytes: 0,
-                workspace_bytes: 0
-            }
-        ),
-        Err(StructuredSatError::Capacity | StructuredSatError::Refused(_))
-    ));
+    let result = reduce_affine_rows(
+        &[1],
+        &[1],
+        false,
+        AffineReductionMode::Full,
+        ParityLimits {
+            input_bytes: 0,
+            workspace_bytes: 0,
+        },
+    );
+    crate::sat::tests::assert_refused(result, Resource::WorkspaceBytes, 0);
 }
 
 #[test]
@@ -132,7 +130,7 @@ fn prepared_wide_insertion_allocates_nothing() {
             basis.reset::<true>();
             insert::<true>(&input, 129, &mut basis, &mut label)?;
         }
-        Ok::<_, StructuredSatError>(())
+        Ok::<_, MatrixError>(())
     });
     result.unwrap();
     assert_eq!(events.allocations, 0);

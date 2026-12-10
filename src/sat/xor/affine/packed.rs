@@ -24,22 +24,24 @@ pub fn reduce_affine_rows(
     mode: AffineReductionMode,
     limits: ParityLimits,
 ) -> Result<AffineReduction, StructuredSatError> {
+    // Columns and rows are numbered in u32, with u32::MAX reserved.
+    const MAX: u64 = u32::MAX as u64 - 1;
     let n = columns.len();
-    if n >= u32::MAX as usize {
-        return Err(StructuredSatError::Capacity);
-    }
+    within(Resource::Variables, n as u128, MAX)?;
     let stride = (n + 1).div_ceil(64);
     if !rows.len().is_multiple_of(stride) {
         return Err(StructuredSatError::Certificate);
     }
     let count = rows.len() / stride;
-    if count >= u32::MAX as usize {
-        return Err(StructuredSatError::Capacity);
-    }
+    within(Resource::References, count as u128, MAX)?;
+    // A sum past usize exceeds any workspace budget.
     let extra = (n + 1)
         .checked_mul(32)
         .and_then(|bytes| bytes.checked_add(std::mem::size_of_val(rows)))
-        .ok_or(StructuredSatError::Capacity)?;
+        .ok_or(Refusal::capacity(
+            Resource::WorkspaceBytes,
+            limits.workspace_bytes as u64,
+        ))?;
     check_elimination_workspace(
         n,
         count,
@@ -97,9 +99,9 @@ fn prepare<const LABELS: bool, const FULL: bool>(
         count.min(n + 1),
         if LABELS { count.div_ceil(64) } else { 0 },
     )
-    .map_err(|_| StructuredSatError::Capacity)?;
+    .map_err(|_| PRESIZED)?;
     let mut label = vec![0; if LABELS { count.div_ceil(64) } else { 0 }];
-    insert::<LABELS>(rows, n, &mut basis, &mut label)?;
+    insert::<LABELS>(rows, n, &mut basis, &mut label).map_err(|_| PRESIZED)?;
     let mut order: Vec<_> = (0..=n)
         .filter_map(|pivot| {
             basis
@@ -135,7 +137,7 @@ fn insert<const LABELS: bool>(
     n: usize,
     basis: &mut PackedBinaryReducer<0, LABELS>,
     label: &mut [u64],
-) -> Result<(), StructuredSatError> {
+) -> Result<(), MatrixError> {
     let stride = (n + 1).div_ceil(64);
     for (i, row) in rows.chunks_exact(stride).enumerate() {
         for (out, &value) in basis.insertion_row().iter_mut().zip(row) {
@@ -147,9 +149,7 @@ fn insert<const LABELS: bool>(
             }
             label[i / 64] = 1 << (i % 64);
         }
-        basis
-            .insert_prepared::<true, false>(label, 0, 0)
-            .map_err(|_| StructuredSatError::Capacity)?;
+        basis.insert_prepared::<true, false>(label, 0, 0)?;
     }
     Ok(())
 }

@@ -42,8 +42,9 @@ impl Layout {
         }
         let words = v.div_ceil(64);
         let cw = k.div_ceil(64);
-        let edges = v.checked_mul(v - 1).ok_or(StructuredSatError::Capacity)? / 2;
-        let edge_words = edges.checked_mul(cw).ok_or(StructuredSatError::Capacity)?;
+        let edge_words = (v as u128 * (v as u128 - 1) / 2) * cw as u128;
+        within(Resource::WorkspaceBytes, edge_words * 8, 64 << 20)?;
+        let edge_words = edge_words as usize;
         let bytes = (n as u128) * 96
             + (source.cnf.stats().normalized_literals as u128) * 24
             + (source.clauses as u128 + 1) * 24
@@ -56,12 +57,7 @@ impl Layout {
                     .saturating_mul(v as u64)
                     .saturating_mul((words as u64 + 1) * 8),
             );
-        if edge_words > (64 << 20) / 8
-            || bytes > limits.workspace_bytes.min(128 << 20) as u128
-            || work > limits.work.min(1 << 27)
-        {
-            return Err(StructuredSatError::Capacity);
-        }
+        limits.admit(work.into(), bytes, [0; 2])?;
         Ok(Self {
             graph: DirectColoringGraph {
                 variables: source.variables,

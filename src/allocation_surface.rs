@@ -4,9 +4,11 @@
 mod count_axis;
 #[cfg(feature = "parallel")]
 mod parallel;
-pub use count_axis::{CountShape, CountSurface};
+mod score_axis;
+pub use count_axis::CountSurface;
 #[cfg(feature = "parallel")]
 pub use parallel::SurfaceParallelWorkspace;
+pub use score_axis::{score_shape, ScoreRetention, ScoreSurface};
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -35,6 +37,34 @@ pub enum SurfaceError {
     WorkspaceLimit,
     Unsupported,
     NotBuilt,
+    /// A score component's extreme sums do not fit `i64`.
+    ScoreRange,
+    /// The predicted work exceeds the axis's work ceiling.
+    WorkLimit,
+}
+
+/// Admitted table dimensions, reported before any workspace is allocated.
+#[derive(Clone, Copy, Debug)]
+pub struct SurfaceShape {
+    pub cells: usize,
+    /// Predicted transitions of a full build.
+    pub updates: u64,
+    pub workspace_bytes: usize,
+    /// Largest dense certificate in bytes, envelope included; zero when the
+    /// surface emits none.
+    pub certificate_bytes: usize,
+}
+
+/// The shared workspace ceilings: cells per layer and choice cells over all
+/// layers. Returns the choice cell count.
+fn choice_cells(cells: usize, layers: usize) -> Result<usize, SurfaceError> {
+    let choices = cells
+        .checked_mul(layers)
+        .ok_or(SurfaceError::WorkspaceLimit)?;
+    if cells > 2_000_000 || choices > 32_000_000 {
+        return Err(SurfaceError::WorkspaceLimit);
+    }
+    Ok(choices)
 }
 
 /// Immutable source-derived records. No workload-specific constants or answers.
@@ -184,12 +214,7 @@ impl AllocationSource {
             .checked_add(1)
             .and_then(|x| x.checked_mul(width))
             .ok_or(SurfaceError::WorkspaceLimit)?;
-        let choices = cells
-            .checked_mul(self.jobs())
-            .ok_or(SurfaceError::WorkspaceLimit)?;
-        if cells > 2_000_000 || choices > 32_000_000 {
-            return Err(SurfaceError::WorkspaceLimit);
-        }
+        let choices = choice_cells(cells, self.jobs())?;
         Ok(AllocationSurface {
             source: self,
             maxima: maxima.into(),

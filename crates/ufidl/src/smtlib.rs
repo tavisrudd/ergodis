@@ -17,6 +17,7 @@ use crate::contract::{
 use crate::solver::SolveLimits;
 use crate::verify::{verify_result_by, Verdict};
 use census::Census;
+pub use finite::FiniteRefusal;
 use lower::{is_reserved, LinearExpr, Lowering, Sort, Value};
 use reader::{NodeKind, Reader, NONE};
 pub use refusal::{Refusal, SmtError};
@@ -24,9 +25,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
 use symbols::{Meaning, Symbols, Templates};
-pub use tabled::TabledRefusal;
 
 mod census;
+mod distinct;
+mod finite;
 mod lower;
 mod plan;
 // Public for the reader benchmark example only; not a stable interface.
@@ -221,19 +223,23 @@ pub enum SmtRouteOutcome {
 pub enum SmtKernel {
     /// Enumeration of finite domains through function tables.
     Tabled,
+    /// Search over variable intervals and function table cells.
+    Distinct,
 }
 
 /// Why a kernel left a check to the search. A diagnostic, not a stable
 /// interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SmtKernelRefusal {
-    Tabled(TabledRefusal),
+    Tabled(FiniteRefusal),
+    Distinct(FiniteRefusal),
 }
 
 impl SmtKernel {
     pub fn as_str(self) -> &'static str {
         match self {
             SmtKernel::Tabled => "tabled",
+            SmtKernel::Distinct => "distinct",
         }
     }
 }
@@ -243,12 +249,13 @@ impl SmtKernelRefusal {
     pub fn kernel(self) -> SmtKernel {
         match self {
             SmtKernelRefusal::Tabled(_) => SmtKernel::Tabled,
+            SmtKernelRefusal::Distinct(_) => SmtKernel::Distinct,
         }
     }
 
     pub fn reason(self) -> &'static str {
         match self {
-            SmtKernelRefusal::Tabled(r) => r.as_str(),
+            SmtKernelRefusal::Tabled(r) | SmtKernelRefusal::Distinct(r) => r.as_str(),
         }
     }
 }
@@ -693,7 +700,7 @@ impl SmtSession {
                 SmtRouteOutcome::Refuted,
             ),
             plan::Route::Search => self.search(vc, routed, SmtRouteOutcome::Search),
-            plan::Route::Tabled => {
+            plan::Route::Tabled | plan::Route::Distinct => {
                 // The kernel builds at most one normal form, as one search
                 // does. Formulas past the budget stop the check before any
                 // route runs, as they would stop the search.
@@ -701,11 +708,18 @@ impl SmtSession {
                     Ok(charged) => charged,
                     Err(e) => return (Err(e), None, SmtRouteOutcome::OverBudget),
                 };
-                match tabled::decide(vc, limits, size) {
-                    Ok(res) => (Ok(res), None, SmtRouteOutcome::Kernel(SmtKernel::Tabled)),
+                let (kernel, decided) = match routed.route {
+                    plan::Route::Tabled => (SmtKernel::Tabled, tabled::decide(vc, limits, size)),
+                    _ => (SmtKernel::Distinct, distinct::decide(vc, limits, size)),
+                };
+                match decided {
+                    Ok(res) => (Ok(res), None, SmtRouteOutcome::Kernel(kernel)),
                     Err(reason) => {
-                        let outcome = SmtRouteOutcome::Refused(SmtKernelRefusal::Tabled(reason));
-                        self.search(vc, routed, outcome)
+                        let refused = match kernel {
+                            SmtKernel::Tabled => SmtKernelRefusal::Tabled(reason),
+                            SmtKernel::Distinct => SmtKernelRefusal::Distinct(reason),
+                        };
+                        self.search(vc, routed, SmtRouteOutcome::Refused(refused))
                     }
                 }
             }

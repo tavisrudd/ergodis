@@ -1,7 +1,7 @@
 //! Signed source maps and bounded clique recovery beyond numbered encodings.
-use super::{ColoringCliqueCertificate, DirectColoringGraph, StructuredSatError};
+use super::{within, ColoringCliqueCertificate, DirectColoringGraph, StructuredSatError};
 use ergodis_sat::cnf::{ClauseView, Cnf};
-use ergodis_sat::outcome::Dimensions;
+use ergodis_sat::outcome::{Dimensions, Refusal, Resource, Shape};
 
 pub mod dense;
 mod layout;
@@ -25,6 +25,18 @@ impl Default for Limits {
             workspace_bytes: 128 << 20,
             work: 1 << 27,
         }
+    }
+}
+impl Limits {
+    /// Refuse a stage needing `work` and `bytes` after `spent` work and bytes:
+    /// the caller's limits bind the total, the default ceilings each stage.
+    fn admit(self, work: u128, bytes: u128, spent: [u64; 2]) -> Result<(), StructuredSatError> {
+        let total = work.saturating_add(spent[0].into());
+        within(Resource::Work, total, self.work)?;
+        within(Resource::Work, work, 1 << 27)?;
+        let total = bytes.saturating_add(spent[1].into());
+        within(Resource::WorkspaceBytes, total, self.workspace_bytes as u64)?;
+        within(Resource::WorkspaceBytes, bytes, 128 << 20)
     }
 }
 #[repr(C)]
@@ -61,15 +73,8 @@ pub fn certify(input: &Cnf<'_>, limits: Limits) -> Result<Option<CliqueProof>, S
             if let Some(c) = super::find_coloring_clique(&graph)? {
                 return Ok(Some(CliqueProof::Numbered(c)));
             }
-            let mut search = search::Exact::new(
-                &graph,
-                Limits {
-                    workspace_bytes: limits
-                        .workspace_bytes
-                        .saturating_sub(graph.adjacency.len() * 8),
-                    ..limits
-                },
-            )?;
+            let spent = [0, graph.adjacency.len() as u64 * 8];
+            let mut search = search::Exact::new(&graph, limits, spent)?;
             return Ok(search.run(&graph).then(|| {
                 CliqueProof::Numbered(ColoringCliqueCertificate {
                     variables: graph.variables,
@@ -106,14 +111,8 @@ pub fn recover(input: &Cnf<'_>, limits: Limits) -> Result<Option<Certificate>, S
     if let Some(c) = super::find_coloring_clique(&layout.graph)? {
         certificate.clique = c.clique_vertices.into();
     } else {
-        let mut search = search::Exact::new(
-            &layout.graph,
-            Limits {
-                work: limits.work.saturating_sub(layout.work),
-                workspace_bytes: limits.workspace_bytes.saturating_sub(layout.workspace),
-                ..limits
-            },
-        )?;
+        let spent = [layout.work, layout.workspace as u64];
+        let mut search = search::Exact::new(&layout.graph, limits, spent)?;
         if !search.run(&layout.graph) {
             return Ok(None);
         }
@@ -164,9 +163,8 @@ struct Source<'a> {
 impl<'a> Source<'a> {
     fn read(input: &'a Cnf<'a>, limits: Limits) -> Result<Self, StructuredSatError> {
         let input_len = input.source().bytes().len();
-        if input_len > limits.source_bytes.min(MAX_BYTES) {
-            return Err(StructuredSatError::Capacity);
-        }
+        let source_bytes = limits.source_bytes.min(MAX_BYTES) as u64;
+        within(Resource::InputBytes, input_len as u128, source_bytes)?;
         let Dimensions { variables, clauses } = input.dimensions();
         let stats = input.stats();
         let n = variables as u64 + 1;
@@ -195,14 +193,13 @@ impl<'a> Source<'a> {
         {
             return Err(StructuredSatError::Encoding);
         }
-        if variables == 0
-            || variables > i32::MAX as u32
-            || work > limits.work.min(1 << 27)
-            || bytes > limits.workspace_bytes.min(128 << 20) as u64
-            || literals > u32::MAX as u64
-        {
-            return Err(StructuredSatError::Capacity);
+        // No caller limit applies; a refusal rather than Encoding keeps the
+        // classification the unit capacity error had.
+        if variables == 0 {
+            return Err(Refusal::NotApplicable(Shape::Encoding).into());
         }
+        // More than i32::MAX variables or u32::MAX literals exceed both ceilings.
+        limits.admit(work.into(), bytes.into(), [0; 2])?;
         Ok(Self {
             cnf: input,
             rows: input.view(),

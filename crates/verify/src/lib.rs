@@ -9,6 +9,7 @@
 //! on and which depends on nothing else here.
 
 pub mod binary_composition;
+pub mod capacity_selection;
 pub mod composition_graph;
 pub mod datalog_record;
 mod datalog_store;
@@ -33,13 +34,13 @@ pub type ContentId = [u8; 32];
 
 /// Domain separation of the checker identity. It names the hashed list's
 /// composition, so a list that gains or loses a module takes a new tag.
-const IDENTITY_DOMAIN: &str = "ergodis/direct-binary-composition-check/v7";
+const IDENTITY_DOMAIN: &str = "ergodis/direct-binary-composition-check/v8";
 
 /// Every source file of this package, with the bytes each contributes to the
 /// implementation identity. `implementation_identity` hashes them in this
 /// order and `sources_are_complete` fails when `src/` holds a module the list
 /// does not name.
-const HASHED_SOURCES: [(&str, &[u8]); 15] = [
+const HASHED_SOURCES: [(&str, &[u8]); 16] = [
     ("lib.rs", include_bytes!("lib.rs")),
     (
         "binary_composition.rs",
@@ -67,6 +68,10 @@ const HASHED_SOURCES: [(&str, &[u8]); 15] = [
     ("datalog_record.rs", include_bytes!("datalog_record.rs")),
     ("weighted.rs", include_bytes!("weighted.rs")),
     ("layered.rs", include_bytes!("layered.rs")),
+    (
+        "capacity_selection.rs",
+        include_bytes!("capacity_selection.rs"),
+    ),
 ];
 
 /// Identity of all source that implements the present verifier package.

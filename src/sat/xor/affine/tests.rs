@@ -91,3 +91,22 @@ fn completion_preserves_free_values_and_rejects_invalid_permutations() {
     }
     assert!(reduce_parity_rows(&rows, &[1, 1, 3], false, ParityLimits::default()).is_err());
 }
+
+#[test]
+fn parity_reduction_admits_its_variable_and_row_limits() {
+    use crate::sat::tests::assert_refused;
+    let columns = |n: u32| (1..=n).collect::<Vec<_>>();
+    let limits = ParityLimits::default();
+    assert!(reduce_parity_rows(&[], &columns(65_534), false, limits).is_ok());
+    let result = reduce_parity_rows(&[], &columns(65_535), false, limits);
+    assert_refused(result, Resource::Variables, 65_534);
+    let row = ParityRow {
+        support: [1, 0, 0, 0, 0, 0, 0, 0],
+        clause_start: 0,
+        width: 1,
+        rhs: 0,
+    };
+    assert!(reduce_parity_rows(&vec![row.clone(); 65_535], &columns(1), false, limits).is_ok());
+    let result = reduce_parity_rows(&vec![row; 65_536], &columns(1), false, limits);
+    assert_refused(result, Resource::References, 65_535);
+}

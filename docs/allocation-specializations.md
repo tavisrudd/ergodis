@@ -12,6 +12,13 @@ resource-load vectors. It exposes three exact, explicitly selected algorithms:
 - `count_surface`: the same capacity objective, represented as a count/resource
   envelope that minimizes the other resource load for each count and budget.
 
+`ScoreSurface`, built from a validated `capacity_selection::Instance`, adds a
+score axis over one capacity: it maximizes an additive integer score vector in
+lexicographic order, then the smaller load, and reports the smallest optimal
+choice vector. Prepared with `ScoreRetention::Certificate`, it emits a
+[suffix-bound certificate](capacity-selection-certificates.md) that
+`ergodis_verify::capacity_selection::check` verifies without the solver.
+
 The surface uses a finite multi-choice dynamic program. Uniform coordinates
 impose cardinality ceilings; removing choices from a maximum assignment attains
 those ceilings while preserving all nonnegative capacity constraints. Witnesses

@@ -90,9 +90,8 @@ pub fn reduce_parity_rows(
     limits: ParityLimits,
 ) -> Result<ParityReduction, StructuredSatError> {
     let n = columns.len();
-    if n >= usize::from(u16::MAX) || rows.len() > usize::from(u16::MAX) {
-        return Err(StructuredSatError::Capacity);
-    }
+    within(Resource::Variables, n as u128, MAX_VARIABLES)?;
+    within(Resource::References, rows.len() as u128, MAX_ROWS)?;
     check_elimination_workspace(
         n,
         rows.len(),
@@ -147,9 +146,9 @@ fn factor<const LABELS: bool>(
     let label_words = if LABELS { rows.len().div_ceil(64) } else { 0 };
     let mut basis =
         PackedBinaryReducer::<0, LABELS>::new(n + 1, rows.len().min(n + 1), label_words)
-            .map_err(|_| StructuredSatError::Capacity)?;
+            .map_err(|_| PRESIZED)?;
     let mut label = vec![0; label_words];
-    insert_rows::<LABELS>(rows, n, &mut basis, &mut label)?;
+    insert_rows::<LABELS>(rows, n, &mut basis, &mut label).map_err(|_| PRESIZED)?;
     // Pivot-word advances telescope across a row's successive scans. A
     // dependent row scans the remaining stride once, without a final pivot.
     let scan_words = basis.row_additions
@@ -205,7 +204,7 @@ macro_rules! insert_rows {
                 },
                 _ => $basis.insert_prepared::<true, false>($label, 0, 0),
             };
-            inserted.map_err(|_| StructuredSatError::Capacity)?;
+            inserted?;
         }
     }};
 }
@@ -222,7 +221,7 @@ fn insert_rows<const LABELS: bool>(
     n: usize,
     basis: &mut PackedBinaryReducer<0, LABELS>,
     label: &mut [u64],
-) -> Result<(), StructuredSatError> {
+) -> Result<(), MatrixError> {
     insert_rows!(rows, n, basis, label, LABELS);
     Ok(())
 }

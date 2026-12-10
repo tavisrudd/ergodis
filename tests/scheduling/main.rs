@@ -4,6 +4,8 @@ mod dense;
 #[cfg(feature = "parallel")]
 #[path = "../allocation_surface_properties.rs"]
 mod allocation_surface_properties;
+#[path = "../capacity_selection.rs"]
+mod capacity_selection;
 #[path = "../scheduler_cardinality.rs"]
 mod scheduler_cardinality;
 #[path = "../scheduler_dominance_dense.rs"]

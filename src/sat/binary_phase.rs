@@ -1,5 +1,6 @@
 //! Bounded signed-binary incidence and phase propagation with caller-owned scratch.
-use super::StructuredSatError;
+use super::{within, StructuredSatError};
+use ergodis_sat::outcome::{Refusal, Resource, Shape};
 
 pub type BinaryPhaseArc = [i32; 2];
 const _: () = assert!(size_of::<BinaryPhaseArc>() == 8 && align_of::<BinaryPhaseArc>() == 4);
@@ -10,13 +11,18 @@ pub fn build_binary_phase_incidence(
     arcs: &mut Vec<BinaryPhaseArc>,
     offsets: &mut [u32],
 ) -> Result<(), StructuredSatError> {
-    let needed = binary
-        .len()
-        .checked_mul(2)
-        .ok_or(StructuredSatError::Capacity)?;
-    if offsets.len() < 2 || needed > arcs.capacity() || needed > u32::MAX as usize {
-        return Err(StructuredSatError::Capacity);
-    }
+    // Offsets hold at least the first entry and the sentinel.
+    let offset_bytes = 2 * size_of::<u32>() as u128;
+    within(
+        Resource::WorkspaceBytes,
+        offset_bytes,
+        size_of_val(offsets) as u64,
+    )?;
+    let needed = binary.len() as u128 * 2;
+    let arc_bytes = arcs.capacity() * size_of::<BinaryPhaseArc>();
+    let needed_bytes = needed * size_of::<BinaryPhaseArc>() as u128;
+    within(Resource::WorkspaceBytes, needed_bytes, arc_bytes as u64)?;
+    within(Resource::References, needed, u32::MAX.into())?;
     arcs.clear();
     offsets.fill(0);
     #[cfg(test)]
@@ -49,8 +55,13 @@ pub fn propagate_binary_phases(
     offsets: &[u32],
     queue: &mut Vec<u32>,
 ) -> Result<(), StructuredSatError> {
-    if offsets.len() != signs.len() + 1 || queue.capacity() < signs.len() {
-        return Err(StructuredSatError::Capacity);
+    // Mismatched lengths are a caller shape with no limit; a refusal keeps
+    // the classification the unit capacity error had.
+    if offsets.len() != signs.len() + 1 {
+        return Err(Refusal::NotApplicable(Shape::Encoding).into());
+    }
+    if queue.capacity() < signs.len() {
+        return Err(queue_refusal(queue.capacity()));
     }
     #[cfg(test)]
     let _guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
@@ -73,7 +84,7 @@ pub fn propagate_binary_phases(
             let slot = signs.get_mut(other).ok_or(StructuredSatError::Format)?;
             if *slot == 0 {
                 if queue.len() == queue.capacity() {
-                    return Err(StructuredSatError::Capacity);
+                    return Err(queue_refusal(queue.capacity()));
                 }
                 *slot = sign;
                 queue.push(other as u32);
@@ -83,6 +94,13 @@ pub fn propagate_binary_phases(
         }
     }
     Ok(())
+}
+
+/// The caller's queue capacity in bytes.
+#[cold]
+fn queue_refusal(capacity: usize) -> StructuredSatError {
+    let bytes = (capacity * size_of::<u32>()) as u64;
+    Refusal::capacity(Resource::WorkspaceBytes, bytes).into()
 }
 
 #[cfg(test)]

@@ -1,14 +1,8 @@
 //! Exact count/resource envelope for independent optional families.
-use super::{AllocationSource, SurfaceError};
+use super::{choice_cells, AllocationSource, SurfaceError, SurfaceShape};
 // A finite cost is at most 4096 * u32::MAX. Adding one option to INF is
 // representable and remains above INF, so unreachable cells never improve.
 const INF: u64 = 1 << 63;
-#[derive(Clone, Copy, Debug)]
-pub struct CountShape {
-    pub cells: usize,
-    pub updates: u64,
-    pub workspace_bytes: usize,
-}
 impl AllocationSource {
     fn count_axes(&self, maxima: &[u32]) -> Result<(bool, usize, usize, usize), SurfaceError> {
         if maxima.len() != self.dimensions {
@@ -25,18 +19,13 @@ impl AllocationSource {
             .fold(self.jobs(), |k, &(r, q)| k.min((maxima[r] / q) as usize));
         Ok((a > b, a.min(b), a.max(b), count))
     }
-    pub fn count_shape(&self, maxima: &[u32]) -> Result<CountShape, SurfaceError> {
+    pub fn count_shape(&self, maxima: &[u32]) -> Result<SurfaceShape, SurfaceError> {
         let (swap, a, b, k) = self.count_axes(maxima)?;
         let width = a.checked_add(1).ok_or(SurfaceError::WorkspaceLimit)?;
         let cells = width
             .checked_mul(k + 1)
             .ok_or(SurfaceError::WorkspaceLimit)?;
-        let choices = cells
-            .checked_mul(self.jobs())
-            .ok_or(SurfaceError::WorkspaceLimit)?;
-        if cells > 2_000_000 || choices > 32_000_000 {
-            return Err(SurfaceError::WorkspaceLimit);
-        }
+        let choices = choice_cells(cells, self.jobs())?;
         let mut updates = 0u64;
         for (j, f) in self.families.iter().enumerate() {
             for o in &self.options[f.start as usize..f.end as usize] {
@@ -46,10 +35,11 @@ impl AllocationSource {
                 }
             }
         }
-        Ok(CountShape {
+        Ok(SurfaceShape {
             cells,
             updates,
             workspace_bytes: 16 * cells + choices + 4 * maxima.len(),
+            certificate_bytes: 0,
         })
     }
     pub fn count_surface(mut self, maxima: &[u32]) -> Result<CountSurface, SurfaceError> {
@@ -105,7 +95,7 @@ pub struct CountSurface {
     choices: Box<[u8]>,
     completed: usize,
     transitions: u64,
-    shape: CountShape,
+    shape: SurfaceShape,
 }
 impl CountSurface {
     pub fn jobs(&self) -> usize {
@@ -117,7 +107,7 @@ impl CountSurface {
     pub fn transitions(&self) -> u64 {
         self.transitions
     }
-    pub fn shape(&self) -> CountShape {
+    pub fn shape(&self) -> SurfaceShape {
         self.shape
     }
     pub fn reset_build(&mut self) {

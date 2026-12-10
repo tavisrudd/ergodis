@@ -656,7 +656,7 @@ pub(super) fn equated(f: &Formula) -> Option<(u32, i64, bool)> {
 }
 
 /// The two terms of an item `a = b` of two terms, neither of them zero.
-fn term_eq(f: &Formula) -> Option<(u32, u32)> {
+pub(super) fn term_eq(f: &Formula) -> Option<(u32, u32)> {
     match f {
         Formula::Atom {
             atom: Atom::Eq { lhs, rhs },

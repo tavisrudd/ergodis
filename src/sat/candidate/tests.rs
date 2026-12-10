@@ -22,12 +22,10 @@ fn transport_never_claims_a_checked_answer() {
 #[test]
 fn only_recognition_refusals_become_misses() {
     use crate::sat::StructuredSatError;
+    use ergodis_sat::outcome::{Refusal, Resource};
     for error in [
-        StructuredSatError::Capacity,
-        StructuredSatError::Width(ergodis_sat::outcome::Refusal::Capacity {
-            resource: ergodis_sat::outcome::Resource::ClauseWidth,
-            limit: 1024,
-        }),
+        Refusal::capacity(Resource::WorkspaceBytes, 1).into(),
+        Refusal::capacity(Resource::ClauseWidth, 1024).into(),
         StructuredSatError::Encoding,
     ] {
         assert_eq!(Candidate::from_refusal(error).unwrap(), Candidate::Miss);

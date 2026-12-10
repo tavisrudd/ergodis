@@ -2,6 +2,20 @@ use super::*;
 use ergodis_sat::cnf::scan_dimacs_clauses;
 use std::fs::File;
 use std::io::Write;
+
+/// Assert a capacity refusal of exactly this resource and limit.
+#[track_caller]
+pub(crate) fn assert_refused<T>(
+    result: Result<T, StructuredSatError>,
+    resource: Resource,
+    limit: u64,
+) {
+    let expected = StructuredSatError::Refused(Refusal::capacity(resource, limit));
+    assert_eq!(
+        result.err().map(|error| format!("{error:?}")),
+        Some(format!("{expected:?}"))
+    );
+}
 fn scan_dimacs(
     path: &std::path::Path,
     visit: impl FnMut(&mut [i32]) -> Result<(), StructuredSatError>,
@@ -208,25 +222,45 @@ fn coloring_rejects_empty_clause_without_indexing_it() {
 
 #[test]
 fn shared_refusals_keep_their_resource_and_limit_at_the_sat_boundary() {
-    use ergodis_sat::{
-        budget::Budget,
-        outcome::{Refusal, Resource},
-    };
+    use ergodis_sat::budget::Budget;
     let refusal = Budget::new(7).charge(8).unwrap_err();
     assert!(
         matches!(StructuredSatError::from(refusal), StructuredSatError::Refused(actual) if actual == refusal)
     );
-    let refusal = Refusal::Capacity {
-        resource: Resource::ClauseWidth,
-        limit: 1024,
-    };
-    let error = ergodis_sat::outcome::ParseError::Refused {
-        refusal,
-        dimensions: None,
-    };
-    assert!(
-        matches!(StructuredSatError::from(error), StructuredSatError::Width(actual) if actual == refusal)
+    assert_eq!(
+        StructuredSatError::from(refusal).to_string(),
+        "the structured recognizer exceeded its workspace capacity"
     );
+    for refusal in [
+        Refusal::capacity(Resource::ClauseWidth, 1024),
+        Refusal::NotApplicable(Shape::Width),
+    ] {
+        let error = ergodis_sat::outcome::ParseError::Refused {
+            refusal,
+            dimensions: None,
+        };
+        let error = StructuredSatError::from(error);
+        assert_eq!(
+            error.to_string(),
+            "the structured recognizer exceeded a fixed-width limit"
+        );
+        assert!(matches!(error, StructuredSatError::Refused(actual) if actual == refusal));
+    }
+    assert_refused(
+        parse_direct_coloring(&Cnf::parse(&edge_table(4097), usize::MAX).unwrap()),
+        Resource::WorkspaceBytes,
+        64 << 20,
+    );
+    assert!(parse_direct_coloring(&Cnf::parse(&edge_table(4096), usize::MAX).unwrap()).is_ok());
+}
+
+/// One color per vertex and no edges: `vertices * (vertices - 1) / 2` edge words.
+fn edge_table(vertices: usize) -> Vec<u8> {
+    let mut text = format!("p cnf {vertices} {vertices}\n");
+    for vertex in 1..=vertices {
+        text.push_str(&format!("{vertex} 0\n"));
+    }
+    text.into_bytes()
 }
 
 #[test]

@@ -103,7 +103,32 @@
       devShells = forSystems (system:
         let tools = toolsFor system;
         in {
-          default = tools.pkgs.mkShell { packages = tools.native; };
+          default =
+            let
+              # Cargo reads rustflags for a target triple from this variable
+              # and merges them with the rustflags in its configuration files.
+              rustflagsVar =
+                if tools.pkgs.stdenv.isAarch64
+                then "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS"
+                else "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS";
+            in
+            tools.pkgs.mkShell {
+              packages = tools.native;
+              # Native Linux builds made in this shell link with packed
+              # relative relocations, which the loader applies faster than one
+              # entry per relocation; the binaries then need glibc 2.36 or
+              # later. The existing value and the configuration files'
+              # linker selection are kept. Builds outside the shell and the
+              # wasm shell are unchanged.
+              # Entering the shell again from inside it adds nothing, so the
+              # flags (and cargo's build fingerprints) stay the same.
+              shellHook = tools.pkgs.lib.optionalString tools.pkgs.stdenv.isLinux ''
+                case " ''${${rustflagsVar}:-} " in
+                  *" link-arg=-Wl,-z,pack-relative-relocs "*) ;;
+                  *) export ${rustflagsVar}="''${${rustflagsVar}:+''$${rustflagsVar} }-C link-arg=-Wl,-z,pack-relative-relocs" ;;
+                esac
+              '';
+            };
           wasm = tools.pkgs.mkShell { packages = tools.native ++ tools.browser; };
         });
       checks = forSystems (system: (toolsFor system).commands);

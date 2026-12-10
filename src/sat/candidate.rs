@@ -17,10 +17,9 @@ impl Candidate {
         error: super::StructuredSatError,
     ) -> Result<Self, super::StructuredSatError> {
         match error {
-            super::StructuredSatError::Capacity
-            | super::StructuredSatError::Refused(_)
-            | super::StructuredSatError::Width(_)
-            | super::StructuredSatError::Encoding => Ok(Self::Miss),
+            super::StructuredSatError::Refused(_) | super::StructuredSatError::Encoding => {
+                Ok(Self::Miss)
+            }
             error => Err(error),
         }
     }

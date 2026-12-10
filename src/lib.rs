@@ -333,3 +333,4 @@ pub mod family_dense;
 
 mod dense_fields;
 pub mod scheduler_dominance_dense;
+pub mod selection_dense;

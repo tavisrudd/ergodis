@@ -31,6 +31,10 @@ pub(super) enum Route {
     /// through their tables ([`super::tabled`]); if that refuses, the search
     /// with the class's settings.
     Tabled,
+    /// Search the variables' intervals and the functions' table cells
+    /// ([`super::distinct`]); if that refuses, the search with the class's
+    /// settings.
+    Distinct,
 }
 
 /// What a class sets for its checks.
@@ -108,6 +112,7 @@ pub(super) const CLASSES: [Class; 5] = [
         required: bit::TERMDOM | bit::VARCLIQUE | bit::ALLBOUNDED,
         forbidden: GENERAL_TRAITS | bit::NONUNARY | bit::CONSTAPP,
         settings: Settings {
+            route: Route::Distinct,
             congruence: Some(CongruenceMode::Complete),
             ..KEEP
         },

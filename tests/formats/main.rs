@@ -23,6 +23,8 @@ mod python_parity;
 mod rpc_jsonl;
 #[path = "../rpc_request_ids.rs"]
 mod rpc_request_ids;
+#[path = "../selection_dense.rs"]
+mod selection_dense;
 #[cfg(feature = "cli")]
 #[path = "../smt_dense.rs"]
 mod smt_dense;

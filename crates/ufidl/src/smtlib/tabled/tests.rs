@@ -1,4 +1,6 @@
 use super::*;
+use crate::contract::{Formula, TermDef};
+use crate::smtlib::tests::{lowered, size};
 use crate::smtlib::{
     SmtAnswer, SmtKernel, SmtKernelRefusal, SmtOptions, SmtRouteOutcome, SmtSession,
 };
@@ -78,25 +80,6 @@ fn run_with(script: &str, options: SmtOptions) -> Vec<(SmtAnswer, SmtRouteOutcom
     seen
 }
 
-/// The size of `vc`'s formulas.
-fn size(vc: &RefinementVc) -> FormulaSize {
-    vc.validated_size().expect("valid")
-}
-
-/// The lowered verification condition of the script's only check.
-fn lowered(script: &str) -> RefinementVc {
-    let options = SmtOptions {
-        routing: false,
-        checking: false,
-        ..SmtOptions::default()
-    };
-    let mut vc = None;
-    SmtSession::new(options)
-        .run_script_with(script, &mut |c| vc = Some(c.vc.clone()))
-        .expect("script runs");
-    vc.expect("one check")
-}
-
 #[test]
 fn small_moduli_are_refuted_by_the_kernel_with_checked_certificates() {
     for n in 2..=6 {
@@ -140,7 +123,7 @@ fn a_case_meeting_every_conjunct_is_a_checked_model() {
 }
 
 /// The kernel's answer on the script's lowered check, called directly.
-fn refusal(script: &str) -> Option<TabledRefusal> {
+fn refusal(script: &str) -> Option<FiniteRefusal> {
     {
         let vc = lowered(script);
         decide(&vc, SolveLimits::default(), size(&vc))
@@ -154,8 +137,8 @@ fn an_argument_outside_its_table_falls_back_to_the_search() {
     // refuted, so the kernel cannot decide.
     let script = tables(4) + " (assert (= (Succ x) 100)) (check-sat)";
     let script = script.replace("(or (= x 0)", "(or (= x 4) (= x 0)");
-    assert_eq!(refusal(&script), Some(TabledRefusal::OutsideTable));
-    let refused = SmtKernelRefusal::Tabled(TabledRefusal::OutsideTable);
+    assert_eq!(refusal(&script), Some(FiniteRefusal::OutsideTable));
+    let refused = SmtKernelRefusal::Tabled(FiniteRefusal::OutsideTable);
     assert_eq!(
         run(&script, true),
         [(SmtAnswer::Sat, SmtRouteOutcome::Refused(refused))]
@@ -163,15 +146,24 @@ fn an_argument_outside_its_table_falls_back_to_the_search() {
 }
 
 #[test]
+fn a_missing_entry_inside_its_table_is_outside_the_table() {
+    // `Succ 2` has no entry although `Succ 3` sizes the table past it; the
+    // case `x = 2` reads that empty cell and every other case is refuted.
+    let script =
+        tables(4).replace(" (= (Succ 2) 3)", "") + " (assert (= (Succ x) 100)) (check-sat)";
+    assert_eq!(refusal(&script), Some(FiniteRefusal::OutsideTable));
+}
+
+#[test]
 fn undetermined_terms_cycles_and_bad_tables_are_refused() {
     let free = tables(3) + " (declare-fun w () Int) (assert (> w (Succ x))) (check-sat)";
-    assert_eq!(refusal(&free), Some(TabledRefusal::Undetermined));
+    assert_eq!(refusal(&free), Some(FiniteRefusal::Undetermined));
     let cycle = tables(3) + " (assert (= z (Succ z))) (check-sat)";
-    assert_eq!(refusal(&cycle), Some(TabledRefusal::Cycle));
+    assert_eq!(refusal(&cycle), Some(FiniteRefusal::Cycle));
     let conflict = tables(3) + " (assert (= (Succ 1) 0)) (check-sat)";
-    assert_eq!(refusal(&conflict), Some(TabledRefusal::TableConflict));
+    assert_eq!(refusal(&conflict), Some(FiniteRefusal::TableConflict));
     let negative = tables(3) + " (assert (= (Succ (- 1)) 2)) (check-sat)";
-    assert_eq!(refusal(&negative), Some(TabledRefusal::TableSize));
+    assert_eq!(refusal(&negative), Some(FiniteRefusal::TableSize));
     let mut wide = tables(17).replace(
         "(declare-fun z () Int)",
         "(declare-fun z () Int) (declare-fun w () Int)",
@@ -181,13 +173,13 @@ fn undetermined_terms_cycles_and_bad_tables_are_refused() {
         wide += &format!(" (= w {a})");
     }
     wide += ")) (assert (= (Sum w (Sum x y)) 100)) (check-sat)";
-    assert_eq!(refusal(&wide), Some(TabledRefusal::DomainSize));
+    assert_eq!(refusal(&wide), Some(FiniteRefusal::DomainSize));
 }
 
 #[test]
 fn enumeration_does_not_allocate() {
     let vc = lowered(&through_ite(4));
-    let kernel = Kernel::new(&vc, size(&vc), u64::MAX).expect("read within budget");
+    let kernel = Setup::new(&vc, size(&vc), u64::MAX).expect("read within budget");
     let mut work = Work::new(&kernel);
     let mut stats = CheckStats::default();
     let mut rounds = || {
@@ -231,7 +223,7 @@ fn overflowing() -> String {
 
 #[test]
 fn a_value_past_64_bits_is_refused_as_overflow() {
-    assert_eq!(refusal(&overflowing()), Some(TabledRefusal::Overflow));
+    assert_eq!(refusal(&overflowing()), Some(FiniteRefusal::Overflow));
 }
 
 #[test]
@@ -243,14 +235,14 @@ fn each_refusal_the_census_routes_falls_back_with_a_checked_answer() {
     let cases = [
         (
             tables(3) + " (declare-fun w () Int) (assert (> w (Succ x))) (check-sat)",
-            TabledRefusal::Undetermined,
+            FiniteRefusal::Undetermined,
         ),
         (
             tables(3) + " (assert (= z (Succ z))) (check-sat)",
-            TabledRefusal::Cycle,
+            FiniteRefusal::Cycle,
         ),
-        (conflict, TabledRefusal::TableConflict),
-        (overflowing(), TabledRefusal::Overflow),
+        (conflict, FiniteRefusal::TableConflict),
+        (overflowing(), FiniteRefusal::Overflow),
     ];
     for (script, reason) in cases {
         let [(answer, outcome)] = run(&script, true)[..] else {
@@ -280,7 +272,7 @@ fn a_workspace_past_the_budget_falls_back_to_the_search() {
     SmtSession::new(options)
         .run_script_with(&script, &mut |c| seen.push((c.answer.ok(), c.plan.outcome)))
         .expect("script runs");
-    let refused = SmtKernelRefusal::Tabled(TabledRefusal::Memory);
+    let refused = SmtKernelRefusal::Tabled(FiniteRefusal::Memory);
     assert_eq!(
         seen,
         [(Some(SmtAnswer::Unknown), SmtRouteOutcome::Refused(refused))]
@@ -310,7 +302,7 @@ fn a_passed_deadline_answers_unknown_while_enumerating_or_proving() {
         decide(&vc, limits, size(&vc)),
         Ok(CheckResult::BudgetExceeded { .. })
     ));
-    let kernel = Kernel::new(&vc, size(&vc), u64::MAX).expect("read within budget");
+    let kernel = Setup::new(&vc, size(&vc), u64::MAX).expect("read within budget");
     let mut work = Work::new(&kernel);
     let mut stats = CheckStats::default();
     assert!(matches!(
@@ -325,18 +317,18 @@ fn a_passed_deadline_answers_unknown_while_enumerating_or_proving() {
 fn a_certificate_past_the_budget_falls_back_to_the_search() {
     let script = through_z(3);
     let vc = lowered(&script);
-    let kernel = Kernel::new(&vc, size(&vc), u64::MAX).expect("read within budget");
+    let kernel = Setup::new(&vc, size(&vc), u64::MAX).expect("read within budget");
     // Room for the workspace and one byte of certificate.
     let room = kernel.charged + 1;
     drop(kernel);
-    assert!(Kernel::new(&vc, size(&vc), room).is_ok());
+    assert!(Setup::new(&vc, size(&vc), room).is_ok());
     let limits = SolveLimits {
         max_learned_bytes: room,
         ..SolveLimits::default()
     };
     assert_eq!(
         decide(&vc, limits, size(&vc)).err(),
-        Some(TabledRefusal::Memory)
+        Some(FiniteRefusal::Memory)
     );
     // Through a session the search then runs within the same limits and
     // answers as it does alone. Its own setup reserves more than the
@@ -364,7 +356,7 @@ fn a_certificate_past_the_budget_falls_back_to_the_search() {
             seen.push((c.answer.ok(), c.plan.outcome));
         })
         .expect("script runs");
-    let refused = SmtKernelRefusal::Tabled(TabledRefusal::Memory);
+    let refused = SmtKernelRefusal::Tabled(FiniteRefusal::Memory);
     assert_eq!(
         seen,
         [(Some(alone[0].0), SmtRouteOutcome::Refused(refused))]
@@ -372,37 +364,24 @@ fn a_certificate_past_the_budget_falls_back_to_the_search() {
 }
 
 #[test]
-fn a_sum_past_128_bits_is_noted_as_overflow() {
-    // Coefficients past the input's validated limits, which only a direct
-    // call can give, make the sum overflow rather than read undetermined.
-    let entries = [(1, i64::MAX); 4];
-    let (val, known) = ([0, i64::MAX], [true, true]);
-    let mut flags = Flags::default();
-    assert_eq!(weighted_sum(&entries, 0, &val, &known, &mut flags), None);
-    assert!(flags.overflow);
-    let mut flags = Flags::default();
-    assert_eq!(
-        weighted_sum(&entries[..1], 0, &val, &known, &mut flags),
-        Some(i128::from(i64::MAX) * i128::from(i64::MAX))
-    );
-    assert!(!flags.overflow);
-}
-
-#[test]
 fn setup_charges_its_memory_before_allocating_it() {
-    // A completed setup allocates no more than it charged.
     let vc = lowered(&through_z(4));
+    // A completed setup and its workspace allocate no more than setup
+    // charged.
     let (kernel, peak) = ergodis_test_alloc::peak_bytes(|| {
-        Kernel::new(&vc, size(&vc), u64::MAX).expect("read within budget")
+        let kernel = Setup::new(&vc, size(&vc), u64::MAX).expect("read within budget");
+        let work = Work::new(&kernel);
+        (kernel, work)
     });
+    let kernel = kernel.0;
     assert!(peak as u64 <= kernel.charged, "{peak} > {}", kernel.charged);
     // A table of 60,000 cells past the budget is refused before it is
     // allocated.
     let wide = tables(2) + " (assert (= (Succ 59999) 0)) (check-sat)";
     let vc = lowered(&wide);
     let budget = 100_000;
-    let (read, peak) = ergodis_test_alloc::peak_bytes(|| Kernel::new(&vc, size(&vc), budget).err());
-    assert_eq!(read, Some(TabledRefusal::Memory));
+    let (read, peak) = ergodis_test_alloc::peak_bytes(|| Setup::new(&vc, size(&vc), budget).err());
+    assert_eq!(read, Some(FiniteRefusal::Memory));
     assert!((peak as u64) < budget, "{peak}");
 }
 
@@ -494,13 +473,13 @@ fn an_overflowing_probe_refuses_as_overflow_only_in_its_own_case() {
     let big = i64::MAX;
     assert_eq!(
         decide(&overflowing_probe(&[big, big], false), limits, size).err(),
-        Some(TabledRefusal::Overflow)
+        Some(FiniteRefusal::Overflow)
     );
     // `x = i64::MAX` overflows but `x <= 0` refutes it; the next case, `x = 0`, is
     // open only through `w`, so its reason must not carry the first case's
     // overflow.
     assert_eq!(
         decide(&overflowing_probe(&[big, 0], true), limits, size).err(),
-        Some(TabledRefusal::Undetermined)
+        Some(FiniteRefusal::Undetermined)
     );
 }

@@ -129,10 +129,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(summary, (EVIDENCE / 'smtlib-qf-uflia-z3-2026-12-07.json').read_bytes())
         self.assertNotIn(b'interim', summary)
 
-    def test_interim_splice_regenerates_its_summary_and_the_page(self):
-        summary, page_out = self.regenerate(
+    def test_earlier_interim_splice_regenerates_its_summary(self):
+        summary, _ = self.regenerate(
             '--interim', str(EVIDENCE / 'smtlib-qf-uflia-ergodis-interim-2026-12-09.raw.jsonl'))
         self.assertEqual(summary, (EVIDENCE / 'smtlib-qf-uflia-z3-interim-2026-12-09.json').read_bytes())
+
+    def test_interim_splice_regenerates_its_summary_and_the_page(self):
+        summary, page_out = self.regenerate(
+            '--interim', str(EVIDENCE / 'smtlib-qf-uflia-ergodis-interim-2026-12-10.raw.jsonl'))
+        self.assertEqual(summary, (EVIDENCE / 'smtlib-qf-uflia-z3-interim-2026-12-10.json').read_bytes())
         self.assertEqual(page_out, (EVIDENCE.parent / 'wasm' / 'www' / 'smtlib-z3-comparison.json').read_bytes())
 
 

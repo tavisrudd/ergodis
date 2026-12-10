@@ -7,7 +7,7 @@
 //! certificate without CDCL search.
 
 use ergodis_sat::cnf::Cnf;
-use ergodis_sat::outcome::{Dimensions, Refusal};
+use ergodis_sat::outcome::{Dimensions, Refusal, Resource, Shape};
 use thiserror::Error;
 
 pub mod binary_phase;
@@ -58,11 +58,9 @@ pub fn bucket_by_key<T>(
 pub enum StructuredSatError {
     #[error("malformed DIMACS CNF")]
     Format,
-    #[error("the structured recognizer exceeded a fixed-width limit")]
-    Width(Refusal),
-    #[error("the structured recognizer exceeded its workspace capacity")]
-    Capacity,
-    #[error("the structured recognizer exceeded its workspace capacity")]
+    /// A width refusal prints the fixed-width text; every other refusal the
+    /// workspace text.
+    #[error("{}", refusal_text(.0))]
     Refused(Refusal),
     #[error("the CNF is not a direct block-structured coloring encoding")]
     Encoding,
@@ -72,18 +70,26 @@ pub enum StructuredSatError {
 
 impl From<ergodis_sat::outcome::ParseError> for StructuredSatError {
     fn from(error: ergodis_sat::outcome::ParseError) -> Self {
-        use ergodis_sat::outcome::{ParseError, Resource};
+        use ergodis_sat::outcome::ParseError;
         match error {
             ParseError::Malformed { .. } => Self::Format,
-            ParseError::Refused { refusal, .. } => match refusal {
-                Refusal::Capacity {
-                    resource: Resource::ClauseWidth,
-                    ..
-                } => Self::Width(refusal),
-                _ => Self::Refused(refusal),
-            },
+            ParseError::Refused { refusal, .. } => Self::Refused(refusal),
         }
     }
+}
+fn refusal_text(refusal: &Refusal) -> &'static str {
+    if refusal.is_clause_width() || *refusal == Refusal::NotApplicable(Shape::Width) {
+        "the structured recognizer exceeded a fixed-width limit"
+    } else {
+        "the structured recognizer exceeded its workspace capacity"
+    }
+}
+/// Refuse `size` above `limit` as that resource's capacity.
+pub(crate) fn within(resource: Resource, size: u128, limit: u64) -> Result<(), StructuredSatError> {
+    if size > u128::from(limit) {
+        return Err(Refusal::capacity(resource, limit).into());
+    }
+    Ok(())
 }
 impl From<Refusal> for StructuredSatError {
     fn from(refusal: Refusal) -> Self {
@@ -167,7 +173,7 @@ fn find_coloring_clique(
 }
 
 fn parse_direct_coloring(input: &Cnf<'_>) -> Result<DirectColoringGraph, StructuredSatError> {
-    const MAX_EDGE_TABLE_BYTES: usize = 64 << 20;
+    const MAX_EDGE_TABLE_BYTES: u64 = 64 << 20;
     let mut maximum_positive_clause = 0_usize;
     let Dimensions { variables, clauses } = visit_coloring_clauses(input, |clause| {
         if clause.is_empty() {
@@ -191,11 +197,10 @@ fn parse_direct_coloring(input: &Cnf<'_>) -> Result<DirectColoringGraph, Structu
     let words = vertices.div_ceil(64);
     let color_words = colors.div_ceil(64);
     let maximum_edges = vertices.saturating_mul(vertices.saturating_sub(1)) / 2;
-    let edge_color_words = maximum_edges
-        .checked_mul(color_words)
-        .ok_or(StructuredSatError::Capacity)?;
-    if edge_color_words.saturating_mul(std::mem::size_of::<u64>()) > MAX_EDGE_TABLE_BYTES {
-        return Err(StructuredSatError::Capacity);
+    let table = Refusal::capacity(Resource::WorkspaceBytes, MAX_EDGE_TABLE_BYTES);
+    let edge_color_words = maximum_edges.checked_mul(color_words).ok_or(table)?;
+    if edge_color_words.saturating_mul(size_of::<u64>()) as u64 > MAX_EDGE_TABLE_BYTES {
+        return Err(table.into());
     }
     let mut edge_colors = vec![0_u64; edge_color_words];
     let mut domains = vec![0_u64; vertices.saturating_mul(color_words)];

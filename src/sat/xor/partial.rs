@@ -44,22 +44,25 @@ fn load_clauses(
     input: &Cnf<'_>,
     limits: ParityLimits,
 ) -> Result<LoadedClauses, StructuredSatError> {
-    if input.source().bytes().len() > limits.input_bytes
-        || input.source().bytes().len() > u32::MAX as usize
-    {
-        return Err(StructuredSatError::Capacity);
-    }
+    // Residual clause ends are u32 offsets into a pool bounded by the input.
+    let input_bytes = limits.input_bytes.min(u32::MAX as usize);
+    let source_bytes = input.source().bytes().len();
+    within(
+        Resource::InputBytes,
+        source_bytes as u128,
+        input_bytes as u64,
+    )?;
     let Dimensions { variables, clauses } = input.dimensions();
-    if variables >= u32::from(u16::MAX) {
-        return Err(StructuredSatError::Capacity);
-    }
+    within(Resource::Variables, variables.into(), MAX_VARIABLES)?;
     let bytes = clauses as u128 * (CLAUSE_WORKSPACE_BYTES + 20) as u128
-        + input.source().bytes().len() as u128 * 8
+        + source_bytes as u128 * 8
         + variables as u128 * 16
         + 8;
-    if bytes > limits.workspace_bytes as u128 {
-        return Err(StructuredSatError::Capacity);
-    }
+    within(
+        Resource::WorkspaceBytes,
+        bytes,
+        limits.workspace_bytes as u64,
+    )?;
     let mut records = Vec::with_capacity(clauses as usize);
     {
         #[cfg(test)]

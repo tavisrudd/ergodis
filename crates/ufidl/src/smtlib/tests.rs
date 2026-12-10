@@ -846,3 +846,22 @@ fn a_deadline_during_lowering_keeps_the_definitions_of_shared_terms() {
         assert!(defined(&sess, k), "term {k}");
     }
 }
+
+/// The size of `vc`'s formulas.
+pub(super) fn size(vc: &RefinementVc) -> FormulaSize {
+    vc.validated_size().expect("valid")
+}
+
+/// The lowered verification condition of the script's only check.
+pub(super) fn lowered(script: &str) -> RefinementVc {
+    let options = SmtOptions {
+        routing: false,
+        checking: false,
+        ..SmtOptions::default()
+    };
+    let mut vc = None;
+    SmtSession::new(options)
+        .run_script_with(script, &mut |c| vc = Some(c.vc.clone()))
+        .expect("script runs");
+    vc.expect("one check")
+}

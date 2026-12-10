@@ -1,6 +1,7 @@
 use super::super::tests::input::recognize_parity_part;
 use super::super::tests::{cnf, encode_xor};
 use super::*;
+use crate::sat::tests::assert_refused;
 
 #[test]
 fn mixed_wide_clauses_keep_only_uncovered_normalized_residuals() {
@@ -213,16 +214,17 @@ fn row_index_keeps_unrelated_units_out_of_query_and_allocates_nothing() {
 #[test]
 fn workspace_admission_keeps_a_fixed_record_allowance() {
     let input = b"p cnf 2 1\n1 0\n";
-    assert!(matches!(
-        recognize_parity_part(
-            input,
-            ParityLimits {
-                workspace_bytes: 292,
-                ..ParityLimits::default()
-            }
-        ),
-        Err(StructuredSatError::Capacity | StructuredSatError::Refused(_))
-    ));
+    let result = recognize_parity_part(
+        input,
+        ParityLimits {
+            workspace_bytes: 292,
+            ..ParityLimits::default()
+        },
+    );
+    assert_refused(result, Resource::WorkspaceBytes, 292);
+    let result = recognize_parity_part(b"p cnf 65535 0\n", ParityLimits::default());
+    assert_refused(result, Resource::Variables, 65_534);
+    assert!(recognize_parity_part(b"p cnf 65534 0\n", ParityLimits::default()).is_ok());
     let part = recognize_parity_part(
         input,
         ParityLimits {
