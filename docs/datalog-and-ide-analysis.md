@@ -181,10 +181,10 @@ about 155 KiB gzipped to the WASM bundle):
   first answer; it may answer sooner but is not certain to, since each
   search gets half the memory budget and the threads cost time to start.
 - **Standard benchmarks:** On the 659-file SMT-LIB 2025 `QF_UFLIA` benchmark
-  set, Ergodis decides 577 files with checked certificates and gives Z3's
-  answer on every file it decides. Z3 with proofs on decides 29 files that
+  set, Ergodis decides 580 files with checked certificates and gives Z3's
+  answer on every file it decides. Z3 with proofs on decides 26 files that
   Ergodis does not: 24 files with integers beyond 64 bits, which Ergodis
-  refuses, and 5 it does not finish within 10 s. See the
+  refuses, and 2 it does not finish within 10 s. See the
   [SMT-LIB comparison](../BENCHMARKS.md#smt-lib-qf_uflia-against-z3).
 - **Try it live:** [Liquid refinement types & SMT-LIB2 demo](https://tavisrudd.github.io/ergodis/demos/liquid).
   [How refinement-type obligations are checked](refinement-checking.md)
@@ -270,7 +270,7 @@ See [Browser / WebAssembly guide](../wasm/README.md),
 - **Scoped SMT-LIB 2 (`QF_UFLIA` only):** `ergodis smt` and WASM `runSmtLib`
   support incremental `QF_UFLIA` scripts and refuse, with a reason code,
   anything outside that fragment or beyond 64-bit integers, including
-  `div`/`mod`/`abs`. On the standard `QF_UFLIA` benchmark set Z3 decides 29
+  `div`/`mod`/`abs`. On the standard `QF_UFLIA` benchmark set Z3 decides 26
   files that Ergodis does not, most of them with integers beyond 64 bits.
   Pair with Z3 when you need those, or arrays, bitvectors, strings, nonlinear
   arithmetic, or quantifiers.

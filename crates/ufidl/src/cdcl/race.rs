@@ -1,12 +1,13 @@
 //! Two CDCL(T) searches over one input, each on a thread of its own: a
 //! race, in which both run at once, and a portfolio, in which they take
 //! turns so that one runs at any moment. The searches share nothing but
-//! the input, so the answer and its certificate are exactly those the
-//! answering search gives alone.
+//! the input. Each answer carries the answering search's certificate;
+//! long portfolio searches diversify their order at root restarts.
 
 use super::{solo, CdclOptions, CongruenceMode};
 use crate::contract::{CheckResult, CheckStats, RefinementVc, UfidlError};
 use crate::solver::SolveLimits;
+use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -75,12 +76,12 @@ impl<'t> Control<'t> {
     }
 
     /// Offer the turn after `work`, at a restart. Returns when the search
-    /// has the turn again, `true` if it is to stop instead. A search that
-    /// takes no turns goes straight on.
-    pub(in crate::cdcl) fn turn(&self, work: Work) -> bool {
+    /// has the turn again: `None` to stop, `Some(None)` to keep its order,
+    /// or `Some(Some(epoch))` to diversify once. A race keeps its order.
+    pub(in crate::cdcl) fn turn(&self, work: Work) -> Option<Option<NonZeroU64>> {
         match self.turns {
             Some((turns, arm)) => turns.turn(arm, work),
-            None => false,
+            None => Some(None),
         }
     }
 }
@@ -148,6 +149,10 @@ const HEAD_START: u64 = 1_500_000_000;
 /// After the head start, units of early congruence per unit of complete
 /// congruence.
 const SHARE: u64 = 3;
+/// Counted work per epoch for complete congruence (index 0) and early
+/// congruence (index 1). Complete keeps its baseline path for its first
+/// 12 billion units and diversifies every 12 billion units after that.
+const EPOCH_WORK: [u64; 2] = [12_000_000_000, 3_000_000_000];
 
 /// Which arm, of complete congruence (0) and early congruence (1), works
 /// next, from the units each has done and whether each is still open.
@@ -180,6 +185,8 @@ struct TurnState {
     holder: usize,
     units: [u64; 2],
     bytes: [u64; 2],
+    /// Last epoch offered to each arm, kept outside the solve loop.
+    epochs: [Option<NonZeroU64>; 2],
     /// Whether each arm may still run: neither answered, and it has not
     /// ended at a limit or been dropped.
     open: [bool; 2],
@@ -193,6 +200,7 @@ impl Turns {
                 holder: next_arm(units, open),
                 units,
                 bytes: [0; 2],
+                epochs: [None; 2],
                 open,
             }),
             changed: Condvar::new(),
@@ -226,20 +234,29 @@ impl Turns {
 
     /// Record `arm`'s work and pass the turn when the schedule says so.
     /// Early congruence is dropped once the two arms' learned memory
-    /// reaches the ceiling, and complete congruence goes on alone.
-    fn turn(&self, arm: usize, work: Work) -> bool {
+    /// reaches the ceiling, and complete congruence goes on alone. Returns
+    /// `None` to stop, `Some(None)` to keep the order, or a newly offered
+    /// epoch as `Some(Some(epoch))` after the arm regains its turn.
+    fn turn(&self, arm: usize, work: Work) -> Option<Option<NonZeroU64>> {
         let mut state = self.lock();
         state.units[arm] = self.weights[arm].units(work);
         state.bytes[arm] = work.bytes;
         if state.open[1] && state.bytes[0].saturating_add(state.bytes[1]) >= self.max_bytes {
             state.open[1] = false;
         }
+        let epoch = NonZeroU64::new(state.units[arm] / EPOCH_WORK[arm]);
+        let epoch = if epoch > state.epochs[arm] {
+            state.epochs[arm] = epoch;
+            epoch
+        } else {
+            None
+        };
         let next = next_arm(state.units, state.open);
         if next != state.holder {
             state.holder = next;
             self.changed.notify_all();
         }
-        self.wait(state, arm)
+        (!self.wait(state, arm)).then_some(epoch)
     }
 
     /// `arm` ended: with an answer or an error, which ends the other arm
@@ -380,7 +397,11 @@ pub fn check_vc_cdcl_race(
 /// turns, so that one runs at any moment: complete congruence with the
 /// options `base` on the calling thread, and early congruence with the
 /// next seed on a second thread. The first answer is returned unchanged,
-/// so the answer and its certificate are that search's own.
+/// so the answer and its certificate are that search's own. At each
+/// counted-work epoch, a root restart deterministically diversifies saved
+/// phases and activities without discarding learned clauses or proofs.
+/// Activity perturbations can reorder variables not bumped in roughly
+/// the last 280 conflicts; recent conflict activity is retained.
 ///
 /// Early congruence first works alone for a short probe, building its
 /// search only then. Complete congruence then works alone for a head
@@ -399,10 +420,11 @@ pub fn check_vc_cdcl_race(
 /// alone; if both do, the result is [`CheckResult::BudgetExceeded`] with
 /// complete congruence's statistics. An error from either search is the
 /// portfolio's error. Where the second thread cannot start, as in browser
-/// WebAssembly, the result is complete congruence's alone, as
-/// [`super::check_vc_cdcl_with`] gives it. A panic in the second search
-/// makes the caller panic once both searches have ended, without the
-/// original message; a panic in the first reaches the caller unchanged.
+/// WebAssembly, complete congruence runs alone with the same epoch policy.
+/// It keeps short solo results, but has no early-congruence arm. A panic
+/// in the second search makes the caller panic once both searches have
+/// ended, without the original message; a panic in the first reaches the
+/// caller unchanged.
 pub(crate) fn check_vc_cdcl_portfolio(
     vc: &RefinementVc,
     limits: SolveLimits,
@@ -425,15 +447,7 @@ pub(crate) fn check_vc_cdcl_portfolio(
     let Some([first, second]) =
         take_turns(&turns, |i| solo(vc, limits, arms[i], Some(&controls[i])))
     else {
-        // No second thread: complete congruence alone, unchanged.
-        let done = solo(vc, limits, arms[0], None)?;
-        let report = RaceReport {
-            answered: (!matches!(done, CheckResult::BudgetExceeded { .. }))
-                .then_some(CongruenceMode::Complete),
-            arms: [done.stats(), CheckStats::default()],
-            thread_ns: elapsed_ns(start),
-        };
-        return Ok((done, report));
+        return without_second_thread(vc, limits, arms[0], &turns, &controls[0], start);
     };
     let (a, b) = (first?, second?);
     let answered = [&a, &b]
@@ -445,6 +459,26 @@ pub(crate) fn check_vc_cdcl_portfolio(
         thread_ns: elapsed_ns(start),
     };
     Ok((if answered == Some(1) { b } else { a }, report))
+}
+
+fn without_second_thread(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    options: CdclOptions,
+    turns: &Turns,
+    control: &Control<'_>,
+    start: Instant,
+) -> Result<(CheckResult, RaceReport), UfidlError> {
+    // No second thread: the remaining arm never waits for a turn.
+    turns.finish(1, false);
+    let done = solo(vc, limits, options, Some(control))?;
+    let report = RaceReport {
+        answered: (!matches!(done, CheckResult::BudgetExceeded { .. }))
+            .then_some(CongruenceMode::Complete),
+        arms: [done.stats(), CheckStats::default()],
+        thread_ns: elapsed_ns(start),
+    };
+    Ok((done, report))
 }
 
 /// Run a portfolio's two searches in `turns`: `search(1)` on a second

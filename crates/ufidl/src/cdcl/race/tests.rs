@@ -277,13 +277,15 @@ fn a_panicking_second_search_stops_the_first_and_panics_the_caller() {
             if i == 1 {
                 // Finish the probe, wait for the turn to come back after
                 // the first search's head start, then fail.
-                assert!(!turns.turn(1, early_work(PROBE.div_ceil(EARLY_WEIGHTS.pivot_work))));
+                assert!(turns
+                    .turn(1, early_work(PROBE.div_ceil(EARLY_WEIGHTS.pivot_work)))
+                    .is_some());
                 panic!("the second search fails");
             }
             // The first search works until it is told to stop; the bound
             // turns a hang into a failure.
             for d in 1..1_000_000u32 {
-                if turns.turn(0, work(d)) {
+                if turns.turn(0, work(d)).is_none() {
                     first_stopped.store(true, Ordering::Relaxed);
                     return Ok(CheckResult::BudgetExceeded {
                         stats: CheckStats::default(),
@@ -329,21 +331,21 @@ fn reaching_the_shared_ceiling_drops_early_congruence() {
     };
     assert!(!turns.start(1));
     // Early congruence keeps its probe turn while under the ceiling.
-    assert!(!turns.turn(1, work(400)));
+    assert!(turns.turn(1, work(400)).is_some());
     // Complete congruence's bytes bring the sum to the ceiling: early
     // congruence is dropped and complete congruence keeps the turn.
     turns.finish(1, false);
     let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], 1000);
-    assert!(!turns.turn(1, work(400)));
+    assert!(turns.turn(1, work(400)).is_some());
     {
         let mut state = turns.lock();
         state.holder = 0;
     }
-    assert!(!turns.turn(0, work(600)));
+    assert!(turns.turn(0, work(600)).is_some());
     assert!(!turns.lock().open[1]);
-    assert!(turns.turn(1, work(400)), "a dropped arm stops");
+    assert!(turns.turn(1, work(400)).is_none(), "a dropped arm stops");
     assert!(
-        !turns.turn(0, work(700)),
+        turns.turn(0, work(700)).is_some(),
         "complete congruence goes on alone"
     );
 }
@@ -405,4 +407,170 @@ fn a_portfolio_arm_at_a_limit_leaves_the_other_to_go_on() {
         goal: Formula::False,
     };
     check_vc_cdcl_portfolio(&invalid, limits(), CdclOptions::default()).expect_err("invalid input");
+}
+
+#[test]
+fn diversification_epochs_use_only_portfolio_counted_work() {
+    let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], u64::MAX);
+    turns.finish(1, false);
+    let control = Control::new(Some((&turns, 0)));
+    let mut work = Work {
+        decisions: (EPOCH_WORK[0].div_ceil(COMPLETE_WEIGHTS.decision) - 1) as u32,
+        pivot_work: 0,
+        congruence_steps: 0,
+        learned: 0,
+        bytes: 0,
+    };
+    assert_eq!(control.turn(work), Some(None));
+    work.decisions += 1;
+    assert_eq!(control.turn(work), Some(NonZeroU64::new(1)));
+    assert_eq!(control.turn(work), Some(None), "an epoch is offered once");
+    work.decisions = (5 * EPOCH_WORK[0]).div_ceil(COMPLETE_WEIGHTS.decision) as u32;
+    assert_eq!(control.turn(work), Some(NonZeroU64::new(5)));
+    assert_eq!(
+        control.turn(work),
+        Some(None),
+        "a jump offers only the highest epoch once"
+    );
+    assert_eq!(
+        Control::new(None).turn(work),
+        Some(None),
+        "races keep their order"
+    );
+    turns.finish(0, true);
+    work.decisions *= 2;
+    assert_eq!(control.turn(work), None, "stopping takes precedence");
+
+    let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], u64::MAX);
+    turns.finish(0, false);
+    let control = Control::new(Some((&turns, 1)));
+    work.decisions = 0;
+    work.pivot_work = EPOCH_WORK[1].div_ceil(EARLY_WEIGHTS.pivot_work) - 1;
+    assert_eq!(control.turn(work), Some(None));
+    work.pivot_work += 1;
+    assert_eq!(control.turn(work), Some(NonZeroU64::new(1)));
+    assert_eq!(control.turn(work), Some(None));
+}
+
+#[test]
+fn an_epoch_waits_for_its_arms_turn_before_being_delivered() {
+    let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], u64::MAX);
+    let work = Work {
+        decisions: 0,
+        pivot_work: EPOCH_WORK[1].div_ceil(EARLY_WEIGHTS.pivot_work),
+        congruence_steps: 0,
+        learned: 0,
+        bytes: 0,
+    };
+    let (send, receive) = mpsc::sync_channel(1);
+    thread::scope(|scope| {
+        let turns = &turns;
+        scope.spawn(move || {
+            let _finish = FinishOnPanic(turns, 1);
+            assert!(!turns.start(1));
+            let first = turns.turn(1, work);
+            let repeated = turns.turn(1, work);
+            send.send((first, repeated)).unwrap();
+        });
+        let _finish = FinishOnPanic(turns, 0);
+        assert!(!turns.start(0));
+        assert_eq!(turns.lock().epochs[1], NonZeroU64::new(1));
+        assert!(
+            receive.try_recv().is_err(),
+            "early still waits for its turn"
+        );
+        turns.finish(0, false);
+        assert_eq!(
+            receive.recv().unwrap(),
+            (Some(NonZeroU64::new(1)), Some(None))
+        );
+    });
+}
+
+#[test]
+fn a_single_arm_keeps_short_solo_results() {
+    let options = CdclOptions::default();
+    let mut sat = pigeons(5, false);
+    sat.assumptions.pop();
+    for (vc, limits, answered) in [
+        (pigeons(5, false), limits(), Some(CongruenceMode::Complete)),
+        (sat, limits(), Some(CongruenceMode::Complete)),
+        (
+            pigeons(5, false),
+            SolveLimits {
+                max_branches: 0,
+                ..limits()
+            },
+            None,
+        ),
+    ] {
+        let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], u64::MAX);
+        let control = Control::new(Some((&turns, 0)));
+        let start = Instant::now();
+        let (done, report) =
+            without_second_thread(&vc, limits, options, &turns, &control, start).unwrap();
+        let elapsed = elapsed_ns(start);
+        let expected = check_vc_cdcl_with(&vc, limits, options).unwrap();
+        assert_eq!(done, expected);
+        assert_eq!(report.answered, answered);
+        assert_eq!(report.arms, [expected.stats(), CheckStats::default()]);
+        assert!(report.thread_ns <= elapsed);
+        assert_eq!(turns.lock().epochs, [None; 2]);
+    }
+}
+
+#[test]
+fn diversified_searches_replay_refutations_and_models() {
+    let mut sat = pigeons(7, false);
+    let escape = sat.terms.len() as u32;
+    sat.terms.push(TermDef::Var {
+        name: "escape".into(),
+    });
+    let hard = Formula::And {
+        items: std::mem::take(&mut sat.assumptions),
+    };
+    sat.assumptions.push(Formula::Or {
+        items: vec![
+            Formula::Not {
+                inner: Box::new(Formula::Atom {
+                    atom: Atom::DiffLe {
+                        lhs: escape,
+                        rhs: 0,
+                        bound: 0,
+                    },
+                }),
+            },
+            hard,
+        ],
+    });
+    let options = CdclOptions::default();
+    let bounded = SolveLimits {
+        max_branches: 20_000,
+        ..limits()
+    };
+    for (vc, is_sat) in [(pigeons(7, false), false), (sat, true)] {
+        let run = || {
+            // Accelerate the existing work clock so this bounded fixture
+            // reaches epochs without needing billions of instructions.
+            let weights = Weights {
+                decision: EPOCH_WORK[1],
+                pivot_work: 0,
+                congruence_step: 0,
+                learned: 0,
+            };
+            let turns = Turns::new([weights; 2], u64::MAX);
+            turns.finish(1, false);
+            let control = Control::new(Some((&turns, 0)));
+            let done = solo(&vc, bounded, options, Some(&control)).expect("solves");
+            assert!(turns.lock().epochs[0].is_some(), "diversification ran");
+            done
+        };
+        let done = run();
+        verify_result(&vc, &done).expect("diversified certificate verifies");
+        assert!(!matches!(done, CheckResult::BudgetExceeded { .. }));
+        assert_eq!(matches!(done, CheckResult::Invalid { .. }), is_sat);
+        assert_eq!(run(), done, "epochs repeat the exact result and work");
+        let plain = check_vc_cdcl_with(&vc, bounded, options).expect("solo solves");
+        assert_ne!(done.stats(), plain.stats(), "the restart hook must run");
+    }
 }

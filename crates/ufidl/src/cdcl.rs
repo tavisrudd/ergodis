@@ -645,15 +645,6 @@ fn solo(
     let clause_words = init_clauses.iter().map(|c| c.len() + 1).sum();
     let mut cdcl = CdclState::new(total_vars, options.seed, clause_words);
     let mut stats = CheckStats::default();
-    let Ok(mut theory) = Tableau::new(n_terms, &table) else {
-        return Ok(CheckResult::BudgetExceeded { stats });
-    };
-    // The congruence mode is chosen here, once for the run.
-    let mut euf = Euf::new(vc, &table, options.congruence);
-    let mut tracked_bytes = 0;
-    if let Congruence::Early(kept) = &mut euf.closure {
-        tracked_bytes = kept.track(&table);
-    }
     let mut theory_lemmas: Vec<TheoryLemma> = Vec::new();
     let mut splits: Vec<SplitKind> = Vec::new();
     let mut governor = Governor::new(limits, control);
@@ -675,6 +666,17 @@ fn solo(
                 })
             }
         }
+    }
+
+    // Build theory state after initial clauses so their refutation never builds it.
+    let Ok(mut theory) = Tableau::new(n_terms, &table) else {
+        return Ok(CheckResult::BudgetExceeded { stats });
+    };
+    // The congruence mode is chosen here, once for the run.
+    let mut euf = Euf::new(vc, &table, options.congruence);
+    let mut tracked_bytes = 0;
+    if let Congruence::Early(kept) = &mut euf.closure {
+        tracked_bytes = kept.track(&table);
     }
 
     // The tableau's rows, pool and literal tables, the input clause arena
@@ -783,8 +785,11 @@ fn solo(
                     learned: governor.learned,
                     bytes: governor.bytes,
                 };
-                if control.turn(work) {
+                let Some(epoch) = control.turn(work) else {
                     return Ok(CheckResult::BudgetExceeded { stats });
+                };
+                if let Some(epoch) = epoch {
+                    cdcl.order.diversify(epoch);
                 }
             }
         }

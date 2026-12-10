@@ -319,6 +319,7 @@ def build_page_data(header, families, total, raw_name, raw_sha256, per_file=None
             zo = f.get("z3_proofs_only_ms")
             zdo = f.get("z3_default_only_ms")
             family_rows.append({
+                **mark,
                 "label": label,
                 "family": name,
                 "files": f["files"],

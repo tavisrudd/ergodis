@@ -63,12 +63,12 @@ also retain memory, CPU and elapsed-time losses on several queries. Those
 specialized compiled controls have separate measurements from native Z3.
 
 On the SMT-LIB `QF_UFLIA` set, Z3 4.16.0 with proofs on is faster on more
-`wisas` files (57 of 107, ratio 0.87x). Hash and EufLaArithmetic, where Z3 was
+`wisas` files (56 of 107, ratio 0.83x). Hash and EufLaArithmetic, where Z3 was
 faster on most files in the full run, are now Ergodis wins on every file in
 interim figures. Ergodis refuses all 76 Certora files before search because
 their integer literals exceed 64 bits (Z3 with proofs decides 24), does not
-finish five `wisas` files that Z3 decides within the 10 s limit, and reaches
-2,497 MiB peak resident memory on its worst `wisas` file (median 4.5 MiB).
+finish two `wisas` files that Z3 decides within the 10 s limit, and reaches
+2,042 MiB peak resident memory on its worst `wisas` file (median 4.5 MiB).
 See [the SMT-LIB comparison](#smt-lib-qf_uflia-against-z3).
 
 Ergodis has no general CNF search. Its SAT comparison against Kissat, CaDiCaL
@@ -1391,9 +1391,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1632,7 +1632,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 
@@ -2779,26 +2779,25 @@ against Z3 4.16.0 on every file of the SMT-LIB 2025 non-incremental
 `QF_UFLIA` benchmark set: 659 files in six families. Both solvers give the
 declared answer on every file they decide, with zero findings (no wrong
 answers, disagreements, crashes, or unstable files), and Ergodis's independent
-checker accepts all 577 certificates it returns.
+checker accepts all 580 certificates it returns.
 
-**Interim figures.** The Hash and EufLaArithmetic rows, and every total that
-includes them, are interim. Ergodis now decides both families through
-dedicated routes, and on December 10, 2026 their files were re-measured with
-Ergodis alone at revision `9027b021`, on the same CPU as the full run, with a
-1-minute load of 1.07 against the full run's median of 1.86. Z3 was not
-re-run: each of those files keeps its Z3 times from the full run of
-December 7, round by round. Every other row is from that full run. A full
-rerun will replace these figures.
+**Interim figures.** Every Ergodis figure in this section, and every total,
+is interim. After new routes for the Hash and EufLaArithmetic families, a
+change to how the `wisas` portfolio varies its decision order, and a smaller
+setup on every check, all 659 files were re-measured on December 10, 2026
+with Ergodis alone at revision `1f43af61`, on the same CPU as the full run,
+with a 1-minute load median of 1.08 against the full run's 1.86. Z3 was not
+re-run: every file keeps its Z3 times from the full run of December 7, round
+by round. A full rerun will replace these figures.
 
-Ergodis decides 577 files, Z3 with proofs on decides 606, and Z3 at default
-options decides 614. Across the 577 files both Ergodis and Z3 with proofs
-decide, Ergodis is **5.40x faster** overall by geometric mean (median
-0.984 ms versus 4.21 ms) and wins head-to-head on **504 versus 96** files
-(6 ties), with the interim figures. Ergodis is substantially faster on Hash
-(21.56x, interim), EufLaArithmetic (9.41x, interim), Wisa (3.50x) and
-TwoSquares (3.40x), and near parity on `wisas` (0.87x). It refuses all 76 Certora
-files before search because they contain integer literals wider than 64 bits;
-Z3 with proofs decides 24 of them.
+Ergodis decides 580 files, Z3 with proofs on decides 606, and Z3 at default
+options decides 614. Across the 580 files both Ergodis and Z3 with proofs
+decide, Ergodis is **5.41x faster** overall by geometric mean (median
+1.03 ms versus 4.26 ms) and wins head-to-head on **508 versus 93** files
+(5 ties). Ergodis is substantially faster on Hash (21.20x), TwoSquares
+(10.01x), EufLaArithmetic (8.19x) and Wisa (3.45x), and near parity on
+`wisas` (0.83x). It refuses all 76 Certora files before search because they contain
+integer literals wider than 64 bits; Z3 with proofs decides 24 of them.
 
 ### Results by family
 
@@ -2806,62 +2805,63 @@ Times are medians over files both Ergodis and Z3 with proofs decide, in
 milliseconds. The ratio is the geometric mean over those files of Z3 proofs
 time divided by Ergodis time, so a value above one means Ergodis is faster. A
 file is a tie when the ranges of the two solvers' round times overlap. Z3 at
-default options is shown as an unranked reference. Rows marked interim
-include the December 10 Ergodis times.
+default options is shown as an unranked reference. Every Ergodis time in this
+table is from the December 10 interim run.
 
-| Family                    | Files | Ergodis decided | Z3 proofs decided | Both | Ergodis median | Z3 proofs median | Z3 default median | Z3 proofs / Ergodis | Ergodis faster | Z3 proofs faster | Tied |
-|---------------------------|------:|----------------:|------------------:|-----:|---------------:|-----------------:|------------------:|--------------------:|---------------:|-----------------:|-----:|
-| TwoSquares                |    21 |              21 |                21 |   21 |       0.067 ms |         0.449 ms |          0.436 ms |               3.40x |             14 |                4 |    3 |
-| Wisa                      |   223 |             223 |               223 |  223 |        1.70 ms |          5.10 ms |           3.59 ms |               3.50x |            212 |               11 |    0 |
-| `wisas`                   |   108 |             102 |               107 |  102 |       10.80 ms |          6.35 ms |           9.89 ms |               0.87x |             47 |               57 |    3 |
-| Hash (interim)            |   198 |             198 |               198 |  198 |       0.098 ms |          1.84 ms |           1.58 ms |              21.56x |            198 |                0 |    0 |
-| EufLaArithmetic (interim) |    33 |              33 |                33 |   33 |        1.29 ms |          9.63 ms |           6.50 ms |               9.41x |             33 |                0 |    0 |
-| Certora                   |    76 |               0 |                24 |    0 |              - |                - |          2,112 ms |                   - |              0 |               24 |    0 |
-| **All** (interim)         |   659 |             577 |               606 |  577 |       0.984 ms |          4.21 ms |           3.39 ms |               5.40x |            504 |               96 |    6 |
+| Family            | Files | Ergodis decided | Z3 proofs decided | Both | Ergodis median | Z3 proofs median | Z3 default median | Z3 proofs / Ergodis | Ergodis faster | Z3 proofs faster | Tied |
+|-------------------|------:|----------------:|------------------:|-----:|---------------:|-----------------:|------------------:|--------------------:|---------------:|-----------------:|-----:|
+| TwoSquares        |    21 |              21 |                21 |   21 |       0.044 ms |         0.449 ms |          0.436 ms |              10.01x |             18 |                2 |    1 |
+| Wisa              |   223 |             223 |               223 |  223 |        1.69 ms |          5.10 ms |           3.59 ms |               3.45x |            211 |               11 |    1 |
+| `wisas`           |   108 |             105 |               107 |  105 |       11.37 ms |          6.37 ms |           9.89 ms |               0.83x |             48 |               56 |    3 |
+| Hash              |   198 |             198 |               198 |  198 |       0.100 ms |          1.84 ms |           1.58 ms |              21.20x |            198 |                0 |    0 |
+| EufLaArithmetic   |    33 |              33 |                33 |   33 |        1.57 ms |          9.63 ms |           6.50 ms |               8.19x |             33 |                0 |    0 |
+| Certora           |    76 |               0 |                24 |    0 |              - |                - |          2,112 ms |                   - |              0 |               24 |    0 |
+| **All**           |   659 |             580 |               606 |  580 |        1.03 ms |          4.26 ms |           3.39 ms |               5.41x |            508 |               93 |    5 |
 
 Penalized average runtime (PAR-2) counts every undecided or refused file as
-twice the 10 s limit (20 s). Over all 659 files it is **2.523 s** for Ergodis
+twice the 10 s limit (20 s). Over all 659 files it is **2.427 s** for Ergodis
 (interim; 2.554 s in the full run) versus **1.758 s** for Z3 with proofs on
 (1.537 s for Z3 at default options), dominated by the 76 refused Certora files
 (20.000 s per file on Ergodis versus 14.664 s on Z3 with proofs).
 
 ### Where Z3 is faster
 
-Z3 with proofs on is faster on 57 of 107 decided `wisas` files (ratio 0.87x),
-including five that Ergodis does not finish within the 10 s limit. In the
-full run, before the Hash and EufLaArithmetic routes, Z3 with proofs on was
-also faster on 127 of 198 Hash files (ratio 0.89x) and 31 of 33
-EufLaArithmetic files (ratio 0.09x); in the interim figures Ergodis is faster
-on every file of both families. Ergodis refuses all 76 Certora files before
-search; Z3 with proofs decides 24 and times out on 52 within 10 s.
+Z3 with proofs on is faster on 56 of 107 decided `wisas` files (ratio 0.83x),
+including two that Ergodis does not finish within the 10 s limit; a third
+`wisas` file is decided by neither. It is also faster on 11 of 223 Wisa files
+and on 2 of 21 TwoSquares files. In the full run, before the Hash and
+EufLaArithmetic routes, Z3 with proofs on was also faster on 127 of 198 Hash
+files (ratio 0.89x) and 31 of 33 EufLaArithmetic files (ratio 0.09x); in the
+interim figures Ergodis is faster on every file of both families. Ergodis
+refuses all 76 Certora files before search; Z3 with proofs decides 24 and
+times out on 52 within 10 s.
 
-Peak resident set size (RSS) across all 1,977 rounds, with the interim Hash
-and EufLaArithmetic rounds in place of the full run's: Ergodis median 4.5 MiB
-(4,564 KiB), maximum 2,497.4 MiB on `wisas`; Z3 with proofs median 27.5 MiB
-(28,206 KiB), maximum 508.1 MiB; Z3 at default options median 26.9 MiB
-(27,524 KiB), maximum 545.9 MiB.
+Peak resident set size (RSS) across all 1,977 rounds, with the interim
+Ergodis rounds: Ergodis median 4.5 MiB (4,576 KiB), maximum 2,041.6 MiB on
+`wisas`; Z3 with proofs median 27.5 MiB (28,206 KiB), maximum 508.1 MiB; Z3
+at default options median 26.9 MiB (27,524 KiB), maximum 545.9 MiB.
 
 ### Certificates and checking
 
 Ergodis's certificate is checked in a separate run of each file that any round
 decided, and an answer counts as decided only when that run accepts it.
-Checking accepted all 577 decided files in a median of **0.017 ms** per file
-(95th percentile 4.84 ms, interim) and 6% of solve time overall. On
-EufLaArithmetic the new route solves faster than its certificate is checked:
-in the interim run checking takes a median 5.13 ms, 4.1 times the solve time
-(35.25 ms and 26% of solve time in the full run). Z3's proofs are not checked
-here.
+Checking accepted all 580 decided files in a median of **0.018 ms** per file
+(95th percentile 4.79 ms) and 6% of solve time overall. On EufLaArithmetic
+the new route solves faster than its certificate is checked: checking takes
+a median 5.44 ms, 3.7 times the solve time (35.25 ms and 26% of solve time
+in the full run). Z3's proofs are not checked here.
 
 The full run measures the in-memory certificate boundary only, because dense
 SMT certificate output did not exist yet. The interim run also records the
 dense boundary, specified in
 [SMT dense certificates](docs/smt-dense-certificates.md): solving plus
 encoding, writing and flushing the dense certificate bytes takes a median
-1.67 ms on EufLaArithmetic (95th percentile 5.52 ms) and 0.099 ms on Hash
-(95th percentile 0.506 ms). On the same files, Z3's recorded check-sat plus
-its printed proof or model, read through the pipe, has a median of 12.67 ms on
-EufLaArithmetic and 2.26 ms on Hash. Those pairs include Z3's text output and
-the two outputs differ in size, so they get no ratio and support no ranking.
+1.05 ms over the 580 files both decide (95th percentile 25.78 ms), 2.01 ms
+on EufLaArithmetic and 0.100 ms on Hash. On the same files, Z3's recorded
+check-sat plus its printed proof or model, read through the pipe, has a
+median of 4.77 ms overall, 12.67 ms on EufLaArithmetic and 2.26 ms on Hash.
+Those pairs include Z3's text output and the two outputs differ in size, so
+they get no ratio and support no ranking.
 
 ### Methodology
 
@@ -2890,12 +2890,12 @@ rounds, range 1.22 to 3.80). Ergodis is a release build of revision `85750c4a`
 (`rustc 1.95.0`); Z3 is `4.16.0` from the pinned Nix package set, with
 executable hashes recorded in the evidence header.
 
-The interim Hash and EufLaArithmetic rounds ran only Ergodis, a release build
-of the clean revision `9027b021` (`rustc 1.95.0`), with `--dense-boundary`, on
-CPU 3 at the `performance` governor, with its sibling CPU 15 kept free of
-the harness as in the full run, and a 1-minute load of 1.07. Each round's two Z3 samples are copied from the same
-file and round of the full run, and the checked run accepted every interim
-certificate.
+The interim rounds ran only Ergodis, a release build of the clean revision
+`1f43af61` (`rustc 1.95.0`), with `--dense-boundary`, on CPU 3 at the
+`performance` governor, with its sibling CPU 15 kept free of the harness as
+in the full run, and a 1-minute load median of 1.08 (range 1.00 to 2.69).
+Each round's two Z3 samples are copied from the same file and round of the
+full run, and the checked run accepted every interim certificate.
 
 A wrong answer, a disagreement between solvers, an answer that changes
 between rounds, a crash or a rejected certificate stops the run. None
@@ -2908,9 +2908,14 @@ per solver and one host. Z3 supports far more theories, quantifiers,
 incremental use and proof formats; none of that is measured here. The Ergodis
 clock ends at the in-memory certificate, while Z3's ends at its answer with
 its proof kept in memory, so the ranking compares the work each does to reach
-a proven answer rather than the cost of exporting it. The interim rows set
-Ergodis times from December 10 beside Z3 times measured three days earlier on
-the same CPU.
+a proven answer rather than the cost of exporting it. The interim figures
+set Ergodis times from December 10 beside Z3 times measured three days
+earlier on the same CPU. Two Ergodis-only runs that day, of revisions
+`9027b021` and `1f43af61`, gave EufLaArithmetic per-file times a median 14%
+apart (family median 1.29 ms against 1.57 ms). An interleaved comparison of
+the two builds on those files, not part of the published evidence, showed no
+difference (ratio 0.99), so gaps of that size between interim figures are
+run-to-run variation, not changes in Ergodis.
 
 ### Replay
 
@@ -2944,21 +2949,22 @@ and rounds; `summary --interim` puts its files in place of the recorded ones:
 python3 -I scripts/smtlib_z3_comparison.py compare \
   --manifest evidence/smt-qf-uflia-manifest.json --root <release-root> \
   --ergodis <release-ergodis> --ergodis-revision <revision> \
-  --reuse-z3 evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl --family Hash --family EufLaArithmetic \
+  --reuse-z3 evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl \
   --cpu <cpu> --timeout-s 10 --check-timeout-s 20 --rounds 3 --dense-boundary \
   --output <interim.jsonl>
 python3 -I scripts/smtlib_z3_comparison.py summary evidence/smtlib-qf-uflia-z3-2026-12-07.raw.jsonl \
   --interim <interim.jsonl> --root <release-root>
 ```
 
-The interim run is `evidence/smtlib-qf-uflia-ergodis-interim-2026-12-10.raw.jsonl`,
+The interim run is `evidence/smtlib-qf-uflia-ergodis-interim-2026-12-10-all.raw.jsonl`,
 and the summary of the recorded run with it in place is
-`evidence/smtlib-qf-uflia-z3-interim-2026-12-10.json`. The web page data, with
-each family's per-file times, is generated from the two by
-`scripts/smtlib_z3_page.py --interim`. An earlier interim run of
-EufLaArithmetic alone, measured on December 9 on a busy host, is kept as
-`evidence/smtlib-qf-uflia-ergodis-interim-2026-12-09.raw.jsonl` with its
-summary `evidence/smtlib-qf-uflia-z3-interim-2026-12-09.json`.
+`evidence/smtlib-qf-uflia-z3-interim-2026-12-10-all.json`. The web page data,
+with each family's per-file times, is generated from the two by
+`scripts/smtlib_z3_page.py --interim`. Earlier interim runs are kept with
+their summaries: EufLaArithmetic alone on December 9 on a busy host
+(`evidence/smtlib-qf-uflia-ergodis-interim-2026-12-09.raw.jsonl`), and Hash
+with EufLaArithmetic earlier on December 10 at revision `9027b021`
+(`evidence/smtlib-qf-uflia-ergodis-interim-2026-12-10.raw.jsonl`).
 
 ## Structured SAT inputs against Kissat, CaDiCaL and CryptoMiniSat
 

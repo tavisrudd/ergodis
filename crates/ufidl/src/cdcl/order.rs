@@ -8,6 +8,8 @@
 //! pushing an unassigned variable back never allocates once
 //! [`VarOrder::grow`] has sized it.
 
+use std::num::NonZeroU64;
+
 /// Position of a variable that is not in the heap.
 const ABSENT: u32 = u32::MAX;
 
@@ -89,6 +91,22 @@ impl VarOrder {
         self.heap.reserve_exact(n - self.heap.len());
         for v in old..n {
             self.insert(v as u32);
+        }
+    }
+
+    /// Diversify at a root restart without allocating. Perturbations can
+    /// reorder variables not bumped in roughly the last 280 conflicts;
+    /// recent conflict activity is retained. Phases use a separate draw,
+    /// and new variables still use the original seed.
+    pub(super) fn diversify(&mut self, epoch: NonZeroU64) {
+        let seed = self.seed ^ epoch.get().wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for v in 0..self.activity.len() {
+            let jitter = start_activity(seed, v);
+            self.activity[v] += jitter * self.inc;
+            self.negative[v] = start_activity(seed ^ 0xd1b5_4a32_d192_ed03, v) >= 0.5e-6;
+        }
+        for i in (0..self.heap.len() / 2).rev() {
+            self.sift_down(i);
         }
     }
 
@@ -174,6 +192,7 @@ impl VarOrder {
         self.pos[var as usize] = i as u32;
     }
 
+    #[inline(always)]
     fn sift_down(&mut self, mut i: usize) {
         let var = self.heap[i];
         let n = self.heap.len();

@@ -182,13 +182,13 @@ On the official bivariate-bicycle `[[288,12,18]]` code:
   faster in time to proof on this protocol.
 
 Evidence records for these measurements live in the companion evidence
-repository: [bb288-native-distance.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-native-distance.jsonl),
-[bb288-native-scale-t1.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-native-scale-t1.jsonl) through
-[bb288-native-scale-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-native-scale-t8.jsonl),
-[bb288-native-cached-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-native-cached-t8.jsonl),
-[bb288-native-multiversion-t16.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-native-multiversion-t16.jsonl),
-[bb288-native-input.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-native-input.json), and
-[bb288-gurobi-binary-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs32/evidence/bb288-gurobi-binary-t8.jsonl), verified
+repository: [bb288-native-distance.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-native-distance.jsonl),
+[bb288-native-scale-t1.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-native-scale-t1.jsonl) through
+[bb288-native-scale-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-native-scale-t8.jsonl),
+[bb288-native-cached-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-native-cached-t8.jsonl),
+[bb288-native-multiversion-t16.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-native-multiversion-t16.jsonl),
+[bb288-native-input.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-native-input.json), and
+[bb288-gurobi-binary-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs33/evidence/bb288-gurobi-binary-t8.jsonl), verified
 independently by `python/check_bb_native.py` and `python/check_bb_gurobi.py`.
 See [BENCHMARKS.md](../BENCHMARKS.md#exact-css-distance-on-published-quantum-ldpc-codes)
 for additional published quantum LDPC codes.

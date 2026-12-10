@@ -146,6 +146,39 @@ fn agrees_with_from_scratch_simplex_on_random_systems() {
 }
 
 #[test]
+fn slots_track_active_columns_within_the_initial_reservation() {
+    let table = AtomTable::new();
+    let n_terms = 4;
+    let mut t = Tableau::new(n_terms, &table).expect("tableau");
+    let max_rows = MIN_EXTRA_ROWS.max(EXTRA_ROWS_PER_TERM * n_terms);
+    let max_cols = n_terms + max_rows;
+    let capacity = t.slot.capacity();
+    assert_eq!(capacity, max_cols);
+    let expected = t.rows.reserved_bytes()
+        + max_cols * (size_of::<Column>() + size_of::<ExactRat>() + size_of::<u32>())
+        + max_rows * (size_of::<u32>() + size_of::<bool>())
+        + n_terms * (size_of::<u32>() + size_of::<ExactRat>())
+        + 2 * EXTRA_ATOMS * size_of::<LitBound>()
+        + (2 * EXTRA_ATOMS + 2 * n_terms) * size_of::<Undo>()
+        + FORM_TERMS_PER_EXTRA_ROW * max_rows * size_of::<(u32, i64)>()
+        + (max_rows + 1) * 2 * size_of::<u32>();
+    assert_eq!(t.reserved_bytes(), expected);
+    assert_eq!(t.slot.len(), t.cols.len());
+
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for (a, b) in [(1, 2), (2, 3), (1, 3)] {
+            let column = t.column(&[(a, 1), (b, -1)]).expect("new column");
+            assert_eq!(column as usize + 1, t.cols.len());
+            assert_eq!(t.slot.len(), t.cols.len());
+            assert_eq!(t.slot[column as usize], NONE);
+        }
+    });
+    assert_eq!(t.slot.capacity(), capacity);
+    assert_eq!(t.reserved_bytes(), expected);
+    assert_eq!(events, ergodis_test_alloc::AllocationEvents::default());
+}
+
+#[test]
 fn assert_check_and_backtrack_do_not_allocate_after_setup() {
     // A chain x1 <= x2 <= ... <= x8 with bounds at both ends that force
     // pivots, and a final bound that conflicts.

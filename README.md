@@ -118,26 +118,26 @@ listed implementations and controls, not Evolve's discovery cost.
 | GPU MDS checkpoint recovery | 10,000 shards, 64 failures | 0.462 ms | OR-Tools max-flow (58.7 ms) | 127x |
 | QC-LDPC failure search | lift 50,000, weight 4 | 2.55 ms | CryptoMiniSat XOR (712.1 ms) | 280x |
 | IBM gross code `[[144,12,12]]` | exact distance to weight 24 | 1.07 s (1t) / 243 ms (8t) | Gurobi 13.0.2 symmetry-broken MILP (3.78 s, 1t) | ~3.5x (1t) |
-| SMT-LIB `QF_UFLIA` (standard suite; Hash and EufLaArithmetic interim, Ergodis re-measured alone) | 577 decided of 659 files | 0.984 ms median (0.017 ms check) | Z3 4.16.0 proofs-on (4.21 ms median) | 5.40x geomean (21.56x Hash, 9.41x EufLaArithmetic, 3.50x Wisa, 3.40x TwoSquares) |
+| SMT-LIB `QF_UFLIA` (standard suite; interim, Ergodis re-measured alone) | 580 decided of 659 files | 1.03 ms median (0.018 ms check) | Z3 4.16.0 proofs-on (4.26 ms median) | 5.41x geomean (21.20x Hash, 10.01x TwoSquares, 8.19x EufLaArithmetic, 3.45x Wisa) |
 | Structured SAT: parity and clique formulas selected because the core examples decide them (not a neutral suite) | 71 decided of 71 formulas | 0.054 ms median (no dense form; clock stops before JSON output) | Kissat 4.0.4 (15.00 ms median, self-reported process CPU time from launch at 10 ms resolution; 60 decided in 300 s) | 6,161x geomean over 36 files with a nonzero Kissat reading (three circulants interim) |
 
 **Standard SMT-LIB `QF_UFLIA` status:** On the full 659-file SMT-LIB 2025
-`QF_UFLIA` suite (10 s limit, 3 rotated rounds, in-memory certificate boundary),
-Ergodis decides 577 files with zero wrong answers and 577/577 independently
-verified certificates (median check 0.017 ms), winning 504–96 head-to-head
-against Z3 4.16.0 with proofs on (21.56x faster on Hash, 9.41x on
-EufLaArithmetic, 3.50x on Wisa, 3.40x on TwoSquares, and near parity on
-`wisas` at 0.87x). The Hash and EufLaArithmetic figures are interim: after new
-routes for those families, Ergodis was re-measured alone on the same CPU beside
-Z3's recorded times, pending a full rerun.
+`QF_UFLIA` suite (10 s limit, 3 rounds, in-memory certificate boundary),
+Ergodis decides 580 files with zero wrong answers and 580/580 independently
+verified certificates (median check 0.018 ms), winning 508–93 head-to-head
+against Z3 4.16.0 with proofs on (21.20x faster on Hash, 10.01x on
+TwoSquares, 8.19x on EufLaArithmetic, 3.45x on Wisa, and near parity on
+`wisas` at 0.83x). The figures are interim: after new routes for Hash and
+EufLaArithmetic and search and setup changes, Ergodis was re-measured alone
+on the same CPU beside Z3's recorded times, pending a full rerun.
 
 **Where Ergodis loses:**
 - **SMT-LIB `QF_UFLIA` gaps:** Z3 with proofs on is faster on more `wisas`
-  files (57 of 107) and decides 5 `wisas` files where Ergodis times out;
+  files (56 of 107) and decides 2 `wisas` files where Ergodis times out;
   Ergodis also refuses all 76 Certora files before search because their
   integer literals exceed 64 bits (Z3 decides 24),
-  leaving overall PAR-2 at 2.523 s (interim) vs. Z3's 1.758 s, and reaches
-  2.4 GiB peak RSS on its worst `wisas` file (median 4.5 MiB vs. Z3's
+  leaving overall PAR-2 at 2.427 s (interim) vs. Z3's 1.758 s, and reaches
+  2.0 GiB peak RSS on its worst `wisas` file (median 4.5 MiB vs. Z3's
   27.5 MiB).
 - **General CNF:** Ergodis has no general SAT search. Its SAT comparison
   covers only parity and clique formulas its examples decide; for general

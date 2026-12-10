@@ -444,6 +444,32 @@ const PIGEONS: &str = "(declare-const a Int) (declare-const b Int) (declare-cons
                        (assert (and (<= 0 a 1) (<= 0 b 1) (<= 0 c 1))) (check-sat)";
 
 #[test]
+fn initial_clause_refutation_leaves_no_state_after_pop() {
+    let script = "(declare-const x Int) (declare-fun f (Int) Int) \
+                  (assert (<= (f x) 0)) (push 1) (assert (> (f x) 0)) \
+                  (check-sat) (pop 1) (check-sat)";
+    let mut session = SmtSession::new(SmtOptions {
+        routing: false,
+        ..SmtOptions::default()
+    });
+    let (out, seen) = run_seen(&mut session, script);
+    assert_eq!(out.expect("checks verify"), ["unsat", "sat"]);
+    assert_eq!(seen[0].answer, Ok(SmtAnswer::Unsat));
+    let work = seen[0].work.expect("initial clause certificate");
+    assert_eq!(work.stats, CheckStats::default());
+    assert_eq!(work.lemmas, 0);
+    assert_eq!(work.learned_clauses, 1);
+    assert_eq!(seen[1].answer, Ok(SmtAnswer::Sat));
+    let (fresh, fresh_seen) = run_seen(
+        &mut SmtSession::new(session.options),
+        "(declare-const x Int) (declare-fun f (Int) Int) \
+         (assert (<= (f x) 0)) (check-sat)",
+    );
+    assert_eq!(fresh.expect("fresh check verifies"), ["sat"]);
+    assert_eq!(seen[1].work, fresh_seen[0].work);
+}
+
+#[test]
 fn certificate_checking_is_timed_apart_and_can_be_skipped() {
     let timed = SmtOptions {
         timing: true,

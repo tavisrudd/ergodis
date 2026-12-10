@@ -246,6 +246,7 @@ impl Tableau {
         }
         let mut cols = Vec::with_capacity(max_cols);
         let mut vals = Vec::with_capacity(max_cols);
+        let mut slot = Vec::with_capacity(max_cols);
         for _ in 0..n_terms {
             cols.push(Column {
                 lo: NO_LO,
@@ -256,6 +257,7 @@ impl Tableau {
                 _pad: 0,
             });
             vals.push(ExactRat::ZERO);
+            slot.push(NONE);
         }
         let mut tableau = Self {
             n_terms: n_terms as u32,
@@ -266,7 +268,7 @@ impl Tableau {
             undo: Vec::with_capacity(max_lits + 2 * n_terms),
             queue: Vec::with_capacity(max_rows),
             queued: Vec::with_capacity(max_rows),
-            slot: vec![NONE; max_cols],
+            slot,
             scratch_cols: Vec::with_capacity(n_terms),
             scratch_coeffs: Vec::with_capacity(n_terms),
             head: 0,
@@ -369,6 +371,7 @@ impl Tableau {
             _pad: 0,
         });
         self.vals.push(value);
+        self.slot.push(NONE);
         self.queued.push(false);
         self.form_terms.extend_from_slice(form);
         self.form_start.push(self.form_terms.len() as u32);

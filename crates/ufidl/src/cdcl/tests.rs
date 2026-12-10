@@ -31,6 +31,56 @@ fn lin(terms: Vec<(u32, i64)>, bound: i64) -> Formula {
 }
 
 #[test]
+fn initial_clause_refutation_skips_theory_workspace() {
+    for extra_apps in [0, 512] {
+        let mut terms = vec![TermDef::Zero, var("x"), app("fx", "f", vec![1])];
+        terms.extend((0..extra_apps).map(|i| app(&format!("fy{i}"), "f", vec![1])));
+        let vc = RefinementVc {
+            terms,
+            // These bounds encode as opposite literals of the same atom.
+            assumptions: vec![diff(2, 0, 0), diff(0, 2, -1)],
+            goal: Formula::False,
+        };
+        let (res, peak) = ergodis_test_alloc::peak_bytes(|| {
+            check_vc_cdcl(&vc, SolveLimits::default()).expect("cdcl succeeds")
+        });
+        let CheckResult::Valid {
+            proof:
+                UnsatProof::CdclTheory {
+                    lemmas,
+                    splits,
+                    rup_clauses,
+                },
+            stats,
+        } = &res
+        else {
+            panic!("expected an initial clause refutation, got {res:?}");
+        };
+        assert!(lemmas.is_empty() && splits.is_empty());
+        assert_eq!(rup_clauses, &[Vec::<Lit>::new()]);
+        assert_eq!(*stats, CheckStats::default());
+        verify_result(&vc, &res).expect("initial clause proof verifies");
+
+        // Boolean setup for one atom fits comfortably below 16 KiB in both
+        // shapes. The slot reserve is at least 4 * (4096 + n_terms) bytes,
+        // exceeding the bound by at least 12 bytes even without other setup.
+        // With 513 applications, the two congruence signature tables alone
+        // fill 16 KiB; the other congruence storage puts it over the bound.
+        assert!(
+            peak < 16 * 1024,
+            "initial clause refutation allocated {peak} bytes"
+        );
+        if extra_apps != 0 {
+            let mut table = AtomTable::new();
+            let _clauses = encode_vc(&vc, &mut table, |_, _| {});
+            let (_, euf_peak) =
+                ergodis_test_alloc::peak_bytes(|| Euf::new(&vc, &table, CongruenceMode::Complete));
+            assert!(euf_peak > 16 * 1024, "congruence workspace: {euf_peak}");
+        }
+    }
+}
+
+#[test]
 fn cdcl_avoids_exponential_blowup_on_12_branch_shared_theory_conflict() {
     // 12 independent Boolean disjunctions (2^12 = 4096 paths) plus a shared 2-literal
     // contradiction `x >= 1 /\ x <= 0` that only needs 1 theory-conflict lemma!

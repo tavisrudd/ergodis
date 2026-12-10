@@ -127,3 +127,49 @@ fn a_seed_reorders_ties_and_nothing_a_conflict_has_ordered() {
     assert!(grown.activity.iter().all(|&a| (0.0..1e-6).contains(&a)));
     assert!(grown.activity[2..].iter().any(|&a| a > 0.0));
 }
+
+#[test]
+fn diversification_is_deterministic_and_keeps_conflict_priority_and_heap_membership() {
+    let picks = |epoch| {
+        let mut order = VarOrder::new(32, 0);
+        let mut assigns = [0i8; 32];
+        let (assigned, _) = order.next_decision(&assigns).expect("first");
+        assigns[assigned as usize] = 1;
+        let bumped = (assigned + 1) % 32;
+        order.bump(bumped);
+        order.diversify(NonZeroU64::new(epoch).unwrap());
+        let mut picked = Vec::new();
+        while let Some(pick) = order.next_decision(&assigns) {
+            picked.push(pick);
+        }
+        assert_eq!(picked[0].0, bumped);
+        assert!(picked.windows(2).all(|pair| {
+            order.activity[pair[0].0 as usize] >= order.activity[pair[1].0 as usize]
+        }));
+        let draws: Vec<_> = picked.iter().skip(1).map(|p| p.1).collect();
+        assert!(
+            draws.windows(2).any(|pair| !pair[0] && pair[1]),
+            "phases must not be ranked by the activity draw"
+        );
+        let mut vars: Vec<_> = picked.iter().map(|p| p.0).collect();
+        vars.sort_unstable();
+        assert_eq!(vars, (0..32).filter(|&v| v != assigned).collect::<Vec<_>>());
+        assert_eq!(order.seed, 0, "later variables keep the original seed");
+        picked
+    };
+    assert_eq!(picks(1), picks(1));
+    assert_ne!(picks(1), picks(2));
+    assert!(picks(1).iter().any(|p| p.1));
+    assert!(picks(1).iter().any(|p| !p.1));
+}
+
+#[test]
+fn diversification_does_not_allocate() {
+    let mut order = VarOrder::new(256, 1);
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for epoch in 1..=16 {
+            order.diversify(NonZeroU64::new(epoch).unwrap());
+        }
+    });
+    assert_eq!(events, ergodis_test_alloc::AllocationEvents::default());
+}
