@@ -140,9 +140,9 @@ const FAMILY_INTRO = {
     const slower = g.rows.filter(r => compareRow(r).outcome === 'loss').map(r => escape(r.family));
     const lead = `<p>These groups come from the standard public SMT-LIB 2025 non-incremental QF_UFLIA benchmark set (${d.files} files across ${spell(g.rows.length)} families), rather than inputs chosen for Ergodis. Across the ${both.length} files both solvers decide, Ergodis is ${geo < 9.95 ? `${geo.toFixed(2)}×` : formatRatio(geo)} faster overall by geometric mean and wins ${n('win')}–${z3Wins} head-to-head against Z3 ${escape(d.z3Version ?? '')} with proofs on.</p>`;
     const tbl = `<div class="table-scroll"><table class="bench-table bench-intro-table"><thead><tr><th scope="col">Each file against Z3 with proofs on</th><th scope="col" class="num">Files</th></tr></thead><tbody>${counts.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="num">${v}</td></tr>`).join('')}</tbody></table></div>`;
-    const caveats = `<ul><li>All ${d.ergodis} Ergodis certificates were independently verified, with a median check time of 0.019 ms.</li>`
+    const caveats = `<ul><li>All ${d.ergodis} Ergodis certificates were independently verified, with a median check time of 0.017 ms.</li>`
       + `<li>${slower.length ? `Z3 is faster on ${list(slower)} and decides` : 'Z3 decides'} ${refused} ${refusedNames} files that Ergodis refuses because their integers exceed 64 bits.</li>`
-      + (g.interim ? `<li>These counts include the interim ${escape(list(g.interim.families))} times, measured on a shared host as the group's note says.</li>` : '')
+      + (g.interim ? `<li>These counts include the interim ${escape(list(g.interim.families))} times, re-measured alone as the group's note says.</li>` : '')
       + `<li>Within the ${escape(g.limit)} limit, Ergodis decides ${d.ergodis} of the ${d.files} files, Z3 with proofs on ${d.z3} and Z3 at default options ${d.z3Default}. Z3 at default options is drawn as an unranked reference.</li></ul>`;
     const rows = groups.reduce((s, x) => s + x.rows.length, 0);
     const how = `<details class="more"><summary>How the tally at the top of the page counts this family</summary><p>The tally counts each row of these ${spell(groups.length)} groups once, ${rows} rows in all: each benchmark family by its geometric mean, then each family and the whole set by penalized average runtime. The per-file counts above are not added to it.</p></details>`;
@@ -709,7 +709,9 @@ function groupSection(group, twin) {
 }
 
 /** The line under a group's title when some of its rows are interim: Ergodis
- * re-measured alone on a shared host, beside competitor times not re-run. */
+ * re-measured alone, beside competitor times not re-run. A re-measurement at a
+ * 1-minute load of 1.5 or more, the quiet-run limit, says the busy host is
+ * expected to slow Ergodis; a quieter one names the CPU it ran on. */
 const RIVAL_TIMES = {smt: 'The Z3 times are the recorded ones', sat: 'The baseline times are the recorded ones', frobenius: 'The Frobenius times are the published ones'};
 function interimLine(group) {
   const i = group.interim;
@@ -719,7 +721,12 @@ function interimLine(group) {
   const recorded = group.source === 'frobenius' ? '' : ` from ${day(i.reused.started)}`;
   const names = (Array.isArray(i.files) ? i.files : []).map(f => f.split('/').pop().replace(/\.xz$/, '').replace(/\.cnf$/, ''));
   const what = names.length ? `use interim Ergodis times for ${escape(list(names))}, re-measured alone` : 're-measure Ergodis alone';
-  return `<p class="bench-interim"><strong>Interim rows.</strong> Rows marked interim (${escape(families)}) ${what} at revision ${escape(i.ergodis_revision)} on ${day(i.started)}, on a shared host (1-minute load median ${i.load_1m.median.toFixed(1)}), pending a rerun on a quiet host. A busy host is expected to slow Ergodis, so these rows likely understate it. ${RIVAL_TIMES[group.source]}${recorded}, not re-run.</p>`;
+  const load = i.load_1m.median.toFixed(1);
+  const cpu = i.cpu ?? /^CPU (\d+)/.exec(i.host ?? '')?.[1];
+  const where = i.load_1m.median >= 1.5
+    ? `on a shared host (1-minute load median ${load}), pending a rerun on a quiet host. A busy host is expected to slow Ergodis, so these rows likely understate it.`
+    : `on ${cpu != null ? `CPU ${escape(String(cpu))}` : 'a quiet host'} (1-minute load median ${load}), pending a full rerun.`;
+  return `<p class="bench-interim"><strong>Interim rows.</strong> Rows marked interim (${escape(families)}) ${what} at revision ${escape(i.ergodis_revision)} on ${day(i.started)}, ${where} ${RIVAL_TIMES[group.source]}${recorded}, not re-run.</p>`;
 }
 
 /** Files whose baseline clock reads 0.00 s: counted apart, with their

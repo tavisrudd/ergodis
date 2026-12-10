@@ -212,8 +212,8 @@ function normaliseZ3(data) {
 // rule the row's counts use, where that rule ranks one. `arm` names the
 // competitor's arm and `name` the competitor in running text. `penalty_ms`,
 // on penalized-average (PAR-2) rows, is the value an undecided file counts at.
-// Rows re-measured for Ergodis only on a shared host, pending a quiet-host
-// rerun, carry `interim` in the data; their visitor label says so right after
+// Rows re-measured for Ergodis only, beside recorded competitor times and
+// pending a full rerun, carry `interim` in the data; their visitor label says so right after
 // the row's name, where a long label is not cut off, and the group carries the
 // data's `interim` record for the line under its title.
 function interimLabel(label, interim) {
