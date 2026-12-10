@@ -40,7 +40,7 @@ const METHOD = {
   'matched:access-complete-proofs': 'Times come from seven rounds after loading. Ergodis time includes building a complete proof of every answer; the other engines return the answers only. Soufflé is compiled ahead of time. Independent checking is not included.',
   'access:access': 'Ergodis is drawn twice: once for answers only, and once with a complete proof of every answer. The fastest measured thread count is kept for each engine: Ergodis, Soufflé and DuckDB each tried 1 to 12 threads, with Soufflé as a serial build on one thread and a build compiled with -j above that. Times are medians with observed ranges.',
   'smt:qf-uflia': [
-    'Every file of the SMT-LIB 2025 non-incremental QF_UFLIA set (659 files in six families), three rotated rounds per file on one pinned CPU whose hyperthread sibling is idle, 10 s wall limit.',
+    'Every file of the SMT-LIB 2025 non-incremental QF_UFLIA set (659 files in six families), three rounds per file on one pinned CPU whose hyperthread sibling is idle, 10 s wall limit.',
     'Ergodis solves to an in-memory answer and certificate; dense binary SMT output is not yet implemented. Independent checking is timed separately: all 577 certificates were accepted, with a median check time of 0.019 ms. Ergodis refuses all 76 Certora files before search because their integer literals exceed 64 bits.',
     'Z3 4.16.0 runs with proofs on as the ranked comparator and at default options as an unranked reference. Times are geometric means over files both Ergodis and Z3 with proofs decide, with 95% bootstrap confidence intervals.',
   ],
@@ -140,9 +140,9 @@ const FAMILY_INTRO = {
     const slower = g.rows.filter(r => compareRow(r).outcome === 'loss').map(r => escape(r.family));
     const lead = `<p>These groups come from the standard public SMT-LIB 2025 non-incremental QF_UFLIA benchmark set (${d.files} files across ${spell(g.rows.length)} families), rather than inputs chosen for Ergodis. Across the ${both.length} files both solvers decide, Ergodis is ${geo < 9.95 ? `${geo.toFixed(2)}×` : formatRatio(geo)} faster overall by geometric mean and wins ${n('win')}–${z3Wins} head-to-head against Z3 ${escape(d.z3Version ?? '')} with proofs on.</p>`;
     const tbl = `<div class="table-scroll"><table class="bench-table bench-intro-table"><thead><tr><th scope="col">Each file against Z3 with proofs on</th><th scope="col" class="num">Files</th></tr></thead><tbody>${counts.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="num">${v}</td></tr>`).join('')}</tbody></table></div>`;
-    const caveats = `<ul><li>All ${d.ergodis} Ergodis certificates were independently verified, with a median check time of 0.017 ms.</li>`
+    const caveats = `<ul><li>All ${d.ergodis} Ergodis certificates were independently verified, with a median check time of 0.018 ms.</li>`
       + `<li>${slower.length ? `Z3 is faster on ${list(slower)} and decides` : 'Z3 decides'} ${refused} ${refusedNames} files that Ergodis refuses because their integers exceed 64 bits.</li>`
-      + (g.interim ? `<li>These counts include the interim ${escape(list(g.interim.families))} times, re-measured alone as the group's note says.</li>` : '')
+      + (g.interim ? `<li>These counts ${g.rows.every(r => r.interim) ? 'use interim times for every family' : `include the interim ${escape(list(g.interim.families))} times`}, re-measured alone as the group's note says.</li>` : '')
       + `<li>Within the ${escape(g.limit)} limit, Ergodis decides ${d.ergodis} of the ${d.files} files, Z3 with proofs on ${d.z3} and Z3 at default options ${d.z3Default}. Z3 at default options is drawn as an unranked reference.</li></ul>`;
     const rows = groups.reduce((s, x) => s + x.rows.length, 0);
     const how = `<details class="more"><summary>How the tally at the top of the page counts this family</summary><p>The tally counts each row of these ${spell(groups.length)} groups once, ${rows} rows in all: each benchmark family by its geometric mean, then each family and the whole set by penalized average runtime. The per-file counts above are not added to it.</p></details>`;
@@ -717,6 +717,7 @@ function interimLine(group) {
   const i = group.interim;
   if (!i) return '';
   const day = t => new Date(String(t).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', {year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'});
+  const all = group.rows.every(r => r.interim);
   const families = (i.families ?? []).join(', ');
   const recorded = group.source === 'frobenius' ? '' : ` from ${day(i.reused.started)}`;
   const names = (Array.isArray(i.files) ? i.files : []).map(f => f.split('/').pop().replace(/\.xz$/, '').replace(/\.cnf$/, ''));
@@ -726,7 +727,10 @@ function interimLine(group) {
   const where = i.load_1m.median >= 1.5
     ? `on a shared host (1-minute load median ${load}), pending a rerun on a quiet host. A busy host is expected to slow Ergodis, so these rows likely understate it.`
     : `on ${cpu != null ? `CPU ${escape(String(cpu))}` : 'a quiet host'} (1-minute load median ${load}), pending a full rerun.`;
-  return `<p class="bench-interim"><strong>Interim rows.</strong> Rows marked interim (${escape(families)}) ${what} at revision ${escape(i.ergodis_revision)} on ${day(i.started)}, ${where} ${RIVAL_TIMES[group.source]}${recorded}, not re-run.</p>`;
+  const lead = all && !names.length
+    ? '<strong>Interim figures.</strong> Every row’s Ergodis times were re-measured alone'
+    : `<strong>Interim rows.</strong> Rows marked interim (${escape(families)}) ${what}`;
+  return `<p class="bench-interim">${lead} at revision ${escape(i.ergodis_revision)} on ${day(i.started)}, ${where} ${RIVAL_TIMES[group.source]}${recorded}, not re-run.</p>`;
 }
 
 /** Files whose baseline clock reads 0.00 s: counted apart, with their
