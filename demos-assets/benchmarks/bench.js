@@ -467,7 +467,7 @@ function dotChart(group, width, mode = 'relative') {
     if (dotted) legendItems.push(`<span class="legend-spread"><svg class="mark-key chevron-key${time ? ' two' : ''}" viewBox="0 0 ${time ? 25 : 18} 14" width="${time ? 25 : 18}" height="14" aria-hidden="true">${time ? `<g fill="${e}" class="dist-dots"><circle cx="3" cy="7" r="2.2"/></g>` : ''}<g fill="${c}" stroke="${c}" class="dist-dots"><circle cx="${time ? 10 : 3}" cy="7" r="2.2"/>${bounded ? chevron(time ? 17 : 10, 7, -1) : ''}</g></svg>${bounded ? 'one file; chevron: at most (‹) or at least (›)' : 'one file'}</span>`);
   }
   const legend = `<div class="legend bench-legend">${legendItems.join('')}</div>`;
-  const hint = spreadRow ? '<p class="axis-note">Hover or focus a row for its per-file summary; click it or press Enter for every file.</p>' : '';
+  const hint = spreadRow ? `<p class="axis-note">Click or tap a row, or press Enter on it, for its per-file summary and every file. ${hoverToggle()}</p>` : '';
   return `${legend}<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${escape(group.title)}: ${time ? "each solver's measured time" : "each solver's time relative to Ergodis"} on a log scale">${`<g class="grid">${grid}</g>`}${rows}<text class="axis-caption" x="${R}" y="${H - 6}" text-anchor="end">${time ? 'measured time, log scale' : 'time relative to Ergodis, log scale'} · ${group.published ? 'left is lower; not ranked' : 'left is faster'}</text></svg>${hint}<div class="comparison-tooltip" role="tooltip" hidden></div><div class="comparison-tooltip row-tip" role="tooltip" hidden></div>`;
 }
 
@@ -542,7 +542,7 @@ function rowTip(group, row, style, mode) {
   const spark = sparkline(d, style(arm).colour, Boolean(group.published));
   const key = group.published ? 'Each dot is one file: above the line the Ergodis time is lower, below it Frobenius’s published time.' : `Filled: Ergodis faster · ring: ${escape(name)} faster · dash: level, where the round times overlap`;
   const plot = spark ? `<div class="tooltip-input">Each file’s time for ${escape(name)} relative to Ergodis, log scale</div>${spark}<p class="spark-key">${key}</p>` : `<div class="tooltip-input">No file has a ratio against ${escape(name)}.</div>`;
-  return `<strong class="tooltip-solver">${escape(row.human)}</strong>${plot}${lines.map(l => `<small>${escape(l)}</small>`).join('')}<small class="spark-hint">Click or press Enter for every file.</small>`;
+  return `<strong class="tooltip-solver">${escape(row.human)}</strong>${plot}${lines.map(l => `<small>${escape(l)}</small>`).join('')}<small class="spark-hint">Click the row or press Enter to open or close its table of every file.</small>`;
 }
 
 function fileTable(group, row) {
@@ -559,6 +559,18 @@ function fileTable(group, row) {
     + (group.published ? `<p class="axis-note">Ratio: the time published for Frobenius, on another host and its own clock, divided by Ergodis’s time on this host for the same formula. Not ranked. Sorted from most favourable to Ergodis.</p>` : '')
     + (group.published ? '' : `<p class="axis-note">Ratio: the time of ${escape(name)} divided by Ergodis’s time on the same file, on the clocks the row’s means use. ≤ marks an upper bound. ≥ ~ marks a lower bound that is approximate, because the time limit is on process wall time while the ratios use each solver’s own clock. Sorted from most favourable to Ergodis.</p>`)
     + `<div class="table-scroll per-file-scroll"><table class="bench-table"><thead><tr><th scope="col">File</th><th scope="col" class="num">Ergodis</th><th scope="col" class="num">${escape(name)}</th><th scope="col" class="num">Ratio</th><th scope="col">Result</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+// The row summary follows the pointer only when the reader turns it on: on a
+// phone, hover-driven popups open under the finger while scrolling.
+const HOVER_KEY = 'ergodis.benchmarks.rowSummaryOnHover';
+let hoverSummary = (() => { try { return localStorage.getItem(HOVER_KEY) === 'on'; } catch { return false; } })();
+const hoverToggle = () => `<button type="button" class="hover-toggle" aria-pressed="${hoverSummary}">Summary on hover</button>`;
+function setHoverSummary(on) {
+  hoverSummary = on;
+  try { localStorage.setItem(HOVER_KEY, on ? 'on' : 'off'); } catch { /* storage unavailable: the choice lasts for this page */ }
+  for (const b of document.querySelectorAll('.hover-toggle')) b.setAttribute('aria-pressed', String(on));
+  if (!on) for (const tip of document.querySelectorAll('.row-tip')) tip.hidden = true;
 }
 
 function bindRows(chart, group) {
@@ -579,6 +591,7 @@ function bindRows(chart, group) {
   // A row's target, from any element drawn in the row: its label, band, dots or the target itself.
   const rowOf = target => { const row = target.closest?.('[data-row]'); return row && svg.querySelector(`.row-hit[data-row="${row.dataset.row}"]`); };
   const pointer = event => {
+    if (!hoverSummary) return;
     if (event.target.closest('.chart-hit')) return hide();
     const hit = rowOf(event.target);
     if (hit) show(hit, event); else hide();
@@ -592,14 +605,21 @@ function bindRows(chart, group) {
   const toggle = hit => {
     if (!panel.hidden && panel.dataset.row === hit.dataset.row) { panel.hidden = true; delete panel.dataset.row; }
     else { panel.innerHTML = fileTable(group, group.rows[+hit.dataset.row]); panel.hidden = false; panel.dataset.row = hit.dataset.row; }
-    hide(); sync();
+    sync();
   };
   svg.addEventListener('pointermove', pointer);
   svg.addEventListener('pointerover', pointer);
-  svg.addEventListener('pointerleave', () => { hideTimer = setTimeout(hide, 120); });
+  svg.addEventListener('pointerleave', () => { if (hoverSummary) hideTimer = setTimeout(hide, 120); });
   svg.addEventListener('focusin', event => { const hit = event.target.closest('.row-hit'); if (hit) show(hit); else hide(); });
   svg.addEventListener('focusout', hide);
-  svg.addEventListener('click', event => { if (event.target.closest('.chart-hit')) return; const hit = rowOf(event.target); if (hit) toggle(hit); });
+  // A click opens the row's table and its summary beside the pointer; a second click closes both.
+  svg.addEventListener('click', event => {
+    if (event.target.closest('.chart-hit')) return;
+    const hit = rowOf(event.target);
+    if (!hit) return hide();
+    toggle(hit);
+    if (panel.hidden) hide(); else show(hit, event);
+  });
   svg.addEventListener('keydown', event => {
     const hit = event.target.closest?.('.row-hit');
     if (hit && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggle(hit); }
@@ -844,7 +864,12 @@ async function main() {
   };
   draw();
   // Relative / Time: each toggle switches the chart right after it.
+  // A summary opened by a click closes on scroll or on a click outside its rows.
+  addEventListener('scroll', () => { if (!hoverSummary) for (const tip of document.querySelectorAll('.row-tip')) tip.hidden = true; }, {capture: true, passive: true});
   document.addEventListener('click', event => {
+    if (!event.target.closest?.('.bench-chart svg [data-row]')) for (const tip of document.querySelectorAll('.row-tip')) tip.hidden = true;
+    const h = event.target.closest('.hover-toggle');
+    if (h) { setHoverSummary(h.getAttribute('aria-pressed') !== 'true'); return; }
     const b = event.target.closest('.chart-mode [data-mode]');
     if (!b) return;
     const toggle = b.parentElement, chart = toggle.nextElementSibling;

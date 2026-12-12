@@ -67,6 +67,9 @@
 .bench-chart .row-hit.selected { fill: var(--c-accent-soft); }
 .bench-chart .row-hit:focus { outline: none; }
 .bench-chart .row-hit:focus-visible { stroke: var(--c-text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+/* Opt-in hover for the row summary, off by default so touch scrolling stays clear. */
+.hover-toggle { margin-left: .4rem; padding: .05rem .5rem; font: inherit; color: var(--c-text-2); background: transparent; border: 1px solid var(--c-border); border-radius: 999px; cursor: pointer; }
+.hover-toggle[aria-pressed="true"] { background: var(--c-surface-2); color: var(--c-text); font-weight: 600; }
 .row-tip { max-width: min(330px, calc(100vw - 16px)); }
 .row-tip .spark { display: block; margin: .45rem 0 .2rem; font: 10px var(--c-font); }
 .row-tip .spark text { fill: var(--c-muted); }
