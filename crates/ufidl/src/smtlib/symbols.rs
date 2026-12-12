@@ -150,22 +150,24 @@ impl Symbols {
     }
 
     /// Close the `count` innermost scopes, restoring the meanings they
-    /// replaced, and return the assertion count to keep.
-    pub(super) fn pop(&mut self, count: u64) -> Result<usize, Refusal> {
+    /// replaced, and return the assertion count to keep and whether any
+    /// symbols were restored.
+    pub(super) fn pop(&mut self, count: u64) -> Result<(usize, bool), Refusal> {
         if count > self.scopes.len() as u64 {
             return Err(Refusal::PopUnderflow);
         }
         let keep = self.scopes.len() - count as usize;
         let Some(&scope) = self.scopes.get(keep) else {
-            return Ok(usize::MAX);
+            return Ok((usize::MAX, false));
         };
         self.scopes.truncate(keep);
+        let restored = self.trail.len() > scope.trail;
         while self.trail.len() > scope.trail {
             if let Some((sym, prev)) = self.trail.pop() {
                 self.entries[sym as usize] = prev;
             }
         }
-        Ok(scope.assertions)
+        Ok((scope.assertions, restored))
     }
 
     /// Declared constants in scope as `(name, term, sort)`, sorted by name.

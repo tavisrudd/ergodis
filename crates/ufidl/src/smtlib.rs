@@ -18,7 +18,7 @@ use crate::solver::SolveLimits;
 use crate::verify::{verify_result_by, Verdict};
 use census::Census;
 pub use finite::FiniteRefusal;
-use lower::{is_reserved, LinearExpr, Lowering, Sort, Value};
+use lower::{is_reserved, LinearExpr, Lowering, Sort, TemplateKey, Value};
 use reader::{NodeKind, Reader, NONE};
 pub use refusal::{Refusal, SmtError};
 use std::collections::{BTreeMap, HashMap};
@@ -49,6 +49,15 @@ pub struct SmtSession {
     /// Integer `ite` terms by condition literal and branch forms. Their
     /// definitions outlive `pop`, so a term stays valid in every scope.
     ite_ids: HashMap<(Formula, LinearExpr, LinearExpr), u32>,
+    /// A result depends only on its template, argument values and global
+    /// symbol meanings: the barrier hides caller bindings. Declarations add
+    /// meanings and redeclaration is refused, so only a symbol-restoring
+    /// `pop` changes one and clears the table. `Templates::macros` is
+    /// append-only: indices are never reused, even after redefinition.
+    /// Compound Boolean results become proxies immediately, except an `and`
+    /// with a literal false item becomes `False`. Failed commands keep pending
+    /// proxy definitions, like `ite` definitions, so cached proxies stay defined.
+    template_values: HashMap<TemplateKey, (Value, u32)>,
     syms: Symbols,
     templates: Templates,
     /// Definitions of the fresh terms lowering introduces. Each defines a new
@@ -92,9 +101,10 @@ pub struct SmtOptions {
     /// the search runs, never what it answers. Off, every check runs with
     /// `search` and `race` as given.
     pub routing: bool,
-    /// Whether lowering shares identical integer `ite` terms and folds
-    /// comparisons whose sides differ by a constant; on by default. Off,
-    /// lowering builds each `ite` and comparison as written.
+    /// Whether lowering shares template applications and integer `ite`
+    /// terms and folds comparisons whose sides differ by a constant; on
+    /// by default. Off, lowering builds each application, `ite` and
+    /// comparison as written.
     pub simplify: bool,
     /// Whether `search.congruence` is the caller's choice for every check,
     /// so that no class changes it; off by default.
@@ -402,6 +412,7 @@ impl SmtSession {
             terms: vec![TermDef::Zero],
             app_ids: BTreeMap::new(),
             ite_ids: HashMap::new(),
+            template_values: HashMap::new(),
             syms: Symbols::new(),
             templates: Templates::default(),
             definitions: Vec::new(),
@@ -637,7 +648,10 @@ impl SmtSession {
                     self.syms.push(count, len).map_err(|r| low.at(r, id))?;
                     self.census.push(count);
                 } else {
-                    let len = self.syms.pop(count).map_err(|r| low.at(r, id))?;
+                    let (len, restored) = self.syms.pop(count).map_err(|r| low.at(r, id))?;
+                    if restored {
+                        self.template_values.clear();
+                    }
                     self.assertions.truncate(len);
                     self.census.pop(count);
                 }

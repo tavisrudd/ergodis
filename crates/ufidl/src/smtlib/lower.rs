@@ -31,11 +31,13 @@ pub(super) enum Sort {
     Bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Value {
     B(Formula),
     I(LinearExpr),
 }
+
+pub(super) type TemplateKey = (u32, Vec<Value>);
 
 impl Value {
     pub(super) fn sort(&self) -> Sort {
@@ -106,8 +108,9 @@ pub(super) struct Lowering<'a> {
     /// `(symbol, previous env entry)` per open binding, parallel to `bound`.
     shadow: Vec<(u32, u32)>,
     /// Per open template application: the binding depth below which its
-    /// body cannot see `let` names, and its template index.
-    barriers: Vec<(usize, u32)>,
+    /// body cannot see `let` names, its template index, and an optional
+    /// application key to insert when its body finishes.
+    barriers: Vec<(usize, u32, Option<TemplateKey>)>,
     frames: Vec<Frame>,
     values: Vec<Value>,
     /// Formula nesting depth of each entry of `values`; integers are 0.
@@ -117,8 +120,8 @@ pub(super) struct Lowering<'a> {
     budget: u64,
     /// Time after which lowering stops with [`Refusal::Deadline`].
     deadline: Option<std::time::Instant>,
-    /// Share identical integer `ite` terms and fold constant comparisons
-    /// ([`super::SmtOptions::simplify`]).
+    /// Share template applications and integer `ite` terms, and fold
+    /// constant comparisons ([`super::SmtOptions::simplify`]).
     simplify: bool,
     scratch: Vec<u32>,
     pending: Vec<Formula>,
@@ -390,8 +393,7 @@ impl<'a> Lowering<'a> {
                 Frame::End { count, body_sort } => {
                     self.unwind(self.bound.len() - count as usize);
                     if let Some(sort) = body_sort {
-                        self.barriers.pop();
-                        if self.values.last().map(Value::sort) != Some(sort) {
+                        if !self.end_template(sess, sort) {
                             return Err(self.at(Refusal::SortMismatch("define-fun body"), root));
                         }
                     }
@@ -403,6 +405,33 @@ impl<'a> Lowering<'a> {
             (Some(v), true) => Ok(v),
             _ => Err(self.at(Refusal::Malformed("term"), root)),
         }
+    }
+
+    /// Close the template barrier and keep a body of its declared sort.
+    #[cold]
+    #[inline(never)]
+    fn end_template(&mut self, sess: &mut SmtSession, sort: Sort) -> bool {
+        let key = self.barriers.pop().and_then(|b| b.2);
+        if self.values.last().map(Value::sort) != Some(sort) {
+            return false;
+        }
+        if let Some(key) = key {
+            let mut value = self.values.pop().expect("checked body value");
+            let depth = if matches!(&value, Value::B(f) if !is_literal(f)) {
+                1
+            } else {
+                *self.depths.last().expect("body depth")
+            };
+            if matches!(&value, Value::B(Formula::And { items }) if items.contains(&Formula::False))
+            {
+                value = Value::B(Formula::False);
+            }
+            let value = self.share(sess, value);
+            *self.depths.last_mut().expect("body depth") = depth;
+            sess.template_values.insert(key, (value.clone(), depth));
+            self.values.push(value);
+        }
+        true
     }
 
     fn eval(&mut self, sess: &mut SmtSession, id: u32) -> Result<(), SmtError> {
@@ -869,19 +898,35 @@ impl<'a> Lowering<'a> {
             Op::Macro(m) => {
                 // A template body may apply only templates defined before it,
                 // so expansion cannot recurse.
-                if self.barriers.last().is_some_and(|&(_, cur)| m >= cur) {
+                if self.barriers.last().is_some_and(|b| m >= b.1) {
                     let name = sess.syms.name(self.templates.macros[m as usize].name);
                     return Err(at(Refusal::RecursiveDefinition(name.into())));
                 }
                 let t = &self.templates.macros[m as usize];
-                let (params, body, sort) = (t.params.clone(), t.body, t.sort);
-                arity(params.len() == n, "define-fun application")?;
-                self.barriers.push((self.bound.len(), m));
-                for ((sym, sort), v) in params.into_iter().zip(args) {
-                    if v.sort() != sort {
+                let (body, sort) = (t.body, t.sort);
+                arity(t.params.len() == n, "define-fun application")?;
+                for ((_, sort), v) in t.params.iter().zip(&args) {
+                    if v.sort() != *sort {
                         return Err(at(Refusal::SortMismatch("define-fun argument")));
                     }
-                    let v = self.share(sess, v);
+                }
+                let args: Vec<_> = args.into_iter().map(|v| self.share(sess, v)).collect();
+                let key = (m, args);
+                let (args, key) = if self.simplify {
+                    // Hits skip the body's census notes. Specialized classes
+                    // forbid bit::MACRO, except constant-false routing. Toggling
+                    // global declarations inside a scope can wrongly drop that
+                    // bit on pop; census restoration still needs repair.
+                    if let Some((value, depth)) = sess.template_values.get(&key) {
+                        return Ok(Some((value.clone(), *depth)));
+                    }
+                    (key.1.clone(), Some(key))
+                } else {
+                    (key.1, None)
+                };
+                self.barriers.push((self.bound.len(), m, key));
+                let params = self.templates.macros[m as usize].params.clone();
+                for ((sym, _), v) in params.into_iter().zip(args) {
                     self.bind(sym, v);
                 }
                 self.frames.push(Frame::End {

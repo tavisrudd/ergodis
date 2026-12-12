@@ -307,7 +307,15 @@ fn push_and_pop_counts_are_bounded_before_any_work() {
 
 #[test]
 fn recursive_and_exponential_templates_are_refused() {
-    let refused = |s: &str| SmtSession::default().run_script(s).expect_err(s).reason;
+    let refused = |s: &str| {
+        SmtSession::new(SmtOptions {
+            simplify: false,
+            ..SmtOptions::default()
+        })
+        .run_script(s)
+        .expect_err(s)
+        .reason
+    };
     assert_eq!(
         refused(
             "(declare-const x Int) (define-fun f ((v Int)) Int (f v)) \
@@ -398,7 +406,12 @@ fn template_expansion_is_bounded_per_script() {
     for i in 0..100 {
         s.push_str(&format!(" (assert (> (f16 x) {i}))"));
     }
-    let e = SmtSession::default().run_script(&s).expect_err("bounded");
+    let e = SmtSession::new(SmtOptions {
+        simplify: false,
+        ..SmtOptions::default()
+    })
+    .run_script(&s)
+    .expect_err("bounded");
     assert_eq!(e.reason, Refusal::ExpansionCapacity);
 }
 
@@ -847,9 +860,9 @@ fn a_deadline_during_lowering_keeps_the_definitions_of_shared_terms() {
     );
     for i in 1..=30 {
         script += &format!(
-            " (define-fun f{i} ((z Int)) Int (+ (f{} z) (f{} z)))",
-            i - 1,
-            i - 1
+            " (define-fun f{i} ((z Int)) Int (+ (f{prev} z) (f{prev} (+ z {offset}))))",
+            prev = i - 1,
+            offset = 1u64 << i
         );
     }
     script += " (assert (and (= x (ite p 1 2)) (= x (f30 x))))";
@@ -890,4 +903,173 @@ pub(super) fn lowered(script: &str) -> RefinementVc {
         .run_script_with(script, &mut |c| vc = Some(c.vc.clone()))
         .expect("script runs");
     vc.expect("one check")
+}
+
+#[test]
+fn assertion_only_pop_keeps_shared_template_definitions() {
+    for uses in [1, 2] {
+        let mut session = SmtSession::default();
+        let out = session
+            .run_script(&format!(
+                "(declare-const x Int)
+                 (define-fun f ((v Int)) Bool (and (< 0 v) (< v 3)))
+                 (push 1) {} (check-sat) (pop 1)
+                 (assert (not (f x))) (check-sat)",
+                "(assert (f x)) ".repeat(uses),
+            ))
+            .expect("proxy survives assertion-only pop");
+        assert_eq!(out, ["sat", "sat"]);
+        assert_eq!(session.template_values.len(), 1);
+        assert_eq!(session.definitions.len(), 1);
+    }
+}
+
+#[test]
+fn symbol_restoring_pop_invalidates_global_template_applications() {
+    for simplify in [false, true] {
+        let mut session = SmtSession::new(SmtOptions {
+            simplify,
+            ..SmtOptions::default()
+        });
+        session
+            .run_script(
+                "(push 1) (declare-const x Int)
+             (set-option :global-declarations true)
+             (define-fun f ((v Int)) Int (+ v x))
+             (assert (= (f 1) 2)) (pop 1)",
+            )
+            .expect("scoped x and global f");
+        assert!(session.template_values.is_empty());
+        let failed = session.run_script("(assert (= (f 1) 2))").unwrap_err();
+        assert_eq!(failed.reason, Refusal::Undeclared("x".into()));
+        let out = session
+            .run_script(
+                "(declare-const x Int) (assert (= x 5))
+             (assert (= (f 1) 6)) (check-sat)",
+            )
+            .expect("new declaration has a fresh term");
+        assert_eq!(out, ["sat"]);
+    }
+}
+
+#[test]
+fn a_failed_command_keeps_a_completed_template_application() {
+    for uses in [1, 2] {
+        let mut session = SmtSession::default();
+        session
+            .run_script(
+                "(declare-const x Int)
+                 (define-fun f ((v Int)) Bool (and (< 0 v) (< v 3)))",
+            )
+            .unwrap();
+        assert!(session
+            .run_script(&format!(
+                "(assert (and {}(missing)))",
+                "(f x) ".repeat(uses)
+            ))
+            .is_err());
+        assert_eq!(session.template_values.len(), 1);
+        assert_eq!(session.definitions.len(), 1);
+        let terms = session.terms.len();
+        assert_eq!(
+            session
+                .run_script("(assert (not (f x))) (assert (= x 1)) (check-sat)")
+                .unwrap(),
+            ["unsat"]
+        );
+        assert_eq!(session.terms.len(), terms);
+        assert_eq!(session.template_values.len(), 1);
+    }
+}
+
+#[test]
+fn a_hidden_free_name_cannot_leave_a_cached_failed_application() {
+    for simplify in [false, true] {
+        let mut session = SmtSession::new(SmtOptions {
+            simplify,
+            ..SmtOptions::default()
+        });
+        // The current admission check treats x as known everywhere because
+        // it is a let binder somewhere in the body, even outside that let.
+        session
+            .run_script("(define-fun f ((v Int)) Int (+ (let ((x v)) x) x))")
+            .expect("currently admitted");
+        assert_eq!(
+            session
+                .run_script("(assert (= (f 1) 3))")
+                .unwrap_err()
+                .reason,
+            Refusal::Undeclared("x".into())
+        );
+        assert!(session.template_values.is_empty());
+        let out = session
+            .run_script(
+                "(declare-const x Int) (assert (= x 2))
+             (assert (= (f 1) 3)) (check-sat)",
+            )
+            .expect("the failed call left no stale result");
+        assert_eq!(out, ["sat"]);
+        session
+            .run_script("(push 1) (assert (= (f 1) 3)) (pop 1)")
+            .unwrap();
+        assert_eq!(
+            session
+                .run_script("(assert (= (f 1) 4)) (check-sat)")
+                .unwrap(),
+            ["unsat"]
+        );
+    }
+}
+
+#[test]
+fn cached_templates_do_not_bypass_recursion_or_body_sort_checks() {
+    let mut session = SmtSession::default();
+    session
+        .run_script(
+            "(define-fun f ((v Int)) Int (+ (let ((g v)) g) (g v)))
+         (define-fun g ((v Int)) Int v) (assert (= (g 1) 1))",
+        )
+        .expect("the existing validator admits the hidden forward name");
+    assert_eq!(session.template_values.len(), 1);
+    assert_eq!(
+        session
+            .run_script("(assert (= (f 1) 2))")
+            .unwrap_err()
+            .reason,
+        Refusal::RecursiveDefinition("g".into())
+    );
+    assert_eq!(session.template_values.len(), 1);
+    session
+        .run_script("(define-fun bad ((v Int)) Bool (+ v 1))")
+        .unwrap();
+    assert_eq!(
+        session.run_script("(assert (bad 1))").unwrap_err().reason,
+        Refusal::SortMismatch("define-fun body")
+    );
+    assert_eq!(session.template_values.len(), 1);
+}
+
+#[test]
+fn argument_sort_failures_do_not_create_earlier_boolean_proxies() {
+    let mut session = SmtSession::new(SmtOptions {
+        simplify: false,
+        ..SmtOptions::default()
+    });
+    session
+        .run_script(
+            "(declare-const p Bool) (declare-const q Bool)
+         (define-fun f ((b Bool) (v Int)) Bool b)",
+        )
+        .unwrap();
+    let terms = session.terms.len();
+    assert_eq!(
+        session
+            .run_script("(assert (f (and p q) true))")
+            .unwrap_err()
+            .reason,
+        Refusal::SortMismatch("define-fun argument"),
+    );
+    assert_eq!(session.terms.len(), terms);
+    assert!(session.definitions.is_empty());
+    assert!(session.template_values.is_empty());
 }
