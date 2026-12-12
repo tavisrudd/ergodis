@@ -1,5 +1,204 @@
 use super::*;
 
+pub(super) const WIDE_TEST_VALUE: u128 = 1 << 70;
+
+#[test]
+fn wide_refutations_have_checked_certificates() {
+    use crate::contract::{MAX_BOUND_ABS, MAX_COEFF_SUM};
+
+    let wide = WIDE_TEST_VALUE;
+    // Low digit all ones, two interior zero digits, and one high digit.
+    let sparse_digits = (1u128 << 96) + u128::from(u32::MAX);
+    let beyond_bound = MAX_BOUND_ABS + 1;
+    for assertions in [
+        format!("(assert (>= x {wide})) (assert (< x {wide}))"),
+        format!(
+            "(assert (= x {wide})) (assert (= y {wide}))
+             (assert (distinct (f x) (f y)))",
+        ),
+        format!(
+            "(assert (<= x {wide})) (assert (<= y {wide}))
+             (assert (= (+ x y) {})) (assert (distinct (f x) (f y)))",
+            2 * wide,
+        ),
+        format!(
+            "(assert (<= x (- 0 {max} 1))) (assert (> x (- 0 {max} 1)))",
+            max = i64::MAX,
+        ),
+        format!(
+            "(assert (= x 2))
+             (assert (distinct (* (- {sparse_digits}) x) (- {twice})))",
+            twice = 2 * sparse_digits,
+        ),
+        format!(
+            "(assert (= x 0))
+             (assert (distinct (* (+ {wide} x) {wide}) (* {wide} {wide})))",
+        ),
+        format!(
+            "(assert (= x 0)) (assert (distinct (* (+ x 2) {wide}) {}))",
+            2 * wide,
+        ),
+        format!(
+            "(assert (= x 1)) (assert (= y 0))
+             (assert (distinct (ite (= x 1) (+ (* {MAX_COEFF_SUM} y) x) 0) x))",
+        ),
+        format!(
+            "(assert (= x 0))
+             (assert (distinct (f (+ x {beyond_bound})) (f {beyond_bound})))",
+        ),
+    ] {
+        let script = format!(
+            "(declare-const x Int) (declare-const y Int) (declare-fun f (Int) Int)
+             {assertions} (check-sat)",
+        );
+        for congruence in [
+            crate::CongruenceMode::Complete,
+            crate::CongruenceMode::Early,
+        ] {
+            let mut options = SmtOptions {
+                routing: false,
+                pinned_congruence: true,
+                ..SmtOptions::default()
+            };
+            options.search.congruence = congruence;
+            let mut verified = false;
+            let out = SmtSession::new(options)
+                .run_script_with(&script, &mut |check| {
+                    let result = check.result.expect("a refutation");
+                    assert!(matches!(result, CheckResult::Valid { .. }));
+                    crate::verify_result(check.vc, result).expect("refutation verifies");
+                    verified = true;
+                })
+                .unwrap_or_else(|err| panic!("{congruence:?}: {script}: {err:?}"));
+            assert!(verified);
+            assert_eq!(out, ["unsat"], "{congruence:?}: {script}");
+        }
+    }
+}
+
+#[test]
+fn a_sticky_wide_route_preserves_narrow_model_values() {
+    use crate::contract::MAX_COEFF_SUM;
+
+    let mut session = SmtSession::default();
+    session
+        .run_script(&format!(
+            "(declare-const x Int) (declare-const y Int)
+             (push 1) (assert (<= (+ (* {MAX_COEFF_SUM} x) y) 0)) (pop 1)",
+        ))
+        .expect("the excessive coefficient sum is carried");
+    assert!(session.is_wide());
+    let mut verified = false;
+    let output = session
+        .run_script_with(
+            "(assert (= x 3)) (assert (= y (- 2))) (check-sat) (get-model)",
+            &mut |check| {
+                let result = check.result.expect("a narrow model on the wide route");
+                let CheckResult::Invalid { model, .. } = result else {
+                    panic!("expected a model, got {result:?}");
+                };
+                assert_eq!(model.values[1..3], [3, -2]);
+                crate::verify_result(check.vc, result).expect("model verifies");
+                verified = true;
+            },
+        )
+        .expect("narrow model is available");
+    assert!(verified);
+    assert_eq!(
+        output,
+        [
+            "sat",
+            "(model\n  (define-fun x () Int 3)\n  (define-fun y () Int (- 2))\n)"
+        ],
+    );
+}
+
+#[test]
+fn wide_route_survives_pop_and_failed_commands() {
+    let wide = WIDE_TEST_VALUE;
+    for (script, fails) in [
+        (format!("(push 1) (assert (= x {wide})) (pop 1)"), false),
+        (format!("(assert (and (= x {wide}) (missing x)))"), true),
+    ] {
+        let mut session = SmtSession::default();
+        session.run_script("(declare-const x Int)").unwrap();
+        assert!(!session.is_wide());
+        assert_eq!(session.run_script(&script).is_err(), fails);
+        assert!(session.is_wide());
+        assert!(!session.definitions.is_empty());
+        assert!(session.assertions.is_empty());
+        assert_eq!(
+            session
+                .run_script("(assert (= x 0)) (check-sat)")
+                .unwrap_err()
+                .reason,
+            Refusal::WideModel,
+        );
+    }
+}
+
+#[test]
+fn a_wide_fractional_value_is_unknown() {
+    let script = format!(
+        "(declare-const x Int) (assert (= (* 2 x) {})) (check-sat)",
+        WIDE_TEST_VALUE + 1,
+    );
+    assert_eq!(
+        SmtSession::default().run_script(&script).unwrap(),
+        ["unknown"]
+    );
+}
+
+#[test]
+fn a_wide_model_has_a_typed_refusal() {
+    let script = format!("(declare-const x Int) (assert (= x {WIDE_TEST_VALUE})) (check-sat)",);
+    let err = SmtSession::default().run_script(&script).unwrap_err();
+    assert_eq!(err.reason, Refusal::WideModel);
+    assert_eq!(err.reason.code(), "wide-model");
+}
+
+#[test]
+fn a_wide_check_refuses_only_explicit_racing() {
+    let script = format!(
+        "(declare-const x Int) (assert (= x {WIDE_TEST_VALUE}))
+         (assert (< x {WIDE_TEST_VALUE})) (check-sat)",
+    );
+    for parallel in [false, true] {
+        let mut session = SmtSession::new(SmtOptions {
+            race: true,
+            parallel,
+            ..SmtOptions::default()
+        });
+        let err = session.run_script(&script).unwrap_err();
+        assert_eq!(err.reason, Refusal::WideThreads);
+        assert_eq!(err.reason.code(), "wide-threads");
+        let mut session = SmtSession::new(SmtOptions {
+            parallel,
+            ..SmtOptions::default()
+        });
+        assert_eq!(session.run_script(&script).unwrap(), ["unsat"]);
+    }
+}
+
+#[test]
+fn a_wide_model_refusal_clears_the_previous_model() {
+    let mut session = SmtSession::default();
+    assert_eq!(
+        session
+            .run_script("(declare-const x Int) (check-sat)")
+            .unwrap(),
+        ["sat"],
+    );
+    assert!(session.run_script("(get-model)").is_ok());
+    let err = session
+        .run_script(&format!("(assert (= x {WIDE_TEST_VALUE})) (check-sat)"))
+        .unwrap_err();
+    assert_eq!(err.reason, Refusal::WideModel);
+    let err = session.run_script("(get-model)").unwrap_err();
+    assert_eq!(err.reason, Refusal::NoModel);
+    assert!(err.output.is_empty());
+}
+
 #[test]
 fn smtlib_incremental_push_pop_and_get_model() {
     let script = r#"
@@ -552,10 +751,24 @@ fn formula_memory_is_charged_to_the_budget() {
         .limits_after(bytes, true)
         .expect_err("over");
     assert!(raced.0.contains("race"), "{}", raced.0);
+    for literal in [1, WIDE_TEST_VALUE] {
+        let mut seen = false;
+        let err = session(0)
+            .run_script_with(
+                &format!("(declare-const x Int) (assert (= x {literal})) (check-sat)"),
+                &mut |check| {
+                    assert_eq!(check.plan.outcome, SmtRouteOutcome::OverBudget);
+                    seen = true;
+                },
+            )
+            .unwrap_err();
+        assert!(seen);
+        assert!(matches!(err.reason, Refusal::SolverCapacity(_)));
+    }
 }
 
 #[test]
-fn coefficient_sums_up_to_the_limit_are_solved() {
+fn coefficient_sums_at_and_above_the_limit_are_solved() {
     // 2^61 + 2^61 = 2^62 is at the limit; one more is past it.
     let script = |c: &str| {
         format!(
@@ -564,16 +777,14 @@ fn coefficient_sums_up_to_the_limit_are_solved() {
              (assert (>= x 1)) (check-sat)"
         )
     };
-    assert_eq!(
-        SmtSession::default()
-            .run_script(&script("2305843009213693952"))
-            .expect("decided"),
-        ["sat"]
-    );
-    let e = SmtSession::default()
-        .run_script(&script("2305843009213693953"))
-        .expect_err("past the limit");
-    assert!(matches!(e.reason, Refusal::SolverCapacity(_)), "{e:?}");
+    for coefficient in ["2305843009213693952", "2305843009213693953"] {
+        assert_eq!(
+            SmtSession::default()
+                .run_script(&script(coefficient))
+                .expect("decided"),
+            ["sat"],
+        );
+    }
     // 2^32 coefficients and wide rows, as in standard benchmarks.
     let xs: Vec<String> = (0..600).map(|i| format!("x{i}")).collect();
     let decls: String = xs
@@ -771,7 +982,9 @@ fn a_checked_answer_is_reported_as_its_verdict_allows() {
     let (answer, res) = settle(limit, |_| panic!("a limit has no certificate"));
     assert_eq!(answer, Ok(SmtAnswer::Unknown));
     assert!(res.is_some());
-    let (answer, res) = settle(Err(rejected()), |_| panic!("nothing to check"));
+    let (answer, res) = settle(Err(Refusal::SolverCapacity(rejected())), |_| {
+        panic!("nothing to check")
+    });
     assert_eq!(answer, Err(Refusal::SolverCapacity(rejected())));
     assert!(res.is_none());
 }

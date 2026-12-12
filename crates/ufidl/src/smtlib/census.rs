@@ -27,9 +27,8 @@ use crate::contract::{Atom, Formula};
 
 /// Bits of a [`Signature`].
 pub(super) mod bit {
-    /// Some integer literal exceeds the 64-bit range. Lowering refuses such
-    /// a literal, and the failed command takes the bit back, so no check
-    /// sees it yet; it marks where a wide-integer class will be recognized.
+    /// Wide terms exist. Check setup adds this bit from the session's sticky
+    /// fact; scoped census restoration cannot undo persistent radix chains.
     pub(in super::super) const WIDE: u16 = 1 << 0;
     /// Some uninterpreted sort is declared.
     pub(in super::super) const SORT: u16 = 1 << 1;

@@ -17,12 +17,12 @@
 //! - an uninterpreted sort is represented by the integers, which is exact for
 //!   quantifier-free input using only equality and functions on that sort.
 
-use super::census::bit;
 use super::reader::{Node, NodeKind, Reader, NONE};
 use super::refusal::{Refusal, SmtError};
 use super::symbols::{Meaning, Symbols, Template, Templates, POOL};
 use super::SmtSession;
 use crate::contract::{Atom, Formula, MAX_FORMULA_NODES};
+use num_bigint::BigInt;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +48,9 @@ impl Value {
     }
 }
 
+// Operator tags share the frame stack's eight-byte alignment.
 #[derive(Clone, Copy)]
+#[repr(C, align(8))]
 enum Op {
     Not,
     And,
@@ -57,7 +59,10 @@ enum Op {
     Ite,
     Eq,
     Distinct,
-    Cmp(&'static str),
+    Le,
+    Lt,
+    Ge,
+    Gt,
     Add,
     Sub,
     Mul,
@@ -67,6 +72,8 @@ enum Op {
     /// A `define-fun` template index.
     Macro(u32),
 }
+
+const _: () = assert!(std::mem::size_of::<Op>() == 24 && std::mem::align_of::<Op>() == 8);
 
 #[derive(Clone, Copy)]
 enum Frame {
@@ -316,16 +323,21 @@ impl<'a> Lowering<'a> {
         self.rd.symbol(self.src, self.rd.node(id).data)
     }
 
-    pub(super) fn numeral(&self, id: u32) -> Result<i64, SmtError> {
+    fn numeral_bytes(&self, id: u32) -> &[u8] {
         let node = self.node(id);
+        let src = if id & POOL != 0 {
+            &self.templates.src
+        } else {
+            self.src
+        };
+        &src[node.start as usize..node.end as usize]
+    }
+
+    pub(super) fn numeral(&self, id: u32) -> Result<i64, SmtError> {
         if self.kind(id) != NodeKind::Numeral {
             return Err(self.at(Refusal::Malformed("numeral"), id));
         }
-        let text = if id & POOL != 0 {
-            &self.templates.src[node.start as usize..node.end as usize]
-        } else {
-            &self.src[node.start as usize..node.end as usize]
-        };
+        let text = self.numeral_bytes(id);
         let mut v: i64 = 0;
         for &b in text {
             v = v
@@ -438,12 +450,15 @@ impl<'a> Lowering<'a> {
         let node = self.node(id);
         match self.kind(id) {
             NodeKind::Numeral => {
-                let n = self.numeral(id).inspect_err(|e| {
-                    if matches!(e.reason, Refusal::LiteralRange) {
-                        sess.census.note(bit::WIDE);
+                let value = match self.numeral(id) {
+                    Ok(n) => LinearExpr::constant(n),
+                    Err(e) if matches!(e.reason, Refusal::LiteralRange) => {
+                        let n = BigInt::parse_bytes(self.numeral_bytes(id), 10).ok_or(e)?;
+                        sess.wide_constant(n).map_err(|r| self.at(r, id))?
                     }
-                })?;
-                self.values.push(Value::I(LinearExpr::constant(n)));
+                    Err(e) => return Err(e),
+                };
+                self.values.push(sess.wide_integer(value));
                 self.depths.push(0);
             }
             NodeKind::Symbol => {
@@ -586,7 +601,12 @@ impl<'a> Lowering<'a> {
     /// A plain term id for a function argument.
     fn term(&mut self, sess: &mut SmtSession, v: Value) -> Result<u32, Refusal> {
         Ok(match v {
-            Value::I(lin) => {
+            Value::I(mut lin) => {
+                if sess.needs_wide_operands() {
+                    if let Some(n) = sess.wide_value(&lin) {
+                        lin = sess.wide_constant(n)?;
+                    }
+                }
                 if lin.is_constant() && lin.constant == 0 {
                     return Ok(0);
                 }
@@ -594,16 +614,16 @@ impl<'a> Lowering<'a> {
                     return Ok(t);
                 }
                 let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
-                self.pending.push(equal(k, lin)?);
+                self.pending.push(equal(sess, k, lin)?);
                 k
             }
             Value::B(f) => {
                 let f = self.shared_formula(sess, f);
                 let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
                 self.pending
-                    .push(implies(f.clone(), equal(k, LinearExpr::constant(1))?));
+                    .push(implies(f.clone(), equal(sess, k, LinearExpr::constant(1))?));
                 self.pending
-                    .push(implies(not(f), equal(k, LinearExpr::constant(0))?));
+                    .push(implies(not(f), equal(sess, k, LinearExpr::constant(0))?));
                 k
             }
         })
@@ -615,10 +635,10 @@ impl<'a> Lowering<'a> {
         &mut self,
         sess: &mut SmtSession,
         c: &Formula,
-        equalities: impl FnOnce(u32) -> Result<(Formula, Formula), Refusal>,
+        equalities: impl FnOnce(u32, &mut SmtSession) -> Result<(Formula, Formula), Refusal>,
     ) -> Result<u32, Refusal> {
         let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
-        let (then, other) = equalities(k)?;
+        let (then, other) = equalities(k, sess)?;
         self.pending.push(implies(c.clone(), then));
         self.pending.push(implies(not(c.clone()), other));
         Ok(k)
@@ -745,8 +765,10 @@ impl<'a> Lowering<'a> {
                         })
                     }
                     (Value::I(t), Value::I(e)) if !self.simplify => Value::I(LinearExpr::term(
-                        self.ite_term(sess, &c, |k| Ok((equal(k, t)?, equal(k, e)?)))
-                            .map_err(at)?,
+                        self.ite_term(sess, &c, |k, sess| {
+                            Ok((equal(sess, k, t)?, equal(sess, k, e)?))
+                        })
+                        .map_err(at)?,
                         1,
                     )),
                     (Value::I(t), Value::I(e)) => {
@@ -760,7 +782,9 @@ impl<'a> Lowering<'a> {
                                 // definitions read them in place.
                                 let (c, t, e) = &key;
                                 let k = self
-                                    .ite_term(sess, c, |k| Ok((equal_to(k, t)?, equal_to(k, e)?)))
+                                    .ite_term(sess, c, |k, sess| {
+                                        Ok((equal_to(sess, k, t)?, equal_to(sess, k, e)?))
+                                    })
                                     .map_err(at)?;
                                 sess.ite_ids.insert(key, k);
                                 k
@@ -807,7 +831,7 @@ impl<'a> Lowering<'a> {
                         sess.census.int_equality(&ls);
                         for w in ls.windows(2) {
                             items.push(
-                                build_comparison("=", w[0].clone(), w[1].clone(), fold)
+                                build_comparison(sess, Op::Eq, w[0].clone(), w[1].clone(), fold)
                                     .map_err(at)?,
                             );
                         }
@@ -821,7 +845,8 @@ impl<'a> Lowering<'a> {
                             for j in i + 1..n {
                                 items.push(
                                     build_comparison(
-                                        "distinct",
+                                        sess,
+                                        Op::Distinct,
                                         ls[i].clone(),
                                         ls[j].clone(),
                                         fold,
@@ -834,12 +859,15 @@ impl<'a> Lowering<'a> {
                     Value::B(conj(items))
                 }
             }
-            Op::Cmp(cmp) => {
-                arity(n >= 2, cmp)?;
+            Op::Le | Op::Lt | Op::Ge | Op::Gt => {
+                if n < 2 {
+                    let sym = self.symbol(&mut sess.syms, self.node(node).data)?;
+                    return Err(at(Refusal::Arity(sess.syms.name(sym).into())));
+                }
                 let ls = ints(args)?;
                 let items = ls
                     .windows(2)
-                    .map(|w| build_comparison(cmp, w[0].clone(), w[1].clone(), fold))
+                    .map(|w| build_comparison(sess, op, w[0].clone(), w[1].clone(), fold))
                     .collect::<Result<_, _>>()
                     .map_err(at)?;
                 Value::B(conj(items))
@@ -849,7 +877,7 @@ impl<'a> Lowering<'a> {
                 for l in ints(args)? {
                     acc.add_assign(&l).map_err(at)?;
                 }
-                Value::I(acc)
+                sess.wide_integer(acc)
             }
             Op::Sub => {
                 arity(n >= 1, "-")?;
@@ -862,7 +890,7 @@ impl<'a> Lowering<'a> {
                     l.negate().map_err(at)?;
                     acc.add_assign(&l).map_err(at)?;
                 }
-                Value::I(acc)
+                sess.wide_integer(acc)
             }
             Op::Mul => {
                 arity(n >= 2, "*")?;
@@ -875,11 +903,19 @@ impl<'a> Lowering<'a> {
                         acc = l;
                     } else if l.coeffs.is_empty() {
                         acc.scale(l.constant).map_err(at)?;
+                    } else if let Some(n) = sess.wide_value(&acc) {
+                        acc = sess
+                            .wide_scale(&l.coeffs, BigInt::from(l.constant), n)
+                            .map_err(at)?;
+                    } else if let Some(n) = sess.wide_value(&l) {
+                        acc = sess
+                            .wide_scale(&acc.coeffs, BigInt::from(acc.constant), n)
+                            .map_err(at)?;
                     } else {
                         return Err(at(Refusal::Nonlinear));
                     }
                 }
-                Value::I(acc)
+                sess.wide_integer(acc)
             }
             Op::Func(sym, ar, sort, slot) => {
                 arity(ar as usize == n, sess.syms.name(sym))?;
@@ -942,7 +978,7 @@ impl<'a> Lowering<'a> {
             Op::Not | Op::And | Op::Or => 1 + deepest,
             Op::Implies => implies_depth,
             Op::Ite if bool_result => 3 + deepest.max(1),
-            Op::Eq | Op::Distinct | Op::Cmp(_) if bool_result => 4,
+            Op::Eq | Op::Distinct | Op::Le | Op::Lt | Op::Ge | Op::Gt if bool_result => 4,
             Op::Func(..) if bool_result => 1,
             _ => 0,
         };
@@ -992,10 +1028,10 @@ fn op(syms: &Symbols, sym: u32) -> Result<Op, Refusal> {
         "ite" => Op::Ite,
         "=" => Op::Eq,
         "distinct" => Op::Distinct,
-        "<=" => Op::Cmp("<="),
-        "<" => Op::Cmp("<"),
-        ">=" => Op::Cmp(">="),
-        ">" => Op::Cmp(">"),
+        "<=" => Op::Le,
+        "<" => Op::Lt,
+        ">=" => Op::Ge,
+        ">" => Op::Gt,
         "+" => Op::Add,
         "-" => Op::Sub,
         "*" => Op::Mul,
@@ -1100,21 +1136,21 @@ fn conj(mut items: Vec<Formula>) -> Formula {
 }
 
 /// The formula `k = lin`, read from `lin` without copying it.
-fn equal_to(k: u32, lin: &LinearExpr) -> Result<Formula, Refusal> {
+fn equal_to(sess: &mut SmtSession, k: u32, lin: &LinearExpr) -> Result<Formula, Refusal> {
     let mut diff = LinearExpr::term(k, 1);
     diff.sub_assign(lin)?;
-    build_comparison("=", diff, LinearExpr::default(), false)
+    build_comparison(sess, Op::Eq, diff, LinearExpr::default(), false)
 }
 
 /// The formula `k = lin`.
-fn equal(k: u32, lin: LinearExpr) -> Result<Formula, Refusal> {
-    build_comparison("=", LinearExpr::term(k, 1), lin, false)
+fn equal(sess: &mut SmtSession, k: u32, lin: LinearExpr) -> Result<Formula, Refusal> {
+    build_comparison(sess, Op::Eq, LinearExpr::term(k, 1), lin, false)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct LinearExpr {
-    coeffs: BTreeMap<u32, i64>,
-    constant: i64,
+    pub(super) coeffs: BTreeMap<u32, i64>,
+    pub(super) constant: i64,
 }
 
 impl LinearExpr {
@@ -1155,7 +1191,7 @@ impl LinearExpr {
     }
     // Every operation is checked: a value outside `i64` is refused, never
     // wrapped.
-    fn add_assign(&mut self, other: &Self) -> Result<(), Refusal> {
+    pub(super) fn add_assign(&mut self, other: &Self) -> Result<(), Refusal> {
         self.constant = checked(self.constant.checked_add(other.constant))?;
         for (&t, &c) in &other.coeffs {
             let e = self.coeffs.entry(t).or_insert(0);
@@ -1169,7 +1205,7 @@ impl LinearExpr {
     /// would: both fail when a coefficient or the constant of `other` is
     /// `i64::MIN`, or when the term's own coefficient in `other` is
     /// `i64::MIN + 1`.
-    fn sub_assign(&mut self, other: &Self) -> Result<(), Refusal> {
+    pub(super) fn sub_assign(&mut self, other: &Self) -> Result<(), Refusal> {
         self.constant = checked(self.constant.checked_sub(other.constant))?;
         for (&t, &c) in &other.coeffs {
             let e = self.coeffs.entry(t).or_insert(0);
@@ -1199,7 +1235,7 @@ fn checked(v: Option<i64>) -> Result<i64, Refusal> {
     v.ok_or(Refusal::Overflow)
 }
 
-fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
+pub(super) fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
     let pairs: Vec<(u32, i64)> = coeffs
         .iter()
         .filter(|&(_, &c)| c != 0)
@@ -1246,11 +1282,15 @@ fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
 /// The formula `lhs op rhs`. With `fold`, a comparison whose sides differ by
 /// a constant is that constant comparison's value, `True` or `False`.
 fn build_comparison(
-    op: &str,
+    sess: &mut SmtSession,
+    op: Op,
     mut lhs: LinearExpr,
-    rhs: LinearExpr,
+    mut rhs: LinearExpr,
     fold: bool,
 ) -> Result<Formula, Refusal> {
+    if sess.needs_wide_operands() {
+        sess.wide_operands(&mut lhs, &mut rhs, fold)?;
+    }
     let mut neg_rhs = rhs;
     neg_rhs.negate()?;
     lhs.add_assign(&neg_rhs)?;
@@ -1258,12 +1298,12 @@ fn build_comparison(
         // `lhs op rhs` is `c op 0` for the difference `c`.
         let c = lhs.constant;
         let holds = match op {
-            "<=" => c <= 0,
-            "<" => c < 0,
-            ">=" => c >= 0,
-            ">" => c > 0,
-            "=" => c == 0,
-            "distinct" => c != 0,
+            Op::Le => c <= 0,
+            Op::Lt => c < 0,
+            Op::Ge => c >= 0,
+            Op::Gt => c > 0,
+            Op::Eq => c == 0,
+            Op::Distinct => c != 0,
             _ => unreachable!("comparison operators are fixed by `op`"),
         };
         return Ok(if holds { Formula::True } else { Formula::False });
@@ -1277,12 +1317,13 @@ fn build_comparison(
     let neg_bound = || checked(bound.checked_neg());
     let neg_below = || checked(bound.checked_neg().and_then(|b| b.checked_sub(1)));
 
+    let mut le = |coeffs: &BTreeMap<u32, i64>, bound| sess.wide_le(coeffs, bound);
     Ok(match op {
-        "<=" => make_le(&lhs.coeffs, bound),
-        "<" => make_le(&lhs.coeffs, below()?),
-        ">=" => make_le(&neg_coeffs, neg_bound()?),
-        ">" => make_le(&neg_coeffs, neg_below()?),
-        "=" | "distinct" => {
+        Op::Le => le(&lhs.coeffs, bound)?,
+        Op::Lt => le(&lhs.coeffs, below()?)?,
+        Op::Ge => le(&neg_coeffs, neg_bound()?)?,
+        Op::Gt => le(&neg_coeffs, neg_below()?)?,
+        Op::Eq | Op::Distinct => {
             let pairs: Vec<(u32, i64)> = lhs
                 .coeffs
                 .iter()
@@ -1293,7 +1334,7 @@ fn build_comparison(
                 match pairs.as_slice() {
                     [(u, 1), (v, -1)] | [(v, -1), (u, 1)] => {
                         return Ok(Formula::Atom {
-                            atom: if op == "=" {
+                            atom: if matches!(op, Op::Eq) {
                                 Atom::Eq { lhs: *u, rhs: *v }
                             } else {
                                 Atom::Neq { lhs: *u, rhs: *v }
@@ -1302,7 +1343,7 @@ fn build_comparison(
                     }
                     [(u, 1)] | [(u, -1)] => {
                         return Ok(Formula::Atom {
-                            atom: if op == "=" {
+                            atom: if matches!(op, Op::Eq) {
                                 Atom::Eq { lhs: *u, rhs: 0 }
                             } else {
                                 Atom::Neq { lhs: *u, rhs: 0 }
@@ -1312,19 +1353,13 @@ fn build_comparison(
                     _ => {}
                 }
             }
-            if op == "=" {
+            if matches!(op, Op::Eq) {
                 Formula::And {
-                    items: vec![
-                        make_le(&lhs.coeffs, bound),
-                        make_le(&neg_coeffs, neg_bound()?),
-                    ],
+                    items: vec![le(&lhs.coeffs, bound)?, le(&neg_coeffs, neg_bound()?)?],
                 }
             } else {
                 Formula::Or {
-                    items: vec![
-                        make_le(&lhs.coeffs, below()?),
-                        make_le(&neg_coeffs, neg_below()?),
-                    ],
+                    items: vec![le(&lhs.coeffs, below()?)?, le(&neg_coeffs, neg_below()?)?],
                 }
             }
         }

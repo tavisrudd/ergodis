@@ -65,8 +65,8 @@ specialized compiled controls have separate measurements from native Z3.
 On the SMT-LIB `QF_UFLIA` set, Z3 4.16.0 with proofs on is faster on more
 `wisas` files (56 of 107, ratio 0.83x). Hash and EufLaArithmetic, where Z3 was
 faster on most files in the full run, are now Ergodis wins on every file in
-interim figures. Ergodis refuses all 76 Certora files before search because
-their integer literals exceed 64 bits (Z3 with proofs decides 24), does not
+interim figures. Ergodis decides none of the 76 Certora files, whose integer
+literals exceed 64 bits (Z3 with proofs decides 24), does not
 finish two `wisas` files that Z3 decides within the 10 s limit, and reaches
 2,042 MiB peak resident memory on its worst `wisas` file (median 4.5 MiB).
 See [the SMT-LIB comparison](#smt-lib-qf_uflia-against-z3).
@@ -1391,9 +1391,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs34/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs34/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs34/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs35/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs35/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs35/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1632,7 +1632,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs34/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.1.0-docs35/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 
@@ -2796,8 +2796,10 @@ decide, Ergodis is **5.41x faster** overall by geometric mean (median
 1.03 ms versus 4.26 ms) and wins head-to-head on **508 versus 93** files
 (5 ties). Ergodis is substantially faster on Hash (21.20x), TwoSquares
 (10.01x), EufLaArithmetic (8.19x) and Wisa (3.45x), and near parity on
-`wisas` (0.83x). It refuses all 76 Certora files before search because they contain
-integer literals wider than 64 bits; Z3 with proofs decides 24 of them.
+`wisas` (0.83x). In the recorded run it refused all 76 Certora files before
+search because they contain integer literals wider than 64 bits; Z3 with
+proofs decides 24 of them. Ergodis now lowers those literals exactly but does
+not yet decide any Certora file, so the figures below are unchanged.
 
 ### Results by family
 
@@ -2832,9 +2834,9 @@ including two that Ergodis does not finish within the 10 s limit; a third
 and on 2 of 21 TwoSquares files. In the full run, before the Hash and
 EufLaArithmetic routes, Z3 with proofs on was also faster on 127 of 198 Hash
 files (ratio 0.89x) and 31 of 33 EufLaArithmetic files (ratio 0.09x); in the
-interim figures Ergodis is faster on every file of both families. Ergodis
-refuses all 76 Certora files before search; Z3 with proofs decides 24 and
-times out on 52 within 10 s.
+interim figures Ergodis is faster on every file of both families. In the
+recorded run Ergodis refused all 76 Certora files before search; Z3 with
+proofs decides 24 and times out on 52 within 10 s.
 
 Peak resident set size (RSS) across all 1,977 rounds, with the interim
 Ergodis rounds: Ergodis median 4.5 MiB (4,576 KiB), maximum 2,041.6 MiB on

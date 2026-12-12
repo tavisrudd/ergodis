@@ -127,11 +127,15 @@ about 155 KiB gzipped to the WASM bundle):
   `push`/`pop`, `check-sat`, `get-model`, and `:global-declarations`). It lowers
   `let`, `ite`, Boolean terms (including as function arguments), n-ary
   `distinct`, chained comparisons, and nested `and`/`or`; `define-fun` and
-  declarations follow `push`/`pop` scoping. Integer literals and literal
-  arithmetic are checked for the signed 64-bit range. Unsupported or over-limit
-  input is refused with a typed reason code rather than answered: undeclared
-  symbols, `div`/`mod`/`abs`, nonlinear products, 64-bit overflow, capacity and
-  nesting limits, and the deadline.
+  declarations follow `push`/`pop` scoping. Wide integer literals lower to
+  exact radix chains over auxiliary terms; large atom bounds and coefficient
+  sums use the same encoding. Checked expression arithmetic can still return
+  `integer-overflow`. Refutations
+  use the existing certificate format. `Refusal::WideModel` (`wide-model`)
+  means the solver found a satisfying assignment that the signed 64-bit
+  model format cannot represent. Unsupported and over-limit inputs return
+  typed refusal codes, including undeclared symbols, `div`/`mod`/`abs`,
+  nonlinear products, capacity and nesting limits, and the deadline.
 - **CDCL(T) search:** `check_vc_cdcl` runs a conflict-driven clause-learning
   Boolean core with two watched literals, 1-UIP clause learning, decisions
   from an activity heap (VSIDS-style) with saved phases, and Luby restarts.
@@ -268,11 +272,14 @@ See [Browser / WebAssembly guide](../wasm/README.md),
   exposed in the core WASM Datalog module (bounded scoped negation is under
   active development in `ergodis-rel-frontend` / `ergodis-rel-driver`).
 - **Scoped SMT-LIB 2 (`QF_UFLIA` only):** `ergodis smt` and WASM `runSmtLib`
-  support incremental `QF_UFLIA` scripts and refuse, with a reason code,
-  anything outside that fragment or beyond 64-bit integers, including
-  `div`/`mod`/`abs`. On the standard `QF_UFLIA` benchmark set Z3 decides 26
-  files that Ergodis does not, most of them with integers beyond 64 bits.
-  Pair with Z3 when you need those, or arrays, bitvectors, strings, nonlinear
-  arithmetic, or quantifiers.
+  support incremental `QF_UFLIA` scripts and return a reason code for
+  unsupported operations such as `div`/`mod`/`abs`. The wide integer route
+  runs on a single search thread and refuses explicit race requests with
+  `wide-threads`; `--threads` permission still uses that single search.
+  Z3 decides files of the standard `QF_UFLIA` benchmark set that Ergodis does
+  not, mostly in its Certora family, where integers exceed 64 bits. Wide
+  literals now lower through exact chains, but Ergodis does not yet decide
+  those files. Pair with Z3 when you need those results or wider model values,
+  arrays, bitvectors, strings, nonlinear arithmetic, or quantifiers.
 - **License and toolchain:** Public core is `AGPL-3.0` (commercial licensing
   available) and pins Rust `1.95.0` via `rust-toolchain.toml` and `nix/`.

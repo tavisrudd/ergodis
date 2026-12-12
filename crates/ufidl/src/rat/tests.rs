@@ -49,6 +49,66 @@ fn big_cmp_int_agrees_with_the_cross_product_and_does_not_allocate() {
 }
 
 #[test]
+fn canonical_equal_denominators_and_mixed_integers_compare_without_allocating() {
+    let wide = BigInt::from(1u8) << 96u32;
+    let mut integers: Vec<_> = [i64::MIN, -1, 0, 1, i64::MAX]
+        .into_iter()
+        .map(ExactRat::from_i64)
+        .collect();
+    for n in [
+        BigInt::from(i64::MIN) - 1u8,
+        BigInt::from(i64::MAX) + 1u8,
+        -wide.clone(),
+        wide.clone(),
+    ] {
+        integers.push(ExactRat::from_big(n, BigInt::one()));
+    }
+    let fractions: Vec<_> = [-3, -1, 1, 3]
+        .into_iter()
+        .map(|n| ExactRat::from_big(BigInt::from(n), wide.clone()))
+        .collect();
+    let thirds = vec![
+        ExactRat::from_ratio_i128(-1, 3),
+        ExactRat::from_ratio_i128(1, 3),
+        ExactRat::from_big(-(&wide + 1u8), BigInt::from(3)),
+        ExactRat::from_big(&wide + 1u8, BigInt::from(3)),
+    ];
+    let mut cases = Vec::new();
+    for group in [&integers, &fractions, &thirds] {
+        for a in group {
+            for b in group {
+                let (an, ad) = a.as_big_pair();
+                let (bn, bd) = b.as_big_pair();
+                cases.push((a, b, (an * bd).cmp(&(bn * ad))));
+            }
+        }
+    }
+    for &(a, b, expected) in &cases {
+        assert_eq!(a.cmp(b), expected, "{a:?} vs {b:?}");
+    }
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for _ in 0..10 {
+            for &(a, b, _) in &cases {
+                std::hint::black_box(a.cmp(b));
+            }
+        }
+    });
+    assert_eq!(events, ergodis_test_alloc::AllocationEvents::default());
+
+    // Unequal denominators still use the general rational ordering.
+    let half = ExactRat::from_ratio_i128(1, 2);
+    for a in &integers {
+        for b in fractions.iter().chain([&half]) {
+            let (an, ad) = a.as_big_pair();
+            let (bn, bd) = b.as_big_pair();
+            let expected = (an * bd).cmp(&(bn * ad));
+            assert_eq!(a.cmp(b), expected, "{a:?} vs {b:?}");
+            assert_eq!(b.cmp(a), expected.reverse(), "{b:?} vs {a:?}");
+        }
+    }
+}
+
+#[test]
 fn integer_conversion_and_the_i64_path_agree_with_the_operators() {
     let mut rng = XorShift(0x51a1_1e57_0000_0001);
     let edges = [

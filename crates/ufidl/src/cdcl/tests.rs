@@ -708,12 +708,13 @@ fn complete_checks_do_not_allocate_after_setup() {
         .expect("bounds are feasible");
     let mut euf = Euf::new(&vc, &table, CongruenceMode::Complete);
     let mut check = |table: &mut AtomTable, theory: &mut Tableau, stats: &mut CheckStats| {
-        let r = check_theory_conjunction(
+        let r = check_theory_conjunction::<false>(
             &vc,
             &assigns,
             table,
             theory,
             &mut euf,
+            &mut Vec::new(),
             SolveLimits::default(),
             stats,
         );
@@ -1820,4 +1821,66 @@ fn a_set_cancel_flag_stops_the_search_like_a_passed_deadline() {
     // stride of learned clauses, long before the search ends.
     assert!(stats.branches_explored < full.branches_explored / 4);
     assert_eq!(run(Some(&Control::new(None))), whole);
+}
+
+#[test]
+fn wide_value_numbering_is_canonical_and_allocation_free() {
+    // A chain of doublings makes integral values wider than i64 while each
+    // asserted coefficient and bound remains small.
+    let n = 69u32;
+    let mut table = AtomTable::new();
+    let mut trail = Vec::new();
+    trail.push(table.intern(Atom::DiffLe {
+        lhs: 1,
+        rhs: 0,
+        bound: 1,
+    }));
+    trail.push(table.intern(Atom::DiffLe {
+        lhs: 0,
+        rhs: 1,
+        bound: -1,
+    }));
+    for i in 2..n - 2 {
+        let factor = if i == n - 3 { 1 } else { 2 };
+        let terms = vec![(i - 1, -factor), (i, 1)];
+        let le = Atom::LinearLe { terms, bound: 0 };
+        let ge = Atom::LinearLe {
+            terms: vec![(i - 1, factor), (i, -1)],
+            bound: 0,
+        };
+        trail.push(table.intern(le));
+        trail.push(table.intern(ge));
+    }
+    // Two additional terms equal the negative of the largest value.
+    for i in n - 2..n {
+        trail.push(table.intern(Atom::LinearLe {
+            terms: vec![(n - 3, 1), (i, 1)],
+            bound: 0,
+        }));
+        trail.push(table.intern(Atom::LinearLe {
+            terms: vec![(n - 3, -1), (i, -1)],
+            bound: 0,
+        }));
+    }
+    let mut theory = Tableau::new(n as usize, &table).expect("tableau");
+    theory.sync(&trail, usize::MAX).expect("bounds");
+    theory.check(&mut 0, u32::MAX).expect("feasible");
+    for term in [n - 3, n - 2, n - 1] {
+        assert!(theory.value(term).is_integer());
+        assert!(theory.value(term).to_i64_exact().is_none());
+    }
+    let mut order = Vec::with_capacity(n as usize);
+    let mut values = vec![0; n as usize];
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for _ in 0..10 {
+            number_values(&theory, &mut order, &mut values);
+        }
+    });
+    assert_eq!(events, ergodis_test_alloc::AllocationEvents::default());
+    assert!(values[..(n - 3) as usize]
+        .windows(2)
+        .all(|pair| pair[0] < pair[1]));
+    assert_eq!(values[n as usize - 4], values[n as usize - 3]);
+    assert_eq!(values[n as usize - 2], values[n as usize - 1]);
+    assert!(values[n as usize - 2] < values[0]);
 }

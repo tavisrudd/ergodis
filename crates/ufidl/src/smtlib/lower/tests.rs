@@ -380,6 +380,25 @@ fn nary_distinct_and_chained_comparisons() {
 }
 
 #[test]
+fn comparison_arity_names_the_operator_after_evaluating_arguments() {
+    for op in ["<", "<=", ">", ">="] {
+        for (arg, reason) in [
+            ("v", Refusal::Arity(op.into())),
+            ("(+ true)", Refusal::SortMismatch("integer argument")),
+        ] {
+            let comparison = format!("({op} {arg})");
+            for script in [
+                format!("(declare-const v Int) (assert {comparison})"),
+                format!("(define-fun cmp ((v Int)) Bool {comparison}) (assert (cmp 0))",),
+            ] {
+                let err = SmtSession::default().run_script(&script).unwrap_err();
+                assert_eq!(err.reason, reason, "{script}");
+            }
+        }
+    }
+}
+
+#[test]
 fn deep_let_chains_lower_without_recursion() {
     let depth = 50_000;
     let mut s = String::from("(declare-const x Int) (assert ");
@@ -415,7 +434,8 @@ fn integer_arithmetic_beyond_64_bits_is_refused_not_wrapped() {
         format!("(= x (+ {max} 1))"),
         format!("(= x (- (- {max}) 2))"),
         format!("(= x (* (+ x 2) {max}))"),
-        format!("(< (- 0 {max} 1) x)"),
+        format!("(< (+ x (- 0 {max} 1)) 0)"),
+        format!("(< (* (- 0 {max} 1) x) 0)"),
     ] {
         let e = SmtSession::default()
             .run_script(&format!("{x} (assert {body}) (check-sat)"))
@@ -431,6 +451,288 @@ fn integer_arithmetic_beyond_64_bits_is_refused_not_wrapped() {
         .run_script(&format!("{x} (assert (let ((v0 (+ x 1))) {body}))"))
         .expect_err("doubling chain");
     assert_eq!(e.reason, Refusal::Overflow);
+}
+
+#[test]
+fn dense_wide_literals_extend_one_radix_chain() {
+    use num_bigint::BigInt;
+
+    let mut session = SmtSession::default();
+    session.run_script("(declare-const x Int)").unwrap();
+    let mut previous_digits = 0;
+    for bits in [512usize, 1_024, 2_048] {
+        let dense = (BigInt::from(1u8) << bits) - 1u8;
+        let digits = bits / u32::BITS as usize;
+        let terms = session.terms.len();
+        let definitions = session.definitions.len();
+        let script = format!("(assert (= x {dense}))");
+        session.run_script(&script).expect("lowers a dense literal");
+        // One term per newly needed radix digit and one for the literal.
+        let added = digits - previous_digits + 1;
+        assert_eq!(session.terms.len() - terms, added, "{bits} bits");
+        assert_eq!(
+            session.definitions.len() - definitions,
+            added,
+            "{bits} bits"
+        );
+
+        let counts = (session.terms.len(), session.definitions.len());
+        session.run_script(&script).expect("reuses the literal");
+        assert_eq!((session.terms.len(), session.definitions.len()), counts);
+        previous_digits = digits;
+    }
+}
+
+#[test]
+fn equivalent_wide_constants_share_application_arguments_and_fold() {
+    use crate::contract::MAX_BOUND_ABS;
+
+    let wide = super::super::tests::WIDE_TEST_VALUE;
+    for (value, equality_first) in [
+        (wide, false),
+        (MAX_BOUND_ABS as u128 + 1, false),
+        (MAX_BOUND_ABS as u128 + 1, true),
+    ] {
+        check_wide_constant_sharing(value, equality_first);
+    }
+}
+
+fn check_wide_constant_sharing(wide: u128, equality_first: bool) {
+    let equality = format!("(assert (= x {wide}))");
+    let applications = format!("(assert (= (f {wide}) (f (+ {} 1))))", wide - 1);
+    let (first, second) = if equality_first {
+        (equality, applications)
+    } else {
+        (applications, equality)
+    };
+    let script = format!(
+        "(declare-const x Int) (declare-fun f (Int) Int)
+         {first} {second}
+         (assert (<= x {wide}))
+         (assert (distinct {wide} (+ {} 1))) (check-sat)",
+        wide - 1,
+    );
+    let mut session = SmtSession::default();
+    let out = session
+        .run_script_with(&script, &mut |check| {
+            assert_eq!(check.plan.class, "constant-false-conjunct");
+            let apps: Vec<_> = check
+                .vc
+                .terms
+                .iter()
+                .filter_map(|term| match term {
+                    crate::TermDef::App { func, args, .. } if func == "f" => Some(args),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(apps.len(), 1, "equal values use one application term");
+            let arg = apps[0][0];
+            assert!(check.vc.assumptions.iter().any(|formula| matches!(
+                formula,
+                Formula::Atom { atom: crate::Atom::Eq { lhs, rhs } }
+                    if [*lhs, *rhs].contains(&arg) && [*lhs, *rhs].contains(&1)
+            )));
+            assert!(check.vc.assumptions.iter().any(|formula| matches!(
+                formula,
+                Formula::Atom { atom: crate::Atom::DiffLe { lhs: 1, rhs, bound: 0 } }
+                    if *rhs == arg
+            )));
+            verify_result(check.vc, check.result.unwrap()).expect("certificate verifies");
+        })
+        .expect("wide constants lower");
+    assert_eq!(out, ["unsat"]);
+}
+
+#[test]
+fn arithmetic_from_small_operands_interns_a_large_function_argument() {
+    let half = crate::contract::MAX_BOUND_ABS / 2 + 1;
+    for expr in [
+        format!("(+ {half} {half})"),
+        format!("(- {half} (- {half}))"),
+        format!("(* {half} 2)"),
+    ] {
+        let mut session = SmtSession::default();
+        session
+            .run_script(&format!(
+                "(declare-fun f (Int) Int) (assert (= (f {expr}) (f {expr})))",
+            ))
+            .expect("large arithmetic arguments lower");
+        assert!(session.is_wide());
+        assert_eq!(session.app_ids.len(), 1, "{expr}");
+    }
+}
+
+#[test]
+fn a_cached_large_operand_remains_possible_without_activating_the_wide_route() {
+    let half = crate::contract::MAX_BOUND_ABS / 2 + 1;
+    for (script, fails) in [
+        (
+            "(push 1) (assert (let ((unused (large 0))) true)) (pop 1)",
+            false,
+        ),
+        ("(assert (let ((unused (large 0))) (missing 0)))", true),
+    ] {
+        let mut session = SmtSession::default();
+        session
+            .run_script(&format!(
+                "(declare-fun f (Int) Int) (define-fun large ((v Int)) Int (+ {half} {half}))",
+            ))
+            .expect("defines a template without evaluating it");
+        assert!(!session.needs_wide_operands());
+        assert_eq!(session.run_script(script).is_err(), fails);
+        assert_eq!(session.template_values.len(), 1);
+        assert!(session.needs_wide_operands());
+        assert!(!session.is_wide());
+        assert!(session.definitions.is_empty());
+
+        session
+            .run_script("(assert (= (f (large 0)) (f (large 0))))")
+            .expect("uses the cached constant as a function argument");
+        assert_eq!(session.template_values.len(), 1);
+        assert_eq!(session.app_ids.len(), 1);
+        assert!(session.is_wide());
+    }
+}
+
+#[test]
+fn comparison_carries_only_out_of_range_bounds_and_coefficients() {
+    use crate::contract::{MAX_BOUND_ABS, MAX_COEFF_SUM};
+
+    for (assertion, carried) in [
+        (format!("(<= x {MAX_BOUND_ABS})"), false),
+        (format!("(>= x (- {MAX_BOUND_ABS}))"), false),
+        (format!("(> x {MAX_BOUND_ABS})"), true),
+        (format!("(< x (- {MAX_BOUND_ABS}))"), true),
+        (format!("(<= (+ (* {} x) y) 0)", MAX_COEFF_SUM - 1), false),
+        (format!("(<= (+ (* {MAX_COEFF_SUM} x) y) 0)"), true),
+    ] {
+        let mut session = SmtSession::default();
+        let out = session
+            .run_script_with(
+                &format!(
+                    "(declare-const x Int) (declare-const y Int)
+                     (assert {assertion}) (assert false) (check-sat)",
+                ),
+                &mut |check| {
+                    check.vc.validated_size().expect("atom obeys the contract");
+                },
+            )
+            .unwrap_or_else(|err| panic!("{assertion}: {err:?}"));
+        assert_eq!(out, ["unsat"]);
+        assert_eq!(!session.definitions.is_empty(), carried, "{assertion}");
+    }
+}
+
+#[test]
+fn a_carried_bound_keeps_only_its_used_constant_and_reuses_it() {
+    let limit = crate::contract::MAX_BOUND_ABS;
+    for comparison in [format!("(> x {limit})"), format!("(< x (- {limit}))")] {
+        let mut session = SmtSession::default();
+        session
+            .run_script("(declare-const x Int)")
+            .expect("declares the symbolic operand");
+        let before = (session.terms.len(), session.definitions.len());
+        let script = format!("(assert {comparison})");
+        session
+            .run_script(&script)
+            .expect("carries the strict bound");
+        let carried = (session.terms.len(), session.definitions.len());
+        // One unit, one radix power and the constant used by the inequality.
+        assert_eq!(carried, (before.0 + 3, before.1 + 3), "{comparison}");
+        session
+            .run_script("(push 1)")
+            .expect("opens a repeated assertion scope");
+        session
+            .run_script(&script)
+            .expect("reuses the carried bound");
+        session.run_script("(pop 1)").expect("closes the scope");
+        session.run_script(&script).expect("reuses after pop");
+        assert_eq!((session.terms.len(), session.definitions.len()), carried);
+    }
+}
+
+#[test]
+fn a_strict_comparison_at_the_half_bound_threshold_carries() {
+    let half = crate::contract::MAX_BOUND_ABS / 2;
+    let quarter = half / 2;
+    for (operand, carries) in [
+        ((half - 1).to_string(), false),
+        (format!("(+ {quarter} {quarter})"), true),
+        (format!("(- {quarter} (- {quarter}))"), true),
+        (format!("(* {quarter} 2)"), true),
+    ] {
+        let mut session = SmtSession::default();
+        session
+            .run_script(&format!(
+                "(declare-const x Int) (declare-const y Int)
+                 (define-fun offset () Int {operand})",
+            ))
+            .expect("defines the comparison offset");
+        assert_eq!(session.needs_wide_operands(), carries, "{operand}");
+        assert!(!session.is_wide(), "an offset alone creates no radix terms");
+
+        let out = session
+            .run_script_with(
+                "(assert (= x 0)) (assert (= y 0))
+                 (assert (< (+ x offset) (- y offset))) (check-sat)",
+                &mut |check| {
+                    check
+                        .vc
+                        .validated_size()
+                        .expect("comparison obeys the contract");
+                    verify_result(check.vc, check.result.unwrap()).expect("refutation verifies");
+                },
+            )
+            .expect("checks comparison");
+        assert_eq!(out, ["unsat"], "{operand}");
+        assert_eq!(session.is_wide(), carries, "{operand}");
+        assert_eq!(!session.definitions.is_empty(), carries, "{operand}");
+    }
+}
+
+#[test]
+fn a_coefficient_sum_of_two_to_the_sixty_four_is_carried() {
+    let coefficient = 1u64 << 61;
+    let mut script = String::new();
+    for i in 0..8 {
+        write!(script, "(declare-const x{i} Int) ").unwrap();
+    }
+    script.push_str("(assert (<= (+");
+    for i in 0..8 {
+        write!(script, " (* {coefficient} x{i})").unwrap();
+    }
+    script.push_str(") 0)) (assert false) (check-sat)");
+
+    let mut session = SmtSession::default();
+    let out = session
+        .run_script_with(&script, &mut |check| {
+            check
+                .vc
+                .validated_size()
+                .expect("carried row obeys the contract");
+        })
+        .expect("coefficient sum carries without wrapping");
+    assert_eq!(out, ["unsat"]);
+    assert!(session.is_wide());
+    assert!(!session.definitions.is_empty());
+}
+
+#[test]
+fn disabling_simplification_keeps_wide_templates_as_written() {
+    let mut session = SmtSession::new(SmtOptions {
+        simplify: false,
+        ..SmtOptions::default()
+    });
+    let wide = super::super::tests::WIDE_TEST_VALUE;
+    let out = session
+        .run_script(&format!(
+            "(define-fun same ((v Int)) Int v)
+             (assert (= (same {wide}) (same {wide}))) (assert false) (check-sat)",
+        ))
+        .expect("wide encoding works with simplification disabled");
+    assert_eq!(out, ["unsat"]);
+    assert!(session.template_values.is_empty());
+    assert!(!session.definitions.is_empty());
 }
 
 #[test]

@@ -34,7 +34,7 @@ pub enum Refusal {
     Nonlinear,
     /// An integer literal beyond the signed 64-bit range.
     LiteralRange,
-    /// Integer arithmetic on literals whose result leaves the signed 64-bit range.
+    /// Checked expression arithmetic outside the signed 64-bit range.
     Overflow,
     /// A Boolean where an integer is required, or the reverse; names the construct.
     SortMismatch(&'static str),
@@ -55,6 +55,10 @@ pub enum Refusal {
     Deadline,
     /// `get-model` without a preceding satisfiable `check-sat`.
     NoModel,
+    /// A consistent wide-route model cannot yet be represented by i64 values.
+    WideModel,
+    /// An explicit race was requested on the single-search wide route.
+    WideThreads,
     /// The assembled check exceeds a solver contract limit.
     SolverCapacity(UfidlError),
     /// The solver's certificate failed independent verification.
@@ -86,6 +90,8 @@ impl Refusal {
             Refusal::NodeCapacity(_) => "node-capacity",
             Refusal::Deadline => "deadline",
             Refusal::NoModel => "no-model",
+            Refusal::WideModel => "wide-model",
+            Refusal::WideThreads => "wide-threads",
             Refusal::SolverCapacity(_) => "solver-capacity",
             Refusal::CertificateRejected(_) => "certificate-rejected",
         }
@@ -116,6 +122,8 @@ impl fmt::Display for Refusal {
             Refusal::NodeCapacity(what) => write!(f, "{what} exceeds the formula node limit"),
             Refusal::Deadline => f.write_str("the deadline passed before the script was lowered"),
             Refusal::NoModel => f.write_str("get-model without a satisfiable check-sat"),
+            Refusal::WideModel => f.write_str("wide route needs a model value outside i64"),
+            Refusal::WideThreads => f.write_str("wide route does not support racing"),
             Refusal::SolverCapacity(e) => write!(f, "solver limit: {e}"),
             Refusal::CertificateRejected(e) => write!(f, "certificate rejected: {e}"),
         }

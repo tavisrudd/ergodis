@@ -134,8 +134,9 @@ on the same CPU beside Z3's recorded times, pending a full rerun.
 **Where Ergodis loses:**
 - **SMT-LIB `QF_UFLIA` gaps:** Z3 with proofs on is faster on more `wisas`
   files (56 of 107) and decides 2 `wisas` files where Ergodis times out;
-  Ergodis also refuses all 76 Certora files before search because their
-  integer literals exceed 64 bits (Z3 decides 24),
+  Ergodis decides none of the 76 Certora files, whose integer literals
+  exceed 64 bits (Z3 decides 24; the recorded run refused them before
+  search, and Ergodis now lowers them but does not yet decide them),
   leaving overall PAR-2 at 2.427 s (interim) vs. Z3's 1.758 s, and reaches
   2.0 GiB peak RSS on its worst `wisas` file (median 4.5 MiB vs. Z3's
   27.5 MiB).

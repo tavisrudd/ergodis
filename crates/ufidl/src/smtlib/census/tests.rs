@@ -29,10 +29,10 @@ fn a_failed_command_leaves_no_trace_in_the_census() {
     sess.run_script("(declare-fun g (Int) Int) (declare-const x Int) (assert (= (g 0) 1))")
         .expect("lowers");
     let before = sess.census.signature();
-    // The refused literal comes after a table entry, an application of
-    // constants and a Boolean `ite` in the same assertion.
+    // The undeclared function comes after a table entry, an application of
+    // constants, a Boolean `ite` and a wide literal in the same assertion.
     let failed = "(assert (and (= (g 1) 0) (ite (< x 1) (< x 2) (< x 3)) \
-                  (<= x 100000000000000000000)))";
+                  (<= x 100000000000000000000) (missing x)))";
     assert!(sess.run_script(failed).is_err());
     assert_eq!(sess.census.signature(), before);
     // A declaration that fails leaves no table slot.

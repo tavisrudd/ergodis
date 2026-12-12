@@ -171,8 +171,11 @@ assertions; an uninterpreted sort is represented by the integers. Each
 `check-sat` asks whether the assertions in scope imply `false`, so a valid VC
 is an `unsat` answer and a counterexample is a `sat` model. Input outside the
 fragment is refused with a typed reason instead of answered: `div`, `mod`,
-`abs`, products of two non-constant terms, literals or literal arithmetic
-beyond 64 bits, undeclared symbols and sort errors. The limits of a
+`abs`, products of two non-constant terms, checked expression arithmetic
+beyond 64 bits, undeclared symbols and sort errors. Integer literals wider
+than 64 bits are lowered exactly through auxiliary terms; a satisfying
+assignment that needs a model value beyond 64 bits is refused with
+`wide-model`. The limits of a
 `RefinementVc`, such as a constant's magnitude of at most 10^12 and at most
 16 function arguments, are enforced when `check-sat` builds the VC, so input
 beyond them is refused there.

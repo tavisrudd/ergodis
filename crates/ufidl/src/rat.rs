@@ -319,6 +319,24 @@ impl Ord for ExactRat {
                 let rhs = i128::from(*n2) * i128::from(*d1);
                 lhs.cmp(&rhs)
             }
+            (Repr::Big { num: n1, den: d1 }, Repr::Big { num: n2, den: d2 })
+                if d1.cmp(d2).is_eq() =>
+            {
+                n1.cmp(n2)
+            }
+            (Repr::Big { num, den }, Repr::Small { den: small, .. })
+            | (Repr::Small { den: small, .. }, Repr::Big { num, den })
+                if den.to_u64() == Some(*small) =>
+            {
+                // Equal denominators fit Small, so only a numerator outside
+                // i64 can make the canonical representation Big.
+                let order = num.sign().cmp(&num_bigint::Sign::NoSign);
+                if matches!(&self.0, Repr::Small { .. }) {
+                    order.reverse()
+                } else {
+                    order
+                }
+            }
             _ => {
                 let (n1, d1) = self.as_big_pair();
                 let (n2, d2) = other.as_big_pair();

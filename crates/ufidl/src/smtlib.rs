@@ -8,7 +8,8 @@
 //! table.
 
 use crate::cdcl::{
-    check_vc_cdcl_portfolio, check_vc_cdcl_race, check_vc_cdcl_with, CdclOptions, RaceReport,
+    check_vc_cdcl_portfolio, check_vc_cdcl_race, check_vc_cdcl_wide, check_vc_cdcl_with,
+    CdclOptions, RaceReport, WideError,
 };
 use crate::contract::{
     Atom, CheckResult, CheckStats, Formula, FormulaSize, ModelCertificate, RefinementVc, TermDef,
@@ -31,6 +32,7 @@ mod distinct;
 mod finite;
 mod lower;
 mod plan;
+mod wide;
 // Public for the reader benchmark example only; not a stable interface.
 #[doc(hidden)]
 pub mod reader;
@@ -58,6 +60,7 @@ pub struct SmtSession {
     /// with a literal false item becomes `False`. Failed commands keep pending
     /// proxy definitions, like `ite` definitions, so cached proxies stay defined.
     template_values: HashMap<TemplateKey, (Value, u32)>,
+    wide: wide::Wide,
     syms: Symbols,
     templates: Templates,
     /// Definitions of the fresh terms lowering introduces. Each defines a new
@@ -297,12 +300,12 @@ pub struct SmtTimes {
 /// a `sat` or `unsat` answer, or returns `None` when certificates are not
 /// checked.
 fn settle(
-    res: Result<CheckResult, UfidlError>,
+    res: Result<CheckResult, Refusal>,
     verify: impl FnOnce(&CheckResult) -> Option<Result<Verdict, UfidlError>>,
 ) -> (Result<SmtAnswer, Refusal>, Option<CheckResult>) {
     let res = match res {
         Ok(res) => res,
-        Err(e) => return (Err(Refusal::SolverCapacity(e)), None),
+        Err(e) => return (Err(e), None),
     };
     let answer = match res {
         // `assertions => False` is valid, so `assertions` is UNSAT.
@@ -413,6 +416,7 @@ impl SmtSession {
             app_ids: BTreeMap::new(),
             ite_ids: HashMap::new(),
             template_values: HashMap::new(),
+            wide: wide::Wide::default(),
             syms: Symbols::new(),
             templates: Templates::default(),
             definitions: Vec::new(),
@@ -806,9 +810,34 @@ impl SmtSession {
             // Checking satisfiability of `assertions` is checking `assertions => False`.
             goal: Formula::False,
         };
-        let sig = self.census.signature();
+        let mut sig = self.census.signature();
+        if self.is_wide() {
+            sig.0 |= census::bit::WIDE;
+        }
         let class = plan::class(sig);
-        let (res, race, outcome) = self.decide(&vc, plan::route(class, &options));
+        let (res, race, outcome) = if self.is_wide() {
+            let (res, outcome) = if options.race {
+                (Err(Refusal::WideThreads), SmtRouteOutcome::Search)
+            } else {
+                match self.limits(&vc, 1) {
+                    Ok((limits, _)) => (
+                        check_vc_cdcl_wide(&vc, limits, options.search).map_err(|e| match e {
+                            WideError::Model => {
+                                self.last_model = None;
+                                Refusal::WideModel
+                            }
+                            WideError::Capacity(e) => Refusal::SolverCapacity(e),
+                        }),
+                        SmtRouteOutcome::Search,
+                    ),
+                    Err(e) => (Err(Refusal::SolverCapacity(e)), SmtRouteOutcome::OverBudget),
+                }
+            };
+            (res, None, outcome)
+        } else {
+            let (res, race, outcome) = self.decide(&vc, plan::route(class, &options));
+            (res.map_err(Refusal::SolverCapacity), race, outcome)
+        };
         let mut times = SmtTimes {
             solve_ns: elapsed_ns(start),
             check_ns: 0,
@@ -835,8 +864,8 @@ impl SmtSession {
                 outcome,
             },
         });
-        // A check refused before the solver answered keeps the previous
-        // model; an answered check replaces or clears it.
+        // A refusal before a solver answer keeps the previous model; an
+        // answered check replaces or clears it. Wide models clear it above.
         if let Some(res) = &res {
             self.last_model = match (&answer, res) {
                 (Ok(SmtAnswer::Sat), CheckResult::Invalid { model, .. }) => Some(model.clone()),

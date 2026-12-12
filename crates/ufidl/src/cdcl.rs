@@ -620,6 +620,19 @@ pub fn check_vc_cdcl_with(
     solo(vc, limits, options, None)
 }
 
+pub(crate) enum WideError {
+    Capacity(UfidlError),
+    Model,
+}
+
+pub(crate) fn check_vc_cdcl_wide(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    options: CdclOptions,
+) -> Result<CheckResult, WideError> {
+    search(vc, limits, options, None, true)
+}
+
 /// One search from setup to its answer or limit. A `control`'s cancel flag
 /// ends it as a passed deadline does and is read where the deadline is; a
 /// cancelled search reports [`CheckResult::BudgetExceeded`], as one past
@@ -632,7 +645,21 @@ fn solo(
     options: CdclOptions,
     control: Option<&Control<'_>>,
 ) -> Result<CheckResult, UfidlError> {
-    vc.validate()?;
+    match search(vc, limits, options, control, false) {
+        Ok(result) => Ok(result),
+        Err(WideError::Capacity(error)) => Err(error),
+        Err(WideError::Model) => unreachable!("narrow values fit the model"),
+    }
+}
+
+fn search(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    options: CdclOptions,
+    control: Option<&Control<'_>>,
+    wide: bool,
+) -> Result<CheckResult, WideError> {
+    vc.validate().map_err(WideError::Capacity)?;
     let n_terms = vc.terms.len();
 
     // Intern all atoms from assumptions /\ !goal first so atom vars are 0..n_atoms.
@@ -674,6 +701,7 @@ fn solo(
     };
     // The congruence mode is chosen here, once for the run.
     let mut euf = Euf::new(vc, &table, options.congruence);
+    let mut order = Vec::with_capacity(if wide { n_terms } else { 0 });
     let mut tracked_bytes = 0;
     if let Congruence::Early(kept) = &mut euf.closure {
         tracked_bytes = kept.track(&table);
@@ -681,7 +709,7 @@ fn solo(
 
     // The tableau's rows, pool and literal tables, the input clause arena
     // and the input clauses' watch lists are charged once, at setup.
-    let setup = theory.reserved_bytes() + tracked_bytes;
+    let setup = theory.reserved_bytes() + tracked_bytes + order.capacity() * size_of::<u32>();
     if governor.charge(setup + cdcl.clauses.capacity_bytes() + cdcl.watch_bytes()) {
         return Ok(CheckResult::BudgetExceeded { stats });
     }
@@ -735,7 +763,7 @@ fn solo(
         match outcome {
             Ok(()) => {}
             Err(Stop::Exhausted) => return Ok(CheckResult::BudgetExceeded { stats }),
-            Err(Stop::Internal(why)) => return Err(internal(why)),
+            Err(Stop::Internal(why)) => return Err(WideError::Capacity(internal(why))),
             Err(Stop::Conflict(c)) => {
                 // Bounds asserted from literals need no congruence steps;
                 // only early mode holds congruence equalities here.
@@ -746,7 +774,7 @@ fn solo(
                         }
                         Congruence::Complete(_) => None,
                     })
-                    .map_err(internal)?;
+                    .map_err(|why| WideError::Capacity(internal(why)))?;
                 conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
                 match learn_theory_conflict(
                     &mut cdcl,
@@ -810,12 +838,14 @@ fn solo(
         if governor.expired() {
             return Ok(CheckResult::BudgetExceeded { stats });
         }
-        match check_theory_conjunction(
+        match check_assignment(
+            wide,
             vc,
             &cdcl.assigns,
             &mut table,
             &mut theory,
             &mut euf,
+            &mut order,
             limits,
             &mut stats,
         ) {
@@ -825,8 +855,9 @@ fn solo(
                 };
                 return Ok(CheckResult::Invalid { model, stats });
             }
+            TheoryCheck::WideModel => return Err(WideError::Model),
             TheoryCheck::BudgetExceeded => return Ok(CheckResult::BudgetExceeded { stats }),
-            TheoryCheck::Internal(why) => return Err(internal(why)),
+            TheoryCheck::Internal(why) => return Err(WideError::Capacity(internal(why))),
             TheoryCheck::Conflict {
                 blocking_clause,
                 lemma,
@@ -1104,6 +1135,7 @@ impl<'a> Governor<'a> {
 enum TheoryCheck {
     /// Every theory holds; the model is the workspace's values.
     Sat,
+    WideModel,
     Conflict {
         blocking_clause: Vec<Lit>,
         lemma: TheoryLemma,
@@ -1123,12 +1155,34 @@ enum TheoryCheck {
 /// (in early mode [`Closure::step`] has asserted them already), then
 /// check integrality, disequalities and functional consistency of the
 /// resulting values.
-fn check_theory_conjunction(
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn check_assignment(
+    wide: bool,
     vc: &RefinementVc,
     assigns: &[i8],
     table: &mut AtomTable,
     theory: &mut Tableau,
     euf: &mut Euf,
+    order: &mut Vec<u32>,
+    limits: SolveLimits,
+    stats: &mut CheckStats,
+) -> TheoryCheck {
+    if wide {
+        check_theory_conjunction::<true>(vc, assigns, table, theory, euf, order, limits, stats)
+    } else {
+        check_theory_conjunction::<false>(vc, assigns, table, theory, euf, order, limits, stats)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_theory_conjunction<const WIDE: bool>(
+    vc: &RefinementVc,
+    assigns: &[i8],
+    table: &mut AtomTable,
+    theory: &mut Tableau,
+    euf: &mut Euf,
+    order: &mut Vec<u32>,
     limits: SolveLimits,
     stats: &mut CheckStats,
 ) -> TheoryCheck {
@@ -1156,16 +1210,31 @@ fn check_theory_conjunction(
     };
     vals.clear();
     let mut fractional = None;
+    let mut wide_model = false;
     if outcome.is_ok() {
         for t in 0..vc.terms.len() as u32 {
             let v = theory.value(t);
             match v.to_i64_exact() {
                 Some(iv) => vals.push(iv),
+                None if WIDE && v.is_integer() => {
+                    wide_model = true;
+                    vals.push(0);
+                }
                 None => {
-                    fractional = Some((t, v.floor_i64()));
+                    fractional = Some((
+                        t,
+                        if WIDE && matches!(v.parts(), crate::rat::RatParts::Big(..)) {
+                            None
+                        } else {
+                            v.floor_i64()
+                        },
+                    ));
                     break;
                 }
             }
+        }
+        if WIDE && wide_model && fractional.is_none() {
+            number_values(theory, order, vals);
         }
     }
     let conflict = match outcome {
@@ -1189,6 +1258,13 @@ fn check_theory_conjunction(
         return result;
     }
     if let Some((t_idx, floor)) = fractional {
+        if WIDE
+            && !floor.is_some_and(|f| {
+                (-crate::contract::MAX_BOUND_ABS..crate::contract::MAX_BOUND_ABS).contains(&f)
+            })
+        {
+            return TheoryCheck::BudgetExceeded;
+        }
         // A term split repeatedly may be compensated by others in its row:
         // branch on the row's integer part instead.
         split_counts[t_idx as usize] += 1;
@@ -1288,7 +1364,25 @@ fn check_theory_conjunction(
         return TheoryCheck::Internal("congruent applications have different values");
     }
 
+    if wide_model {
+        return TheoryCheck::WideModel;
+    }
     TheoryCheck::Sat
+}
+
+/// Number integral tableau values without copying their wide representations.
+fn number_values(theory: &Tableau, order: &mut Vec<u32>, values: &mut [i64]) {
+    let compare = |a, b| theory.value(a).cmp(theory.value(b));
+    order.clear();
+    order.extend(0..values.len() as u32);
+    order.sort_unstable_by(|&a, &b| compare(a, b));
+    let mut label = 0i64;
+    for (i, &term) in order.iter().enumerate() {
+        if i > 0 && compare(order[i - 1], term) != std::cmp::Ordering::Equal {
+            label += 1;
+        }
+        values[term as usize] = label;
+    }
 }
 
 /// An equality of terms `a` and `b` that a true literal makes, once
