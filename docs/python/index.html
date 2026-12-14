@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>python/README.md</code> (snapshot of release v0.1.0-docs35, built 2026-12-11)</span>
+    <span>Source: <code>python/README.md</code> (snapshot of release v0.2.0, built 2026-12-14)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/python/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -68,9 +68,11 @@ state = await ticket.status_async()</code></pre>
 <p>From the ergodis root:</p>
 <pre><code class="language-text">nix develop path:./nix -c python3 python/test_algorithms.py
 nix develop path:./nix -c python3 python/generate_fixtures.py --check</code></pre>
-<p><code>generate_fixtures.py</code> compares the reference algorithms with the canonical Rust fixture in <code>tests/fixtures/python_span_cases.json</code>. The corpus includes small-field exhaustive checks, labelled composition, exact confinement, GF(4) transfer witnesses, orbit search, and capacitated scheduling.</p>
+<p><code>generate_fixtures.py</code> compares the reference algorithms with the canonical Rust fixture in <code>tests/fixtures/python_span_cases.json</code>. The corpus includes small-field exhaustive checks, labelled composition, exact confinement, GF(4) transfer witnesses, orbit search, capacitated scheduling, and weighted selection under one capacity.</p>
 <pre><code class="language-text">nix develop path:./nix -c python3 python/binary_margin_lift_oracle.py --check</code></pre>
 <p><code>binary_margin_lift_oracle.py</code> is the standalone, dependency-free oracle for binary-matrix liftability from two transverse margins. It decides liftability twice — by direct enumeration of every binary matrix on the small dimensions and by the Gale–Ryser prefix criterion on all of them — and writes <code>tests/fixtures/binary_margin_lift_cases.json</code>, which <code>tests/binary_margin_lift_python_parity.rs</code> replays against the Rust kernel, including the exact constructed matrix.</p>
+<pre><code class="language-text">nix develop path:./nix -c python3 -I python/phasor_moments_oracle.py --check</code></pre>
+<p><code>phasor_moments_oracle.py</code> is the standalone, dependency-free oracle for exact phasor moments. It computes each moment prefix by the one-step recurrence and, on small cases, by direct expansion over compositions; the loss gradient by exact dual numbers; and the squared-length polynomial by direct expansion. It writes <code>tests/fixtures/phasor_moment_cases.json</code>, which <code>tests/phasor_moments_python_parity.rs</code> replays against the Rust kernels, comparing moments, reduced moments, the loss value, both gradients with their denominators and the polynomial. The fixture also lists the logarithmic multipliers <code>C_j</code>, which a Rust unit test compares with the inverse&#x27;s own.</p>
 <h2 id="evidence-and-controls">Evidence and controls</h2>
 <ul><li><code>generate_evidence.py</code> regenerates or checks the exact mathematical evidence bundle and <code>SHA256SUMS</code>.</li><li><code>run_benchmarks.py</code> runs the interleaved Rust/control protocols documented in <code>../BENCHMARKS.md</code>.</li><li><code>benchmark_python.py</code> contains the CP-SAT, HiGHS, CryptoMiniSat, Graphillion, max-flow, and direct-reference controls.</li><li><code>verify_baseline_encodings.py</code> checks that the formulation-specific controls encode the same bounded application examples.</li><li><code>gf27_defect_cpsat.py</code> is the conditioned GF(27) comparison model.</li><li><code>generate_bb_native.py</code> constructs published bivariate-bicycle codes directly from their two torus polynomials, checks commutation and ranks, derives a quotient-observation basis, and emits a sparse native input without a matrix download. <code>export_bb_native.py</code> also exposes the BB360 and BB756 controls to the independent <code>bposd</code> construction.</li></ul>
 <p>For normal use, installation, commands, JSON examples, and output semantics, start with <code>../README.md</code>.</p>

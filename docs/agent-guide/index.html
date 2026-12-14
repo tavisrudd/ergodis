@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>docs/agent-guide.md</code> (snapshot of release v0.1.0-docs35, built 2026-12-11)</span>
+    <span>Source: <code>docs/agent-guide.md</code> (snapshot of release v0.2.0, built 2026-12-14)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/agent-guide.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -36,6 +36,7 @@ cargo build --release --features parallel --bin ergodis</code></pre>
   &quot;positive_grading&quot;: [1, 1]
 }</code></pre>
 <p>In the JSON output, <code>&quot;complete&quot;: true</code> means every demand was assigned (<code>&quot;unmatched_demands&quot;</code> is empty). A partial assignment can still be optimal, for example capacity <code>[1]</code> with two demands that each need one unit leaves one demand unmatched at the maximum. The CLI output carries no optimality flag. To confirm that <code>&quot;repaired_count&quot;</code> is the maximum, use the scheduling certificate checkers <code>verify_certificate</code> and <code>verify_partition</code> (see <a href="/ergodis/docs/verification">verification.md</a>).</p>
+<p><code>--max-transitions N</code> and <code>--timeout SECONDS</code> bound the search. A run that reaches either limit prints <code>{&quot;refused&quot;: &quot;max-transitions&quot;, &quot;limit&quot;: N}</code> or <code>{&quot;refused&quot;: &quot;timeout&quot;, &quot;limit&quot;: MILLISECONDS}</code> instead of an answer and exits with an error. The timeout is checked between demand layers, every few thousand transitions, so a stop can come up to one layer&#x27;s work after the limit; that work includes dominance pruning, which is not counted as transitions.</p>
 <p><strong>Precedence-DAG scheduling (<code>ergodis demo-app --input -</code>):</strong></p>
 <pre><code class="language-json">{
   &quot;kind&quot;: &quot;repair-dag&quot;,

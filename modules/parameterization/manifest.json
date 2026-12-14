@@ -3,7 +3,7 @@
   "capability": "private.parameterization-synthesis",
   "schema": "sign-polynomial-source.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "8af39c6f049389385fad3825058d0e610757ecb3c1609e6735eed7074dd6ae4f.wasm",
-  "sha256": "8af39c6f049389385fad3825058d0e610757ecb3c1609e6735eed7074dd6ae4f",
+  "artifact": "70d65c6f821d80e08f84164be19ba7e583ac581dfdad61b8e3d41a728966ec60.wasm",
+  "sha256": "70d65c6f821d80e08f84164be19ba7e583ac581dfdad61b8e3d41a728966ec60",
   "imports": []
 }
