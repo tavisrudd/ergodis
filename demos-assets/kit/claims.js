@@ -53,6 +53,7 @@ const GROUPS = {
   'application-operations': {family: 'applications', title: 'Application problems, one solver each', problem: 'one application problem per row, each against the standard solver for its kind'},
   'root-certified-scheduling': {family: 'scheduling', title: 'Scheduling 18 demands with an optimality certificate', problem: 'scheduling 18 demands on shared resources, proved optimal'},
   'integer-gap-scheduling': {family: 'scheduling', title: 'Scheduling with integer gaps between demands', problem: 'scheduling demands whose loads leave integer gaps, proved optimal'},
+  'capacity-selection': {family: 'scheduling', title: 'Weighted selection under one capacity', problem: 'choosing at most one option per family for the best score within one capacity (a multiple-choice knapsack), proved optimal'},
   'subset-feasibility': {family: 'scheduling', title: 'Exact subset sum over 40 items', problem: 'choosing a subset of 40 items that hits an exact total'},
   'precedence-budget-grid': {family: 'budgets', title: 'Shortest rollout schedule for all 16 budgets', problem: 'the shortest schedule for every one of 16 runner and slot budgets'},
   'datalog-z3': {family: 'datalog', title: 'Positive Datalog, one thread each', problem: 'positive Datalog rules on generated graphs', clock: 'process'},
@@ -333,6 +334,28 @@ function normaliseFrobenius(data) {
   }];
 }
 
+const CAPACITY_ARMS = {cbc: 'CBC (OR-Tools 9.14), one thread', 'cp-sat': 'CP-SAT (OR-Tools 9.14), one worker'};
+function normaliseCapacity(data) {
+  const key = 'capacity:selection', m = meta('capacity-selection');
+  const rivalArm = (id, e) => {
+    const ok = e && e.optimal_runs === e.runs && e.runs > 0;
+    return {id, label: CAPACITY_ARMS[id], status: ok ? 'ok' : 'timeout', ms: ok ? e.model_build_ms + e.solve_ms : undefined,
+      note: ok ? '' : `no optimum proved within ${e.limit_s} s`};
+  };
+  return [{
+    key, id: key, anchor: 'capacity-selection', source: 'capacity', ...m, clock: 'operation', statistic: 'median', interval: null,
+    note: 'Ergodis prepares one table that answers every budget; its time is that preparation plus one budget. CBC and CP-SAT answer one budget per solve; their time is model build plus solve. Instruction counts, which decide in the dated evidence, agree with these times.',
+    rows: Object.values(data.rows).map(r => {
+      const e = r.ergodis;
+      const ours = e && typeof e.new_ms === 'number'
+        ? {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: e.new_ms + e.build_ms + e.first_query_us / 1000}
+        : {id: 'ergodis', label: 'Ergodis', status: 'refused', note: 'refused: the table would exceed the workspace limit'};
+      const human = `${count(r.families)} families, capacity ${count(r.capacity)}${r.k > 1 ? `, ${spell(r.k)} ranked scores` : ''}`;
+      return {label: r.instance, human, arms: [ours, rivalArm('cbc', r.cbc), rivalArm('cp-sat', r['cp-sat'])]};
+    }),
+  }];
+}
+
 const SCALING_ARMS = {
   one: {ergodis: 'Ergodis', souffle_1: 'Soufflé 2.5, one thread', duckdb_1: 'DuckDB, one thread', z3: 'Z3 Datalog, one thread', lower_bound: 'Hand-written C search, one thread', ergodis_proof: 'Ergodis with complete proofs'},
   best: {ergodis_n: 'Ergodis', souffle_n: 'Soufflé 2.5', duckdb_n: 'DuckDB', ergodis_proof_n: 'Ergodis with complete proofs'},
@@ -369,7 +392,7 @@ function scalingGroups(data, source, statistic) {
  * `@threads` twin, when present, is shown and counted with it. */
 export const BENCHMARK_ORDER = [
   'matched:application-operations', 'z3:applications-cold', 'z3:applications-batch',
-  'matched:root-certified-scheduling', 'matched:integer-gap-scheduling', 'matched:subset-feasibility', 'z3:weighted-choices',
+  'matched:root-certified-scheduling', 'matched:integer-gap-scheduling', 'matched:subset-feasibility', 'capacity:selection', 'z3:weighted-choices',
   'matched:precedence-budget-grid',
   'matched:datalog-z3', 'matched:datalog-threads', 'datalog:blast', 'datalog:blast_mid', 'datalog:closure',
   'matched:access-complete-proofs', 'access:access',
@@ -416,6 +439,7 @@ export async function loadComparisons() {
     ['matched-z3-comparisons.json', normaliseZ3],
     ['datalog-scaling.json', d => scalingGroups(d, 'datalog', 'mean')],
     ['access-operation-comparison.json', d => scalingGroups(d, 'access', 'median')],
+    ['capacity-selection-comparison.json', normaliseCapacity],
     ['smtlib-z3-comparison.json', normaliseSmt],
     ['sat-structured-comparison.json', normaliseSat],
     ['sat-frobenius-published.json', normaliseFrobenius],

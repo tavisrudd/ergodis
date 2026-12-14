@@ -1,0 +1,826 @@
+{
+ "host": {
+  "date": "2026-12-14",
+  "cpu": 11,
+  "memory": "4G",
+  "limit_s": 60.0,
+  "long_limit_s": 300.0,
+  "host": {
+   "host_id": "f461a508-9aa5-42b4-b445-770aa2f14576",
+   "system": "Linux",
+   "release": "7.2.14",
+   "version": "#1-NixOS SMP PREEMPT_DYNAMIC Fri Oct 30 12:08:34 UTC 2026",
+   "machine": "x86_64",
+   "processor": "",
+   "cpu_model": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
+   "logical_cpus": 24,
+   "physical_cores": 12,
+   "total_memory_bytes": 28871585792,
+   "measured_cpu": {
+    "cpu": 11,
+    "governor": "performance",
+    "max_khz": "3289474",
+    "boost": "1",
+    "no_turbo": null,
+    "thread_siblings": [
+     11,
+     23
+    ]
+   },
+   "perf": "perf version 7.3.4",
+   "python_control": "3.12.12 9.14.6206 Cbc 2.10.12",
+   "ergodis_sha256": "3b8ee25c0dc93f7d7a54b6a9cdbce1a6a4aba99c1d5b669693d0312be7a470cb"
+  }
+ },
+ "load_1m": [
+  4.6328125,
+  12.3603515625
+ ],
+ "rows": {
+  "small": {
+   "instance": "small",
+   "families": 50,
+   "capacity": 1000,
+   "k": 1,
+   "shape": "correlated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 2584031,
+    "query_instructions": 1045.157,
+    "new_ms": 0.049963,
+    "build_ms": 0.175598,
+    "first_query_us": 12.573,
+    "repeat_query_us": 0.13641399999999998,
+    "transitions": 125259,
+    "workspace_bytes": 85578,
+    "peak_rss_kib": 2284,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "prepare_instructions": 2582343,
+    "emit_instructions": 9274617,
+    "emit_ms": 0.812095,
+    "certificate_bytes": 612080,
+    "peak_rss_kib": 3444
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 3.385353,
+    "model_build_instructions": 16317023,
+    "solve_ms": 27.392811,
+    "solve_instructions": 98132941,
+    "peak_rss_kib": 79116
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 6.386207,
+    "model_build_instructions": 11820093,
+    "solve_ms": 95.163503,
+    "solve_instructions": 757996594,
+    "peak_rss_kib": 78600
+   },
+   "answer": [
+    [
+     2475
+    ],
+    1000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "cp-sat",
+    "ergodis"
+   ]
+  },
+  "mc-1000-k1": {
+   "instance": "mc-1000-k1",
+   "families": 1000,
+   "capacity": 10000,
+   "k": 1,
+   "shape": "correlated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 442506658,
+    "query_instructions": 19004.372,
+    "new_ms": 0.180086,
+    "build_ms": 24.765787,
+    "first_query_us": 104.825,
+    "repeat_query_us": 6.624138,
+    "transitions": 21427562,
+    "workspace_bytes": 10380536,
+    "peak_rss_kib": 12300,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "prepare_instructions": 442544174,
+    "emit_instructions": 2059313846,
+    "emit_ms": 176.224108,
+    "certificate_bytes": 150702420,
+    "peak_rss_kib": 315516
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 22.283985,
+    "model_build_instructions": 250032282,
+    "solve_ms": 324.628608,
+    "solve_instructions": 3513010373,
+    "peak_rss_kib": 98636
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 25.934564,
+    "model_build_instructions": 232981404,
+    "solve_ms": 60016.129227,
+    "solve_instructions": 604508276566,
+    "peak_rss_kib": 131568,
+    "last_tier_incumbent": [
+     296219620,
+     296219620,
+     296219620
+    ],
+    "last_tier_bound": [
+     307734784.0,
+     307734784.0,
+     307734784.0
+    ]
+   },
+   "cp-sat-300s": {
+    "limit_s": 300.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 25.934564,
+    "model_build_instructions": 232981404,
+    "solve_ms": 300042.618907,
+    "solve_instructions": 2937974956308,
+    "peak_rss_kib": 132572,
+    "last_tier_incumbent": [
+     296219620,
+     296219620,
+     296219620
+    ],
+    "last_tier_bound": [
+     307734784.0,
+     307734784.0,
+     307734784.0
+    ]
+   },
+   "answer": [
+    [
+     29948
+    ],
+    10000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "ergodis"
+   ]
+  },
+  "mc-1000-k2": {
+   "instance": "mc-1000-k2",
+   "families": 1000,
+   "capacity": 10000,
+   "k": 2,
+   "shape": "correlated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 498479758,
+    "query_instructions": 19009.807,
+    "new_ms": 0.277256,
+    "build_ms": 37.577153,
+    "first_query_us": 88.736,
+    "repeat_query_us": 7.462823,
+    "transitions": 21807209,
+    "workspace_bytes": 10558936,
+    "peak_rss_kib": 12544,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL/OPTIMAL"
+    ],
+    "model_build_ms": 56.47098,
+    "model_build_instructions": 310560857,
+    "solve_ms": 258.260027,
+    "solve_instructions": 1570417033,
+    "peak_rss_kib": 101244
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 26.594314,
+    "model_build_instructions": 259344131,
+    "solve_ms": 60014.250324,
+    "solve_instructions": 564956749365,
+    "peak_rss_kib": 133504,
+    "last_tier_incumbent": [
+     29640,
+     29640,
+     29640
+    ],
+    "last_tier_bound": [
+     30771.0,
+     30771.0,
+     30771.0
+    ]
+   },
+   "answer": [
+    [
+     29948,
+     17856
+    ],
+    10000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "ergodis"
+   ]
+  },
+  "mc-1000-k4": {
+   "instance": "mc-1000-k4",
+   "families": 1000,
+   "capacity": 10000,
+   "k": 4,
+   "shape": "correlated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 572217054,
+    "query_instructions": 19007.58,
+    "new_ms": 0.217816,
+    "build_ms": 45.222045,
+    "first_query_us": 122.949,
+    "repeat_query_us": 7.785474,
+    "transitions": 21807209,
+    "workspace_bytes": 10913912,
+    "peak_rss_kib": 12904,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL/OPTIMAL/OPTIMAL/OPTIMAL"
+    ],
+    "model_build_ms": 50.727634,
+    "model_build_instructions": 427521668,
+    "solve_ms": 271.134568,
+    "solve_instructions": 2515257896,
+    "peak_rss_kib": 107340
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 35.149981,
+    "model_build_instructions": 311506605,
+    "solve_ms": 60013.050937,
+    "solve_instructions": 623331296688,
+    "peak_rss_kib": 134044,
+    "last_tier_incumbent": [
+     29640,
+     29640,
+     29640
+    ],
+    "last_tier_bound": [
+     30771.0,
+     30771.0,
+     30771.0
+    ]
+   },
+   "answer": [
+    [
+     29948,
+     17856,
+     16615,
+     17447
+    ],
+    10000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "ergodis"
+   ]
+  },
+  "mc-1000-divisor10": {
+   "instance": "mc-1000-divisor10",
+   "families": 1000,
+   "capacity": 100000,
+   "k": 1,
+   "shape": "correlated",
+   "unit": 10,
+   "ergodis": {
+    "prepare_instructions": 446030811,
+    "query_instructions": 19068.141,
+    "new_ms": 0.182139,
+    "build_ms": 25.188003,
+    "first_query_us": 101.91,
+    "repeat_query_us": 7.189634,
+    "transitions": 21777518,
+    "workspace_bytes": 10381376,
+    "peak_rss_kib": 12288,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "prepare_instructions": 446069087,
+    "emit_instructions": 2055028737,
+    "emit_ms": 163.355798,
+    "certificate_bytes": 150163380,
+    "peak_rss_kib": 315064
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 20.598251,
+    "model_build_instructions": 250189104,
+    "solve_ms": 384.885439,
+    "solve_instructions": 3568518529,
+    "peak_rss_kib": 99000
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 23.808443,
+    "model_build_instructions": 232615029,
+    "solve_ms": 60045.968938,
+    "solve_instructions": 534092166804,
+    "peak_rss_kib": 126052,
+    "last_tier_incumbent": [
+     2957029571,
+     2957029571,
+     2957029571
+    ],
+    "last_tier_bound": [
+     3056880621.0,
+     3056880621.0,
+     3056880621.0
+    ]
+   },
+   "answer": [
+    [
+     29934
+    ],
+    100000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "ergodis"
+   ]
+  },
+  "mc-1000-uncorrelated": {
+   "instance": "mc-1000-uncorrelated",
+   "families": 1000,
+   "capacity": 10000,
+   "k": 1,
+   "shape": "uncorrelated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 365994892,
+    "query_instructions": 20507.529,
+    "new_ms": 0.165949,
+    "build_ms": 20.596158,
+    "first_query_us": 75.14,
+    "repeat_query_us": 7.1553059999999995,
+    "transitions": 17319922,
+    "workspace_bytes": 10370648,
+    "peak_rss_kib": 12268,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "prepare_instructions": 366033544,
+    "emit_instructions": 1899957787,
+    "emit_ms": 149.017704,
+    "certificate_bytes": 130657820,
+    "peak_rss_kib": 295896
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 20.457209,
+    "model_build_instructions": 257075499,
+    "solve_ms": 301.754168,
+    "solve_instructions": 2920683122,
+    "peak_rss_kib": 98616
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 24.818798,
+    "model_build_instructions": 237268851,
+    "solve_ms": 60013.602397,
+    "solve_instructions": 587516361766,
+    "peak_rss_kib": 186776,
+    "last_tier_incumbent": [
+     664106405,
+     664106405,
+     664106405
+    ],
+    "last_tier_bound": [
+     680158010.0,
+     680158010.0,
+     680158010.0
+    ]
+   },
+   "answer": [
+    [
+     66629
+    ],
+    10000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "ergodis"
+   ]
+  },
+  "knapsack-1000-uncorrelated": {
+   "instance": "knapsack-1000-uncorrelated",
+   "families": 1000,
+   "capacity": 25000,
+   "k": 1,
+   "shape": "uncorrelated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 610934235,
+    "query_instructions": 17907.931,
+    "new_ms": 0.043,
+    "build_ms": 33.794925,
+    "first_query_us": 102.441,
+    "repeat_query_us": 6.87765,
+    "transitions": 24948688,
+    "workspace_bytes": 25833032,
+    "peak_rss_kib": 27288,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 10.403658,
+    "model_build_instructions": 106749238,
+    "solve_ms": 35.391633,
+    "solve_instructions": 227700664,
+    "peak_rss_kib": 84816
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 10.629299,
+    "model_build_instructions": 94910638,
+    "solve_ms": 210.593548,
+    "solve_instructions": 1623105989,
+    "peak_rss_kib": 468812
+   },
+   "cp-sat-300s": {
+    "limit_s": 300.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 10.629299,
+    "model_build_instructions": 94910638,
+    "solve_ms": 210.471349,
+    "solve_instructions": 1623091748,
+    "peak_rss_kib": 468688
+   },
+   "answer": [
+    [
+     40080
+    ],
+    25000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "cp-sat",
+    "cp-sat-300s",
+    "ergodis"
+   ]
+  },
+  "knapsack-1000-strong": {
+   "instance": "knapsack-1000-strong",
+   "families": 1000,
+   "capacity": 25000,
+   "k": 1,
+   "shape": "strongly_correlated",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 609606873,
+    "query_instructions": 18731.535,
+    "new_ms": 0.03745,
+    "build_ms": 35.403153,
+    "first_query_us": 101.95,
+    "repeat_query_us": 8.612975,
+    "transitions": 24950887,
+    "workspace_bytes": 25833032,
+    "peak_rss_kib": 27292,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 9.470583,
+    "model_build_instructions": 107194178,
+    "solve_ms": 7.912471,
+    "solve_instructions": 72979379,
+    "peak_rss_kib": 81696
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 9.733814,
+    "model_build_instructions": 94454089,
+    "solve_ms": 212.609559,
+    "solve_instructions": 1597650442,
+    "peak_rss_kib": 468668
+   },
+   "answer": [
+    [
+     32030
+    ],
+    25000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "cp-sat",
+    "ergodis"
+   ]
+  },
+  "orders-1000-k2": {
+   "instance": "orders-1000-k2",
+   "families": 1000,
+   "capacity": 25000,
+   "k": 2,
+   "shape": "orders",
+   "unit": 1,
+   "ergodis": {
+    "prepare_instructions": 717846605,
+    "query_instructions": 18506.107,
+    "new_ms": 0.065362,
+    "build_ms": 42.779175,
+    "first_query_us": 101.689,
+    "repeat_query_us": 8.582018,
+    "transitions": 24948305,
+    "workspace_bytes": 26241048,
+    "peak_rss_kib": 27628,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL/OPTIMAL"
+    ],
+    "model_build_ms": 12.406152,
+    "model_build_instructions": 125764425,
+    "solve_ms": 41.106779,
+    "solve_instructions": 256533214,
+    "peak_rss_kib": 82292
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL/OPTIMAL"
+    ],
+    "model_build_ms": 10.80136,
+    "model_build_instructions": 101698531,
+    "solve_ms": 432.92892,
+    "solve_instructions": 3156841916,
+    "peak_rss_kib": 468804
+   },
+   "answer": [
+    [
+     675,
+     25000
+    ],
+    25000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "cp-sat",
+    "ergodis"
+   ]
+  },
+  "mc-4096-divisor20": {
+   "instance": "mc-4096-divisor20",
+   "families": 4096,
+   "capacity": 100000,
+   "k": 1,
+   "shape": "correlated",
+   "unit": 20,
+   "ergodis": {
+    "prepare_instructions": 548140280,
+    "query_instructions": 75803.886,
+    "new_ms": 0.776747,
+    "build_ms": 42.964816,
+    "first_query_us": 167.532,
+    "repeat_query_us": 21.207375,
+    "transitions": 23940561,
+    "workspace_bytes": 20791832,
+    "peak_rss_kib": 22704,
+    "runs": 3
+   },
+   "ergodis-certificate": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 3,
+    "statuses": [
+     "OPTIMAL"
+    ],
+    "model_build_ms": 178.878657,
+    "model_build_instructions": 1083125648,
+    "solve_ms": 2246.780078,
+    "solve_instructions": 14829733252,
+    "peak_rss_kib": 148744
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 109.222504,
+    "model_build_instructions": 966564166,
+    "solve_ms": 60070.521588,
+    "solve_instructions": 502308351306,
+    "peak_rss_kib": 277980,
+    "last_tier_incumbent": [
+     4918549186,
+     4918549186,
+     4918549186
+    ],
+    "last_tier_bound": [
+     5209752098.0,
+     5209752098.0,
+     5209752098.0
+    ]
+   },
+   "answer": [
+    [
+     50168
+    ],
+    100000
+   ],
+   "agreeing_arms": [
+    "cbc",
+    "ergodis"
+   ]
+  },
+  "mc-4096-divisor1": {
+   "instance": "mc-4096-divisor1",
+   "families": 4096,
+   "capacity": 100000,
+   "k": 1,
+   "shape": "correlated",
+   "unit": 1,
+   "ergodis": {
+    "refused": [
+     "WorkspaceLimit"
+    ]
+   },
+   "cbc": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 147.835897,
+    "model_build_instructions": 1085269812,
+    "solve_ms": 61323.310579,
+    "solve_instructions": 497219082760,
+    "peak_rss_kib": 269280,
+    "last_tier_incumbent": [
+     24388943888,
+     24388943888,
+     24388943888
+    ],
+    "last_tier_bound": [
+     24388972459.714336,
+     24388972459.714336,
+     24388972459.714336
+    ]
+   },
+   "cp-sat": {
+    "limit_s": 60.0,
+    "runs": 3,
+    "optimal_runs": 0,
+    "statuses": [
+     "FEASIBLE"
+    ],
+    "model_build_ms": 109.101122,
+    "model_build_instructions": 967035515,
+    "solve_ms": 60073.291728,
+    "solve_instructions": 515999860658,
+    "peak_rss_kib": 331796,
+    "last_tier_incumbent": [
+     24208242081,
+     24208242081,
+     24208242081
+    ],
+    "last_tier_bound": [
+     24684387658.0,
+     24684387658.0,
+     24684387658.0
+    ]
+   },
+   "answer": null,
+   "agreeing_arms": []
+  }
+ }
+}
