@@ -350,7 +350,10 @@ function normaliseCapacity(data) {
       const ours = e && typeof e.new_ms === 'number'
         ? {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: e.new_ms + e.build_ms + e.first_query_us / 1000}
         : {id: 'ergodis', label: 'Ergodis', status: 'refused', note: 'refused: the table would exceed the workspace limit'};
-      const human = `${count(r.families)} families, capacity ${count(r.capacity)}${r.k > 1 ? `, ${spell(r.k)} ranked scores` : ''}`;
+      const single = /^(knapsack|orders)-/.test(r.instance);
+      const shape = {correlated: 'correlated', uncorrelated: 'uncorrelated', strongly_correlated: 'strongly correlated', orders: 'order-style'}[r.shape] ?? r.shape;
+      const divisor = r.unit > 1 ? `, loads divisible by ${r.unit}` : r.families > 1000 ? ', no common load divisor' : '';
+      const human = `${count(r.families)} families of ${single ? 'one option' : 'two to four options'}, ${shape}, capacity ${count(r.capacity)}${divisor}${r.k > 1 ? `, ${spell(r.k)} ranked scores` : ''}`;
       return {label: r.instance, human, arms: [ours, rivalArm('cbc', r.cbc), rivalArm('cp-sat', r['cp-sat'])]};
     }),
   }];
