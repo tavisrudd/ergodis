@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>docs/domain-case-studies.md</code> (snapshot of release v0.2.0-docs1, built 2026-12-14)</span>
+    <span>Source: <code>docs/domain-case-studies.md</code> (snapshot of release v0.2.0-docs2, built 2026-12-14)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/domain-case-studies.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -33,6 +33,7 @@
 <h3 id="3-multi-budget-rollout-and-resource-scheduling">3. Multi-budget rollout and resource scheduling</h3>
 <p>Operational planning rarely asks for one fixed budget — engineers want to know how much work fits across a grid of runner, bandwidth, and disk-time limits.</p>
 <ul><li><strong>Prepare-once, query-many surfaces:</strong> Instead of re-running an integer solver for every <code>(budget_x, budget_y)</code> pair, Ergodis compiles a single precedence or allocation surface and answers every budget point with a replayed schedule (<strong>4.4x–23,452x</strong> faster than 8-worker CP-SAT across 16 completed 16-budget precedence grids).</li></ul>
+<ul><li><strong>Weighted selection under one capacity:</strong> Choosing at most one option per family for the best score within one budget is a multiple-choice knapsack. <code>ergodis::allocation_surface::ScoreSurface</code> prepares one table for every budget up to a maximum, then answers each budget with its optimal scores, load and witness, optionally with a solver-free <a href="/ergodis/docs/capacity-selection-certificates">certificate</a>. On generated instances with 1,000 to 4,096 families of two to four options, one CBC solve of a single budget uses 3.8 to 29 times the instructions of one preparation and query, and each further budget costs under 80 k instructions. CBC is cheaper for a single budget when each family has one option. Ergodis refuses a table whose families times capacity, in units of the common load divisor, exceed 32 million (<a href="/ergodis/docs/benchmarks#weighted-selection-under-one-capacity-against-cbc-and-cp-sat">benchmark</a>). It is a Rust library API without a command-line binding.</li></ul>
 <p>Try it in your browser: <a href="https://tavisrudd.github.io/ergodis/demos/budgets" target="_blank" rel="noopener">Every budget at once</a>.</p>
 <h3 id="4-software-supply-chain-and-access-control-auditing">4. Software supply-chain and access-control auditing</h3>
 <p>Security and compliance teams need exact transitive reachability over millions of packages or nested identity groups — and need proof that no affected node was missed.</p>

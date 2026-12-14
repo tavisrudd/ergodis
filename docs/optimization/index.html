@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>OPTIMIZATION.md</code> (snapshot of release v0.2.0-docs1, built 2026-12-14)</span>
+    <span>Source: <code>OPTIMIZATION.md</code> (snapshot of release v0.2.0-docs2, built 2026-12-14)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/OPTIMIZATION.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -144,6 +144,9 @@ target/release/ergodis transfer-tower \
 <p>Solve a capacitated allocation problem:</p>
 <pre><code class="language-text">target/release/ergodis schedule \
   --input examples/data/schedule.json</code></pre>
+<p>Choosing at most one option per family to maximize a score within one capacity (a multiple-choice knapsack, with up to four score components ranked lexicographically) is a library API with no command-line binding: <code>ergodis::allocation_surface::ScoreSurface</code> prepares one table that answers every budget up to a maximum, and each query returns the optimal scores, load and witness. The <a href="/ergodis/docs/allocation-specializations">allocation guide</a> shows the calls, and the benchmark harness reads an instance file:</p>
+<pre><code class="language-text">cargo run --release --example allocation_surface_bench -- \
+  file &lt;instance.txt&gt; &lt;maximum&gt; &lt;budget&gt; witness query 1</code></pre>
 <p>Every command accepts <code>--input -</code> for JSON on standard input and writes JSON to standard output. Invalid algebraic dimensions, unsupported fields, exhausted budgets, and inconsistent input fail closed with a nonzero exit status.</p>
 <h2 id="exactness-evidence-and-trust">Exactness, evidence, and trust</h2>
 <p>The mathematical theorems do not depend on ergodis or its benchmarks. The paper proves the transfer and composition statements with human proofs. The software evaluates finite instances of those statements and reconstructs checkable witnesses.</p>
