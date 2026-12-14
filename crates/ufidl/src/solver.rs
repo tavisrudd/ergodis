@@ -52,7 +52,8 @@ impl SolveLimits {
     /// Limits derived from the machine rather than fixed counts: no branch,
     /// relaxation or pivot cap (the simplex uses Bland's rule, which
     /// terminates), a learned-memory ceiling of three quarters of the memory
-    /// available now, and an optional deadline. Nothing is reserved up front,
+    /// available now, and an optional deadline; a timeout too large to add
+    /// to the current time sets none. Nothing is reserved up front,
     /// so small inputs use the memory they need. Where available memory
     /// cannot be read, the ceiling is [`FALLBACK_LEARNED_BYTES`].
     pub fn governed(timeout: Option<std::time::Duration>) -> Self {
@@ -70,7 +71,7 @@ impl SolveLimits {
             max_idl_runs: u32::MAX,
             max_simplex_pivots: u32::MAX,
             max_learned_bytes: available.map_or(FALLBACK_LEARNED_BYTES, |a| a / 4 * 3),
-            deadline: timeout.map(|t| std::time::Instant::now() + t),
+            deadline: timeout.and_then(|t| std::time::Instant::now().checked_add(t)),
         }
     }
 }

@@ -2,9 +2,7 @@ use ergodis::selection_dense::{self, from_bytes, DECODERS, FORMAT, MAX_BYTES};
 use ergodis_certificate_codec::{DecodeLimits, DenseReader, Error, Registry};
 use ergodis_verify::capacity_selection::check;
 
-#[path = "support/capacity_selection.rs"]
-mod support;
-use support::{example_one, example_six, Case};
+use crate::selection_support::{example_one, example_six, Case};
 
 const LIMITS: DecodeLimits = DecodeLimits {
     input_bytes: 1 << 20,

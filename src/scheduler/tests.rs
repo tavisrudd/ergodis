@@ -509,7 +509,9 @@ proptest! {
             .map(|family| family.iter().map(|loads| loads.to_vec()).collect())
             .collect();
         let problem = WeightedRepairProblem::from_families(&capacities, &families).unwrap();
-        let canonical = problem.solve_impl::<false, false, false>(false).unwrap();
+        let canonical = problem
+            .solve_impl::<false, false, false>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
+            .unwrap();
         let answer = problem.solve().unwrap();
         let dense = WeightedRepairProblem::from_families(&capacities, &families)
             .unwrap()
@@ -571,7 +573,7 @@ fn split_mix(state: &mut u64) -> u64 {
 }
 
 /// Builds an L2-shaped instance: independent generic loads, no grading.
-fn generic_load_instance(
+pub(super) fn generic_load_instance(
     seed: u64,
     resources: usize,
     demands: usize,
@@ -785,6 +787,7 @@ fn first_dominance_passes_allocate_nothing_after_solve_preparation() {
     }
 }
 
+#[cfg(feature = "parallel")]
 fn assert_same_dominance_result(
     actual: &WeightedParallelRepairResult,
     expected: &WeightedParallelRepairResult,

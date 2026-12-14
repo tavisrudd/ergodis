@@ -57,6 +57,7 @@ pub mod orbit_compile;
 pub mod ordered_resource;
 pub mod packed_ternary;
 pub mod parametric_certificate;
+pub mod phasor_moments;
 pub mod precedence_surface;
 mod precedence_witness;
 pub mod prime_polynomial;
@@ -263,8 +264,8 @@ pub use residual_hitting::{
 };
 pub use scheduler::{
     maximum_parallel_repairs, CapacityCut, ParallelRepairResult, PositiveGradingCertificate,
-    RepairSupportChoice, SchedulerError, WeightedParallelRepairResult, WeightedRepairProblem,
-    WeightedRepairWorkspace, WeightedSchedulerBackend,
+    RepairSupportChoice, ScheduleLimits, SchedulerError, WeightedParallelRepairResult,
+    WeightedRepairProblem, WeightedRepairWorkspace, WeightedSchedulerBackend,
 };
 pub use scheduler_bound::{
     solve_certified, solve_certified_with_workspace, verify_certificate, BoundChoice, BoundError,

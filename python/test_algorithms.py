@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from itertools import combinations, product
 from pathlib import Path
 
+from generate_fixtures import CAPACITY_SELECTION_EXAMPLES
 from run_benchmarks import command as benchmark_command, tool_command
 
 from recovery_algorithms.costs import (
@@ -116,6 +117,9 @@ from recovery_algorithms.transfers import (
     replacement_graph_components,
 )
 from recovery_algorithms.storage import (
+    CapacitySelection,
+    capacity_selection_by_enumeration,
+    capacity_selection_surface,
     earliest_repair_times,
     linear_materialization_plans,
     linear_materialization_supports,
@@ -1360,6 +1364,49 @@ class StorageRepairTests(unittest.TestCase):
             self.assertEqual(dict(result.arrival_times), direct)
             checked += 1
         self.assertEqual(checked, 36)
+
+
+class CapacitySelectionTests(unittest.TestCase):
+    """The weighted selection specification's hand examples."""
+
+    def assert_both(self, priority, families, budget, expected) -> None:
+        answer = CapacitySelection(*expected)
+        self.assertEqual(
+            capacity_selection_by_enumeration(priority, families, budget), answer
+        )
+        self.assertEqual(
+            capacity_selection_surface(priority, families, budget)[budget], answer
+        )
+
+    def test_surface_example(self) -> None:
+        _, families, _ = CAPACITY_SELECTION_EXAMPLES[0]
+        table = (
+            ((0,), 0, (None, None, None)),
+            ((0,), 0, (None, None, None)),
+            ((3,), 2, (None, None, 0)),
+            ((5,), 3, (0, None, None)),
+            ((7,), 4, (None, 0, None)),
+            ((8,), 5, (0, None, 0)),
+            ((10,), 6, (None, 0, 0)),
+            ((12,), 7, (0, 0, None)),
+        )
+        surface = capacity_selection_surface(1, families, 7)
+        self.assertEqual(surface, tuple(CapacitySelection(*row) for row in table))
+        for budget, row in enumerate(table):
+            self.assert_both(1, families, budget, row)
+
+    def test_single_budget_examples(self) -> None:
+        expected = (
+            ((2, 10), 10, (None, 0, 0, None)),
+            ((2, 6), 6, (None, 0, 0)),
+            ((13,), 15, (None, None, 0)),
+            ((0,), 0, (None, None, None)),
+            ((3, 3), 2, (1, 0)),
+        )
+        for (priority, families, budget), row in zip(
+            CAPACITY_SELECTION_EXAMPLES[1:], expected, strict=True
+        ):
+            self.assert_both(priority, families, budget, row)
 
 
 class BalancedTransversalTests(unittest.TestCase):

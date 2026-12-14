@@ -1,0 +1,20 @@
+[package]
+autotests = false
+name = "ergodis-modular"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95.0"
+publish = false
+description = "Exact arithmetic modulo word-size primes"
+license = "AGPL-3.0-only"
+
+[dependencies]
+num-bigint = "0.4"
+num-integer = "0.1"
+thiserror = "2"
+
+[dev-dependencies]
+ergodis-test-alloc = { path = "../test-alloc" }
+
+[lints]
+workspace = true

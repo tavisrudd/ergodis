@@ -107,11 +107,63 @@ fn scheduler_returns_complete_assignment_and_loads() {
             positive_grading: Some(vec![1, 1]),
         },
         false,
+        ScheduleLimits::UNLIMITED,
     )
+    .unwrap()
     .unwrap();
     assert!(output.complete);
     assert_eq!(output.repaired_count, 2);
     assert_eq!(output.total_loads, [1, 1]);
+}
+
+fn schedule_fixture() -> ScheduleInput {
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/data/schedule.json"
+    )))
+    .unwrap()
+}
+
+#[test]
+fn scheduler_work_limit_reports_a_typed_refusal() {
+    let limits = ScheduleLimits {
+        max_transitions: 1,
+        timeout: None,
+    };
+    let refusal = schedule(schedule_fixture(), false, limits)
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        serde_json::to_value(refusal).unwrap(),
+        json!({"refused": "max-transitions", "limit": 1})
+    );
+}
+
+#[test]
+fn scheduler_timeout_beyond_the_clock_range_sets_no_deadline() {
+    let limits = ScheduleLimits {
+        max_transitions: u64::MAX,
+        timeout: timeout_seconds(Some(1e19)).unwrap(),
+    };
+    assert!(schedule(schedule_fixture(), false, limits).unwrap().is_ok());
+}
+
+#[test]
+fn scheduler_generous_limits_print_the_unlimited_answer() {
+    let unlimited = schedule(schedule_fixture(), false, ScheduleLimits::UNLIMITED)
+        .unwrap()
+        .unwrap();
+    let limits = ScheduleLimits {
+        max_transitions: unlimited.transitions_examined,
+        timeout: timeout_seconds(Some(3600.0)).unwrap(),
+    };
+    let limited = schedule(schedule_fixture(), false, limits)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(limited).unwrap(),
+        serde_json::to_value(unlimited).unwrap()
+    );
 }
 
 #[test]

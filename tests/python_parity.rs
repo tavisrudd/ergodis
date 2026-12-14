@@ -2,6 +2,7 @@ use ergodis::balanced::{
     BalancedCarrierCoefficients, BalancedTerminalRejection, BalancedTransversalCatalog,
     HighFiberSpec,
 };
+use ergodis::selection_dense::from_bytes;
 use ergodis::{
     certify_rank_one_transfer_by_generators, compile_binary_rank_one,
     compile_binary_target_subspace, compile_integer_affine_constraints,
@@ -11,11 +12,16 @@ use ergodis::{
     GeneratedSpanTable, Gf4, IntegerAffineCompilation, Matrix, OrbitOption, Prime,
     RankBoundedContextCache, RankOneProbeCache, TernaryAffineCompilation, WeightedRepairProblem,
 };
+use ergodis_contract::capacity_selection::NO_OPTION;
+use ergodis_verify::capacity_selection::check as check_selection;
 use serde::Deserialize;
+
+use crate::selection_support::Case as SelectionCase;
 
 #[derive(Deserialize)]
 struct Fixture {
     schema: String,
+    capacity_selections: Vec<CapacitySelectionCase>,
     balanced_terminal_cases: Vec<BalancedTerminalCase>,
     cases: Vec<Case>,
     compositions: Vec<CompositionCase>,
@@ -27,6 +33,24 @@ struct Fixture {
     orbits: Vec<OrbitCase>,
     weighted_schedulers: Vec<WeightedSchedulerCase>,
     unit_schedulers: Vec<UnitSchedulerCase>,
+}
+
+#[derive(Deserialize)]
+struct CapacitySelectionCase {
+    priority: u32,
+    offsets: Vec<u32>,
+    loads: Vec<u32>,
+    scores: Vec<i64>,
+    maximum: u32,
+    expected: Vec<CapacitySelectionExpected>,
+}
+
+/// The reference answer at one budget; `None` in the witness is no option.
+#[derive(Deserialize)]
+struct CapacitySelectionExpected {
+    score: Vec<i64>,
+    load: u64,
+    witness: Vec<Option<u32>>,
 }
 
 #[derive(Deserialize)]
@@ -893,6 +917,41 @@ fn check_contextual_state(case: &ContextualStateCase) {
     }
 }
 
+/// Compares the surface's answer and its checked certificate with the
+/// reference at every budget up to the case's maximum.
+fn check_capacity_selection(case: &CapacitySelectionCase) {
+    let selection = SelectionCase {
+        priority: case.priority,
+        offsets: case.offsets.clone(),
+        loads: case.loads.clone(),
+        scores: case.scores.clone(),
+    };
+    let (instance, surface) = (selection.instance(), selection.surface(case.maximum));
+    let (k, n) = (case.priority as usize, case.offsets.len() - 1);
+    assert_eq!(case.expected.len(), case.maximum as usize + 1);
+    for (budget, expected) in (0..).zip(&case.expected) {
+        let witness: Vec<_> = (expected.witness.iter())
+            .map(|choice| choice.unwrap_or(NO_OPTION))
+            .collect();
+        let (mut score, mut choices) = (vec![0; k], vec![0; n]);
+        let load = surface.query(budget, &mut score, &mut choices).unwrap();
+        assert_eq!(
+            (score.as_slice(), u64::from(load)),
+            (&*expected.score, expected.load)
+        );
+        assert_eq!(choices, witness);
+        let bytes = selection.artifact(&surface, budget);
+        let certificate = from_bytes(&bytes, &instance.source_identity(budget)).unwrap();
+        let checked = check_selection(&instance, &certificate).unwrap();
+        assert_eq!(checked.budget(), budget);
+        assert_eq!(
+            (checked.score(), checked.load()),
+            (&*expected.score, expected.load)
+        );
+        assert_eq!(checked.witness(), witness.as_slice());
+    }
+}
+
 fn execution_name(execution: ContextExecution) -> &'static str {
     match execution {
         ContextExecution::Direct => "direct",
@@ -905,6 +964,9 @@ fn generated_spans_match_python_costs_and_supports() {
     let fixture: Fixture =
         serde_json::from_str(include_str!("fixtures/python_span_cases.json")).unwrap();
     assert_eq!(fixture.schema, "ergodis-rust-v8");
+    for case in &fixture.capacity_selections {
+        check_capacity_selection(case);
+    }
     check_contextual_state(&fixture.contextual_state);
     for case in &fixture.balanced_terminal_cases {
         check_balanced_terminal(case);

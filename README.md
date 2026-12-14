@@ -2,7 +2,7 @@
 
 **An exact, structure-compiling solver and reasoning engine in Rust, with independent verification.**
 
-`v0.1.0 (git-only)` · `Rust 1.95.0` · `Linux x86-64 & wasm32` · `AGPL-3.0` ([commercial licensing](#license))
+`v0.2.0 (git-only)` · `Rust 1.95.0` · `Linux x86-64 & wasm32` · `AGPL-3.0` ([commercial licensing](#license))
 
 > **Try it in your browser (no install):**
 > **[Live interactive web demo](https://tavisrudd.github.io/ergodis/)** runs
@@ -174,7 +174,7 @@ be driven from several environments:
 
 Ergodis requires **Rust 1.95.0** (pinned in `rust-toolchain.toml`, selected
 automatically by `rustup`) or the repository's [Nix flake](docs/getting-started.md#option-2-use-the-pinned-nix-flake).
-The crates are `publish = false` (git-only at `v0.1.0`). Pass
+The crates are `publish = false` (git-only at `v0.2.0`). Pass
 `default-features = false` when embedding as a library to skip `clap`:
 
 ```toml
@@ -243,7 +243,7 @@ cargo run --release -- demo-app --input examples/data/gpu-checkpoint-recovery.js
 
 | Command | Purpose |
 | :--- | :--- |
-| `schedule` | Optimize discrete choices under resource capacities (`--parallel`) |
+| `schedule` | Assign at most one option to each demand within resource capacities, maximizing the number of demands assigned (`--parallel`, `--max-transitions`, `--timeout`) |
 | `rules-cert` | Evaluate a finite weighted/Boolean rule program and emit a checked certificate (`--support`) |
 | `demo-app` | Run bundled domain case-study models ([see all 6 models](docs/domain-case-studies.md#run-the-bundled-demo-app-examples)) |
 | `compose` | Compose a labelled cost table through an outer layer (`--parallel`) |

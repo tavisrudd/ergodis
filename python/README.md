@@ -164,7 +164,8 @@ nix develop path:./nix -c python3 python/generate_fixtures.py --check
 `generate_fixtures.py` compares the reference algorithms with the canonical
 Rust fixture in `tests/fixtures/python_span_cases.json`. The corpus includes
 small-field exhaustive checks, labelled composition, exact confinement, GF(4)
-transfer witnesses, orbit search, and capacitated scheduling.
+transfer witnesses, orbit search, capacitated scheduling, and weighted
+selection under one capacity.
 
 ```text
 nix develop path:./nix -c python3 python/binary_margin_lift_oracle.py --check
@@ -177,6 +178,20 @@ and by the Gale--Ryser prefix criterion on all of them — and writes
 `tests/fixtures/binary_margin_lift_cases.json`, which
 `tests/binary_margin_lift_python_parity.rs` replays against the Rust kernel,
 including the exact constructed matrix.
+
+```text
+nix develop path:./nix -c python3 -I python/phasor_moments_oracle.py --check
+```
+
+`phasor_moments_oracle.py` is the standalone, dependency-free oracle for exact
+phasor moments. It computes each moment prefix by the one-step recurrence and,
+on small cases, by direct expansion over compositions; the loss gradient by
+exact dual numbers; and the squared-length polynomial by direct expansion. It
+writes `tests/fixtures/phasor_moment_cases.json`, which
+`tests/phasor_moments_python_parity.rs` replays against the Rust kernels,
+comparing moments, reduced moments, the loss value, both gradients with their
+denominators and the polynomial. The fixture also lists the logarithmic
+multipliers `C_j`, which a Rust unit test compares with the inverse's own.
 
 ## Evidence and controls
 

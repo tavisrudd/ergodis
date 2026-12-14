@@ -1,4 +1,7 @@
 use std::hash::{Hash, Hasher};
+use std::time::{Duration, Instant};
+
+use ergodis_sat::outcome::{Refusal, Resource};
 
 use rustc_hash::{FxHashMap, FxHasher};
 use thiserror::Error;
@@ -21,6 +24,8 @@ const COUNTED_TYPE_MAX_KINDS: usize = 64;
 /// Average repetition per distinct family below which the counted-type
 /// reduction does not pay for its dynamic program.
 const COUNTED_TYPE_MIN_REPETITION: usize = 4;
+/// States of the counted-type scan between work charges.
+const COUNTED_SCAN_BLOCK: usize = 1 << 12;
 const MAX_GRADED_SHELL_TABLE_CELLS: usize = 1 << 22;
 const DENSE_DOMINANCE_WORK_MARGIN: usize = 4;
 const DENSE_REACHABLE_BOUND_MARGIN: usize = 4;
@@ -39,6 +44,148 @@ pub enum SchedulerError {
     TooLarge,
     #[error("positive grading weights do not certify a common positive option mass")]
     InvalidGrading,
+    /// The search stopped at a [`ScheduleLimits`] bound before it finished.
+    #[error("scheduler search stopped: {0}")]
+    Refused(Refusal),
+}
+
+/// Work and wall-time limits for one scheduler solve.
+///
+/// Work is counted in transitions, and
+/// [`WeightedParallelRepairResult::transitions_examined`] counts the same
+/// work: every transition the solve examines, including a counted-type scan
+/// that does not certify before a general backend runs. The layered backends
+/// charge each demand layer before running it, so a refused search examines
+/// no more than `max_transitions` there; the counted-type scan charges after
+/// each block of states and can pass the limit by up to one block. A limit
+/// hit returns [`SchedulerError::Refused`] with [`Resource::Work`] or
+/// [`Resource::WallTime`], never a partial answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScheduleLimits {
+    /// Transitions the search may examine.
+    pub max_transitions: u64,
+    /// Wall time the search may run, measured from the start of the solve.
+    /// The clock is read between layers, every few thousand transitions, so
+    /// a stop can run past the limit by up to one layer's work, including
+    /// its uncounted dominance pruning. A timeout too large to add to the
+    /// current time sets no deadline.
+    pub timeout: Option<Duration>,
+}
+
+impl ScheduleLimits {
+    /// No work or wall-time bound.
+    pub const UNLIMITED: Self = Self {
+        max_transitions: u64::MAX,
+        timeout: None,
+    };
+}
+
+/// Outcome of the counted-type reduction.
+enum CountedTypes {
+    Solved(WeightedParallelRepairResult),
+    /// The reduction did not apply or did not certify after examining
+    /// `transitions`, which the general backend's count then includes.
+    Declined {
+        transitions: u64,
+    },
+}
+
+/// Charged transitions between reads of the clock; a power of two.
+pub(crate) const DEADLINE_STRIDE: u64 = 1 << 12;
+
+/// Charges search work against [`ScheduleLimits`] between layers. The common
+/// path is one add and one compare against `checkpoint`, the smallest charged
+/// total at which the work limit or a clock read is due.
+struct Governor {
+    used: u64,
+    checkpoint: u64,
+    limit: u64,
+    deadline: Option<Instant>,
+    timeout_ms: u64,
+}
+
+impl Governor {
+    fn new(limits: ScheduleLimits) -> Self {
+        let deadline = limits
+            .timeout
+            .and_then(|timeout| Instant::now().checked_add(timeout));
+        let mut governor = Self {
+            used: 0,
+            checkpoint: 0,
+            limit: limits.max_transitions,
+            deadline,
+            timeout_ms: limits.timeout.map_or(0, |timeout| {
+                u64::try_from(timeout.as_nanos().div_ceil(1_000_000)).unwrap_or(u64::MAX)
+            }),
+        };
+        governor.advance_checkpoint();
+        governor
+    }
+
+    fn advance_checkpoint(&mut self) {
+        let past_limit = self.limit.saturating_add(1);
+        self.checkpoint = match self.deadline {
+            Some(_) => past_limit.min(self.used.saturating_add(DEADLINE_STRIDE)),
+            None => past_limit,
+        };
+    }
+
+    /// Charge `transitions` of work. `OUTLINED` handles a reached checkpoint
+    /// in a separate cold function; which choice keeps a kernel's loop
+    /// registers intact is measured per kernel.
+    #[inline]
+    fn charge<const OUTLINED: bool>(&mut self, transitions: u64) -> Result<(), SchedulerError> {
+        let used = self.used.saturating_add(transitions);
+        if used >= self.checkpoint {
+            return if OUTLINED {
+                self.checkpoint_reached_outlined(used)
+            } else {
+                self.checkpoint_reached(used)
+            };
+        }
+        self.used = used;
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn checkpoint_reached_outlined(&mut self, used: u64) -> Result<(), SchedulerError> {
+        self.checkpoint_reached(used)
+    }
+
+    /// Refuse past the work limit or the deadline; otherwise accept `used`
+    /// and set the next checkpoint.
+    #[inline]
+    fn checkpoint_reached(&mut self, used: u64) -> Result<(), SchedulerError> {
+        if used > self.limit {
+            return Err(SchedulerError::Refused(Refusal::capacity(
+                Resource::Work,
+                self.limit,
+            )));
+        }
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(SchedulerError::Refused(Refusal::capacity(
+                Resource::WallTime,
+                self.timeout_ms,
+            )));
+        }
+        self.used = used;
+        self.advance_checkpoint();
+        Ok(())
+    }
+
+    /// Charge one layer of `states` times `options` transitions.
+    #[inline]
+    fn charge_layer<const OUTLINED: bool>(
+        &mut self,
+        states: usize,
+        options: u32,
+    ) -> Result<(), SchedulerError> {
+        self.charge::<OUTLINED>((states as u64).saturating_mul(u64::from(options)))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,6 +408,8 @@ pub struct WeightedParallelRepairResult {
     pub assignment: Box<[WeightedRepairChoice]>,
     pub unmatched_demands: Box<[u32]>,
     pub total_loads: Box<[u64]>,
+    /// Transitions the solve examined, the unit of
+    /// [`ScheduleLimits::max_transitions`].
     pub transitions_examined: u64,
     pub peak_pareto_states: u32,
     /// Counters for certified dominance pruning, zero when the frontier
@@ -770,6 +919,7 @@ impl WeightedRepairProblem {
     fn solve_impl<const DENSE: bool, const PACKED: bool, const WIDE: bool>(
         &self,
         _parallel: bool,
+        governor: &mut Governor,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
         let width = self.capacities.len();
         let (dense_strides, dense_state_space) = if DENSE {
@@ -838,6 +988,7 @@ impl WeightedRepairProblem {
         }
 
         for (demand, family) in self.families.iter().copied().enumerate() {
+            governor.charge_layer::<false>(states.len(), family.option_len)?;
             let demand = u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?;
             let layer_witness_start = witnesses.len();
             let mut updated = Vec::with_capacity(states.len());
@@ -868,6 +1019,16 @@ impl WeightedRepairProblem {
                 updated.push(copied);
             }
 
+            if store_loads {
+                // Each transition adds at most one state, so this bounds the
+                // layer's new loads and the loop below never grows `loads`.
+                loads.reserve(
+                    states
+                        .len()
+                        .saturating_mul(family.option_len as usize)
+                        .saturating_mul(width),
+                );
+            }
             for (state_index, state) in states.iter().enumerate() {
                 let used_start = state.load_start as usize;
                 let option_start = family.option_start;
@@ -946,16 +1107,17 @@ impl WeightedRepairProblem {
                         record.witness = witness;
                         record.repairs = repairs;
                     } else {
-                        if candidate_packed.is_some() && store_loads {
-                            for coordinate in 0..width {
-                                scratch[coordinate] = loads[used_start + coordinate]
-                                    + self.option_load_coordinate(option, coordinate);
-                            }
-                        }
                         let load_start = if store_loads {
                             let start =
                                 u32::try_from(loads.len()).map_err(|_| SchedulerError::TooLarge)?;
-                            loads.extend_from_slice(&scratch);
+                            // The slot is written from the parent's load and
+                            // the option's load into capacity reserved for the
+                            // layer, with no staging copy and no growth.
+                            for coordinate in 0..width {
+                                let load = loads[used_start + coordinate]
+                                    + self.option_load_coordinate(option, coordinate);
+                                loads.push(load);
+                            }
                             start
                         } else {
                             0
@@ -1106,6 +1268,7 @@ impl WeightedRepairProblem {
     fn solve_sparse_with_storage<const MEASURE_ALLOCATIONS: bool>(
         &self,
         storage: &mut SparseRepairStorage,
+        governor: &mut Governor,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
         let width = self.capacities.len();
         storage.loads.clear();
@@ -1186,6 +1349,7 @@ impl WeightedRepairProblem {
             MEASURE_ALLOCATIONS.then(ergodis_test_alloc::HotLoopAllocationGuard::enter);
 
         for (demand, family) in self.families.iter().copied().enumerate() {
+            governor.charge_layer::<true>(storage.states.len(), family.option_len)?;
             let demand = u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?;
             let layer_witness_start = storage.witnesses.len();
             storage.updated.clear();
@@ -1393,7 +1557,10 @@ impl WeightedRepairProblem {
 
     pub fn solve(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
         let mut workspace = WeightedRepairWorkspace::new();
-        self.solve_sparse_with_storage::<false>(&mut workspace.sparse)
+        self.solve_sparse_with_storage::<false>(
+            &mut workspace.sparse,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
     /// Solve with reusable sparse-front storage.
@@ -1401,7 +1568,10 @@ impl WeightedRepairProblem {
         &self,
         workspace: &mut WeightedRepairWorkspace,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        self.solve_sparse_with_storage::<true>(&mut workspace.sparse)
+        self.solve_sparse_with_storage::<true>(
+            &mut workspace.sparse,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
     /// Compatibility entry point for callers selecting a parallel backend.
@@ -1412,7 +1582,10 @@ impl WeightedRepairProblem {
     #[cfg(feature = "parallel")]
     pub fn solve_parallel(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
         let mut workspace = WeightedRepairWorkspace::new();
-        self.solve_sparse_with_storage::<false>(&mut workspace.sparse)
+        self.solve_sparse_with_storage::<false>(
+            &mut workspace.sparse,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
     /// Sparse solve with reusable storage through the parallel compatibility API.
@@ -1421,18 +1594,18 @@ impl WeightedRepairProblem {
         &self,
         workspace: &mut WeightedRepairWorkspace,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        self.solve_sparse_with_storage::<true>(&mut workspace.sparse)
+        self.solve_sparse_with_storage::<true>(
+            &mut workspace.sparse,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
     pub fn solve_adaptive(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        let mut counted_workspace = WeightedRepairWorkspace::new();
-        if let Some(result) = self.solve_counted_types_with_workspace(&mut counted_workspace)? {
-            return Ok(result);
-        }
-        match self.recommended_backend() {
-            WeightedSchedulerBackend::SparsePareto => self.solve(),
-            WeightedSchedulerBackend::DenseLattice => self.solve_dense_lattice(),
-        }
+        let mut workspace = WeightedRepairWorkspace::new();
+        self.solve_adaptive_governed::<false>(
+            &mut workspace,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
     /// Selects the exact backend and parallelizes its profitable independent work.
@@ -1448,12 +1621,23 @@ impl WeightedRepairProblem {
         &self,
         workspace: &mut WeightedRepairWorkspace,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
+        self.solve_adaptive_parallel_limited_with_workspace(workspace, ScheduleLimits::UNLIMITED)
+    }
+
+    /// [`Self::solve_adaptive_parallel_with_workspace`] within `limits`.
+    #[cfg(feature = "parallel")]
+    pub fn solve_adaptive_parallel_limited_with_workspace(
+        &self,
+        workspace: &mut WeightedRepairWorkspace,
+        limits: ScheduleLimits,
+    ) -> Result<WeightedParallelRepairResult, SchedulerError> {
+        let governor = &mut Governor::new(limits);
         match self.recommended_backend() {
             WeightedSchedulerBackend::SparsePareto => {
-                self.solve_sparse_parallel_with_workspace(workspace)
+                self.solve_sparse_with_storage::<true>(&mut workspace.sparse, governor)
             }
             WeightedSchedulerBackend::DenseLattice => {
-                self.solve_dense_lattice_parallel_with_workspace(workspace)
+                self.solve_dense_lattice_governed(workspace, true, governor)
             }
         }
     }
@@ -1463,15 +1647,39 @@ impl WeightedRepairProblem {
         &self,
         workspace: &mut WeightedRepairWorkspace,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        if let Some(result) = self.solve_counted_types_with_workspace(workspace)? {
-            return Ok(result);
-        }
-        match self.recommended_backend() {
-            WeightedSchedulerBackend::SparsePareto => self.solve_sparse_with_workspace(workspace),
+        self.solve_adaptive_limited_with_workspace(workspace, ScheduleLimits::UNLIMITED)
+    }
+
+    /// [`Self::solve_adaptive_with_workspace`] within `limits`. The work
+    /// limit and the returned `transitions_examined` both count every
+    /// transition examined, including those of a counted-type scan that does
+    /// not certify before a general backend runs.
+    pub fn solve_adaptive_limited_with_workspace(
+        &self,
+        workspace: &mut WeightedRepairWorkspace,
+        limits: ScheduleLimits,
+    ) -> Result<WeightedParallelRepairResult, SchedulerError> {
+        self.solve_adaptive_governed::<true>(workspace, &mut Governor::new(limits))
+    }
+
+    fn solve_adaptive_governed<const MEASURE_ALLOCATIONS: bool>(
+        &self,
+        workspace: &mut WeightedRepairWorkspace,
+        governor: &mut Governor,
+    ) -> Result<WeightedParallelRepairResult, SchedulerError> {
+        let counted = match self.solve_counted_types_governed(workspace, governor)? {
+            CountedTypes::Solved(result) => return Ok(result),
+            CountedTypes::Declined { transitions } => transitions,
+        };
+        let mut result = match self.recommended_backend() {
+            WeightedSchedulerBackend::SparsePareto => self
+                .solve_sparse_with_storage::<MEASURE_ALLOCATIONS>(&mut workspace.sparse, governor),
             WeightedSchedulerBackend::DenseLattice => {
-                self.solve_dense_lattice_with_workspace(workspace)
+                self.solve_dense_lattice_governed(workspace, false, governor)
             }
-        }
+        }?;
+        result.transitions_examined += counted;
+        Ok(result)
     }
 
     pub fn recommended_backend(&self) -> WeightedSchedulerBackend {
@@ -1670,6 +1878,7 @@ impl WeightedRepairProblem {
     fn solve_graded_dense_narrow<const SHELL: bool>(
         &self,
         workspace: &mut WeightedRepairWorkspace,
+        governor: &mut Governor,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
         debug_assert!(self.positive_grading.is_some());
         let width = self.capacities.len();
@@ -1787,6 +1996,7 @@ impl WeightedRepairProblem {
         let mut peak_pareto_states = 1u32;
 
         for family in self.families.iter().copied() {
+            governor.charge_layer::<false>(states.len(), family.option_len)?;
             let capacity = states
                 .len()
                 .saturating_mul((family.option_len as usize).saturating_add(1))
@@ -1987,12 +2197,26 @@ impl WeightedRepairProblem {
         &self,
         workspace: &mut WeightedRepairWorkspace,
     ) -> Result<Option<WeightedParallelRepairResult>, SchedulerError> {
+        match self.solve_counted_types_governed(
+            workspace,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )? {
+            CountedTypes::Solved(result) => Ok(Some(result)),
+            CountedTypes::Declined { .. } => Ok(None),
+        }
+    }
+
+    fn solve_counted_types_governed(
+        &self,
+        workspace: &mut WeightedRepairWorkspace,
+        governor: &mut Governor,
+    ) -> Result<CountedTypes, SchedulerError> {
         let width = self.capacities.len();
         if width == 0 || self.families.is_empty() {
-            return Ok(None);
+            return Ok(CountedTypes::Declined { transitions: 0 });
         }
         let Some(state_space) = self.dense_state_space() else {
-            return Ok(None);
+            return Ok(CountedTypes::Declined { transitions: 0 });
         };
         let storage = &mut workspace.counted;
 
@@ -2033,7 +2257,7 @@ impl WeightedRepairProblem {
                 }
                 None => {
                     if storage.kind_representative.len() == COUNTED_TYPE_MAX_KINDS {
-                        return Ok(None);
+                        return Ok(CountedTypes::Declined { transitions: 0 });
                     }
                     storage
                         .kind_of_demand
@@ -2054,7 +2278,7 @@ impl WeightedRepairProblem {
         // repeat heavily. Instances whose families are mostly distinct keep the
         // general backends and their recorded work counts unchanged.
         if self.families.len() < COUNTED_TYPE_MIN_REPETITION * kinds {
-            return Ok(None);
+            return Ok(CountedTypes::Declined { transitions: 0 });
         }
 
         storage.strides.clear();
@@ -2092,7 +2316,7 @@ impl WeightedRepairProblem {
                 // A zero-load option would be a self-loop in the forward scan;
                 // such an instance is left to the general backends.
                 if delta == 0 {
-                    return Ok(None);
+                    return Ok(CountedTypes::Declined { transitions: 0 });
                 }
                 storage
                     .option_kind
@@ -2107,7 +2331,7 @@ impl WeightedRepairProblem {
             }
         }
         if storage.option_kind.is_empty() {
-            return Ok(None);
+            return Ok(CountedTypes::Declined { transitions: 0 });
         }
 
         const UNREACHABLE: u32 = u32::MAX;
@@ -2126,39 +2350,46 @@ impl WeightedRepairProblem {
             #[cfg(test)]
             let _allocation_guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
 
-            for key in 0..state_space {
-                let repairs = storage.best[key];
-                if repairs == UNREACHABLE {
-                    continue;
-                }
-                reachable += 1;
-                for slot in 0..slots {
-                    let next = key as u64 + storage.option_delta[slot];
-                    if next >= state_space as u64 {
+            // Work is charged after each block of states, so a limit is
+            // checked without a branch in the per-state loop.
+            let mut charged = 0_u64;
+            for block_start in (0..state_space).step_by(COUNTED_SCAN_BLOCK) {
+                for key in block_start..(block_start + COUNTED_SCAN_BLOCK).min(state_space) {
+                    let repairs = storage.best[key];
+                    if repairs == UNREACHABLE {
                         continue;
                     }
-                    let next = next as usize;
-                    // A mixed-radix add is a real transition only when no
-                    // coordinate carried into the next digit.
-                    let mut feasible = true;
-                    for coordinate in 0..width {
-                        let radix = u64::from(self.capacities[coordinate]) + 1;
-                        let used = key as u64 / storage.strides[coordinate] % radix;
-                        let load = u64::from(storage.option_loads[slot * width + coordinate]);
-                        if used + load >= radix {
-                            feasible = false;
-                            break;
+                    reachable += 1;
+                    for slot in 0..slots {
+                        let next = key as u64 + storage.option_delta[slot];
+                        if next >= state_space as u64 {
+                            continue;
+                        }
+                        let next = next as usize;
+                        // A mixed-radix add is a real transition only when no
+                        // coordinate carried into the next digit.
+                        let mut feasible = true;
+                        for coordinate in 0..width {
+                            let radix = u64::from(self.capacities[coordinate]) + 1;
+                            let used = key as u64 / storage.strides[coordinate] % radix;
+                            let load = u64::from(storage.option_loads[slot * width + coordinate]);
+                            if used + load >= radix {
+                                feasible = false;
+                                break;
+                            }
+                        }
+                        if !feasible {
+                            continue;
+                        }
+                        transitions_examined += 1;
+                        if storage.best[next] == UNREACHABLE || storage.best[next] < repairs + 1 {
+                            storage.best[next] = repairs + 1;
+                            storage.arrival[next] = slot as u32;
                         }
                     }
-                    if !feasible {
-                        continue;
-                    }
-                    transitions_examined += 1;
-                    if storage.best[next] == UNREACHABLE || storage.best[next] < repairs + 1 {
-                        storage.best[next] = repairs + 1;
-                        storage.arrival[next] = slot as u32;
-                    }
                 }
+                governor.charge::<false>(transitions_examined - charged)?;
+                charged = transitions_examined;
             }
         }
 
@@ -2179,7 +2410,9 @@ impl WeightedRepairProblem {
         while cursor != 0 {
             let slot = storage.arrival[cursor];
             if slot == UNREACHABLE {
-                return Ok(None);
+                return Ok(CountedTypes::Declined {
+                    transitions: transitions_examined,
+                });
             }
             let slot = slot as usize;
             storage.used[storage.option_kind[slot] as usize] += 1;
@@ -2195,7 +2428,9 @@ impl WeightedRepairProblem {
         // returns.
         for kind in 0..kinds {
             if storage.used[kind] > storage.kind_count[kind] {
-                return Ok(None);
+                return Ok(CountedTypes::Declined {
+                    transitions: transitions_examined,
+                });
             }
         }
 
@@ -2220,7 +2455,9 @@ impl WeightedRepairProblem {
                 }
             }
             if demand == u32::MAX {
-                return Ok(None);
+                return Ok(CountedTypes::Declined {
+                    transitions: transitions_examined,
+                });
             }
             storage.taken[kind as usize] += 1;
             let loads = self.option_load_box(storage.option_index[slot]);
@@ -2241,7 +2478,7 @@ impl WeightedRepairProblem {
             }
         }
 
-        Ok(Some(WeightedParallelRepairResult {
+        Ok(CountedTypes::Solved(WeightedParallelRepairResult {
             assignment: assignment.into_boxed_slice(),
             unmatched_demands: unmatched_demands.into_boxed_slice(),
             total_loads: storage.total_loads.clone().into_boxed_slice(),
@@ -2264,42 +2501,38 @@ impl WeightedRepairProblem {
         &self,
         workspace: &mut WeightedRepairWorkspace,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        if dense_packed_bits(&self.capacities).is_some_and(|bits| bits <= 64) {
-            if self
-                .graded_repair_upper_bound()
-                .is_some_and(|repairs| repairs <= u8::MAX as usize)
-            {
-                if self.dense_state_space().is_some() {
-                    self.solve_graded_dense_narrow::<false>(workspace)
-                } else if self.graded_shell.is_some() {
-                    self.solve_graded_dense_narrow::<true>(workspace)
-                } else {
-                    Err(SchedulerError::TooLarge)
-                }
-            } else {
-                self.solve_impl::<true, true, false>(false)
-            }
-        } else {
-            self.solve_impl::<true, true, true>(false)
-        }
+        self.solve_dense_lattice_governed(
+            workspace,
+            false,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
-    #[cfg(feature = "parallel")]
-    fn solve_dense_lattice_parallel_with_workspace(
+    /// The graded narrow kernel is serial; `parallel` selects the parallel
+    /// Pareto passes of the general dense kernel.
+    fn solve_dense_lattice_governed(
         &self,
         workspace: &mut WeightedRepairWorkspace,
+        parallel: bool,
+        governor: &mut Governor,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
         if dense_packed_bits(&self.capacities).is_some_and(|bits| bits <= 64) {
             if self
                 .graded_repair_upper_bound()
                 .is_some_and(|repairs| repairs <= u8::MAX as usize)
             {
-                self.solve_dense_lattice_with_workspace(workspace)
+                if self.dense_state_space().is_some() {
+                    self.solve_graded_dense_narrow::<false>(workspace, governor)
+                } else if self.graded_shell.is_some() {
+                    self.solve_graded_dense_narrow::<true>(workspace, governor)
+                } else {
+                    Err(SchedulerError::TooLarge)
+                }
             } else {
-                self.solve_impl::<true, true, false>(true)
+                self.solve_impl::<true, true, false>(parallel, governor)
             }
         } else {
-            self.solve_impl::<true, true, true>(true)
+            self.solve_impl::<true, true, true>(parallel, governor)
         }
     }
 
@@ -2313,19 +2546,22 @@ impl WeightedRepairProblem {
         {
             return Err(SchedulerError::TooLarge);
         }
-        self.solve_graded_dense_narrow::<true>(workspace)
+        self.solve_graded_dense_narrow::<true>(
+            workspace,
+            &mut Governor::new(ScheduleLimits::UNLIMITED),
+        )
     }
 
     #[doc(hidden)]
     pub fn solve_dense_lattice_unpacked(
         &self,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        self.solve_impl::<true, false, false>(false)
+        self.solve_impl::<true, false, false>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
     }
 
     #[doc(hidden)]
     pub fn solve_dense_lattice_wide(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        self.solve_impl::<true, true, true>(false)
+        self.solve_impl::<true, true, true>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
     }
 
     pub fn solve_mixed_radix(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
@@ -2967,3 +3203,6 @@ mod tests;
 
 #[cfg(test)]
 mod materialized_families_tests;
+
+#[cfg(test)]
+mod limits_tests;

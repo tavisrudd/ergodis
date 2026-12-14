@@ -623,3 +623,103 @@ def materialized_replacement_families(
                 )
         families.append(tuple(family))
     return tuple(families), candidate_resources
+
+
+ScoredOption = tuple[int, Sequence[int]]
+
+
+@dataclass(frozen=True)
+class CapacitySelection:
+    """An optimal score vector, its load and the canonical witness.
+
+    The witness lists each family's option index in input order, with
+    ``None`` for no option.
+    """
+
+    score: tuple[int, ...]
+    load: int
+    witness: tuple[int | None, ...]
+
+
+def _extended_value(option: ScoredOption) -> tuple[int, ...]:
+    load, score = option
+    return (*score, -load)
+
+
+def _add(left: Sequence[int], right: Sequence[int]) -> tuple[int, ...]:
+    return tuple(a + b for a, b in zip(left, right, strict=True))
+
+
+def capacity_selection_by_enumeration(
+    priority: int, families: Sequence[Sequence[ScoredOption]], budget: int
+) -> CapacitySelection:
+    """Enumerate every selection to find the canonical optimum at ``budget``.
+
+    Families choose no option or one ``(load, scores)`` option. Selections
+    within the budget are ranked by the extended value (scores..., -load) in
+    lexicographic order. Choice vectors are visited in increasing rank order
+    (no option first), so the first one attaining the best value is the
+    lexicographically smallest.
+    """
+
+    best: tuple[tuple[int, ...], tuple[int, ...]] | None = None
+    for choices in product(*(range(-1, len(family)) for family in families)):
+        value = (0,) * (priority + 1)
+        for family, choice in zip(families, choices):
+            if choice >= 0:
+                value = _add(value, _extended_value(family[choice]))
+        if -value[-1] <= budget and (best is None or value > best[0]):
+            best = (value, choices)
+    assert best is not None
+    value, choices = best
+    witness = tuple(None if choice < 0 else choice for choice in choices)
+    return CapacitySelection(value[:-1], -value[-1], witness)
+
+
+def capacity_selection_surface(
+    priority: int, families: Sequence[Sequence[ScoredOption]], maximum: int
+) -> tuple[CapacitySelection, ...]:
+    """The canonical optimum at every budget ``0..maximum`` by dynamic programming.
+
+    ``best[j][t]`` is the best extended value of families ``j..`` within load
+    ``t``, filled from the last family to the first in original load units.
+    The forward walk gives each family the smallest choice that still attains
+    the remaining optimum, which is the lexicographically smallest witness.
+    """
+
+    best = [[(0,) * (priority + 1)] * (maximum + 1)]
+    for family in reversed(families):
+        later = best[-1]
+        best.append(
+            [
+                max(
+                    [later[t]]
+                    + [
+                        _add(_extended_value(option), later[t - option[0]])
+                        for option in family
+                        if option[0] <= t
+                    ]
+                )
+                for t in range(maximum + 1)
+            ]
+        )
+    best.reverse()
+    answers = []
+    for budget in range(maximum + 1):
+        remaining, witness = budget, []
+        for layer, family in enumerate(families):
+            target, later = best[layer][remaining], best[layer + 1]
+            choice = None
+            if later[remaining] != target:
+                choice = next(
+                    index
+                    for index, option in enumerate(family)
+                    if option[0] <= remaining
+                    and _add(_extended_value(option), later[remaining - option[0]])
+                    == target
+                )
+                remaining -= family[choice][0]
+            witness.append(choice)
+        value = best[0][budget]
+        answers.append(CapacitySelection(value[:-1], -value[-1], tuple(witness)))
+    return tuple(answers)

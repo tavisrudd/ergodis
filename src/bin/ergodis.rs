@@ -10,8 +10,10 @@ use ergodis::{
     parse_ceph_xor_layers, schedule_repair_dag, solve_hall, verify_hall_certificate, CephXorLayer,
     CoefficientWitness, CompositionTower, ConfinementSector, DenseHallGraph, FiniteField, Gf4,
     GpuCheckpointCapacities, HallWorkspace, MatrixCoefficientWitness, Prime, QcLdpcCode,
-    RepairTask, TowerLevel, TowerWitness, WeightedRepairProblem, WeightedSchedulerBackend,
+    RepairTask, ScheduleLimits, SchedulerError, TowerLevel, TowerWitness, WeightedRepairProblem,
+    WeightedRepairWorkspace, WeightedSchedulerBackend,
 };
+use ergodis_sat::outcome::{Refusal, Resource};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
@@ -94,7 +96,12 @@ enum Command {
         #[arg(long, requires = "parallel")]
         threads: Option<NonZeroUsize>,
     },
-    /// Maximize simultaneous repairs under resource capacities.
+    /// Maximize the number of demands assigned an option under resource capacities.
+    ///
+    /// A run stopped by `--max-transitions` or `--timeout` prints
+    /// `{"refused": LIMIT, "limit": N}` instead of an answer and exits with an
+    /// error; LIMIT is `max-transitions` (N in transitions) or `timeout` (N
+    /// in milliseconds).
     Schedule {
         /// JSON input file, or '-' for standard input.
         #[arg(short, long, default_value = "-")]
@@ -105,6 +112,19 @@ enum Command {
         /// Number of workers; defaults to available parallelism.
         #[arg(long, requires = "parallel")]
         threads: Option<NonZeroUsize>,
+        /// Transitions the search may examine; `transitions_examined` counts
+        /// the same work. Each demand layer is charged before it runs, so
+        /// there a stopped search examines no more than this; the
+        /// counted-type scan is charged after each block of states and can
+        /// pass the limit by up to one block.
+        #[arg(long)]
+        max_transitions: Option<u64>,
+        /// Seconds the search may run, from the start of the solve. The clock
+        /// is read between layers, every few thousand transitions, so a stop
+        /// can run past the limit by up to one layer's work, including its
+        /// dominance pruning, which is not counted as transitions.
+        #[arg(long)]
+        timeout: Option<f64>,
     },
     /// Run a bundled domain demo model (storage, repair-DAG, QC-LDPC, vector-code, or GPU recovery).
     DemoApp {
@@ -564,6 +584,13 @@ struct ScheduleChoiceOutput {
     loads: Vec<u32>,
 }
 
+/// The limit that stopped a schedule search, named by its flag.
+#[derive(Debug, Serialize)]
+struct ScheduleRefusal {
+    refused: &'static str,
+    limit: u64,
+}
+
 #[derive(Debug, Serialize)]
 struct ScheduleOutput {
     repaired_count: usize,
@@ -1006,7 +1033,11 @@ fn transfer_tower(input: TransferTowerInput, parallel: bool) -> Result<TransferT
     })
 }
 
-fn schedule(input: ScheduleInput, parallel: bool) -> Result<ScheduleOutput> {
+fn schedule(
+    input: ScheduleInput,
+    parallel: bool,
+    limits: ScheduleLimits,
+) -> Result<Result<ScheduleOutput, ScheduleRefusal>> {
     let problem = match input.positive_grading {
         Some(weights) => WeightedRepairProblem::from_families_with_positive_grading(
             &input.capacities,
@@ -1020,20 +1051,32 @@ fn schedule(input: ScheduleInput, parallel: bool) -> Result<ScheduleOutput> {
         WeightedSchedulerBackend::SparsePareto => "sparse-pareto",
         WeightedSchedulerBackend::DenseLattice => "dense-lattice",
     };
+    let mut workspace = WeightedRepairWorkspace::new();
     let answer = if parallel {
         #[cfg(feature = "parallel")]
         {
-            problem.solve_adaptive_parallel()
+            problem.solve_adaptive_parallel_limited_with_workspace(&mut workspace, limits)
         }
         #[cfg(not(feature = "parallel"))]
         {
             bail!("parallel execution requires building ergodis with --features parallel")
         }
     } else {
-        problem.solve_adaptive()
-    }
-    .context("failed to solve repair scheduler")?;
-    Ok(ScheduleOutput {
+        problem.solve_adaptive_limited_with_workspace(&mut workspace, limits)
+    };
+    let refusal = |refused, limit| Ok(Err(ScheduleRefusal { refused, limit }));
+    let answer = match answer {
+        Err(SchedulerError::Refused(Refusal::Capacity {
+            resource: Resource::Work,
+            limit,
+        })) => return refusal("max-transitions", limit),
+        Err(SchedulerError::Refused(Refusal::Capacity {
+            resource: Resource::WallTime,
+            limit,
+        })) => return refusal("timeout", limit),
+        answer => answer.context("failed to solve repair scheduler")?,
+    };
+    Ok(Ok(ScheduleOutput {
         repaired_count: answer.repaired_count(),
         complete: answer.complete(),
         assignment: answer
@@ -1049,7 +1092,7 @@ fn schedule(input: ScheduleInput, parallel: bool) -> Result<ScheduleOutput> {
         backend,
         transitions_examined: answer.transitions_examined,
         peak_pareto_states: answer.peak_pareto_states,
-    })
+    }))
 }
 
 fn application_schedule_output(problem: WeightedRepairProblem) -> Result<Value> {
@@ -1508,11 +1551,24 @@ fn main() -> Result<()> {
             input,
             parallel,
             threads,
+            max_transitions,
+            timeout,
         } => {
+            let limits = ScheduleLimits {
+                max_transitions: max_transitions.unwrap_or(u64::MAX),
+                timeout: timeout_seconds(timeout)?,
+            };
             let input = read_json(&input)?;
-            write_json(&run_with_threads(parallel, threads, || {
-                schedule(input, parallel)
-            })?)
+            match run_with_threads(parallel, threads, || schedule(input, parallel, limits))? {
+                Ok(output) => write_json(&output),
+                Err(refusal) => {
+                    write_json(&refusal)?;
+                    bail!(
+                        "the schedule search stopped at its --{} limit",
+                        refusal.refused
+                    )
+                }
+            }
         }
         Command::DemoApp { input } => {
             let input = read_json(&input)?;
@@ -1553,10 +1609,7 @@ fn main() -> Result<()> {
                 None => None,
             };
             let (mut dense, mut emit_ns, mut dense_error) = (Vec::new(), 0u64, None);
-            let timeout = timeout
-                .map(std::time::Duration::try_from_secs_f64)
-                .transpose()
-                .context("--timeout must be a non-negative number of seconds")?;
+            let timeout = timeout_seconds(timeout)?;
             let mut options =
                 ergodis_ufidl::SmtOptions::new(ergodis_ufidl::SolveLimits::governed(timeout));
             options.checking = !no_check;
@@ -1673,6 +1726,14 @@ fn emit_dense(
     let payload = SmtCheckPayload::new(source, index, answer, result);
     let done = publish_into(buffer, &payload, || start.elapsed())?;
     Ok(u64::try_from(done.stopped.as_nanos()).unwrap_or(u64::MAX))
+}
+
+/// Parse a `--timeout` value given in seconds.
+fn timeout_seconds(seconds: Option<f64>) -> Result<Option<std::time::Duration>> {
+    seconds
+        .map(std::time::Duration::try_from_secs_f64)
+        .transpose()
+        .context("--timeout must be a non-negative number of seconds")
 }
 
 fn read_text(path: &Path) -> Result<String> {

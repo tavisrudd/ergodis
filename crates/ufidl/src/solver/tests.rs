@@ -577,3 +577,11 @@ fn bench_six_liquid_workloads() {
     };
     run_bench("branch_and_bound_2x_3y", &vc6, 500);
 }
+
+#[test]
+fn governed_limits_set_no_deadline_for_an_unrepresentable_timeout() {
+    let limits = SolveLimits::governed_with(None, Some(std::time::Duration::MAX));
+    assert_eq!(limits.deadline, None);
+    let limits = SolveLimits::governed_with(None, Some(std::time::Duration::from_secs(1)));
+    assert!(limits.deadline.is_some());
+}

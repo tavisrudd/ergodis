@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
+from typing import Sequence
 
 PYTHON_ROOT = Path(__file__).resolve().parent
 ROOT = PYTHON_ROOT.parent
@@ -40,6 +42,9 @@ from recovery_algorithms.balanced import (  # noqa: E402
 )
 from recovery_algorithms.geometry import TernaryExtensionField  # noqa: E402
 from recovery_algorithms.storage import (  # noqa: E402
+    ScoredOption,
+    capacity_selection_by_enumeration,
+    capacity_selection_surface,
     maximum_parallel_repairs,
     maximum_weighted_parallel_repairs,
 )
@@ -322,6 +327,77 @@ def unit_scheduler_case() -> dict[str, object]:
             },
         },
     }
+
+
+def capacity_selection_case(
+    priority: int, families: Sequence[Sequence[ScoredOption]], maximum: int
+) -> dict[str, object]:
+    answers = capacity_selection_surface(priority, families, maximum)
+    for budget, answer in enumerate(answers):
+        enumerated = capacity_selection_by_enumeration(priority, families, budget)
+        if answer != enumerated:
+            raise SystemExit(f"selection references disagree at {budget}: {families}")
+    offsets = [0]
+    for family in families:
+        offsets.append(offsets[-1] + len(family))
+    return {
+        "priority": priority,
+        "offsets": offsets,
+        "loads": [load for family in families for load, _ in family],
+        "scores": [
+            value for family in families for _, score in family for value in score
+        ],
+        "maximum": maximum,
+        "expected": [
+            {"score": answer.score, "load": answer.load, "witness": answer.witness}
+            for answer in answers
+        ],
+    }
+
+
+def orders(*loads: int) -> tuple[tuple[ScoredOption, ...], ...]:
+    """Single-option families scored (1, load): most orders, then most units."""
+    return tuple(((load, (1, load)),) for load in loads)
+
+
+# The weighted selection specification's hand examples as (priority, families,
+# maximum budget), each answered at every budget up to the maximum.
+CAPACITY_SELECTION_EXAMPLES: tuple[
+    tuple[int, tuple[tuple[ScoredOption, ...], ...], int], ...
+] = (
+    (1, (((3, (5,)), (4, (6,))), ((4, (7,)),), ((2, (3,)),)), 7),
+    (2, orders(4, 4, 6, 7), 10),
+    (2, orders(9, 3, 3), 10),
+    (1, (((6, (5,)),), ((9, (8,)),), ((15, (13,)),)), 20),
+    (1, (((0, (-1,)), (0, (0,))), (), ((5, (2,)),)), 4),
+    (2, (((2, (3, -4)), (2, (3, 1))), ((0, (0, 2)),)), 2),
+)
+
+
+def capacity_selection_cases() -> list[dict[str, object]]:
+    """The hand examples, an instance without families, then seeded random ones."""
+
+    cases = [
+        capacity_selection_case(*example) for example in CAPACITY_SELECTION_EXAMPLES
+    ]
+    cases.append(capacity_selection_case(2, (), 3))
+    rng = random.Random(0x5E1EC7)
+    for _ in range(24):
+        priority = rng.randint(1, 4)
+        maximum = rng.randint(0, 14)
+        scale = rng.choice((1, 1, 2, 3))
+        families = tuple(
+            tuple(
+                (
+                    scale * rng.choice((0, rng.randint(1, maximum // scale + 3))),
+                    tuple(rng.randint(-4, 6) for _ in range(priority)),
+                )
+                for _ in range(rng.randint(0, 3))
+            )
+            for _ in range(rng.randint(1, 8))
+        )
+        cases.append(capacity_selection_case(priority, families, maximum))
+    return cases
 
 
 def gf4_mul(left: int, right: int) -> int:
@@ -621,6 +697,7 @@ def contextual_state_case() -> dict[str, object]:
 def payload() -> bytes:
     value = {
         "schema": "ergodis-rust-v8",
+        "capacity_selections": capacity_selection_cases(),
         "balanced_terminal_cases": balanced_terminal_cases(),
         "cases": family(2, 2, 3, 2) + family(3, 1, 3, 2),
         "compositions": [

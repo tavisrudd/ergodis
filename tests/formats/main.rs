@@ -2,6 +2,8 @@ use ergodis_test_alloc as allocation_counter;
 
 #[path = "../support/dense.rs"]
 mod dense;
+#[path = "../support/capacity_selection.rs"]
+mod selection_support;
 
 #[path = "../cli.rs"]
 mod cli;

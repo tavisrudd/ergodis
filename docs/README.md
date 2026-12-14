@@ -34,6 +34,8 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
   producer/verifier supplements, independent `F_2` rank replays alongside
   PARI/GP and SageMath, and Lean 4 proof export from recent algebraic-geometry
   papers.
+- [Exact phasor moments](phasor-moments.md): exact moments of planar walks
+  with uniform phases, loss gradients, and the inverse to squared step lengths.
 - [Optimization guide](../OPTIMIZATION.md): examples and the mathematical model.
 - [Allocation specializations](allocation-specializations.md): choosing an exact
   algorithm for resource-load families.

@@ -13,6 +13,8 @@ pub enum Resource {
     References,
     Work,
     CombinedWork,
+    /// Wall time; the limit is in milliseconds.
+    WallTime,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {

@@ -81,3 +81,14 @@ artifact the surface can emit; a `SliceSink` presized from it receives the
 artifact without allocation. The bytes depend on the prepared maximum, which
 fixes g and caps τ, so two surfaces prepared with different maxima can emit
 different valid certificates for the same budget.
+
+## Python reference
+
+`python/recovery_algorithms/storage.py` solves the same problem without the
+divisor, pruning or breakpoints: `capacity_selection_by_enumeration` tries
+every choice vector in rank order, and `capacity_selection_surface` runs a
+backward dynamic program in original load units with a forward traceback.
+`python/generate_fixtures.py` requires the two to agree at every budget, then
+writes the answers to `tests/fixtures/python_span_cases.json`.
+`tests/python_parity.rs` compares each surface answer and each checked
+certificate's claim with that fixture.

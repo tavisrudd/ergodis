@@ -16,3 +16,5 @@ mod field_dispatch;
 mod matrix_invalid_shape;
 #[path = "../matrix_zero_dimensions.rs"]
 mod matrix_zero_dimensions;
+#[path = "../phasor_moments_python_parity.rs"]
+mod phasor_moments_python_parity;

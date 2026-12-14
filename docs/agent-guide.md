@@ -56,6 +56,14 @@ confirm that `"repaired_count"` is the maximum, use the scheduling certificate
 checkers `verify_certificate` and `verify_partition`
 (see [verification.md](verification.md)).
 
+`--max-transitions N` and `--timeout SECONDS` bound the search. A run that
+reaches either limit prints `{"refused": "max-transitions", "limit": N}` or
+`{"refused": "timeout", "limit": MILLISECONDS}` instead of an answer and exits
+with an error. The timeout is checked between demand layers, every few
+thousand transitions, so a stop can come up to one layer's work after the
+limit; that work includes dominance pruning, which is not counted as
+transitions.
+
 **Precedence-DAG scheduling (`ergodis demo-app --input -`):**
 
 ```json
