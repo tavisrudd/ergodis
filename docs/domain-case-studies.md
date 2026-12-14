@@ -78,6 +78,21 @@ how much work fits across a grid of runner, bandwidth, and disk-time limits.
   replayed schedule (**4.4x–23,452x** faster than 8-worker CP-SAT across 16
   completed 16-budget precedence grids).
 
+- **Weighted selection under one capacity:** Choosing at most one option per
+  family for the best score within one budget is a multiple-choice knapsack.
+  `ergodis::allocation_surface::ScoreSurface` prepares one table for every
+  budget up to a maximum, then answers each budget with its optimal scores,
+  load and witness, optionally with a solver-free
+  [certificate](capacity-selection-certificates.md). On generated instances
+  with 1,000 to 4,096 families of two to four options, one CBC solve of a
+  single budget uses 3.8 to 29 times the instructions of one preparation
+  and query, and each further budget costs under 80 k instructions. CBC is
+  cheaper for a single budget when each family has one option. Ergodis
+  refuses a table whose families times capacity, in units of the common
+  load divisor, exceed 32 million
+  ([benchmark](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)).
+  It is a Rust library API without a command-line binding.
+
 Try it in your browser: [Every budget at once](https://tavisrudd.github.io/ergodis/demos/budgets).
 
 ### 4. Software supply-chain and access-control auditing

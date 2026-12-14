@@ -82,6 +82,19 @@ artifact without allocation. The bytes depend on the prepared maximum, which
 fixes g and caps τ, so two surfaces prepared with different maxima can emit
 different valid certificates for the same budget.
 
+## Cost
+
+Certificate retention keeps every layer's bounds, so it admits smaller
+tables than witness retention: `ScoreSurface::new` refuses with
+`WorkspaceLimit` when the retained layers or the largest possible payload
+would exceed 256 MiB. In the
+[weighted selection benchmark](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat),
+tables of 1,000 families by 10,001 capacities with k = 1 emit certificates
+of 131 to 151 MB, at 1.9 to 2.1 G instructions per budget on top of the
+build. With certificate retention it refused the same tables with k = 2 or
+4, the 1,000-family tables with 25,001 capacities and the 4,096-family table
+with 5,001 capacities; witness retention answers all of them.
+
 ## Python reference
 
 `python/recovery_algorithms/storage.py` solves the same problem without the

@@ -19,6 +19,18 @@ choice vector. Prepared with `ScoreRetention::Certificate`, it emits a
 [suffix-bound certificate](capacity-selection-certificates.md) that
 `ergodis_verify::capacity_selection::check` verifies without the solver.
 
+The score axis is a Rust library API with no command-line binding. Build an
+`ergodis_contract::capacity_selection::Instance` from per-family option
+offsets, loads and k scores per option, then call
+`ScoreSurface::new(&instance, maximum, ScoreRetention::Witness)` and `build`.
+Each `query(budget, &mut score, &mut choices)` with a budget up to `maximum`
+writes that budget's optimal scores and witness and returns its load, so one
+build serves every budget. `score_shape` reports the table size, or the
+refusal, before anything is allocated. `examples/allocation_surface_bench.rs`
+reads an instance from a file (its `file` mode) and times each stage;
+[BENCHMARKS.md](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)
+compares it with CBC and CP-SAT.
+
 The surface uses a finite multi-choice dynamic program. Uniform coordinates
 impose cardinality ceilings; removing choices from a maximum assignment attains
 those ceilings while preserving all nonnegative capacity constraints. Witnesses

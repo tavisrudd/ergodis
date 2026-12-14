@@ -1,7 +1,8 @@
 //! Counter harness for the allocation surface kernels.
 //!
-//! Usage: `allocation_surface_bench <surface|count> <iterations>` or
+//! Usage: `allocation_surface_bench <surface|count> <iterations>`,
 //! `allocation_surface_bench score <pairs|ladder> <priority> <witness|certificate> <iterations>`
+//! or `allocation_surface_bench file <path> <maximum> <budget> <witness|certificate> <stop> <queries>`.
 //!
 //! Prepares one deterministic instance outside the measured loop, then runs
 //! `iterations` rounds of a full `reset_build` and `advance_build` followed by
@@ -12,14 +13,30 @@
 //! dominate the work. Comparing two iteration counts under `perf stat`
 //! removes process startup and preparation from the per-round cost. Prints the
 //! transitions per build and a checksum of every answer and witness.
+//!
+//! `file` reads one instance (`k n`, then per family its option count and
+//! each option's load and k scores, whitespace separated) and stops after a
+//! cumulative stage: `load` (read and validate), `new` (admit and allocate
+//! the surface for every budget up to `maximum`), `build` (one full build),
+//! `query` (`queries` answers for `budget`, each with its witness) or `emit`
+//! (one query, then its dense certificate into a presized buffer). Comparing
+//! the user-space instructions of two stops or query counts gives a stage's
+//! cost. Clocks stop at the in-memory result; the JSON line printed after the
+//! last stage carries the answer, the witness (`u32::MAX` for no option) and
+//! the peak resident set.
 
 #[path = "driver_support/rng.rs"]
 mod rng;
+#[path = "driver_support/rss.rs"]
+mod rss;
 use rng::next_u32;
 
 use std::hint::black_box;
+use std::time::Instant;
 
 use ergodis::allocation_surface::{AllocationSource, ScoreRetention, ScoreSurface};
+use ergodis::selection_dense::Payload;
+use ergodis_certificate_codec::SliceSink;
 use ergodis_contract::capacity_selection::Instance;
 
 const FAMILIES: usize = 64;
@@ -92,9 +109,99 @@ fn score(
     surface.transitions()
 }
 
+fn retention(name: Option<String>) -> ScoreRetention {
+    match name.as_deref() {
+        Some("witness") => ScoreRetention::Witness,
+        Some("certificate") => ScoreRetention::Certificate,
+        _ => panic!("unknown retention"),
+    }
+}
+
+fn file(mut args: impl Iterator<Item = String>) {
+    let mut arg = || args.next().expect("missing argument");
+    let path = arg();
+    let maximum = arg().parse().expect("maximum");
+    let budget = arg().parse().expect("budget");
+    let retention = retention(Some(arg()));
+    let stop = arg();
+    let queries: u32 = arg().parse().expect("queries");
+    let text = std::fs::read_to_string(path).expect("instance file");
+    let clock = Instant::now();
+    let mut words = text
+        .split_ascii_whitespace()
+        .map(|w| w.parse::<i64>().expect("integer"));
+    let mut word = || words.next().expect("truncated instance");
+    let (k, n) = (word() as u32, word() as usize);
+    let (mut offsets, mut loads, mut scores) = (vec![0u32], Vec::new(), Vec::new());
+    for _ in 0..n {
+        let count = word() as u32;
+        for _ in 0..count {
+            loads.push(u32::try_from(word()).expect("load"));
+            scores.extend((0..k).map(|_| word()));
+        }
+        offsets.push(offsets[offsets.len() - 1] + count);
+    }
+    let instance = Instance::new(k, &offsets, &loads, &scores).expect("instance");
+    let mut out = format!(
+        "{{\"stop\":\"{stop}\",\"load_ns\":{}",
+        clock.elapsed().as_nanos()
+    );
+    let (mut score, mut choices) = (vec![0i64; k as usize], vec![0u32; n]);
+    let mut stage = |name: &str, clock: Instant| {
+        out += &format!(",\"{name}_ns\":{}", clock.elapsed().as_nanos())
+    };
+    let clock = Instant::now();
+    let surface = (stop != "load").then(|| ScoreSurface::new(&instance, maximum, retention));
+    let mut extra = match &surface {
+        Some(Err(refusal)) => format!(",\"refused\":\"{refusal:?}\""),
+        _ => String::new(),
+    };
+    if let Some(Ok(mut surface)) = surface {
+        stage("new", clock);
+        let shape = surface.shape();
+        extra = format!(
+            ",\"cells\":{},\"workspace_bytes\":{}",
+            shape.cells, shape.workspace_bytes
+        );
+        if stop != "new" {
+            let clock = Instant::now();
+            surface.build();
+            stage("build", clock);
+            extra += &format!(",\"transitions\":{}", surface.transitions());
+        }
+        if stop == "query" || stop == "emit" {
+            let clock = Instant::now();
+            let load = surface
+                .query(budget, &mut score, &mut choices)
+                .expect("query");
+            stage("query", clock);
+            let clock = Instant::now();
+            for _ in 1..queries {
+                black_box(surface.query(black_box(budget), &mut score, &mut choices))
+                    .expect("query");
+            }
+            stage("query_repeat", clock);
+            extra += &format!(",\"score\":{score:?},\"load\":{load},\"witness\":{choices:?}");
+        }
+        if stop == "emit" {
+            let mut buffer = vec![0u8; shape.certificate_bytes];
+            let clock = Instant::now();
+            let payload = Payload::new(&surface, &instance, budget).expect("certificate");
+            let (_, bytes) = SliceSink::new(&mut buffer).finish(&payload).expect("emit");
+            stage("emit", clock);
+            extra += &format!(",\"certificate_bytes\":{}", bytes.len());
+        }
+    }
+    println!("{out}{extra},\"peak_rss_kib\":{}}}", rss::peak_rss_kib());
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().expect("mode");
+    if mode == "file" {
+        file(args);
+        return;
+    }
     if mode == "score" {
         let ladder = match args.next().as_deref() {
             Some("pairs") => false,
@@ -102,11 +209,7 @@ fn main() {
             _ => panic!("unknown score instance"),
         };
         let priority: u32 = args.next().and_then(|v| v.parse().ok()).expect("priority");
-        let retention = match args.next().as_deref() {
-            Some("witness") => ScoreRetention::Witness,
-            Some("certificate") => ScoreRetention::Certificate,
-            _ => panic!("unknown retention"),
-        };
+        let retention = retention(args.next());
         let iterations: usize = args
             .next()
             .and_then(|v| v.parse().ok())

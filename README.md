@@ -96,7 +96,7 @@ and losses) against these tools.
 | Your task | Start here | What to expect |
 | :--- | :--- | :--- |
 | Explore Ergodis without installing | [Live web demo](https://tavisrudd.github.io/ergodis/) or [browser guide](wasm/README.md) | Scheduling surfaces, Datalog completeness proofs, shortcut checking, and Evolve races locally in WebAssembly |
-| Optimize schedules, capacities, or subset sums | [Modes of use](#modes-of-use) and [Allocation guide](docs/allocation-specializations.md) | Exact assignments, multi-budget surfaces, and replayed optimality certificates |
+| Optimize schedules, capacities, or subset sums | [Modes of use](#modes-of-use) and [Allocation guide](docs/allocation-specializations.md) | Exact assignments, multi-budget surfaces, weighted selections under one capacity for every budget, and replayed optimality certificates |
 | Evaluate recursive rules, Datalog, and Rel | [Rule contracts](docs/rule-contract.md) and [Datalog certificates](docs/datalog-certificates.md) | Graph reachability, policy audits, or weighted min-plus queries with independent completeness certificates |
 | Use Ergodis from AI agents or RLVR loops | [AI agent cheatsheet](docs/agent-guide.md) | Routing table, proposer-verifier loops, counterexample feedback, and language-agnostic CLI templates |
 | Build interactive IDEs, refinement-type checkers, or model checkers | [IDEs & formal methods guide](docs/datalog-and-ide-analysis.md) | Browser-native Datalog slicing, `QF_UFLIA` Liquid refinement types and checked SMT-LIB 2 solving (`ergodis-ufidl`), finite-state safety checking, shortest blame paths, and pairing with Z3 |
@@ -192,7 +192,7 @@ General solver and verification crates:
 
 | Surface | Use it for |
 | :--- | :--- |
-| Scheduling, allocation surfaces & bounded subset sum (`ergodis`) | Capacitated scheduling, prepare-once multi-budget surfaces, and exact discrete optimization |
+| Scheduling, allocation surfaces & bounded subset sum (`ergodis`) | Capacitated scheduling, prepare-once multi-budget surfaces, weighted selection under one capacity (`allocation_surface::ScoreSurface`), and exact discrete optimization |
 | Recursive logic & relational queries (`ergodis-rules`, `ergodis-rel-*`) | Positive Boolean Datalog, weighted min-plus rules, and bounded Rel evaluation with completeness proofs |
 | Public SAT / CNF foundation (`ergodis-sat`) | Shared Conjunctive Normal Form (CNF) parsing and core Boolean satisfiability types |
 | Independent verification (`ergodis-verify`, `ergodis-contract`) | Solver-free admission checks and certificate replay depending on neither the solver nor host runtime |

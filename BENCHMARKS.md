@@ -11,6 +11,7 @@ setup.
 - [Application-example comparisons](#application-example-comparisons)
 - [Every budget of a precedence schedule](#every-budget-of-a-precedence-schedule)
 - [Exact subset sum and random-load scheduling against CP-SAT and Z3](#exact-subset-sum-and-random-load-scheduling-against-cp-sat-and-z3)
+- [Weighted selection under one capacity against CBC and CP-SAT](#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)
 - [Negative-control tier](#negative-control-tier)
 - [Datalog against Soufflé](#datalog-against-soufflé)
 - [Official MATA-corpus minimization](#official-mata-corpus-minimization)
@@ -76,6 +77,13 @@ and CryptoMiniSat covers only the 71 parity and clique formulas its examples
 decide; on general CNF, including random 3-SAT and reduced-round SHA-256
 preimages, the examples refuse the input and those solvers are the tools to
 use. See [the structured SAT comparison](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat).
+
+For weighted selection under one capacity, CBC answers one budget of a
+1,000-family instance with one option per family in 0.29 to 0.55 times the
+instructions of the Ergodis preparation, which answers every budget at
+once. Ergodis refuses a 4,096-family instance with capacity 100,000 whose
+loads share no divisor. Its certificate retention admits only the measured
+tables with one score and at most 1,000 families by 10,001 capacities. See [the weighted selection comparison](#weighted-selection-under-one-capacity-against-cbc-and-cp-sat).
 
 ## Application-example comparisons
 
@@ -1391,9 +1399,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs1/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs1/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs1/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1415,6 +1423,95 @@ python3 scripts/subset_schedule_comparison.py \
 nix develop path:./nix -c python3 python/check_subset_sum_feasibility.py --ergodis <native-example>
 nix develop path:./nix -c python3 python/check_resource_choice_search.py --ergodis <native-example>
 ```
+
+## Weighted selection under one capacity against CBC and CP-SAT
+
+`ergodis::allocation_surface::ScoreSurface` chooses at most one option from
+each family to maximize a score vector of up to four components in
+lexicographic order, then the smaller load, within one capacity. This is the
+multiple-choice knapsack, and with one option per family the 0/1 knapsack.
+One preparation builds a table that answers every budget from zero to the
+prepared maximum. Each budget is then one query that returns the optimal
+scores, the load and the smallest optimal choice vector. The comparison
+times this against CBC 2.10.12 and CP-SAT from OR-Tools 9.14.6206, with one
+thread each, on generated instances. Each comparator solve answers one
+budget.
+
+| Instance                     | Families | Capacity | k | Ergodis: preparation and one budget | Ergodis: each further budget | CBC: one budget   | CP-SAT: one budget |
+|------------------------------|---------:|---------:|--:|-------------------------------------|------------------------------|-------------------|--------------------|
+| `small`                      |       50 |    1,000 | 1 | 2.59 M (0.238 ms)                   | 1.05 k                       | 114 M (30.8 ms)   | 770 M (102 ms)     |
+| `mc-1000-k1`                 |    1,000 |   10,000 | 1 | 443 M (25.1 ms)                     | 19 k                         | 3.76 G (347 ms)   | no proof in 300 s  |
+| `mc-1000-k2`                 |    1,000 |   10,000 | 2 | 498 M (37.9 ms)                     | 19 k                         | 1.88 G (315 ms)   | no proof in 60 s   |
+| `mc-1000-k4`                 |    1,000 |   10,000 | 4 | 572 M (45.6 ms)                     | 19 k                         | 2.94 G (322 ms)   | no proof in 60 s   |
+| `mc-1000-divisor10`          |    1,000 |  100,000 | 1 | 446 M (25.5 ms)                     | 19.1 k                       | 3.82 G (405 ms)   | no proof in 60 s   |
+| `mc-1000-uncorrelated`       |    1,000 |   10,000 | 1 | 366 M (20.8 ms)                     | 20.5 k                       | 3.18 G (322 ms)   | no proof in 60 s   |
+| `knapsack-1000-uncorrelated` |    1,000 |   25,000 | 1 | 611 M (33.9 ms)                     | 17.9 k                       | 334 M (45.8 ms)   | 1.72 G (221 ms)    |
+| `knapsack-1000-strong`       |    1,000 |   25,000 | 1 | 610 M (35.5 ms)                     | 18.7 k                       | 180 M (17.4 ms)   | 1.69 G (222 ms)    |
+| `orders-1000-k2`             |    1,000 |   25,000 | 2 | 718 M (42.9 ms)                     | 18.5 k                       | 382 M (53.5 ms)   | 3.26 G (444 ms)    |
+| `mc-4096-divisor20`          |    4,096 |  100,000 | 1 | 548 M (43.9 ms)                     | 75.8 k                       | 15.9 G (2.43 s)   | no proof in 60 s   |
+| `mc-4096-divisor1`           |    4,096 |  100,000 | 1 | refused (`WorkspaceLimit`)          | -                            | no proof in 300 s | no proof in 300 s  |
+
+Figures are user-space instructions, the deciding measure, with the median
+wall time of three runs in parentheses. The Ergodis preparation covers
+admission, allocation and one full build; the first column adds one query.
+Each CBC and CP-SAT figure covers the Python model build and the solve with
+its witness, for the one budget shown. Every budget equals the capacity.
+Every optimum agrees across the arms that prove it, and the runner replays
+every witness.
+
+- On the six multiple-choice instances with 1,000 or 4,096 families, CBC
+  uses 3.8 to 29 times the instructions of one Ergodis preparation and
+  query, and every further Ergodis budget costs 19 to 76 k instructions.
+  CP-SAT with one worker proves none of them within 60 s, and on
+  `mc-1000-k1` not within 300 s either: its best score stays at 29,620
+  against the optimum 29,948.
+- CBC wins on the three instances with one option per family. For one
+  budget it uses 0.29 to 0.55 times the instructions of the Ergodis
+  preparation, whose table spans every budget up to 25,000. CBC was not run
+  over a series of budgets.
+- Ergodis refuses `mc-4096-divisor1`, where the loads have no common
+  divisor: the table would need 4,096 × 100,001 choice cells, above its
+  32 million ceiling. CBC and CP-SAT find feasible selections but prove
+  no optimum within 60 s or 300 s. CBC's bound does prove the best score,
+  243,888, but not the smallest load that reaches it.
+
+Ergodis can also return a dense certificate with each answer: suffix bounds
+for every family layer, which `ergodis_verify::capacity_selection::check`
+verifies without the solver ([format](docs/capacity-selection-certificates.md)).
+Keeping those bounds costs memory. For tables of 1,000 families by 10,001
+capacities with k = 1, emitting one budget's certificate takes 1.9 to 2.1 G
+instructions and 131 to 151 MB. Certificate retention refuses the larger
+tables measured here (k > 1 at that size, capacity 25,000, and 4,096
+families), because the retained layers or the largest possible certificate
+would exceed 256 MiB. The table above uses witness retention.
+
+These are random instances from one generator, on one host, with one
+thread per solver. A CBC or CP-SAT session that reuses its model across
+budgets, other formulations, a C++ model build and more CP-SAT workers were
+not measured. The [evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/capacity-selection-2026-12-14.md)
+gives the instance shapes, stage boundaries, solver parameters, host
+conditions, certificate costs and limitations.
+
+### Replay
+
+```text
+uv venv --python 3.12 <venv>
+uv pip install --python <venv>/bin/python ortools==9.14.6206
+nix develop path:./nix -c cargo build --locked --release --example allocation_surface_bench
+python3 scripts/capacity_selection_instances.py <instances>
+python3 scripts/capacity_selection_comparison.py run \
+  --ergodis <shared-target-dir>/release/examples/allocation_surface_bench \
+  --python <venv>/bin/python --instances <instances> \
+  --raw-jsonl <raw.jsonl> --repeats 3 --cpu <cpu> --limit 60 \
+  --long-limit 300 --long-instances mc-1000-k1,knapsack-1000-uncorrelated
+python3 scripts/capacity_selection_comparison.py summary <raw.jsonl>
+```
+
+The 300 s run on `mc-4096-divisor1` repeats `run` with `--limit 300` on an
+instance directory that holds only that file and its manifest entry. The
+runs are `evidence/capacity-selection-2026-12-14.raw.jsonl` and
+`evidence/capacity-selection-2026-12-14-long.raw.jsonl`, each with its
+summary `.json` beside it.
 
 ## Negative-control tier
 
@@ -1632,7 +1729,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs1/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 

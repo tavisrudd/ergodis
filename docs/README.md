@@ -38,7 +38,8 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
   with uniform phases, loss gradients, and the inverse to squared step lengths.
 - [Optimization guide](../OPTIMIZATION.md): examples and the mathematical model.
 - [Allocation specializations](allocation-specializations.md): choosing an exact
-  algorithm for resource-load families.
+  algorithm for resource-load families, including weighted selection under one
+  capacity with every budget answered from one preparation.
 - [CSS and binary linear distance](css-distance.md): exact quantum LDPC
   distance, symmetry verification, sharding, and BP-OSD.
 - [Boolean support families](boolean-support-families.md): compressed minimal
@@ -73,6 +74,7 @@ and dense binary formats.
   - [Scheduling dense certificates](scheduling-dense-certificates.md) and
     [scheduling dominance dense format](scheduling-dominance-dense.md)
   - [Subset-sum dense certificates](subset-dense-certificates.md)
+  - [Capacity selection certificates](capacity-selection-certificates.md)
   - [SMT check dense certificates](smt-dense-certificates.md)
 
 ## Control work and keep results
