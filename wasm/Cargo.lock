@@ -116,13 +116,14 @@ dependencies = [
 
 [[package]]
 name = "ergodis"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "blake3",
  "bytemuck",
  "ergodis-certificate-codec",
  "ergodis-contract",
+ "ergodis-modular",
  "ergodis-residual-hitting",
  "ergodis-sat",
  "ergodis-verify",
@@ -152,6 +153,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "ergodis-modular"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "num-integer",
  "thiserror",
 ]
 

@@ -332,6 +332,15 @@ Ordinary solves do not compile this layer or pay its search-path costs.
 - [Browser guide (wasm/README.md)](wasm/README.md) and [Local workspace server](docs/local-workspace.md).
 - [Python guide (python/README.md)](python/README.md) and [Control protocol](CONTROL_PROTOCOL.md).
 
+## Citing ergodis
+
+To cite every version, use the concept DOI
+[10.5281/zenodo.25213412](https://doi.org/10.5281/zenodo.25213412). To cite
+version 0.2.0 specifically, use
+[10.5281/zenodo.25213413](https://doi.org/10.5281/zenodo.25213413).
+[CITATION.cff](CITATION.cff) holds the same metadata in a machine-readable
+form.
+
 ## License
 
 Copyright (C) 2026 Tavis Rudd <tavis@damnsimple.com>.
