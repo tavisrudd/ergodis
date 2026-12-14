@@ -344,16 +344,19 @@ function normaliseCapacity(data) {
   };
   return [{
     key, id: key, anchor: 'capacity-selection', source: 'capacity', ...m, clock: 'operation', statistic: 'median', interval: null,
-    note: 'Ergodis prepares one table that answers every budget; its time is that preparation plus one budget. CBC and CP-SAT answer one budget per solve; their time is model build plus solve. Instruction counts, which decide in the dated evidence, agree with these times.',
+    note: 'Families have two to four options each unless a row says one option each. Ergodis prepares one table that answers every budget; its time is that preparation plus one budget. CBC and CP-SAT answer one budget per solve; their time is model build plus solve. Instruction counts, which decide in the dated evidence, agree with these times.',
     rows: Object.values(data.rows).map(r => {
       const e = r.ergodis;
       const ours = e && typeof e.new_ms === 'number'
         ? {id: 'ergodis', label: 'Ergodis', status: 'ok', ms: e.new_ms + e.build_ms + e.first_query_us / 1000}
         : {id: 'ergodis', label: 'Ergodis', status: 'refused', note: 'refused: the table would exceed the workspace limit'};
       const single = /^(knapsack|orders)-/.test(r.instance);
-      const shape = {correlated: 'correlated', uncorrelated: 'uncorrelated', strongly_correlated: 'strongly correlated', orders: 'order-style'}[r.shape] ?? r.shape;
-      const divisor = r.unit > 1 ? `, loads divisible by ${r.unit}` : r.families > 1000 ? ', no common load divisor' : '';
-      const human = `${count(r.families)} families of ${single ? 'one option' : 'two to four options'}, ${shape}, capacity ${count(r.capacity)}${divisor}${r.k > 1 ? `, ${spell(r.k)} ranked scores` : ''}`;
+      const shape = {uncorrelated: ', uncorrelated', strongly_correlated: ', strongly correlated'}[r.shape] ?? '';
+      const divisor = r.unit > 1 ? `, loads ÷${r.unit}` : r.families > 1000 ? ', no common divisor' : '';
+      const scores = r.k > 1 ? `, ${spell(r.k)} scores` : '';
+      const human = single
+        ? `${count(r.families)} ${r.shape === 'orders' ? 'orders' : 'items'}, one option each${shape}${scores}`
+        : `${count(r.families)} families, capacity ${count(r.capacity)}${shape}${divisor}${scores}`;
       return {label: r.instance, human, arms: [ours, rivalArm('cbc', r.cbc), rivalArm('cp-sat', r['cp-sat'])]};
     }),
   }];
