@@ -82,6 +82,40 @@ impl<'a> Payload<'a> {
     }
 }
 
+impl Payload<'_> {
+    /// The record `from_bytes` decodes from this payload's artifact, built
+    /// without encoding one.
+    pub fn certificate(&self) -> std::result::Result<Certificate, SurfaceError> {
+        let (k, n) = (self.priority, self.surface.jobs());
+        let (mut score, mut witness) = (vec![0; k], vec![0; n]);
+        let load = self.surface.query(self.budget, &mut score, &mut witness)?;
+        let points = self.breakpoints as usize;
+        let mut times = Vec::with_capacity(points);
+        let mut values = Vec::with_capacity(points * (k + 1));
+        for (t, row) in (0..=n).flat_map(|j| self.layer(j)) {
+            times.push(t);
+            values.extend_from_slice(row);
+        }
+        Ok(Certificate {
+            source_id: self.source,
+            version: VERSION,
+            priority: k as u32,
+            families: n as u32,
+            budget: self.budget,
+            divisor: self.divisor,
+            top: self.top,
+            load: load.into(),
+            breakpoints: self.breakpoints,
+            reserved: 0,
+            score,
+            witness,
+            layers: self.layers[..=n].to_vec(),
+            times,
+            values,
+        })
+    }
+}
+
 impl DensePayload for Payload<'_> {
     fn format_id(&self) -> &str {
         FORMAT

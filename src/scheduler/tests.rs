@@ -498,6 +498,14 @@ fn parallel_sparse_solver_matches_the_canonical_result() {
     }
 }
 
+#[test]
+fn mixed_radix_repairs_every_demand_without_resources() {
+    let problem = WeightedRepairProblem::from_families(&[], &[vec![vec![]], vec![vec![]]]).unwrap();
+    let answer = problem.solve_mixed_radix().unwrap();
+    assert_eq!(answer.repaired_count(), 2);
+    assert_eq!(answer.peak_pareto_states, 1);
+}
+
 proptest! {
     #[test]
     fn weighted_repaired_count_matches_brute_force(
@@ -525,27 +533,7 @@ proptest! {
             .unwrap()
             .solve_mixed_radix()
             .unwrap();
-        let mut brute = 0usize;
-        for mut code in 0usize..3usize.pow(4) {
-            let mut used = [0u32; 3];
-            let mut count = 0usize;
-            let mut feasible = true;
-            for family in &families {
-                let choice = code % 3;
-                code /= 3;
-                if choice == 0 {
-                    continue;
-                }
-                count += 1;
-                for coordinate in 0..3 {
-                    used[coordinate] += family[choice - 1][coordinate];
-                    feasible &= used[coordinate] <= capacities[coordinate];
-                }
-            }
-            if feasible {
-                brute = brute.max(count);
-            }
-        }
+        let brute = brute_force_repairs(&capacities, &families);
         prop_assert_eq!(answer.repaired_count(), brute);
         prop_assert_eq!(&answer, &canonical);
         prop_assert_eq!(dense.repaired_count(), brute);
@@ -553,6 +541,8 @@ proptest! {
         prop_assert_eq!(&adaptive.assignment, &answer.assignment);
         prop_assert_eq!(mixed.repaired_count(), brute);
         prop_assert_eq!(&mixed.assignment, &answer.assignment);
+        prop_assert_eq!(mixed.transitions_examined, canonical.transitions_examined);
+        prop_assert_eq!(mixed.peak_pareto_states, canonical.peak_pareto_states);
         prop_assert!(answer
             .total_loads
             .iter()
@@ -561,10 +551,40 @@ proptest! {
     }
 }
 
+/// The most families that can each take one option, or none, within the
+/// capacities, by trying every choice.
+pub(super) fn brute_force_repairs(capacities: &[u32], families: &[Vec<Vec<u32>>]) -> usize {
+    let combinations: usize = families.iter().map(|family| family.len() + 1).product();
+    let mut best = 0;
+    for mut code in 0..combinations {
+        let mut used = vec![0_u64; capacities.len()];
+        let mut count = 0;
+        for family in families {
+            let choice = code % (family.len() + 1);
+            code /= family.len() + 1;
+            if choice == 0 {
+                continue;
+            }
+            count += 1;
+            for (total, &load) in used.iter_mut().zip(&family[choice - 1]) {
+                *total += u64::from(load);
+            }
+        }
+        if used
+            .iter()
+            .zip(capacities)
+            .all(|(&total, &capacity)| total <= u64::from(capacity))
+        {
+            best = best.max(count);
+        }
+    }
+    best
+}
+
 // ---- certified dominance pruning ----
 
 /// Deterministic SplitMix64, matching the negative-control tier's generator.
-fn split_mix(state: &mut u64) -> u64 {
+pub(super) fn split_mix(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut value = *state;
     value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

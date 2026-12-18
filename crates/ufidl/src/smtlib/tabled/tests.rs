@@ -1,5 +1,7 @@
 use super::*;
+use crate::contract::UnknownReason;
 use crate::contract::{Formula, TermDef};
+use crate::smtlib::plan;
 use crate::smtlib::tests::{lowered, size};
 use crate::smtlib::{
     SmtAnswer, SmtKernel, SmtKernelRefusal, SmtOptions, SmtRouteOutcome, SmtSession,
@@ -302,6 +304,13 @@ fn a_passed_deadline_answers_unknown_while_enumerating_or_proving() {
         decide(&vc, limits, size(&vc)),
         Ok(CheckResult::BudgetExceeded { .. })
     ));
+    // The session says so.
+    let routed = plan::Routed {
+        route: plan::Route::Tabled,
+        ..plan::route(&plan::CLASSES[0], &SmtOptions::default())
+    };
+    let (ended, ..) = SmtSession::new(SmtOptions::new(limits)).decide(&vc, routed);
+    assert_eq!(ended.unwrap().unknown, Some(UnknownReason::Timeout));
     let kernel = Setup::new(&vc, size(&vc), u64::MAX).expect("read within budget");
     let mut work = Work::new(&kernel);
     let mut stats = CheckStats::default();

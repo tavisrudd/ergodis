@@ -60,7 +60,7 @@ fn dynamic_updates_match_independent_python_oracle() {
         .unwrap();
     assert!(output.status.success());
     let cases: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let mut updates = 0;
+    let (mut updates, mut refused) = (0, 0);
     for case in cases.as_array().unwrap() {
         let mut source = decode_program(include_bytes!("distance.json")).unwrap();
         source.domain = case["n"].as_u64().unwrap() as u32;
@@ -83,17 +83,24 @@ fn dynamic_updates_match_independent_python_oracle() {
             let changed = plan
                 .with_fact(relation, &tuple, change["new"].as_u64().unwrap() as u32)
                 .unwrap();
-            plan.update_into(&changed, &mut workspace).unwrap();
+            if change["refused"].as_bool().unwrap() {
+                let refusal = plan.update_into(&changed, &mut workspace.clone());
+                assert!(matches!(refusal, Err(Error::CostLimit { .. })));
+                refused += 1;
+            } else {
+                plan.update_into(&changed, &mut workspace).unwrap();
+                plan = changed;
+            }
             let expected: Vec<u32> = serde_json::from_value(change["distances"].clone()).unwrap();
             assert_eq!(&workspace.values()[first..first + count], expected);
-            let certificate = changed.current_certificate(&workspace).unwrap();
-            changed.verify(&certificate).unwrap();
-            let mut fresh = changed.workspace();
-            changed.evaluate_into(&mut fresh).unwrap();
+            let certificate = plan.current_certificate(&workspace).unwrap();
+            plan.verify(&certificate).unwrap();
+            let mut fresh = plan.workspace();
+            plan.evaluate_into(&mut fresh).unwrap();
             assert_eq!(fresh.values(), workspace.values());
-            plan = changed;
             updates += 1;
         }
     }
     assert_eq!(updates, 512);
+    assert!(refused > 0 && refused < updates / 2, "{refused}");
 }

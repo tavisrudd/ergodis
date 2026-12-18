@@ -65,6 +65,15 @@ struct Frame {
     last: u32,
 }
 
+/// The pools' lengths and the top-level links before a read.
+#[derive(Clone, Copy)]
+struct Mark {
+    nodes: usize,
+    symbols: usize,
+    first: u32,
+    last: u32,
+}
+
 const _: () = assert!(std::mem::size_of::<Frame>() == 8 && std::mem::align_of::<Frame>() == 4);
 
 #[repr(u8)]
@@ -195,6 +204,33 @@ impl Reader {
         }
     }
 
+    /// A reader that holds nothing yet, for a text that has not arrived.
+    /// [`Reader::extend`] sizes its pools.
+    pub fn empty() -> Self {
+        Self {
+            nodes: Vec::new(),
+            kinds: Vec::new(),
+            symbols: Vec::new(),
+            slots: Vec::new(),
+            stack: Vec::new(),
+            first: NONE,
+        }
+    }
+
+    /// A reader of `src`, sized for it, and the result of reading it. When
+    /// the names fill the table sized for ordinary scripts, it reads again
+    /// with room for the most spellings `src` can hold.
+    pub fn of(src: &[u8]) -> (Self, Result<(), ReadError>) {
+        let mut rd = Self::with_capacity(src.len());
+        let mut read = rd.read(src);
+        if read.is_err_and(|e| e.code == ReadErrorCode::SymbolCapacity) {
+            // Mostly distinct short names.
+            rd = Self::with_capacities(src.len(), src.len() / 2 + 1);
+            read = rd.read(src);
+        }
+        (rd, read)
+    }
+
     /// Read `src`, replacing the previous result. Never grows a pool.
     pub fn read(&mut self, src: &[u8]) -> Result<(), ReadError> {
         if src.len() >= NONE as usize || src.len() > self.nodes.capacity() {
@@ -217,8 +253,123 @@ impl Reader {
             last: NONE,
         });
         self.first = NONE;
+        self.scan(src, 0)
+    }
+
+    /// Read `src[from..]` after the items already read, as the next part of
+    /// one text: `src[..from]` is the text read before, ending outside every
+    /// list. Offsets count from the start of `src`. The pools grow first to
+    /// hold the whole text; the read itself never grows them. On an error the
+    /// nodes and symbols read before it stay, and [`Reader::open_command`]
+    /// names the item it stopped in.
+    pub fn extend(&mut self, src: &[u8], from: usize) -> Result<(), ReadError> {
+        if src.len() >= NONE as usize {
+            return Err(err(ReadErrorCode::SourceTooLarge, 0));
+        }
+        if let Some(&Frame { list, .. }) = self.stack.get(1) {
+            // The last read stopped inside this list.
+            return Err(err(
+                ReadErrorCode::UnclosedList,
+                self.nodes[list as usize].start as usize,
+            ));
+        }
+        if self.stack.is_empty() {
+            self.stack.push(Frame {
+                list: NONE,
+                last: NONE,
+            });
+        }
         let len = src.len();
-        let mut i = 0usize;
+        self.nodes.reserve(len.saturating_sub(self.nodes.len()));
+        self.kinds.reserve(len.saturating_sub(self.kinds.len()));
+        self.stack
+            .reserve_exact(len.min(MAX_DEPTH) + 1 - self.stack.len());
+        if self.slots.is_empty() || self.symbols.capacity() < len / 8 {
+            self.grow_symbols((len / 8).max(2 * self.symbols.capacity()));
+        }
+        let mark = self.mark();
+        let read = self.scan(src, from);
+        if read.is_err_and(|e| e.code == ReadErrorCode::SymbolCapacity) {
+            // Mostly distinct short names: read again with room for the most
+            // spellings the new text can hold.
+            self.rewind(mark);
+            self.grow_symbols(self.symbols.len() + (len - from) / 2 + 1);
+            return self.scan(src, from);
+        }
+        read
+    }
+
+    /// The top-level item the last read stopped in, or [`NONE`] when it
+    /// stopped outside every list. Every top-level item before it is
+    /// complete.
+    pub fn open_command(&self) -> u32 {
+        self.stack.get(1).map_or(NONE, |frame| frame.list)
+    }
+
+    /// The state before a read, to return to with [`Reader::rewind`].
+    fn mark(&self) -> Mark {
+        Mark {
+            nodes: self.nodes.len(),
+            symbols: self.symbols.len(),
+            first: self.first,
+            last: self.stack[0].last,
+        }
+    }
+
+    /// Forget every node and symbol read after `mark`.
+    fn rewind(&mut self, mark: Mark) {
+        self.nodes.truncate(mark.nodes);
+        self.kinds.truncate(mark.nodes);
+        for s in &self.symbols[mark.symbols..] {
+            self.slots[s.slot as usize] = NONE;
+        }
+        self.symbols.truncate(mark.symbols);
+        if mark.last != NONE {
+            self.nodes[mark.last as usize].next = NONE;
+        }
+        self.first = mark.first;
+        self.stack.truncate(1);
+        self.stack[0] = Frame {
+            list: NONE,
+            last: mark.last,
+        };
+    }
+
+    /// Make room for at least `max_symbols` distinct spellings at half load,
+    /// placing the symbols already read again.
+    fn grow_symbols(&mut self, max_symbols: usize) {
+        let slots = max_symbols.saturating_mul(2).max(128).next_power_of_two();
+        if slots <= self.slots.len() && max_symbols <= self.symbols.capacity() {
+            return;
+        }
+        let slots = slots.max(self.slots.len());
+        self.symbols.reserve(slots / 2 - self.symbols.len());
+        // The table stays at most half full even when the pool is given more
+        // room than asked for.
+        let slots = slots.max(
+            self.symbols
+                .capacity()
+                .saturating_mul(2)
+                .next_power_of_two(),
+        );
+        self.slots = vec![NONE; slots];
+        let mask = slots - 1;
+        for (id, s) in self.symbols.iter_mut().enumerate() {
+            let mut slot = s.hash as usize & mask;
+            while self.slots[slot] != NONE {
+                slot = (slot + 1) & mask;
+            }
+            self.slots[slot] = id as u32;
+            s.slot = slot as u32;
+        }
+    }
+
+    /// Scan `src[from..]` into the pools, which it never grows. Inlined into
+    /// each reading entry so each keeps the loop's code as one read had it.
+    #[inline(always)]
+    fn scan(&mut self, src: &[u8], from: usize) -> Result<(), ReadError> {
+        let len = src.len();
+        let mut i = from;
         while i < len {
             let b = src[i];
             match CLASS[b as usize] {
@@ -438,6 +589,19 @@ impl Reader {
         self.kinds[id as usize]
     }
 
+    /// The node that starts at byte `start`. Nodes are stored in the order of
+    /// the text, and no two start at the same byte.
+    pub fn starting_at(&self, start: u32) -> u32 {
+        self.nodes.partition_point(|node| node.start < start) as u32
+    }
+
+    /// Whether `node` is the first item of a list, which is then the node
+    /// before.
+    pub fn is_head(&self, node: u32) -> bool {
+        let list = node.wrapping_sub(1);
+        node > 0 && self.kind(list) == NodeKind::List && self.node(list).data == node
+    }
+
     pub fn node_count(&self) -> usize {
         self.nodes.len()
     }
@@ -446,10 +610,138 @@ impl Reader {
         self.symbols.len()
     }
 
+    /// Where the spelling of symbol `sym` first appears in the text.
+    pub fn first_seen(&self, sym: u32) -> u32 {
+        self.symbols[sym as usize].start
+    }
+
+    /// The end of the text an excerpt of the reading mistake `error` in
+    /// `src` shows: the end of the top-level item that holds it, as far as
+    /// `src` goes, so the excerpt does not depend on the text after it.
+    pub fn excerpt_end(&self, src: &[u8], error: ReadError) -> u32 {
+        let at = error.offset as usize;
+        let end = match self.open_command() {
+            // The whole character at the mistake.
+            NONE => {
+                let rest = src.get(at + 1..).unwrap_or_default();
+                at + 1 + rest.iter().take_while(|&&b| b & 0xc0 == 0x80).count()
+            }
+            open => {
+                let start = self.nodes[open as usize].start as usize;
+                CommandEnds::first(&src[start..]).map_or(src.len(), |end| start + end)
+            }
+        };
+        end.min(src.len()) as u32
+    }
+
     /// Spelling of an interned symbol id within the source it was read from.
     pub fn symbol<'s>(&self, src: &'s [u8], sym: u32) -> &'s [u8] {
         let s = self.symbols[sym as usize];
         &src[s.start as usize..s.end as usize]
+    }
+}
+
+/// Finds where the complete top-level items of a text end while the text
+/// arrives in parts, so that a [`Reader`] is given only whole commands. It
+/// tracks lists, comments, quoted names and strings as the reader does; a
+/// mistake that the reader reports, such as a `)` that closes nothing, ends
+/// an item here.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CommandEnds {
+    depth: u32,
+    state: Lexeme,
+}
+
+/// What the scanned text is inside.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Lexeme {
+    /// Between items, or in a list.
+    #[default]
+    Code,
+    /// A name, keyword or number at top level.
+    Atom,
+    Comment,
+    Quoted,
+    String,
+    /// A `"` in a string: the string's end, or the first of a doubled `""`.
+    StringQuote,
+}
+
+impl CommandEnds {
+    /// Scan `bytes`, the text that follows all text scanned before, and
+    /// return the end of the last top-level item that ends in it, counted
+    /// from the start of `bytes`.
+    pub fn scan(&mut self, bytes: &[u8]) -> Option<usize> {
+        self.scan_to::<false>(bytes)
+    }
+
+    /// The end of the first top-level item that ends in `bytes`, counted from
+    /// their start, scanning no further.
+    pub fn first(bytes: &[u8]) -> Option<usize> {
+        Self::default().scan_to::<true>(bytes)
+    }
+
+    /// Scan `bytes` and return the end of the last top-level item that ends
+    /// in them, or with `FIRST` of the first, stopping there.
+    fn scan_to<const FIRST: bool>(&mut self, bytes: &[u8]) -> Option<usize> {
+        let mut end = None;
+        for (i, &b) in bytes.iter().enumerate() {
+            if FIRST && end.is_some() {
+                break;
+            }
+            match self.state {
+                Lexeme::Comment => {
+                    if b == b'\n' {
+                        self.state = Lexeme::Code;
+                    }
+                    continue;
+                }
+                Lexeme::Quoted => {
+                    if b == b'|' {
+                        self.state = Lexeme::Code;
+                        if self.depth == 0 {
+                            end = Some(i + 1);
+                        }
+                    }
+                    continue;
+                }
+                Lexeme::String => {
+                    if b == b'"' {
+                        self.state = Lexeme::StringQuote;
+                    }
+                    continue;
+                }
+                Lexeme::StringQuote if b == b'"' => {
+                    self.state = Lexeme::String;
+                    continue;
+                }
+                Lexeme::Atom if continues(b) || CLASS[b as usize] == BAD => continue,
+                // The string or the name ended before this byte.
+                Lexeme::StringQuote | Lexeme::Atom => {
+                    self.state = Lexeme::Code;
+                    if self.depth == 0 {
+                        end = Some(i);
+                    }
+                }
+                Lexeme::Code => {}
+            }
+            match CLASS[b as usize] {
+                WS => {}
+                OPEN => self.depth += 1,
+                CLOSE => {
+                    self.depth = self.depth.saturating_sub(1);
+                    if self.depth == 0 {
+                        end = Some(i + 1);
+                    }
+                }
+                SEMI => self.state = Lexeme::Comment,
+                BAR => self.state = Lexeme::Quoted,
+                QUOTE => self.state = Lexeme::String,
+                _ if self.depth == 0 => self.state = Lexeme::Atom,
+                _ => {}
+            }
+        }
+        end
     }
 }
 

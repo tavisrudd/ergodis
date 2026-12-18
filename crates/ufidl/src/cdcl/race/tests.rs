@@ -123,22 +123,28 @@ fn branch_and_pivot_limits_apply_to_each_arm() {
     }
 }
 
-fn limit(branches_explored: u32) -> CheckResult {
-    CheckResult::BudgetExceeded {
-        stats: CheckStats {
-            branches_explored,
-            ..CheckStats::default()
-        },
-    }
+fn limit(branches_explored: u32) -> Ended {
+    stopped(branches_explored, UnknownReason::Capacity)
 }
 
-fn model(branches_explored: u32) -> CheckResult {
-    CheckResult::Invalid {
-        model: crate::contract::ModelCertificate { values: vec![0] },
-        stats: CheckStats {
-            branches_explored,
-            ..CheckStats::default()
+fn stopped(branches_explored: u32, reason: UnknownReason) -> Ended {
+    let stats = CheckStats {
+        branches_explored,
+        ..CheckStats::default()
+    };
+    Ended::new(CheckResult::BudgetExceeded { stats }, reason)
+}
+
+fn model(branches_explored: u32) -> Ended {
+    Ended {
+        result: CheckResult::Invalid {
+            model: crate::contract::ModelCertificate::narrow(vec![0]),
+            stats: CheckStats {
+                branches_explored,
+                ..CheckStats::default()
+            },
         },
+        unknown: None,
     }
 }
 
@@ -287,9 +293,7 @@ fn a_panicking_second_search_stops_the_first_and_panics_the_caller() {
             for d in 1..1_000_000u32 {
                 if turns.turn(0, work(d)).is_none() {
                     first_stopped.store(true, Ordering::Relaxed);
-                    return Ok(CheckResult::BudgetExceeded {
-                        stats: CheckStats::default(),
-                    });
+                    return Ok(limit(0));
                 }
             }
             panic!("the first search was never stopped");
@@ -359,17 +363,17 @@ fn alone(vc: &RefinementVc, i: usize) -> CheckResult {
 #[test]
 fn a_portfolio_gives_the_answering_arm_its_solo_result_the_same_way_each_run() {
     for vc in [pigeons(7, false), pigeons(6, true), hard_unless_early(11)] {
-        let (done, report) =
-            check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default()).expect("runs");
+        let (Ended { result: done, .. }, report) =
+            check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default(), false).expect("runs");
         verify_result(&vc, &done).expect("certificate verifies");
         let mode = report.answered.expect("an arm answers");
         let i = usize::from(mode == CongruenceMode::Early);
         assert_eq!(done, alone(&vc, i));
         assert_eq!(report.arms[i], done.stats());
         let (again, report_again) =
-            check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default()).expect("runs");
+            check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default(), false).expect("runs");
         assert_eq!(
-            (again, report_again.answered, report_again.arms),
+            (again.result, report_again.answered, report_again.arms),
             (done, report.answered, report.arms)
         );
     }
@@ -379,8 +383,8 @@ fn a_portfolio_gives_the_answering_arm_its_solo_result_the_same_way_each_run() {
 fn early_congruence_answering_in_its_probe_leaves_complete_congruence_unbuilt() {
     let vc = hard_unless_early(11);
     let (done, report) =
-        check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default()).expect("runs");
-    verify_result(&vc, &done).expect("certificate verifies");
+        check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default(), false).expect("runs");
+    verify_result(&vc, &done.result).expect("certificate verifies");
     assert_eq!(report.answered, Some(CongruenceMode::Early));
     assert_eq!(report.arms[0], CheckStats::default(), "{report:?}");
 }
@@ -395,8 +399,9 @@ fn a_portfolio_arm_at_a_limit_leaves_the_other_to_go_on() {
         max_branches: solo_complete.stats().branches_explored + 1,
         ..limits()
     };
-    let (done, report) = check_vc_cdcl_portfolio(&vc, tight, CdclOptions::default()).expect("runs");
-    verify_result(&vc, &done).expect("certificate verifies");
+    let (done, report) =
+        check_vc_cdcl_portfolio(&vc, tight, CdclOptions::default(), false).expect("runs");
+    verify_result(&vc, &done.result).expect("certificate verifies");
     assert!(report.answered.is_some(), "{report:?}");
     // An invalid input is an error, as for one search.
     let invalid = RefinementVc {
@@ -406,7 +411,8 @@ fn a_portfolio_arm_at_a_limit_leaves_the_other_to_go_on() {
         }],
         goal: Formula::False,
     };
-    check_vc_cdcl_portfolio(&invalid, limits(), CdclOptions::default()).expect_err("invalid input");
+    check_vc_cdcl_portfolio(&invalid, limits(), CdclOptions::default(), false)
+        .expect_err("invalid input");
 }
 
 #[test]
@@ -506,12 +512,12 @@ fn a_single_arm_keeps_short_solo_results() {
     ] {
         let turns = Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], u64::MAX);
         let control = Control::new(Some((&turns, 0)));
-        let start = Instant::now();
+        let start = Some(Instant::now());
         let (done, report) =
             without_second_thread(&vc, limits, options, &turns, &control, start).unwrap();
         let elapsed = elapsed_ns(start);
         let expected = check_vc_cdcl_with(&vc, limits, options).unwrap();
-        assert_eq!(done, expected);
+        assert_eq!(done.result, expected);
         assert_eq!(report.answered, answered);
         assert_eq!(report.arms, [expected.stats(), CheckStats::default()]);
         assert!(report.thread_ns <= elapsed);
@@ -561,7 +567,9 @@ fn diversified_searches_replay_refutations_and_models() {
             let turns = Turns::new([weights; 2], u64::MAX);
             turns.finish(1, false);
             let control = Control::new(Some((&turns, 0)));
-            let done = solo(&vc, bounded, options, Some(&control)).expect("solves");
+            let done = solo(&vc, bounded, options, Some(&control))
+                .expect("solves")
+                .result;
             assert!(turns.lock().epochs[0].is_some(), "diversification ran");
             done
         };
@@ -573,4 +581,100 @@ fn diversified_searches_replay_refutations_and_models() {
         let plain = check_vc_cdcl_with(&vc, bounded, options).expect("solo solves");
         assert_ne!(done.stats(), plain.stats(), "the restart hook must run");
     }
+}
+
+#[test]
+fn a_race_has_a_reason_only_when_both_searches_stopped_for_it() {
+    use UnknownReason::{Capacity, IntegerRange, Memory, NotRecorded, Timeout};
+    let arms = arms(CdclOptions::default());
+    let reason = |first, second, answered| {
+        let outcomes = [Ok(first), Ok(second)];
+        let (ended, _) = conclude(arms, outcomes, answered, 7).expect("ok");
+        ended.unknown
+    };
+    for same in [Capacity, IntegerRange, Memory, NotRecorded, Timeout] {
+        assert_eq!(reason(stopped(1, same), stopped(2, same), None), Some(same));
+    }
+    for (first, second) in [
+        (Timeout, Memory),
+        (Memory, IntegerRange),
+        (IntegerRange, Timeout),
+        (NotRecorded, Timeout),
+        (Timeout, NotRecorded),
+    ] {
+        let reason = reason(stopped(1, first), stopped(2, second), None);
+        assert_eq!(reason, Some(NotRecorded), "{first:?} {second:?}");
+    }
+    // What stopped the other search is nothing to an answered check.
+    assert_eq!(reason(model(1), stopped(2, NotRecorded), Some(0)), None);
+    assert_eq!(reason(stopped(1, Memory), model(2), Some(1)), None);
+}
+
+#[test]
+fn a_dropped_arm_counts_only_when_the_other_had_stopped() {
+    use UnknownReason::{IntegerRange, Memory, NotRecorded, Timeout};
+    let work = |bytes| Work {
+        decisions: 0,
+        pivot_work: 0,
+        congruence_steps: 0,
+        learned: 0,
+        bytes,
+    };
+    let turns = || Turns::new([COMPLETE_WEIGHTS, EARLY_WEIGHTS], 1000);
+    // Neither arm was dropped.
+    let both = turns();
+    assert_eq!(both.reason([Some(Timeout), Some(Timeout)]), Timeout);
+    assert_eq!(both.reason([Some(Timeout), Some(Memory)]), NotRecorded);
+    // Early congruence was dropped, and the other went on to the deadline.
+    let went_on = turns();
+    went_on.lock().holder = 0;
+    assert!(went_on.turn(0, work(1000)).is_some());
+    assert_eq!(went_on.reason([Some(Timeout), Some(NotRecorded)]), Timeout);
+    // Complete congruence had stopped, then the ceiling stopped the other.
+    let alone = turns();
+    alone.finish(0, false);
+    assert!(alone.turn(1, work(1000)).is_none());
+    assert_eq!(alone.reason([Some(Memory), Some(NotRecorded)]), Memory);
+    let reason = alone.reason([Some(IntegerRange), Some(NotRecorded)]);
+    assert_eq!(reason, NotRecorded);
+}
+
+#[test]
+fn two_searches_past_the_deadline_or_the_ceiling_say_so() {
+    let vc = pigeons(7, false);
+    let past = SolveLimits {
+        deadline: Some(Instant::now()),
+        ..limits()
+    };
+    // No room for what a search reserves before it starts.
+    let full = SolveLimits {
+        max_learned_bytes: 64,
+        ..limits()
+    };
+    let few = SolveLimits {
+        max_branches: 1,
+        ..limits()
+    };
+    for (limits, reason) in [
+        (past, UnknownReason::Timeout),
+        (full, UnknownReason::Memory),
+        (few, UnknownReason::Capacity),
+    ] {
+        let options = CdclOptions::default();
+        let (ended, _) = race(&vc, limits, options).expect("runs");
+        assert_eq!(ended.unknown, Some(reason));
+        let (ended, _) = check_vc_cdcl_portfolio(&vc, limits, options, false).expect("runs");
+        assert_eq!(ended.unknown, Some(reason));
+    }
+}
+
+#[test]
+fn a_portfolio_reads_the_clock_only_when_timing_is_on() {
+    let vc = pigeons(6, true);
+    let (_, report) =
+        check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default(), false).expect("runs");
+    assert_eq!(report.thread_ns, 0);
+    let (_, report) =
+        check_vc_cdcl_portfolio(&vc, limits(), CdclOptions::default(), true).expect("runs");
+    assert!(report.thread_ns > 0, "{report:?}");
 }

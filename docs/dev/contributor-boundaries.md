@@ -14,7 +14,9 @@ tested with public inputs. Reusable residual-hitting-set kernels live in
 guarded Linux x86-64 vector code generation lives in `ergodis-native-kernel`.
 Add a wire type, schema constant, budget, admitted form or certificate record to
 `ergodis-contract` (which depends on no other component), and compact binary
-framing helpers to `ergodis-certificate-codec`. Add an independent checker to
+framing helpers to `ergodis-certificate-codec`. Report a mistake in a caller's
+input, or a limit, through `ergodis-report` (which also depends on no other
+component) rather than a new error type or text form. Add an independent checker to
 `ergodis-verify`; it must not depend on the solver or on a host. Add weighted
 or Boolean Datalog evaluation and its certificates to `ergodis-rules`, and
 bounded Rel frontend/driver logic to `ergodis-rel-frontend` and

@@ -179,8 +179,16 @@ impl Rows {
         self.set_col(r, s.len as usize, col)
     }
 
+    /// Give entry `k` of row `r` back its column `old` after a failed
+    /// [`Rows::rename`], whose list entry still points at it.
+    pub(super) fn unrename(&mut self, r: usize, k: usize, old: u32) {
+        let at = self.rows.span(r).start as usize + k;
+        self.rows.entries.cols[at] = old;
+    }
+
     /// Give entry `k` of row `r` the column `col`, leaving the old column's
-    /// list to the caller.
+    /// list to the caller. Inlined into the pivot of each simplex step.
+    #[inline(always)]
     pub(super) fn rename(&mut self, r: usize, k: usize, col: u32) -> Result<(), Stop> {
         self.set_col(r, k, col)
     }
@@ -287,7 +295,9 @@ impl Rows {
     }
 
     /// Make entry `k` of row `r` column `col`'s, appending it to the list
-    /// while the column is listed and sparse.
+    /// while the column is listed and sparse. When the list has no room the
+    /// entry already names `col`, and nothing else has changed; the caller
+    /// may put the old column back ([`Rows::unrename`]).
     #[inline(always)]
     fn set_col(&mut self, r: usize, k: usize, col: u32) -> Result<(), Stop> {
         let c = col as usize;
@@ -313,6 +323,14 @@ impl Rows {
         self.lists.set_len(c, s.len + 1);
         self.rows.entries.list_at[at] = s.len;
         Ok(())
+    }
+
+    /// Use up the room of the column lists, so that the next list that
+    /// grows finds the pool full.
+    #[cfg(test)]
+    pub(super) fn fill_lists(&mut self) {
+        self.lists.compact_now();
+        self.lists.entries.shrink_to_fit();
     }
 
     /// Add empty lists through column `c`'s.

@@ -162,3 +162,21 @@ fn input_encoding_matches_whole_formula_encoding_and_reports_each_conjunct() {
         assert_eq!(table.atoms, whole.atoms, "round {round}");
     }
 }
+
+#[test]
+fn encoding_stops_once_its_deadline_has_passed() {
+    let vc = RefinementVc {
+        terms: vec![crate::contract::TermDef::Zero],
+        assumptions: vec![Formula::True, Formula::False],
+        goal: Formula::False,
+    };
+    let past = Some(std::time::Instant::now());
+    let mut table = AtomTable::new();
+    assert_eq!(encode_vc_until(&vc, &mut table, |_, _| {}, past), None);
+    let later = std::time::Instant::now().checked_add(std::time::Duration::from_secs(3600));
+    let mut whole = AtomTable::new();
+    assert_eq!(
+        encode_vc_until(&vc, &mut whole, |_, _| {}, later),
+        Some(encode_vc(&vc, &mut AtomTable::new(), |_, _| {}))
+    );
+}

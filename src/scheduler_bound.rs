@@ -68,8 +68,17 @@ pub const MAX_BOUND_RESOURCES: usize = 64;
 /// Any `u32` load or capacity dot product is at most `u32::MAX` times this
 /// mass. Reserving one denominator of slack per supported demand keeps both
 /// those products and every capacity-plus-suffix sum inside `i64`.
-pub const MAX_DUAL_MULTIPLIER_SUM: i64 =
-    (i64::MAX - MAX_BOUND_DEMANDS as i64 * DUAL_DENOMINATOR) / u32::MAX as i64;
+pub const MAX_DUAL_MULTIPLIER_SUM: i64 = max_multiplier_sum(DUAL_DENOMINATOR);
+
+/// Largest denominator of a certificate's multipliers: the total load of an
+/// option of [`MAX_BOUND_RESOURCES`] loads.
+pub const MAX_PRICE_DENOMINATOR: i64 = MAX_BOUND_RESOURCES as i64 * u32::MAX as i64;
+
+/// [`MAX_DUAL_MULTIPLIER_SUM`] for numerators over `denominator`, which is at
+/// most [`MAX_PRICE_DENOMINATOR`].
+const fn max_multiplier_sum(denominator: i64) -> i64 {
+    (i64::MAX - MAX_BOUND_DEMANDS as i64 * denominator) / u32::MAX as i64
+}
 
 /// Reasons a certified solve or a certificate check is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,6 +166,20 @@ impl LagrangianDual {
         multipliers: &[i64],
         families: &[Vec<Vec<u32>>],
     ) -> Result<Self, BoundError> {
+        Self::over(multipliers, DUAL_DENOMINATOR, families)
+    }
+
+    /// [`Self::from_multipliers`] with numerators over `denominator`. Only
+    /// [`Self::bound_numerator`] is meaningful for a denominator other than
+    /// [`DUAL_DENOMINATOR`].
+    fn over(
+        multipliers: &[i64],
+        denominator: i64,
+        families: &[Vec<Vec<u32>>],
+    ) -> Result<Self, BoundError> {
+        if !(1..=MAX_PRICE_DENOMINATOR).contains(&denominator) {
+            return Err(BoundError::ArithmeticRange);
+        }
         if multipliers.len() > MAX_BOUND_RESOURCES {
             return Err(BoundError::TooLarge);
         }
@@ -166,7 +189,7 @@ impl LagrangianDual {
         if multipliers.iter().any(|&value| value < 0) {
             return Err(BoundError::NegativeMultiplier);
         }
-        let mut remaining_mass = MAX_DUAL_MULTIPLIER_SUM;
+        let mut remaining_mass = max_multiplier_sum(denominator);
         for &multiplier in multipliers {
             if multiplier > remaining_mass {
                 return Err(BoundError::ArithmeticRange);
@@ -188,7 +211,7 @@ impl LagrangianDual {
                 for (&load, &multiplier) in option.iter().zip(multipliers.iter()) {
                     dual_load += i64::from(load) * multiplier;
                 }
-                slack = slack.max(DUAL_DENOMINATOR - dual_load);
+                slack = slack.max(denominator - dual_load);
             }
             suffix_slack[demand] = suffix_slack[demand + 1] + slack.max(0);
         }
@@ -1102,6 +1125,257 @@ pub fn verify_certificate(
         });
     }
     Ok(primal)
+}
+
+/// Largest number of load entries a solve keeps for deleted frontier states.
+/// A full pool keeps states rather than deleting them without a record.
+pub const BOUND_WITNESS_LOAD_CAPACITY: usize = 1 << 22;
+
+/// One frontier state of the layered search deleted because the Lagrangian
+/// bound shows that it cannot beat the incumbent plan.
+///
+/// The state had `repairs` demands assigned and the loads
+/// `loads[load_start..load_start + width]` of its certificate's load pool.
+/// The demands of the solve order from position `next_demand` were still
+/// undecided, and `bound` is the most of them it could still assign. The
+/// deletion is sound when `repairs + bound` does not exceed the number of
+/// demands the returned plan assigns.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BoundWitness {
+    pub load_start: u32,
+    pub next_demand: u32,
+    pub repairs: u32,
+    pub bound: u32,
+}
+
+const _: () =
+    assert!(std::mem::size_of::<BoundWitness>() == 16 && std::mem::align_of::<BoundWitness>() == 4);
+
+/// A Lagrangian bound over the undecided suffix of a solve order whose demands
+/// may have no option that fits.
+///
+/// Such a demand can never be assigned, so it is left out of the dual, and
+/// `suffix[position]` is the dual index of the first remaining demand that has
+/// one.
+#[derive(Clone, Debug)]
+pub struct SuffixBound {
+    dual: LagrangianDual,
+    suffix: Box<[u32]>,
+}
+
+impl SuffixBound {
+    /// Fits a bound for `families`, given in solve order, with options that
+    /// exceed a capacity already removed.
+    pub fn fit(
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+        iterations: u32,
+    ) -> Result<Self, BoundError> {
+        let (assignable, suffix) = assignable_suffix(families);
+        let dual = LagrangianDual::fit(capacities, &assignable, iterations)?;
+        Ok(Self { dual, suffix })
+    }
+
+    /// The dual induced by `multipliers` over `families`, as
+    /// [`LagrangianDual::from_multipliers`] builds it, for a checker.
+    pub fn from_multipliers(
+        multipliers: &[i64],
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+    ) -> Result<Self, BoundError> {
+        Self::over(multipliers, DUAL_DENOMINATOR, capacities, families)
+    }
+
+    /// [`Self::from_multipliers`] with numerators over `denominator`, for
+    /// [`Self::bound_over`] alone.
+    fn over(
+        multipliers: &[i64],
+        denominator: i64,
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+    ) -> Result<Self, BoundError> {
+        if multipliers.len() != capacities.len() {
+            return Err(BoundError::MultiplierWidth);
+        }
+        let fitting = families
+            .iter()
+            .map(|options| {
+                let fits = |loads: &&Vec<u32>| loads.iter().zip(capacities).all(|(l, c)| l <= c);
+                options.iter().filter(fits).cloned().collect()
+            })
+            .collect::<Vec<Vec<Vec<u32>>>>();
+        let (assignable, suffix) = assignable_suffix(&fitting);
+        let dual = LagrangianDual::over(multipliers, denominator, &assignable)?;
+        Ok(Self { dual, suffix })
+    }
+
+    /// The multiplier numerators, over [`DUAL_DENOMINATOR`].
+    pub fn multipliers(&self) -> &[i64] {
+        self.dual.multipliers()
+    }
+
+    /// The most demands from position `next_demand` of the solve order that
+    /// any plan can still assign inside `residual`, one entry per resource.
+    #[inline]
+    pub fn bound(&self, residual: &[u32], next_demand: usize) -> u32 {
+        self.dual.bound(
+            residual,
+            self.suffix[next_demand.min(self.suffix.len() - 1)] as usize,
+        )
+    }
+
+    /// [`Self::bound`] for numerators over `denominator`.
+    fn bound_over(&self, denominator: i64, residual: &[u32], next_demand: usize) -> u32 {
+        let from = self.suffix[next_demand.min(self.suffix.len() - 1)] as usize;
+        let most = self.dual.bound_numerator(residual, from) / denominator;
+        u32::try_from(most).unwrap_or(u32::MAX)
+    }
+}
+
+/// The families with at least one option, and for each position of the
+/// solve order, the index among them of the first such family from there on.
+fn assignable_suffix(families: &[Vec<Vec<u32>>]) -> (Vec<Vec<Vec<u32>>>, Box<[u32]>) {
+    let assignable: Vec<Vec<Vec<u32>>> = families
+        .iter()
+        .filter(|options| !options.is_empty())
+        .cloned()
+        .collect();
+    let mut suffix = vec![0_u32; families.len() + 1];
+    let mut index = assignable.len() as u32;
+    suffix[families.len()] = index;
+    for (position, options) in families.iter().enumerate().rev() {
+        index -= u32::from(!options.is_empty());
+        suffix[position] = index;
+    }
+    (assignable, suffix.into_boxed_slice())
+}
+
+/// Why a bound-deletion record or its plan failed replay.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum BoundReplayError {
+    #[error("the multipliers do not give a bound: {0}")]
+    Dual(BoundError),
+    #[error("the plan does not fit: {0}")]
+    Plan(BoundError),
+    #[error("the plan names job {demand}, but the problem has {jobs} jobs")]
+    UnknownJob { demand: u32, jobs: usize },
+    #[error("the search order is not a permutation of the demands")]
+    OrderNotPermutation,
+    #[error("bound witness {index} names loads outside the load pool")]
+    LoadsOutOfRange { index: usize },
+    #[error("bound witness {index} has a load above its capacity on resource {coordinate}")]
+    OverCapacity { index: usize, coordinate: usize },
+    #[error("bound witness {index} names demand position {next_demand}, past the last demand")]
+    DemandOutOfRange { index: usize, next_demand: u32 },
+    #[error(
+        "bound witness {index} claims the bound {claimed}, but the multipliers give {replayed}"
+    )]
+    BoundUnderstated {
+        index: usize,
+        claimed: u32,
+        replayed: u32,
+    },
+    #[error(
+        "bound witness {index} could still reach {reach} demands, more than the plan's {plan}"
+    )]
+    CanBeatPlan { index: usize, reach: u64, plan: u32 },
+}
+
+/// Checks a solve's plan and the arithmetic of each bound-deletion record.
+///
+/// `families` are the demands' options in solve order and `plan` the returned
+/// assignment as (position, option index) pairs; the multipliers are
+/// numerators over `denominator`. The check confirms that the
+/// plan fits, rebuilds the dual from the multipliers, recomputes each record's
+/// bound from its recorded loads and position, and confirms that its recorded
+/// count plus that bound does not exceed the plan's count. Like
+/// [`crate::scheduler_dominance::replay_dominance_witnesses`] it checks each
+/// record on its own terms: it takes the recorded loads, counts and positions
+/// as given, does not tie them to states the search reached, and does not show
+/// that the records cover every deleted state. It is therefore not a proof that
+/// the plan is optimal. Returns the number of records checked.
+pub fn replay_bound_witnesses(
+    capacities: &[u32],
+    families: &[Vec<Vec<u32>>],
+    plan: &[BoundChoice],
+    multipliers: &[i64],
+    denominator: i64,
+    witnesses: &[BoundWitness],
+    loads: &[u32],
+) -> Result<u64, BoundReplayError> {
+    let width = capacities.len();
+    let mut used = vec![false; families.len()];
+    let mut totals = vec![0_u64; width];
+    for choice in plan {
+        let options = families
+            .get(choice.demand as usize)
+            .ok_or(BoundReplayError::UnknownJob {
+                demand: choice.demand,
+                jobs: families.len(),
+            })?;
+        if std::mem::replace(&mut used[choice.demand as usize], true) {
+            return Err(BoundReplayError::Plan(BoundError::DemandReused));
+        }
+        let option = options
+            .get(choice.option as usize)
+            .ok_or(BoundReplayError::Plan(BoundError::NotAnOption))?;
+        for (total, &load) in totals.iter_mut().zip(option) {
+            *total += u64::from(load);
+        }
+    }
+    if totals
+        .iter()
+        .zip(capacities)
+        .any(|(&t, &c)| t > u64::from(c))
+    {
+        return Err(BoundReplayError::Plan(BoundError::CapacityExceeded));
+    }
+    let plan_count = plan.len() as u32;
+    // Without records there is no bound to rebuild, whatever the problem's
+    // size.
+    if witnesses.is_empty() {
+        return Ok(0);
+    }
+    let bound = SuffixBound::over(multipliers, denominator, capacities, families)
+        .map_err(BoundReplayError::Dual)?;
+    let mut residual = vec![0_u32; width];
+    for (index, witness) in witnesses.iter().enumerate() {
+        let start = witness.load_start as usize;
+        let state = loads
+            .get(start..start.saturating_add(width))
+            .ok_or(BoundReplayError::LoadsOutOfRange { index })?;
+        for (coordinate, ((slot, &load), &capacity)) in
+            residual.iter_mut().zip(state).zip(capacities).enumerate()
+        {
+            *slot = capacity
+                .checked_sub(load)
+                .ok_or(BoundReplayError::OverCapacity { index, coordinate })?;
+        }
+        if witness.next_demand as usize > families.len() {
+            return Err(BoundReplayError::DemandOutOfRange {
+                index,
+                next_demand: witness.next_demand,
+            });
+        }
+        let replayed = bound.bound_over(denominator, &residual, witness.next_demand as usize);
+        if replayed > witness.bound {
+            return Err(BoundReplayError::BoundUnderstated {
+                index,
+                claimed: witness.bound,
+                replayed,
+            });
+        }
+        let reach = u64::from(witness.repairs) + u64::from(witness.bound);
+        if reach > u64::from(plan_count) {
+            return Err(BoundReplayError::CanBeatPlan {
+                index,
+                reach,
+                plan: plan_count,
+            });
+        }
+    }
+    Ok(witnesses.len() as u64)
 }
 
 #[cfg(test)]

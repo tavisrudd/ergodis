@@ -6,6 +6,7 @@ use crate::contract::{
     CycleEdge, FarkasTerm, Formula, ModelCertificate, RefinementVc, SplitKind, TermDef, UfidlError,
     UnsatProof,
 };
+use crate::potentials::{Potentials, Solved};
 use crate::simplex::{solve_dual_simplex, LinearRow, SimplexOutcome};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -115,199 +116,12 @@ fn available_memory_bytes() -> Option<u64> {
     Some(available)
 }
 
-/// Tiger-style contiguous difference edge: `lhs - rhs <= weight`.
-#[repr(C)]
+/// A difference edge `lhs - rhs <= weight`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DiffEdge {
-    pub weight: i64,
-    pub lhs: u32,
-    pub rhs: u32,
-}
-
-const _: () =
-    assert!(std::mem::size_of::<DiffEdge>() == 16 && std::mem::align_of::<DiffEdge>() == 8);
-
-/// Outcome of one zero-allocation IDL check on [`IdlWorkspace`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum IdlOutcome {
-    /// Feasible integer potentials are stored in `workspace.dist()`.
-    Feasible,
-    /// A negative cycle was found; its edge indices are stored in `workspace.cycle_edges()`.
-    NegativeCycle,
-}
-
-/// Pre-allocated workspace for zero-allocation Bellman-Ford / SPFA negative-cycle detection.
-pub struct IdlWorkspace {
-    n_terms: usize,
-    dist: Vec<i64>,
-    pred_edge: Vec<u32>,
-    in_queue: Vec<u8>,
-    visit_count: Vec<u32>,
-    queue: Vec<u32>,
-    head_offset: Vec<u32>,
-    adj_edges: Vec<u32>,
-    cycle_mark: Vec<u8>,
-    cycle_buf: Vec<u32>,
-}
-
-const NO_EDGE: u32 = u32::MAX;
-
-impl IdlWorkspace {
-    /// Allocate workspace buffers for up to `n_terms` vertices and `max_edges` edges.
-    pub fn new(n_terms: usize, max_edges: usize) -> Self {
-        let queue_cap = (n_terms + 1).max(2);
-        Self {
-            n_terms,
-            dist: vec![0; n_terms],
-            pred_edge: vec![NO_EDGE; n_terms],
-            in_queue: vec![0; n_terms],
-            visit_count: vec![0; n_terms],
-            queue: vec![0; queue_cap],
-            head_offset: vec![0; n_terms + 1],
-            adj_edges: vec![0; max_edges],
-            cycle_mark: vec![0; n_terms],
-            cycle_buf: Vec::with_capacity(n_terms),
-        }
-    }
-
-    /// Ensure edge-adjacency capacity without allocating inside `solve_idl`.
-    pub fn reserve_edges(&mut self, edge_count: usize) {
-        if self.adj_edges.len() < edge_count {
-            self.adj_edges.resize(edge_count, 0);
-        }
-    }
-
-    /// Feasible integer potentials after `IdlOutcome::Feasible`, shifted so `val[0] == 0`.
-    pub fn potentials(&self) -> &[i64] {
-        &self.dist[..self.n_terms]
-    }
-
-    /// Edge indices forming the simple negative cycle after `IdlOutcome::NegativeCycle`.
-    pub fn cycle_edge_indices(&self) -> &[u32] {
-        &self.cycle_buf
-    }
-
-    /// Allocation-free SPFA negative-cycle detection over `edges` (`lhs - rhs <= weight`).
-    ///
-    /// Precondition: `self.adj_edges.len() >= edges.len()` and every edge endpoint `< n_terms`.
-    pub fn solve_idl(&mut self, edges: &[DiffEdge]) -> IdlOutcome {
-        let n = self.n_terms;
-        debug_assert!(self.adj_edges.len() >= edges.len());
-
-        // Build CSR adjacency indexed by `rhs` (edge `rhs -> lhs` relaxes `dist[lhs]`).
-        for off in &mut self.head_offset[..=n] {
-            *off = 0;
-        }
-        for e in edges {
-            self.head_offset[e.rhs as usize + 1] += 1;
-        }
-        for i in 1..=n {
-            self.head_offset[i] += self.head_offset[i - 1];
-        }
-        // Temporarily reuse `visit_count` as write cursor for CSR fill.
-        for i in 0..n {
-            self.visit_count[i] = self.head_offset[i];
-        }
-        for (idx, e) in edges.iter().enumerate() {
-            let slot = self.visit_count[e.rhs as usize] as usize;
-            self.adj_edges[slot] = idx as u32;
-            self.visit_count[e.rhs as usize] += 1;
-        }
-
-        // Initialize all vertices to 0 (super-source) and enqueue all vertices.
-        let q_cap = self.queue.len();
-        for i in 0..n {
-            self.dist[i] = 0;
-            self.pred_edge[i] = NO_EDGE;
-            self.in_queue[i] = 1;
-            self.visit_count[i] = 0;
-            self.queue[i] = i as u32;
-        }
-        let mut q_head = 0usize;
-        let mut q_tail = n % q_cap;
-        let mut q_len = n;
-
-        while q_len > 0 {
-            let v = self.queue[q_head] as usize;
-            q_head += 1;
-            if q_head == q_cap {
-                q_head = 0;
-            }
-            q_len -= 1;
-            self.in_queue[v] = 0;
-
-            let start = self.head_offset[v] as usize;
-            let end = self.head_offset[v + 1] as usize;
-            let dv = self.dist[v];
-
-            for pos in start..end {
-                let e_idx = self.adj_edges[pos];
-                let e = edges[e_idx as usize];
-                let u = e.lhs as usize;
-                let cand = dv.saturating_add(e.weight);
-                if cand < self.dist[u] {
-                    self.dist[u] = cand;
-                    self.pred_edge[u] = e_idx;
-                    if self.in_queue[u] == 0 {
-                        self.visit_count[u] += 1;
-                        if self.visit_count[u] as usize >= n {
-                            self.extract_cycle(u, edges);
-                            return IdlOutcome::NegativeCycle;
-                        }
-                        self.in_queue[u] = 1;
-                        self.queue[q_tail] = u as u32;
-                        q_tail += 1;
-                        if q_tail == q_cap {
-                            q_tail = 0;
-                        }
-                        q_len += 1;
-                    }
-                }
-            }
-        }
-
-        // Shift potentials so `dist[0] == 0`.
-        let base = self.dist[0];
-        for d in &mut self.dist[..n] {
-            *d = d.saturating_sub(base);
-        }
-        IdlOutcome::Feasible
-    }
-
-    fn extract_cycle(&mut self, start_node: usize, edges: &[DiffEdge]) {
-        let n = self.n_terms;
-        let mut cur = start_node;
-        for _ in 0..n {
-            let e_idx = self.pred_edge[cur];
-            debug_assert!(e_idx != NO_EDGE);
-            cur = edges[e_idx as usize].rhs as usize;
-        }
-        for m in &mut self.cycle_mark[..n] {
-            *m = 0;
-        }
-        self.cycle_buf.clear();
-        let mut p = cur;
-        loop {
-            if self.cycle_mark[p] != 0 {
-                // Trim any prefix before the repeated vertex `p`.
-                let mut trim = 0usize;
-                while trim < self.cycle_buf.len()
-                    && edges[self.cycle_buf[trim] as usize].lhs as usize != p
-                {
-                    trim += 1;
-                }
-                if trim > 0 {
-                    self.cycle_buf.copy_within(trim.., 0);
-                    self.cycle_buf.truncate(self.cycle_buf.len() - trim);
-                }
-                break;
-            }
-            self.cycle_mark[p] = 1;
-            let e_idx = self.pred_edge[p];
-            self.cycle_buf.push(e_idx);
-            p = edges[e_idx as usize].rhs as usize;
-        }
-    }
+struct DiffEdge {
+    weight: i64,
+    lhs: u32,
+    rhs: u32,
 }
 
 #[derive(Clone, Default)]
@@ -465,7 +279,7 @@ pub fn check_vc(vc: &RefinementVc, limits: SolveLimits) -> Result<CheckResult, U
     }
     root.add_nnf(&to_nnf(&vc.goal, true));
 
-    let mut workspace = IdlWorkspace::new(n, 256);
+    let mut workspace = Potentials::with_capacity(n, 256);
     let mut edge_buf = Vec::with_capacity(256);
     let mut stats = CheckStats::default();
 
@@ -498,7 +312,7 @@ fn search_branch(
     vc: &RefinementVc,
     app_indices: &[u32],
     state: &BranchState,
-    workspace: &mut IdlWorkspace,
+    workspace: &mut Potentials,
     edge_buf: &mut Vec<DiffEdge>,
     limits: SolveLimits,
     stats: &mut CheckStats,
@@ -596,10 +410,27 @@ fn search_branch(
             return BranchOutcome::BudgetExceeded;
         }
         workspace.reserve_edges(edge_buf.len());
-        if workspace.solve_idl(edge_buf) == IdlOutcome::NegativeCycle {
+        workspace.clear();
+        for (i, e) in edge_buf.iter().enumerate() {
+            // `lhs - rhs <= weight` is `d[lhs] <= d[rhs] + weight`.
+            if !workspace.push(e.rhs, e.lhs, e.weight, i as u32) {
+                // The edges were reserved; a refused edge must not be lost.
+                return BranchOutcome::BudgetExceeded;
+            }
+        }
+        // A negative cycle shows among the parent edges within as many
+        // passes as there are terms, plus one.
+        let solved = workspace.solve(vc.terms.len() as u32 + 1);
+        if solved == Solved::GaveUp {
+            return BranchOutcome::BudgetExceeded;
+        }
+        if solved == Solved::Cycle {
+            // The potentials list the cycle from each edge's `rhs` to its
+            // `lhs`; a certificate chains each `rhs` to the next `lhs`.
             let edges = workspace
-                .cycle_edge_indices()
+                .cycle()
                 .iter()
+                .rev()
                 .map(|&idx| {
                     let e = edge_buf[idx as usize];
                     CycleEdge {
@@ -611,7 +442,16 @@ fn search_branch(
                 .collect();
             return BranchOutcome::Unsat(UnsatProof::NegativeCycle { congruences, edges });
         }
-        workspace.potentials().to_vec()
+        let base = workspace.dist()[0];
+        match workspace
+            .dist()
+            .iter()
+            .map(|d| d.checked_sub(base))
+            .collect()
+        {
+            Some(vals) => vals,
+            None => return BranchOutcome::BudgetExceeded,
+        }
     } else {
         let mut rows: Vec<LinearRow> =
             Vec::with_capacity(state.diffs.len() + state.linears.len() + congruences.len() * 2);
@@ -841,7 +681,7 @@ fn search_branch(
     }
 
     // All assumptions, disjunctions, disequalities, and congruences hold!
-    BranchOutcome::Sat(ModelCertificate { values: vals })
+    BranchOutcome::Sat(ModelCertificate::narrow(vals))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -851,7 +691,7 @@ fn run_split(
     state: &BranchState,
     split: SplitKind,
     branch_extras: Vec<Formula>,
-    workspace: &mut IdlWorkspace,
+    workspace: &mut Potentials,
     edge_buf: &mut Vec<DiffEdge>,
     limits: SolveLimits,
     stats: &mut CheckStats,

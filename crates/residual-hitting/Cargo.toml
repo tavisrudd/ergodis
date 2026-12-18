@@ -1,12 +1,14 @@
 [package]
 autotests = false
 name = "ergodis-residual-hitting"
-version = "0.1.0"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
 edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
-description = "Exact bounded residual hitting set with streamed refutations"
 license = "AGPL-3.0-only"
+description = "Exact bounded residual hitting set with streamed refutations"
 
 [dependencies]
 thiserror = "2"

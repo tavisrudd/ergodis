@@ -1,7 +1,7 @@
 use super::*;
 use ergodis_rules::Demand;
-use sha2::{Digest, Sha256};
 use ergodis_test_alloc as allocation_counter;
+use sha2::{Digest, Sha256};
 
 #[test]
 fn weighted_route_bytes_replay_fresh_deletions_and_refuse_tampering() {

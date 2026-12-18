@@ -84,6 +84,33 @@ fn unsupported_cycle_is_not_a_least_solution() {
 }
 
 #[test]
+fn a_value_too_large_for_the_carrier_is_refused() {
+    let rules = [ProductRule::new(2, 0, 1)];
+    let half = 1 << 31;
+    let hidden = [M(half), M(half - 1), M::zero()];
+    assert_eq!(
+        verify(&hidden, &rules, &hidden, LIMITS).unwrap_err(),
+        Error::Saturated(2)
+    );
+    let inputs = [M(half), M(half - 2), M::zero()];
+    let claim = [M(half), M(half - 2), M(u32::MAX - 1)];
+    let mut state = verify(&inputs, &rules, &claim, LIMITS).unwrap();
+    assert_eq!(
+        state.replace_input(0, 1, M(half - 2), M(half - 1), &hidden),
+        Err(Error::Saturated(2))
+    );
+    assert_eq!(
+        (state.sequence(), state.inputs(), state.values()),
+        (0, &inputs[..], &claim[..])
+    );
+    // Without a factor the output is absent, which the claim may say.
+    let absent = [M(half), M::zero(), M::zero()];
+    state
+        .replace_input(0, 1, M(half - 2), M::zero(), &absent)
+        .unwrap();
+}
+
+#[test]
 fn nonlinear_cross_term_and_budget_rejection() {
     let rules = [ProductRule::new(1, 0, 0), ProductRule::new(2, 1, 1)];
     let mut state = verify(
@@ -197,12 +224,14 @@ fn independent_python_min_plus_graph_and_update_oracle() {
         old: u32,
         new: u32,
         claim: Vec<u32>,
+        refused: bool,
     }
     #[derive(serde::Deserialize)]
     struct Case {
         inputs: Vec<u32>,
         rules: Vec<[u32; 3]>,
         claim: Vec<u32>,
+        refused: bool,
         updates: Vec<Update>,
     }
     let output = std::process::Command::new("python3")
@@ -216,6 +245,7 @@ fn independent_python_min_plus_graph_and_update_oracle() {
     );
     let cases: Vec<Case> = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(cases.len(), 160);
+    let (mut refused, mut accepted) = (0, 0);
     for case in cases {
         let inputs: Vec<_> = case.inputs.into_iter().map(M).collect();
         let rules: Vec<_> = case
@@ -224,34 +254,37 @@ fn independent_python_min_plus_graph_and_update_oracle() {
             .map(|[o, l, r]| ProductRule::new(o, l, r))
             .collect();
         let claim: Vec<_> = case.claim.into_iter().map(M).collect();
-        let mut state = verify(&inputs, &rules, &claim, LIMITS).unwrap();
-        for (seq, update) in case.updates.into_iter().enumerate() {
+        let verified = verify(&inputs, &rules, &claim, LIMITS);
+        if case.refused {
+            assert!(matches!(verified, Err(Error::Saturated(_))));
+            refused += 1;
+            continue;
+        }
+        let mut state = verified.unwrap();
+        for update in case.updates {
+            let seq = state.sequence();
             let expected: Vec<_> = update.claim.into_iter().map(M).collect();
             let mut forged = expected.clone();
             forged[0].0 ^= 1;
             let held = state.values().to_vec();
             assert_eq!(
-                state.replace_input(
-                    seq as u64,
-                    update.index,
-                    M(update.old),
-                    M(update.new),
-                    &forged
-                ),
+                state.replace_input(seq, update.index, M(update.old), M(update.new), &forged),
                 Err(Error::Claim)
             );
             assert_eq!(state.values(), held);
-            assert_eq!(state.sequence(), seq as u64);
-            state
-                .replace_input(
-                    seq as u64,
-                    update.index,
-                    M(update.old),
-                    M(update.new),
-                    &expected,
-                )
-                .unwrap();
-            assert_eq!(state.values(), expected);
+            assert_eq!(state.sequence(), seq);
+            let outcome =
+                state.replace_input(seq, update.index, M(update.old), M(update.new), &expected);
+            if update.refused {
+                assert!(matches!(outcome, Err(Error::Saturated(_))));
+                assert_eq!((state.sequence(), state.values()), (seq, &held[..]));
+                refused += 1;
+            } else {
+                outcome.unwrap();
+                assert_eq!(state.values(), expected);
+                accepted += 1;
+            }
         }
     }
+    assert!(refused > 20 && accepted > 1000, "{refused} {accepted}");
 }

@@ -137,7 +137,7 @@ Use each tool where its arithmetic and trust model match the problem:
 
 | Mathematical task | Recommended tool | Why |
 | :--- | :--- | :--- |
-| Independent `F_2` / `F_q` rank & minimum-weight checks | **Ergodis** (`binary-linear-distance`, `linear-distance`, `css-distance`) | Fast exact Rust kernels with JSON stdin/stdout, zero shared code with PARI/GP or SageMath |
+| Independent `F_2` / `F_q` rank & minimum-weight checks | **Ergodis** (`binary-linear-distance`, `css-distance`) | Fast exact Rust kernels with JSON stdin/stdout, zero shared code with PARI/GP or SageMath |
 | Exhaustive finite-field, combinatorial, or orbit-quotient searches | **Ergodis** + **Evolve** | Compiles symmetries and quotients up front; Evolve proposes shortcuts and `ergodis-verify` proves or refutes them with concrete counterexamples |
 | Recursive case splits, reachability, or weighted-rule closure | **Ergodis** (`ergodis-rules`, `ergodis rules-cert`) | Emits soundness-and-completeness certificates that prove nothing was missed |
 | Importing finite relational / weighted-rule proofs into Lean 4 | **Ergodis Lean 4 core** (`lean/core/`, `by ergodis`) | Zero-Mathlib, zero-custom-axiom kernel reflection via `ergodis rules-cert --support` |

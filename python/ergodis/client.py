@@ -3,10 +3,18 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Self
+from typing import TYPE_CHECKING, TypeVar
 
-from ._rpc import RpcClient
+from ._inputs import integer
+from ._rpc import ErgodisRpcError, RpcClient
 from .character import QuadraticCharacter
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
+
+__all__ = ("Client", "ErgodisRpcError", "PrimeField")
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,13 +36,13 @@ class Client:
         self._rpc = RpcClient(binary)
 
     def prime_field(self, order: int, /) -> PrimeField:
-        return PrimeField(self._rpc, order)
+        return PrimeField(self._rpc, integer(order, "order"))
 
     def GF(self, order: int, /) -> PrimeField:
         """Sage-compatible spelling for a prime-field proxy."""
         return self.prime_field(order)
 
-    def call[T](
+    def call(
         self,
         method: str,
         params: Mapping[str, object],

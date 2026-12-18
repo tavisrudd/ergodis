@@ -1,42 +1,60 @@
 [workspace]
-members = ["crates/sat-test-support", "crates/sat", "crates/test-alloc", "crates/certificate-codec", "crates/contract", "crates/verify", "crates/residual-hitting", "crates/modular", "crates/diagnostic", "crates/runtime", "crates/session", "crates/repository-native", "crates/modules", "crates/rules", "crates/rules-module", "crates/datalog-module", "crates/rel-frontend", "crates/rel-driver", "crates/rel-module", "crates/serve", "crates/plan", "crates/native-kernel", "crates/root-control-tests", "crates/ufidl"]
-default-members = [".", "crates/sat-test-support", "crates/sat", "crates/test-alloc", "crates/certificate-codec", "crates/contract", "crates/verify", "crates/residual-hitting", "crates/modular", "crates/diagnostic", "crates/runtime", "crates/session", "crates/repository-native", "crates/modules", "crates/rules", "crates/rules-module", "crates/datalog-module", "crates/rel-frontend", "crates/rel-driver", "crates/rel-module", "crates/serve", "crates/plan", "crates/native-kernel", "crates/root-control-tests", "crates/ufidl"]
+members = ["crates/sat-test-support", "crates/sat", "crates/test-alloc", "crates/certificate-codec", "crates/contract", "crates/report", "crates/verify", "crates/residual-hitting", "crates/modular", "crates/diagnostic", "crates/runtime", "crates/session", "crates/repository-native", "crates/modules", "crates/rules", "crates/rules-module", "crates/datalog-module", "crates/rel-frontend", "crates/rel-driver", "crates/rel-module", "crates/serve", "crates/plan", "crates/native-kernel", "crates/root-control-tests", "crates/ufidl"]
+default-members = [".", "crates/sat-test-support", "crates/sat", "crates/test-alloc", "crates/certificate-codec", "crates/contract", "crates/report", "crates/verify", "crates/residual-hitting", "crates/modular", "crates/diagnostic", "crates/runtime", "crates/session", "crates/repository-native", "crates/modules", "crates/rules", "crates/rules-module", "crates/datalog-module", "crates/rel-frontend", "crates/rel-driver", "crates/rel-module", "crates/serve", "crates/plan", "crates/native-kernel", "crates/root-control-tests", "crates/ufidl"]
 exclude = ["wasm"]
 resolver = "2"
+
+# The published crates share this version and require each other exactly.
+[workspace.package]
+version = "0.3.0"
+repository = "https://github.com/tavisrudd/ergodis"
+
+[workspace.dependencies]
+ergodis-certificate-codec = { path = "crates/certificate-codec", version = "=0.3.0" }
+ergodis-contract = { path = "crates/contract", version = "=0.3.0" }
+ergodis-modular = { path = "crates/modular", version = "=0.3.0" }
+ergodis-report = { path = "crates/report", version = "=0.3.0" }
+ergodis-residual-hitting = { path = "crates/residual-hitting", version = "=0.3.0" }
+ergodis-rules = { path = "crates/rules", version = "=0.3.0" }
+ergodis-sat = { path = "crates/sat", version = "=0.3.0" }
+ergodis-ufidl = { path = "crates/ufidl", version = "=0.3.0" }
+ergodis-verify = { path = "crates/verify", version = "=0.3.0" }
 
 [package]
 autotests = false
 name = "ergodis"
-version = "0.2.0"
+version.workspace = true
 edition = "2021"
 autobins = false
 authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
-description = "Structure compiler and exact solver for finite algebraic optimization"
+description = "Exact solver for schedules, SMT-LIB scripts, recursive rules and algebraic structure, with checked certificates"
 license = "AGPL-3.0-only"
 readme = "README.md"
-repository = "https://github.com/tavisrudd/ergodis"
-keywords = ["coding-theory", "optimization", "storage", "recovery"]
-categories = ["algorithms", "mathematics", "science"]
-exclude = [".cargo/", "AGENTS.md", "CLAUDE.md", "PERFORMANCE.md", "evidence/", "proptest-regressions/"]
+repository.workspace = true
+keywords = ["solver", "optimization", "smt", "datalog", "scheduling"]
+categories = ["algorithms", "mathematics", "science", "command-line-utilities"]
+# An allow-list: a new top-level file never enters the published package by default.
+include = ["/src/**", "/examples/driver_support/rng.rs", "/examples/driver_support/rss.rs", "/README.md", "/LICENSE"]
 
 [features]
 default = ["cli"]
-cli = ["dep:clap", "dep:ergodis-rules", "dep:ergodis-ufidl"]
+cli = ["dep:clap", "dep:ergodis-ufidl", "rules"]
+rules = ["dep:ergodis-rules"]
 parallel = ["dep:libc", "dep:rayon"]
 large-css = []
 control-plane = []
 
 [dependencies]
-ergodis-sat = { path = "crates/sat" }
-ergodis-certificate-codec = { path = "crates/certificate-codec" }
-ergodis-contract = { path = "crates/contract" }
-ergodis-residual-hitting = { path = "crates/residual-hitting" }
-ergodis-modular = { path = "crates/modular" }
-ergodis-rules = { path = "crates/rules", optional = true }
-ergodis-ufidl = { path = "crates/ufidl", optional = true }
-ergodis-verify = { path = "crates/verify" }
+ergodis-sat = { workspace = true }
+ergodis-certificate-codec = { workspace = true }
+ergodis-contract = { workspace = true }
+ergodis-report = { workspace = true }
+ergodis-residual-hitting = { workspace = true }
+ergodis-modular = { workspace = true }
+ergodis-rules = { workspace = true, optional = true }
+ergodis-ufidl = { workspace = true, optional = true }
+ergodis-verify = { workspace = true }
 anyhow = "1"
 blake3 = "1"
 bytemuck = "1"
@@ -48,7 +66,7 @@ num-traits = "0.2"
 rayon = { version = "1.12", optional = true }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 thiserror = "2"
 num-integer = "0.1"

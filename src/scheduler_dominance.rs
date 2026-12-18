@@ -49,6 +49,10 @@ pub const DOMINANCE_COMPARISON_BUDGET: usize = 1 << 22;
 /// certificate, so the emitted witness list always accounts for every deletion.
 pub const DOMINANCE_WITNESS_CAPACITY: usize = 1 << 20;
 
+/// Comparisons of the certified scan between charges of the work limit; at
+/// a few nanoseconds each, a block takes tens of microseconds.
+pub(crate) const DOMINANCE_CHARGE_BLOCK: u64 = 1 << 14;
+
 /// Which dominance relation the sparse frontier decides.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DominanceMode {
@@ -536,20 +540,44 @@ pub fn certified_pareto_keep_into(
     capacities: &[u32],
     keep: &mut Vec<u8>,
 ) -> bool {
-    if matches!(storage.mode, DominanceMode::ClampedSuffix) {
-        certified_pareto_keep_impl::<true>(storage, states, loads, capacities, keep)
-    } else {
-        certified_pareto_keep_impl::<false>(storage, states, loads, capacities, keep)
+    let unlimited = &mut |_| Ok::<(), std::convert::Infallible>(());
+    match certified_pareto_keep_charged(storage, states, loads, capacities, keep, unlimited) {
+        Ok(certified) => certified,
+        Err(never) => match never {},
     }
 }
 
-fn certified_pareto_keep_impl<const CLAMP: bool>(
+/// [`certified_pareto_keep_into`], passing `charge` the comparisons made, as
+/// [`DominanceCounters::comparisons`] counts them: after each visited state
+/// that ends a block of at least [`DOMINANCE_CHARGE_BLOCK`] comparisons, and
+/// the rest at the end. An error from `charge` stops the scan at once and is
+/// returned; `keep` and the witness record are then incomplete for this
+/// layer.
+pub(crate) fn certified_pareto_keep_charged<E>(
     storage: &mut DominanceStorage,
     states: &[FrontierState],
     loads: &[u32],
     capacities: &[u32],
     keep: &mut Vec<u8>,
-) -> bool {
+    charge: &mut impl FnMut(u64) -> Result<(), E>,
+) -> Result<bool, E> {
+    if matches!(storage.mode, DominanceMode::ClampedSuffix) {
+        certified_pareto_keep_impl::<true, E>(storage, states, loads, capacities, keep, charge)
+    } else {
+        certified_pareto_keep_impl::<false, E>(storage, states, loads, capacities, keep, charge)
+    }
+}
+
+// Kept out of line, as one kernel the caller's loop does not absorb.
+#[inline(never)]
+fn certified_pareto_keep_impl<const CLAMP: bool, E>(
+    storage: &mut DominanceStorage,
+    states: &[FrontierState],
+    loads: &[u32],
+    capacities: &[u32],
+    keep: &mut Vec<u8>,
+    charge: &mut impl FnMut(u64) -> Result<(), E>,
+) -> Result<bool, E> {
     #[cfg(test)]
     let _allocation_guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
     let DominanceStorage {
@@ -570,7 +598,7 @@ fn certified_pareto_keep_impl<const CLAMP: bool>(
         suffix_totals: _,
     } = storage;
     let Some(layout) = layout.as_ref() else {
-        return false;
+        return Ok(false);
     };
     let count = states.len();
     if u32::try_from(count).is_err()
@@ -587,7 +615,7 @@ fn certified_pareto_keep_impl<const CLAMP: bool>(
         .any(|capacity| capacity < count)
         || layer_starts.len() == layer_starts.capacity()
     {
-        return false;
+        return Ok(false);
     }
     let width = capacities.len();
     packed.clear();
@@ -619,7 +647,7 @@ fn certified_pareto_keep_impl<const CLAMP: bool>(
             // state, but bail to the caller's scan rather than emit an
             // uncheckable witness.
             layer_starts.pop();
-            return false;
+            return Ok(false);
         };
         packed.push(state_packed);
         mass.push(residual_mass);
@@ -644,6 +672,10 @@ fn certified_pareto_keep_impl<const CLAMP: bool>(
     });
 
     let witness_limit = witnesses.capacity().min(DOMINANCE_WITNESS_CAPACITY);
+    // Comparisons are charged in blocks: the counter is compared with the
+    // next block's end, and only a passed end calls `charge`.
+    let mut charged = counters.comparisons;
+    let mut charge_at = charged + DOMINANCE_CHARGE_BLOCK;
     for &visited in order.iter() {
         let index = visited as usize;
         let candidate = packed[index];
@@ -666,6 +698,11 @@ fn certified_pareto_keep_impl<const CLAMP: bool>(
             }
         }
         counters.comparisons += comparisons as u64 + u64::from(dominator != usize::MAX);
+        if counters.comparisons >= charge_at {
+            charge(counters.comparisons - charged)?;
+            charged = counters.comparisons;
+            charge_at = charged + DOMINANCE_CHARGE_BLOCK;
+        }
 
         // Keeping a state is always sound, so both exhaustion paths fall back to
         // it: an unpruned frontier can only add work, never change the optimum.
@@ -690,7 +727,8 @@ fn certified_pareto_keep_impl<const CLAMP: bool>(
         });
         counters.pruned_states += 1;
     }
-    true
+    charge(counters.comparisons - charged)?;
+    Ok(true)
 }
 
 #[cfg(test)]

@@ -8,35 +8,47 @@
 //! table.
 
 use crate::cdcl::{
-    check_vc_cdcl_portfolio, check_vc_cdcl_race, check_vc_cdcl_wide, check_vc_cdcl_with,
-    CdclOptions, RaceReport, WideError,
+    check_vc_cdcl_portfolio, check_vc_cdcl_wide, elapsed_ns, race, single, CdclOptions, Ended,
+    RaceReport,
 };
 use crate::contract::{
     Atom, CheckResult, CheckStats, Formula, FormulaSize, ModelCertificate, RefinementVc, TermDef,
-    UfidlError, UnsatProof,
+    UfidlError, UnknownReason, UnsatProof, MAX_FORMULA_NODES, MAX_TERMS,
 };
 use crate::solver::SolveLimits;
 use crate::verify::{verify_result_by, Verdict};
+use answers::Constant;
+pub use answers::{ModelValue, SmtOutcome, SmtResult};
 use census::Census;
 pub use finite::FiniteRefusal;
-use lower::{is_reserved, LinearExpr, Lowering, Sort, TemplateKey, Value};
+use lower::{is_reserved, Carry, LinearExpr, Lowering, Sort, TemplateKey, Value};
+use needed::Definition;
+use num_traits::Signed;
+use print::Symbol;
 use reader::{NodeKind, Reader, NONE};
-pub use refusal::{Refusal, SmtError};
+use refusal::Refused;
+pub use refusal::{AppliedFunction, ArityMismatch, MemoryNeed, Refusal, SmtError, SortMismatch};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
+pub use stream::{SmtFlow, SmtStream};
 use symbols::{Meaning, Symbols, Templates};
 
+mod answers;
 mod census;
 mod distinct;
+mod explain;
 mod finite;
 mod lower;
+mod needed;
 mod plan;
+mod print;
 mod wide;
 // Public for the reader benchmark example only; not a stable interface.
 #[doc(hidden)]
 pub mod reader;
 mod refusal;
+mod stream;
 mod symbols;
 mod tabled;
 
@@ -65,15 +77,66 @@ pub struct SmtSession {
     templates: Templates,
     /// Definitions of the fresh terms lowering introduces. Each defines a new
     /// term from existing ones, so it is satisfiable whatever the rest of the
-    /// script asserts and stays asserted after `pop`.
-    definitions: Vec<Formula>,
+    /// script asserts and stays valid after `pop`.
+    definitions: Vec<Definition>,
+    /// The terms that stand for declared constants, in order.
+    #[cfg(debug_assertions)]
+    declared: Vec<u32>,
     assertions: Vec<Formula>,
-    last_model: Option<ModelCertificate>,
+    last_model: LastModel,
     /// What lowering has seen of the assertions in scope.
     census: Census,
     options: SmtOptions,
     /// The number of `check-sat` commands run so far.
     checks: u64,
+}
+
+/// The commands one call of `SmtSession::run_commands` runs.
+#[derive(Clone, Copy)]
+struct Commands {
+    /// The first command.
+    from: u32,
+    /// The command to stop before; node ids grow along the text.
+    stop: u32,
+    /// Whether each command adds its share of the expansion allowance as it
+    /// runs; otherwise the caller added the whole script's.
+    shares: bool,
+    /// Whether the time had ended before the first of them.
+    late: bool,
+}
+
+/// How a script goes on after a command.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum After {
+    Next,
+    /// With the next command, past the deadline: [`SmtSession::runs_late`]
+    /// says which commands still run.
+    Late,
+    /// The command was `exit`.
+    Exit,
+}
+
+/// The commands one call of `SmtSession::run_commands` ran.
+#[derive(Clone, Copy)]
+struct Ran {
+    /// The last command run, or [`NONE`] when none was.
+    last: u32,
+    /// Whether that command was `exit`.
+    exited: bool,
+    /// Whether the caller's `print` asked to stop.
+    stopped: bool,
+}
+
+/// What `get-model` can print.
+enum LastModel {
+    /// No check has run, or the last one did not answer `sat`. Holds that
+    /// check's answer, if it gave one.
+    Missing(Option<SmtAnswer>),
+    /// The session changed after the last check, so its answer no longer
+    /// describes the assertions and declarations in scope.
+    Stale,
+    /// The model of the last check, with a value for every declared constant.
+    Current(ModelCertificate),
 }
 
 /// How a session decides each `check-sat`, fixed when it is made.
@@ -180,7 +243,8 @@ pub struct SmtCheck<'a> {
     pub index: u64,
     /// The check as the solver received it. A CDCL(T) refutation in
     /// [`SmtCheck::result`] numbers its literals by this input's clause
-    /// encoding, so reading the proof needs it.
+    /// encoding, so reading the proof needs it. A check that started past
+    /// the deadline was never built, and carries an empty one.
     pub vc: &'a RefinementVc,
     /// The answer printed, or why the check was refused.
     pub answer: Result<SmtAnswer, &'a Refusal>,
@@ -198,6 +262,11 @@ pub struct SmtCheck<'a> {
     pub times: SmtTimes,
     /// The class the census assigned the check's assertions.
     pub plan: SmtPlan,
+    /// The names [`SmtCheck::outcome`] gives a model's values.
+    symbols: &'a Symbols,
+    checking: bool,
+    /// Why the answer is `unknown`, when it is.
+    unknown: Option<UnknownReason>,
 }
 
 /// The class the census assigned a check's assertions, and the signature it
@@ -228,6 +297,8 @@ pub enum SmtRouteOutcome {
     /// The check's formulas did not fit the memory budget, so the search
     /// or kernel that would have decided it did not run.
     OverBudget,
+    /// The check started past the deadline, so nothing ran.
+    PastDeadline,
 }
 
 /// A kernel a class's checks are routed to. A diagnostic, not a stable
@@ -279,6 +350,7 @@ impl std::fmt::Display for SmtRouteOutcome {
             SmtRouteOutcome::Search => f.write_str("search"),
             SmtRouteOutcome::Refuted => f.write_str("refuted"),
             SmtRouteOutcome::OverBudget => f.write_str("over-budget"),
+            SmtRouteOutcome::PastDeadline => f.write_str("past-deadline"),
             SmtRouteOutcome::Kernel(k) => write!(f, "kernel:{}", k.as_str()),
             SmtRouteOutcome::Refused(r) => {
                 write!(f, "refused:{}:{}", r.kernel().as_str(), r.reason())
@@ -300,32 +372,29 @@ pub struct SmtTimes {
 /// a `sat` or `unsat` answer, or returns `None` when certificates are not
 /// checked.
 fn settle(
-    res: Result<CheckResult, Refusal>,
+    res: Result<Ended, Refusal>,
     verify: impl FnOnce(&CheckResult) -> Option<Result<Verdict, UfidlError>>,
-) -> (Result<SmtAnswer, Refusal>, Option<CheckResult>) {
-    let res = match res {
+) -> (Result<SmtAnswer, Refusal>, Option<Ended>) {
+    let mut res = match res {
         Ok(res) => res,
         Err(e) => return (Err(e), None),
     };
-    let answer = match res {
+    let answer = match res.result {
         // `assertions => False` is valid, so `assertions` is UNSAT.
         CheckResult::Valid { .. } => SmtAnswer::Unsat,
         CheckResult::Invalid { .. } => SmtAnswer::Sat,
         CheckResult::BudgetExceeded { .. } => return (Ok(SmtAnswer::Unknown), Some(res)),
     };
-    let answer = match verify(&res) {
+    let answer = match verify(&res.result) {
         None | Some(Ok(Verdict::Verified)) => Ok(answer),
         // An answer whose check ran out of time is not reported.
-        Some(Ok(Verdict::DeadlinePassed)) => Ok(SmtAnswer::Unknown),
+        Some(Ok(Verdict::DeadlinePassed)) => {
+            res.unknown = Some(UnknownReason::Timeout);
+            Ok(SmtAnswer::Unknown)
+        }
         Some(Err(e)) => Err(Refusal::CertificateRejected(e)),
     };
     (answer, Some(res))
-}
-
-fn elapsed_ns(start: Option<Instant>) -> u64 {
-    start.map_or(0, |s| {
-        u64::try_from(s.elapsed().as_nanos()).unwrap_or(u64::MAX)
-    })
 }
 
 /// Bytes one formula node holds in a boxed tree, rounded up for the vector
@@ -348,6 +417,13 @@ fn formula_bytes(size: FormulaSize, n_terms: usize, searches: usize) -> u64 {
     let clauses = size.nodes * CLAUSE_BYTES_PER_NODE + 2 * size.linear_entries * ENTRY_BYTES;
     let terms = 2 * n_terms * std::mem::size_of::<TermDef>();
     (2 * tree + terms + searches * (tree + clauses)) as u64
+}
+
+/// The size of the formulas of `vc`, which is refused when it exceeds a limit
+/// of the contract. Lowering always builds the form the contract asks for, with
+/// depths, numbers and argument counts within its limits.
+fn validated_size(vc: &RefinementVc) -> Result<FormulaSize, Refusal> {
+    Ok(vc.validated_within(MAX_TERMS, MAX_FORMULA_NODES)?)
 }
 
 impl Default for SmtSession {
@@ -420,8 +496,10 @@ impl SmtSession {
             syms: Symbols::new(),
             templates: Templates::default(),
             definitions: Vec::new(),
+            #[cfg(debug_assertions)]
+            declared: Vec::new(),
             assertions: Vec::new(),
-            last_model: None,
+            last_model: LastModel::Missing(None),
             census: Census::default(),
             options,
             checks: 0,
@@ -442,130 +520,242 @@ impl SmtSession {
     ) -> Result<Vec<String>, SmtError> {
         let src = script.as_bytes();
         if src.len() >= symbols::POOL as usize {
-            return Err(reader::ReadError {
+            let e = reader::ReadError {
                 code: reader::ReadErrorCode::SourceTooLarge,
                 offset: 0,
-            }
-            .into());
+            };
+            return Err(SmtError::unread(&Reader::with_capacity(0), script, e));
         }
-        let mut rd = Reader::with_capacity(src.len());
-        if let Err(e) = rd.read(src) {
-            if e.code != reader::ReadErrorCode::SymbolCapacity {
-                return Err(e.into());
-            }
-            // Mostly distinct short names: retry with the table sized for
-            // the most spellings the input can hold.
-            rd = Reader::with_capacities(src.len(), src.len() / 2 + 1);
-            rd.read(src)?;
+        let (rd, read) = Reader::of(src);
+        read.map_err(|e| SmtError::unread(&rd, script, e))?;
+        if self.is_late() {
+            return Err(SmtError::late(src.len()));
         }
-        if self
-            .options
-            .limits
-            .deadline
-            .is_some_and(|d| std::time::Instant::now() >= d)
-        {
-            return Err(Refusal::Deadline.into());
-        }
-        let templates = std::mem::take(&mut self.templates);
-        let mut low = Lowering::new(
-            &rd,
-            src,
-            templates,
-            self.options.limits.deadline,
-            self.options.simplify,
-        );
+        self.syms.begin_script();
+        let carry = Carry::new(std::mem::take(&mut self.templates));
+        let deadline = self.options.limits.deadline;
+        let mut low = Lowering::new(&rd, src, carry, deadline, self.options.simplify);
+        // The whole script is here, so its expansion allowance is known.
+        low.allow(rd.node_count());
         let mut out = Vec::new();
-        let res = self.run_commands(&rd, &mut low, &mut out, on_check);
+        let mut print = |line: &str| {
+            out.push(line.to_owned());
+            true
+        };
+        let commands = Commands {
+            from: rd.first(),
+            stop: NONE,
+            shares: false,
+            late: false,
+        };
+        let res = self.run_commands(&rd, &mut low, commands, &mut print, on_check);
+        let res = res.map_err(|(command, e)| {
+            let mut report = explain::refused(&rd, script, self, &low, command, &e);
+            report.output = out.iter().flat_map(|line| [line, "\n"]).collect();
+            SmtError {
+                reason: e.reason,
+                offset: Some(low.offset(low.marked(e.node))),
+                report,
+                excerpt_end: explain::range(&rd, script, command).end as u32,
+            }
+        });
         // A failed command may have defined fresh terms that the session
         // remembers, such as a shared `ite` term. Each definition only
         // defines a new term, so keeping them is sound and keeps every
         // remembered term defined.
         let pending = low.take_pending();
         self.definitions.extend(pending);
-        self.templates = low.finish();
-        match res {
-            Ok(()) => Ok(out),
-            Err(mut e) => {
-                e.output = out;
-                Err(e)
-            }
-        }
+        self.templates = low.finish().templates();
+        res.map(|_| out)
     }
 
+    /// Run the commands from node `from` until node `stop`, or the last one
+    /// read, printing each response with `print`; or stop at one that is
+    /// refused and return its node. `print` returns `false` to stop after
+    /// the command that printed. With `shares`, each command adds its share
+    /// of the expansion allowance as it runs; without, the caller added the
+    /// whole script's. Returns the last command run, and why it stopped.
+    ///
+    /// Once the deadline has passed, each `check-sat` left answers `unknown`
+    /// at once and the commands that only change the session are skipped, so the
+    /// answers do not depend on how long the rest of the script is.
     fn run_commands(
         &mut self,
         rd: &Reader,
         low: &mut Lowering,
-        out: &mut Vec<String>,
+        Commands {
+            from,
+            stop,
+            shares,
+            mut late,
+        }: Commands,
+        print: &mut dyn FnMut(&str) -> bool,
         on_check: &mut dyn FnMut(&SmtCheck<'_>),
-    ) -> Result<(), SmtError> {
-        let mut cmd_node = rd.first();
-        while cmd_node != NONE {
+    ) -> Result<Ran, (u32, Refused)> {
+        let (mut last, mut exited) = (NONE, false);
+        let stopped = std::cell::Cell::new(false);
+        let mut print = |line: &str| {
+            if !print(line) {
+                stopped.set(true);
+            }
+        };
+        let mut cmd_node = from;
+        // Node ids grow along the text, so every command before `stop` has
+        // a smaller id.
+        while cmd_node < stop {
             let id = cmd_node;
             cmd_node = rd.node(id).next;
+            // A command's nodes run up to the next command's, or to the
+            // last node read.
+            let end = match cmd_node {
+                NONE => rd.node_count() as u32,
+                next => next,
+            };
+            if shares {
+                low.allow((end - id) as usize);
+            }
+            if late && !self.runs_late(rd, low, id) {
+                last = id;
+                continue;
+            }
             // A failed command leaves no trace in the census.
             let mark = self.census.mark();
-            match self.command(rd, low, out, on_check, id) {
-                Ok(go_on) => {
+            match self.command(rd, low, &mut print, on_check, id) {
+                Ok(after) => {
                     self.census.commit();
-                    if !go_on {
+                    last = id;
+                    if after != After::Next {
+                        if after == After::Exit {
+                            exited = true;
+                            break;
+                        }
+                        late = true;
+                    }
+                    if stopped.get() {
                         break;
                     }
                 }
+                // The time ended in this command, which had no effect.
+                Err(e) if e.reason == Refusal::Deadline => {
+                    self.census.fail(mark);
+                    self.outdate_model();
+                    (last, late) = (id, true);
+                }
                 Err(e) => {
                     self.census.fail(mark);
-                    return Err(e);
+                    return Err((id, e));
                 }
             }
         }
-        Ok(())
+        Ok(Ran {
+            last,
+            exited,
+            stopped: stopped.get(),
+        })
     }
 
-    /// Run the command at node `id`; `false` when it is `exit`.
+    /// Whether the command at node `id` still runs past the deadline: any but a
+    /// declaration, a definition, an assertion, `push` or `pop`, which can take
+    /// long and change no answer left. An earlier model no longer describes the
+    /// script after one of those.
+    #[cold]
+    #[inline(never)]
+    fn runs_late(&mut self, rd: &Reader, low: &Lowering, id: u32) -> bool {
+        let head = rd.node(id).data;
+        let list = rd.kind(id) == NodeKind::List && head != NONE;
+        let name = list.then(|| low.symbol_text(head).ok()).flatten();
+        let skipped = matches!(
+            name,
+            Some(
+                "assert"
+                    | "declare-const"
+                    | "declare-fun"
+                    | "declare-sort"
+                    | "define-fun"
+                    | "pop"
+                    | "push"
+            )
+        );
+        if skipped {
+            self.outdate_model();
+        }
+        !skipped
+    }
+
+    /// Note that the assertions, declarations or scopes changed after the
+    /// last check.
+    #[inline(always)]
+    fn outdate_model(&mut self) {
+        if self.checks > 0 {
+            self.last_model = LastModel::Stale;
+        }
+    }
+
+    /// Run the command at node `id`.
     fn command(
         &mut self,
         rd: &Reader,
         low: &mut Lowering,
-        out: &mut Vec<String>,
+        print: &mut dyn FnMut(&str),
         on_check: &mut dyn FnMut(&SmtCheck<'_>),
         id: u32,
-    ) -> Result<bool, SmtError> {
+    ) -> Result<After, Refused> {
         let node = rd.node(id);
         if rd.kind(id) != NodeKind::List {
             return Err(low.at(Refusal::Malformed("command"), id));
         }
         let args = low.children(node.data);
         let Some((&head, args)) = args.split_first() else {
-            return Ok(true);
+            return Err(low.at(Refusal::Malformed("command name"), id));
         };
         let cmd = low.symbol_text(head)?;
         match cmd {
-            "set-logic" | "set-info" => {}
-            "set-option" => {
-                if let [key, value] = args {
-                    if rd.kind(*key) == NodeKind::Keyword
-                        && low.keyword_text(*key) == b":global-declarations"
-                    {
-                        let global = low.symbol_text(*value)? == "true";
-                        self.syms.set_global(global);
-                        self.census.set_global(global);
-                    }
-                }
+            // The solver does not read the name of the logic.
+            "set-logic" => {
+                let [_] = args else {
+                    return Err(low.at(Refusal::Malformed("set-logic"), id));
+                };
+                return Ok(After::Next);
             }
-            "exit" => return Ok(false),
+            "set-info" | "set-option" => {
+                let (&[key] | &[key, _]) = args else {
+                    return Err(low.at(Refusal::Malformed("attribute"), id));
+                };
+                if rd.kind(key) != NodeKind::Keyword {
+                    return Err(low.at(Refusal::Malformed("keyword"), key));
+                }
+                if cmd == "set-option" && low.keyword_text(key) == b":global-declarations" {
+                    let &[_, value] = args else {
+                        return Err(low.at(Refusal::Malformed("attribute"), id));
+                    };
+                    let global = low.symbol_text(value)? == "true";
+                    self.syms.set_global(global);
+                    self.census.set_global(global);
+                }
+                return Ok(After::Next);
+            }
+            "check-sat" | "get-model" | "exit" if !args.is_empty() => {
+                return Err(low.at(Refusal::Malformed("arguments"), id));
+            }
+            "exit" => return Ok(After::Exit),
             "declare-sort" => {
                 let [name, arity] = args else {
                     return Err(low.at(Refusal::Malformed("declare-sort"), id));
                 };
                 let text = low.symbol_text(*name)?;
-                if low.numeral(*arity)? != 0 {
-                    return Err(low.at(Refusal::UnsupportedSort(text.into()), id));
+                // A number too large to read is not 0 either.
+                let count = low.numeral(*arity);
+                let many = |e: &Refused| e.reason == Refusal::LiteralRange;
+                if count.as_ref().is_err_and(many) || count? != 0 {
+                    return Err(low.at(Refusal::UnsupportedSort(text.into()), *arity));
                 }
                 if is_reserved(text) {
                     return Err(low.at(Refusal::Redeclared(text.into()), *name));
                 }
                 let sym = low.symbol(&mut self.syms, *name)?;
-                self.syms.declare_sort(sym).map_err(|r| low.at(r, *name))?;
+                self.syms
+                    .declare_sort(sym, low.offset(*name))
+                    .map_err(|r| low.at(r, *name))?;
                 self.census.declare_sort();
             }
             "declare-const" => {
@@ -579,17 +769,22 @@ impl SmtSession {
                 let [name, arg_sorts, sort] = args else {
                     return Err(low.at(Refusal::Malformed("declare-fun"), id));
                 };
-                let arg_sorts = low.list_children(*arg_sorts)?;
-                for &s in &arg_sorts {
-                    self.sort(low, s)?;
-                }
+                let arg_sorts = low
+                    .list_children(*arg_sorts)?
+                    .into_iter()
+                    .map(|s| self.sort(low, s))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let sort = self.sort(low, *sort)?;
                 if arg_sorts.is_empty() {
                     self.declare_const(low, *name, sort)?;
                 } else {
                     let arity = arg_sorts.len() as u32;
-                    let slot = self.census.next_slot();
-                    self.declare(low, *name, Meaning::Func { arity, sort, slot })?;
+                    let meaning = Meaning::Func {
+                        signature: self.syms.add_signature(arg_sorts),
+                        sort,
+                        slot: self.census.next_slot(),
+                    };
+                    self.declare(low, *name, meaning)?;
                     self.census.declare_func(arity, sort);
                 }
             }
@@ -598,12 +793,14 @@ impl SmtSession {
                     return Err(low.at(Refusal::Malformed("define-fun"), id));
                 };
                 let sort = self.sort(low, *sort)?;
-                let params = low.list_children(*params)?;
+                let list = params;
+                let params = low.list_children(*list)?;
                 let meaning = if params.is_empty() {
-                    let value = low.lower(self, *body)?;
-                    if value.sort() != sort {
-                        return Err(low.at(Refusal::SortMismatch("define-fun body"), id));
-                    }
+                    let value = low.lower(self, *body).map_err(|e| {
+                        let own = low.symbol_text(*name).unwrap_or_default();
+                        low.own_use(&self.syms, own, e)
+                    })?;
+                    low.expect_sort(&self.syms, &value, sort, "define-fun body", *body)?;
                     let value = low.share(self, value);
                     let pending = low.take_pending();
                     self.definitions.extend(pending);
@@ -618,13 +815,9 @@ impl SmtSession {
                         syms.push((low.symbol(&mut self.syms, sym)?, psort));
                     }
                     let sym = low.symbol(&mut self.syms, *name)?;
-                    Meaning::Macro(
-                        low.define_macro(&mut self.syms, sym, syms, sort, *body)
-                            .map_err(|e| SmtError {
-                                offset: Some(rd.node(id).start),
-                                ..e
-                            })?,
-                    )
+                    low.check_template(self, sym, &syms, sort, *body)
+                        .map_err(|e| low.repeated_parameter(*list, e))?;
+                    Meaning::Macro(low.add_template(&mut self.syms, sym, syms, sort, *body))
                 };
                 self.declare(low, *name, meaning)?;
                 self.census.declare_macro();
@@ -633,9 +826,9 @@ impl SmtSession {
                 let [f] = args else {
                     return Err(low.at(Refusal::Malformed("assert"), id));
                 };
-                let Value::B(f) = low.lower(self, *f)? else {
-                    return Err(low.at(Refusal::SortMismatch("assert"), id));
-                };
+                let value = low.lower(self, *f)?;
+                low.expect_sort(&self.syms, &value, Sort::Bool, "assert", *f)?;
+                let f = value.formula();
                 let pending = low.take_pending();
                 self.definitions.extend(pending);
                 self.census.assert(&f);
@@ -644,12 +837,17 @@ impl SmtSession {
             "push" | "pop" => {
                 let count = match args {
                     [] => 1,
-                    [n] => low.numeral(*n)? as u64,
+                    [n] => match low.numeral(*n) {
+                        // No session holds this many levels.
+                        Err(e) if e.reason == Refusal::LiteralRange => u64::MAX,
+                        count => count? as u64,
+                    },
                     _ => return Err(low.at(Refusal::Malformed("push or pop"), id)),
                 };
                 if cmd == "push" {
                     let len = self.assertions.len();
-                    self.syms.push(count, len).map_err(|r| low.at(r, id))?;
+                    let part = *args.first().unwrap_or(&id);
+                    self.syms.push(count, len).map_err(|r| low.at(r, part))?;
                     self.census.push(count);
                 } else {
                     let (len, restored) = self.syms.pop(count).map_err(|r| low.at(r, id))?;
@@ -659,34 +857,50 @@ impl SmtSession {
                     self.assertions.truncate(len);
                     self.census.pop(count);
                 }
-                self.last_model = None;
+                if count == 0 {
+                    return Ok(After::Next);
+                }
             }
             "check-sat" => {
                 let answer = self.check_sat(on_check).map_err(|r| low.at(r, id))?;
-                out.push(answer.as_str().into());
+                print(answer.as_str());
+                // Any other answer leaves the next check, or the next long
+                // command, to find that the time has ended.
+                return Ok(match answer == SmtAnswer::Unknown && self.is_late() {
+                    true => After::Late,
+                    false => After::Next,
+                });
             }
-            "get-model" => out.push(self.model().map_err(|r| low.at(r, id))?),
+            "get-model" => {
+                print(&self.model().map_err(|r| low.at(r, id))?);
+                return Ok(After::Next);
+            }
             other => {
-                return Err(low.at(Refusal::UnsupportedCommand(other.into()), id));
+                return Err(low.at(Refusal::UnsupportedCommand(other.into()), head));
             }
         }
-        Ok(true)
+        // The command changed the assertions, declarations or scopes.
+        self.outdate_model();
+        Ok(After::Next)
+    }
+
+    /// Whether the deadline has passed; without one the clock is not read.
+    fn is_late(&self) -> bool {
+        let deadline = self.options.limits.deadline;
+        deadline.is_some_and(|deadline| Instant::now() >= deadline)
     }
 
     /// The solve limits left after charging `bytes` of formulas to the
-    /// governed memory budget, or a capacity error when they do not fit.
-    fn limits_after(&self, bytes: u64, race: bool) -> Result<SolveLimits, UfidlError> {
+    /// governed memory budget, or a refusal when they do not fit.
+    fn limits_after(&self, bytes: u64, race: bool) -> Result<SolveLimits, Refusal> {
         let limits = self.options.limits;
         let budget = limits.max_learned_bytes;
         let rest = budget.checked_sub(bytes).ok_or_else(|| {
-            let whose = if race {
-                "formulas, with a copy for each search of a race,"
-            } else {
-                "formulas"
-            };
-            UfidlError(format!(
-                "{whose} need about {bytes} bytes, past the memory budget of {budget} bytes"
-            ))
+            Refusal::Memory(Box::new(MemoryNeed {
+                needed: bytes,
+                budget,
+                race,
+            }))
         })?;
         Ok(SolveLimits {
             max_learned_bytes: rest,
@@ -701,18 +915,18 @@ impl SmtSession {
         &self,
         vc: &RefinementVc,
         routed: plan::Routed,
-    ) -> (
-        Result<CheckResult, UfidlError>,
-        Option<RaceReport>,
-        SmtRouteOutcome,
-    ) {
+    ) -> (Result<Ended, Refusal>, Option<RaceReport>, SmtRouteOutcome) {
         match routed.route {
             // A top-level conjunct is the constant false; the verifier
-            // checks that it is.
+            // checks that it is. The input must still keep the limits every
+            // other route checks.
             plan::Route::Refuted => (
-                Ok(CheckResult::Valid {
-                    proof: UnsatProof::DirectFalse,
-                    stats: CheckStats::default(),
+                validated_size(vc).map(|_| Ended {
+                    result: CheckResult::Valid {
+                        proof: UnsatProof::DirectFalse,
+                        stats: CheckStats::default(),
+                    },
+                    unknown: None,
                 }),
                 None,
                 SmtRouteOutcome::Refuted,
@@ -731,7 +945,11 @@ impl SmtSession {
                     _ => (SmtKernel::Distinct, distinct::decide(vc, limits, size)),
                 };
                 match decided {
-                    Ok(res) => (Ok(res), None, SmtRouteOutcome::Kernel(kernel)),
+                    Ok(res) => {
+                        // A kernel stops undecided only at the deadline.
+                        let res = Ended::new(res, UnknownReason::Timeout);
+                        (Ok(res), None, SmtRouteOutcome::Kernel(kernel))
+                    }
                     Err(reason) => {
                         let refused = match kernel {
                             SmtKernel::Tabled => SmtKernelRefusal::Tabled(reason),
@@ -745,17 +963,16 @@ impl SmtSession {
     }
 
     /// The solve limits left after charging the formulas of a check by
-    /// `searches` searches, or a capacity error when they do not fit.
+    /// `searches` searches, or a refusal when they do not fit.
     /// The formulas' size is returned with them.
     fn limits(
         &self,
         vc: &RefinementVc,
         searches: usize,
-    ) -> Result<(SolveLimits, FormulaSize), UfidlError> {
-        let size = vc.validated_size()?;
-        let limits =
-            self.limits_after(formula_bytes(size, vc.terms.len(), searches), searches > 1)?;
-        Ok((limits, size))
+    ) -> Result<(SolveLimits, FormulaSize), Refusal> {
+        let size = validated_size(vc)?;
+        let bytes = formula_bytes(size, vc.terms.len(), searches);
+        Ok((self.limits_after(bytes, searches > 1)?, size))
     }
 
     /// Decide `vc` by the search with `routed`'s settings, reporting
@@ -766,30 +983,30 @@ impl SmtSession {
         vc: &RefinementVc,
         routed: plan::Routed,
         outcome: SmtRouteOutcome,
-    ) -> (
-        Result<CheckResult, UfidlError>,
-        Option<RaceReport>,
-        SmtRouteOutcome,
-    ) {
+    ) -> (Result<Ended, Refusal>, Option<RaceReport>, SmtRouteOutcome) {
         // Each search of a race builds its own normal form and clauses.
         let limits = match self.limits(vc, if routed.race { 2 } else { 1 }) {
             Ok((limits, _)) => limits,
             Err(e) => return (Err(e), None, SmtRouteOutcome::OverBudget),
         };
+        // The check is within its limits, so an error of a search is a fault.
         let (res, race) = match limits {
             // The portfolio's second search builds its normal form only at
             // its first turn and runs under the same learned-memory ceiling,
             // so it is charged there.
             limits if routed.portfolio => {
-                match check_vc_cdcl_portfolio(vc, limits, routed.search) {
+                match check_vc_cdcl_portfolio(vc, limits, routed.search, self.options.timing) {
                     Ok((res, report)) => (Ok(res), Some(report)),
-                    Err(e) => (Err(e), None),
+                    Err(e) => (Err(Refusal::Internal(e)), None),
                 }
             }
-            limits if !routed.race => (check_vc_cdcl_with(vc, limits, routed.search), None),
-            limits => match check_vc_cdcl_race(vc, limits, routed.search) {
+            limits if !routed.race => {
+                let res = single(vc, limits, routed.search);
+                (res.map_err(Refusal::Internal), None)
+            }
+            limits => match race(vc, limits, routed.search) {
                 Ok((res, report)) => (Ok(res), Some(report)),
-                Err(e) => (Err(e), None),
+                Err(e) => (Err(Refusal::Internal(e)), None),
             },
         };
         (res, race, outcome)
@@ -799,44 +1016,63 @@ impl SmtSession {
         let (index, options) = (self.checks, self.options);
         self.checks += 1;
         let start = options.timing.then(Instant::now);
-        let vc = RefinementVc {
-            terms: self.terms.clone(),
-            assumptions: self
-                .definitions
-                .iter()
+        // A check that starts past the deadline answers unknown at once,
+        // before it copies the script.
+        if self.is_late() {
+            return self.check_past_deadline(index, start, on_check);
+        }
+        // Definitions outlive the assertions they were made for. A check
+        // without wide terms can take them all.
+        let units = match self.is_wide() {
+            true => Some(self.wide_units()?),
+            false => None,
+        };
+        let needed = units.map(|_| self.needed());
+        let definitions = self.definitions.iter().map(|d| &d.formula);
+        let assumptions: Vec<_> = match &needed {
+            None => definitions.chain(&self.assertions).cloned().collect(),
+            Some(needed) => definitions
+                .zip(&needed.definitions)
+                .filter_map(|(f, &needed)| needed.then_some(f))
                 .chain(&self.assertions)
                 .cloned()
                 .collect(),
-            // Checking satisfiability of `assertions` is checking `assertions => False`.
-            goal: Formula::False,
         };
+        // A check that ends past the deadline frees its copy of the script on
+        // a background thread, so the answer does not wait for it.
+        let vc = crate::late_free::LateFree::new(
+            RefinementVc {
+                terms: self.terms.clone(),
+                assumptions,
+                // Checking satisfiability of `assertions` is checking `assertions => False`.
+                goal: Formula::False,
+            },
+            options.limits.deadline,
+        );
+        #[cfg(debug_assertions)]
+        self.assert_defined(&vc, needed.as_ref());
+        let wide = needed.is_some_and(|n| n.wide);
         let mut sig = self.census.signature();
-        if self.is_wide() {
+        if wide {
             sig.0 |= census::bit::WIDE;
         }
         let class = plan::class(sig);
-        let (res, race, outcome) = if self.is_wide() {
+        let (res, race, outcome) = if wide {
             let (res, outcome) = if options.race {
                 (Err(Refusal::WideThreads), SmtRouteOutcome::Search)
             } else {
                 match self.limits(&vc, 1) {
                     Ok((limits, _)) => (
-                        check_vc_cdcl_wide(&vc, limits, options.search).map_err(|e| match e {
-                            WideError::Model => {
-                                self.last_model = None;
-                                Refusal::WideModel
-                            }
-                            WideError::Capacity(e) => Refusal::SolverCapacity(e),
-                        }),
+                        check_vc_cdcl_wide(&vc, limits, options.search, units.expect("wide"))
+                            .map_err(Refusal::Internal),
                         SmtRouteOutcome::Search,
                     ),
-                    Err(e) => (Err(Refusal::SolverCapacity(e)), SmtRouteOutcome::OverBudget),
+                    Err(e) => (Err(e), SmtRouteOutcome::OverBudget),
                 }
             };
             (res, None, outcome)
         } else {
-            let (res, race, outcome) = self.decide(&vc, plan::route(class, &options));
-            (res.map_err(Refusal::SolverCapacity), race, outcome)
+            self.decide(&vc, plan::route(class, &options))
         };
         let mut times = SmtTimes {
             solve_ns: elapsed_ns(start),
@@ -854,7 +1090,7 @@ impl SmtSession {
             index,
             vc: &vc,
             answer: answer.as_ref().copied(),
-            result: res.as_ref(),
+            result: res.as_ref().map(|res| &res.result),
             race,
             times,
             plan: SmtPlan {
@@ -863,63 +1099,126 @@ impl SmtSession {
                 applied: options.routing,
                 outcome,
             },
+            symbols: &self.syms,
+            checking: options.checking,
+            unknown: res.as_ref().and_then(|res| res.unknown),
         });
-        // A refusal before a solver answer keeps the previous model; an
-        // answered check replaces or clears it. Wide models clear it above.
+        // A refusal before a solver answer keeps the model of an earlier check
+        // of the same assertions; an answered check replaces or clears it.
         if let Some(res) = &res {
-            self.last_model = match (&answer, res) {
-                (Ok(SmtAnswer::Sat), CheckResult::Invalid { model, .. }) => Some(model.clone()),
-                _ => None,
+            self.last_model = match (&answer, &res.result) {
+                (Ok(SmtAnswer::Sat), CheckResult::Invalid { model, .. }) => {
+                    LastModel::Current(model.clone())
+                }
+                _ => LastModel::Missing(answer.as_ref().ok().copied()),
             };
+        } else if matches!(self.last_model, LastModel::Stale) {
+            self.last_model = LastModel::Missing(None);
         }
         answer
     }
 
+    /// The answer of check `index`, which started past the deadline:
+    /// unknown for the timeout, with nothing searched.
+    #[cold]
+    fn check_past_deadline(
+        &mut self,
+        index: u64,
+        start: Option<Instant>,
+        on_check: &mut dyn FnMut(&SmtCheck<'_>),
+    ) -> Result<SmtAnswer, Refusal> {
+        let vc = RefinementVc {
+            terms: Vec::new(),
+            assumptions: Vec::new(),
+            goal: Formula::False,
+        };
+        let stats = Default::default();
+        let res = Ended::new(
+            CheckResult::BudgetExceeded { stats },
+            UnknownReason::Timeout,
+        );
+        let sig = self.census.signature();
+        let class = plan::class(sig);
+        on_check(&SmtCheck {
+            index,
+            vc: &vc,
+            answer: Ok(SmtAnswer::Unknown),
+            result: Some(&res.result),
+            race: None,
+            times: SmtTimes {
+                solve_ns: elapsed_ns(start),
+                check_ns: 0,
+            },
+            plan: SmtPlan {
+                class: class.name,
+                signature: sig.0,
+                applied: self.options.routing,
+                outcome: SmtRouteOutcome::PastDeadline,
+            },
+            symbols: &self.syms,
+            checking: self.options.checking,
+            unknown: res.unknown,
+        });
+        self.last_model = LastModel::Missing(Some(SmtAnswer::Unknown));
+        Ok(SmtAnswer::Unknown)
+    }
+
     fn model(&self) -> Result<String, Refusal> {
-        let Some(ref model) = self.last_model else {
-            return Err(Refusal::NoModel);
+        let model = match &self.last_model {
+            LastModel::Missing(_) => return Err(Refusal::NoModel),
+            LastModel::Stale => return Err(Refusal::StaleModel),
+            LastModel::Current(model) => model,
         };
         let mut defs = Vec::new();
-        for (name, id, sort) in self.syms.constants() {
-            let v = model.values[id as usize];
-            let (sort_name, val) = match sort {
-                Sort::Bool => ("Bool", (v >= 1).to_string()),
-                Sort::Int if v < 0 => ("Int", format!("(- {})", v.unsigned_abs())),
-                Sort::Int => ("Int", v.to_string()),
+        for (name, sort, value) in answers::constants(&self.syms, model) {
+            let (name, sort_name) = (Symbol(name), self.syms.sort_name(sort));
+            let val = match value {
+                Constant::Boolean(v) => v.to_string(),
+                Constant::Integer(v) if v < 0 => format!("(- {})", v.unsigned_abs()),
+                Constant::Integer(v) => v.to_string(),
+                Constant::Wide(v) if v.is_negative() => format!("(- {})", v.magnitude()),
+                Constant::Wide(v) => v.to_string(),
+                Constant::Element { within, .. } => format!("(as @{within} {sort_name})"),
             };
             defs.push(format!("  (define-fun {name} () {sort_name} {val})"));
         }
         Ok(format!("(model\n{}\n)", defs.join("\n")))
     }
 
-    fn sort(&mut self, low: &mut Lowering, node: u32) -> Result<Sort, SmtError> {
-        let text = low.symbol_text(node)?;
+    fn sort(&mut self, low: &mut Lowering, node: u32) -> Result<Sort, Refused> {
+        if let Some(name) = low.applied_sort(&self.syms, node) {
+            return Err(low.at(Refusal::UnsupportedSort(name.into()), node));
+        }
+        let no_name = |_| low.at(Refusal::Malformed("type"), node);
+        let text = low.symbol_text(node).map_err(no_name)?;
         match text {
             "Int" => Ok(Sort::Int),
             "Bool" => Ok(Sort::Bool),
             _ => {
                 let sym = low.symbol(&mut self.syms, node)?;
-                if self.syms.is_sort(sym) {
-                    Ok(Sort::Int)
-                } else {
-                    Err(low.at(Refusal::UnsupportedSort(text.into()), node))
-                }
+                self.syms
+                    .sort(sym)
+                    .ok_or_else(|| low.at(Refusal::UnsupportedSort(text.into()), node))
             }
         }
     }
 
     /// Give the symbol at `name` its meaning in the current scope.
-    fn declare(&mut self, low: &mut Lowering, name: u32, meaning: Meaning) -> Result<(), SmtError> {
+    fn declare(&mut self, low: &mut Lowering, name: u32, meaning: Meaning) -> Result<(), Refused> {
         let text = low.symbol_text(name)?;
         if is_reserved(text) {
             return Err(low.at(Refusal::Redeclared(text.into()), name));
         }
         let sym = low.symbol(&mut self.syms, name)?;
-        self.syms.declare(sym, meaning).map_err(|r| low.at(r, name))
+        self.syms
+            .declare(sym, meaning, low.offset(name))
+            .map_err(|r| low.at(r, name))
     }
 
-    fn declare_const(&mut self, low: &mut Lowering, name: u32, sort: Sort) -> Result<(), SmtError> {
+    fn declare_const(&mut self, low: &mut Lowering, name: u32, sort: Sort) -> Result<(), Refused> {
         let term = self.fresh_term(low.symbol_text(name)?.to_string());
+        #[cfg(debug_assertions)]
+        self.declared.push(term);
         self.declare(low, name, Meaning::Const { term, sort })?;
         self.census.declare_const(term, sort);
         Ok(())
@@ -937,7 +1236,12 @@ impl SmtSession {
         if let Some(&id) = self.app_ids.get(&key) {
             return id;
         }
-        let func = self.syms.name(func).to_string();
+        // The solver's input has no empty names. A script cannot write this one.
+        let func = match self.syms.name(func) {
+            "" => "||",
+            name => name,
+        };
+        let func = func.to_string();
         // Arguments are named by term id, so a name's length does not grow
         // with the nesting of the application.
         let args: Vec<String> = key.1.iter().map(|a| format!("#{a}")).collect();

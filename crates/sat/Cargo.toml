@@ -1,9 +1,11 @@
 [package]
 name = "ergodis-sat"
-version = "0.1.0"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
 edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
 license = "AGPL-3.0-only"
 description = "Bounded CNF parsing, storage and SAT vocabulary"
 

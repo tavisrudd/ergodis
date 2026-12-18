@@ -7,6 +7,10 @@
 //! compound formula is shared through a fresh proxy atom and its definition,
 //! so formulas that reuse bindings stay linear in the input. Lowering still builds the boxed [`Formula`] tree and allocates.
 //!
+//! Every lowered [`Value`] knows its sort, and [`Lowering::check`] checks an
+//! application's arguments once, before it is built. A `define-fun` body is
+//! checked when it is defined, by the same walk with nothing built.
+//!
 //! Encodings, each equisatisfiable with its source:
 //! - a Boolean constant or Boolean-valued application `b` is the atom
 //!   `v >= 1` over an integer term `v`;
@@ -14,14 +18,19 @@
 //!   `b => k = 1` and `!b => k = 0`, so congruence sees only 0 and 1;
 //! - an integer `ite` is a fresh term `k` with `c => k = t` and `!c => k = e`;
 //! - a function argument that is not a plain term is a fresh term equal to it;
-//! - an uninterpreted sort is represented by the integers, which is exact for
-//!   quantifier-free input using only equality and functions on that sort.
+//! - an uninterpreted sort is represented by the integers. The sort check
+//!   leaves only equality, `ite` and functions on it, and a formula without
+//!   quantifiers cannot bound a sort's size: adding elements to a model
+//!   changes no term it reads. So it has a model exactly when it has one
+//!   over the integers.
 
+use super::needed::Definition;
 use super::reader::{Node, NodeKind, Reader, NONE};
-use super::refusal::{Refusal, SmtError};
+use super::refusal::{AppliedFunction, ArityMismatch, Refusal, Refused, SortMismatch};
 use super::symbols::{Meaning, Symbols, Template, Templates, POOL};
+use super::wide::Arith;
 use super::SmtSession;
-use crate::contract::{Atom, Formula, MAX_FORMULA_NODES};
+use crate::contract::{Atom, Formula, UfidlError, MAX_APP_ARITY, MAX_FORMULA_NODES};
 use num_bigint::BigInt;
 use std::collections::BTreeMap;
 
@@ -29,12 +38,16 @@ use std::collections::BTreeMap;
 pub(super) enum Sort {
     Int,
     Bool,
+    /// An uninterpreted sort, by its index in the session's symbols.
+    Declared(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Value {
     B(Formula),
     I(LinearExpr),
+    /// A term of a declared sort, as `(sort, term)`.
+    U(u32, u32),
 }
 
 pub(super) type TemplateKey = (u32, Vec<Value>);
@@ -44,8 +57,52 @@ impl Value {
         match self {
             Value::B(_) => Sort::Bool,
             Value::I(_) => Sort::Int,
+            Value::U(sort, _) => Sort::Declared(*sort),
         }
     }
+
+    /// The value of `sort` that term `term` represents.
+    fn of_term(sort: Sort, term: u32) -> Self {
+        match sort {
+            Sort::Int => Value::I(LinearExpr::term(term, 1)),
+            Sort::Bool => Value::B(bool_atom(term)),
+            Sort::Declared(s) => Value::U(s, term),
+        }
+    }
+
+    /// Some value of `sort`, where only the sort is read.
+    fn placeholder(sort: Sort) -> Self {
+        match sort {
+            Sort::Int => Value::I(LinearExpr::default()),
+            Sort::Bool => Value::B(Formula::True),
+            Sort::Declared(s) => Value::U(s, 0),
+        }
+    }
+
+    /// The formula of a value whose sort was checked to be Boolean.
+    pub(super) fn formula(self) -> Formula {
+        match self {
+            Value::B(f) => f,
+            _ => unreachable!("the sort check admits only a Boolean"),
+        }
+    }
+
+    /// The integer form of a value whose sort was checked not to be Boolean.
+    fn linear(self) -> LinearExpr {
+        match self {
+            Value::I(l) => l,
+            Value::U(_, term) => LinearExpr::term(term, 1),
+            Value::B(_) => unreachable!("the sort check admits no Boolean"),
+        }
+    }
+}
+
+fn formulas(args: Vec<Value>) -> impl DoubleEndedIterator<Item = Formula> {
+    args.into_iter().map(Value::formula)
+}
+
+fn linears(args: Vec<Value>) -> impl ExactSizeIterator<Item = LinearExpr> {
+    args.into_iter().map(Value::linear)
 }
 
 // Operator tags share the frame stack's eight-byte alignment.
@@ -66,14 +123,67 @@ enum Op {
     Add,
     Sub,
     Mul,
-    /// A declared function: session symbol, arity, result sort and census
-    /// slot.
+    /// Checked like the others, and refused where they would be lowered: a
+    /// template that is never applied may use them.
+    Div,
+    Mod,
+    Abs,
+    /// A declared function: session symbol, signature index, result sort and
+    /// census slot.
     Func(u32, u32, Sort, u32),
     /// A `define-fun` template index.
     Macro(u32),
 }
 
 const _: () = assert!(std::mem::size_of::<Op>() == 24 && std::mem::align_of::<Op>() == 8);
+
+/// What an operator takes and gives.
+pub(super) struct Operands {
+    /// The fewest and the most arguments.
+    pub(super) least: usize,
+    pub(super) most: usize,
+    /// The sort of each argument, or nothing when they share any one sort.
+    pub(super) sort: Option<Sort>,
+    result: Sort,
+    /// Whether it can be lowered.
+    pub(super) supported: bool,
+}
+
+impl Op {
+    /// What an operator takes whose arguments all have one sort. `ite` and
+    /// functions have none.
+    #[inline(always)]
+    fn operands(self) -> Option<Operands> {
+        const MANY: usize = usize::MAX;
+        use Sort::{Bool, Int};
+        // The standard wants two arguments of `and`, `or`, `+` and `*`;
+        // generators often write one, which is the result. `-` negates one.
+        let (least, most, sort, result) = match self {
+            Op::And | Op::Or => (1, MANY, Some(Bool), Bool),
+            Op::Not => (1, 1, Some(Bool), Bool),
+            Op::Implies => (2, MANY, Some(Bool), Bool),
+            Op::Eq | Op::Distinct => (2, MANY, None, Bool),
+            Op::Le | Op::Lt | Op::Ge | Op::Gt => (2, MANY, Some(Int), Bool),
+            Op::Add | Op::Sub | Op::Mul => (1, MANY, Some(Int), Int),
+            Op::Div => (2, MANY, Some(Int), Int),
+            Op::Mod => (2, 2, Some(Int), Int),
+            Op::Abs => (1, 1, Some(Int), Int),
+            Op::Ite | Op::Func(..) | Op::Macro(_) => return None,
+        };
+        Some(Operands {
+            least,
+            most,
+            sort,
+            result,
+            supported: !matches!(self, Op::Div | Op::Mod | Op::Abs),
+        })
+    }
+}
+
+/// What the operator `name` takes, as [`Op::operands`] has it.
+pub(super) fn operands(syms: &Symbols, name: &str) -> Option<Operands> {
+    op(syms, name, NONE).ok()?.operands()
+}
 
 #[derive(Clone, Copy)]
 enum Frame {
@@ -98,6 +208,21 @@ enum Frame {
     },
 }
 
+/// An open application of a template.
+#[repr(C)]
+struct Barrier {
+    /// The binding depth below which the body cannot see `let` names.
+    depth: usize,
+    template: u32,
+    /// The application, read only once its body was refused.
+    node: u32,
+    /// The application to remember when the body finishes.
+    key: Option<TemplateKey>,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<Barrier>() == 48 && std::mem::align_of::<Barrier>() == 8);
+
 /// Lowering state for one script. Node ids index the script's reader, or the
 /// session's template pool when tagged with [`POOL`]; symbols resolve to
 /// session ids, so `let` scopes and templates work across scripts.
@@ -114,16 +239,15 @@ pub(super) struct Lowering<'a> {
     bound: Vec<Value>,
     /// `(symbol, previous env entry)` per open binding, parallel to `bound`.
     shadow: Vec<(u32, u32)>,
-    /// Per open template application: the binding depth below which its
-    /// body cannot see `let` names, its template index, and an optional
-    /// application key to insert when its body finishes.
-    barriers: Vec<(usize, u32, Option<TemplateKey>)>,
+    /// The open template applications, the one in the script first.
+    barriers: Vec<Barrier>,
     frames: Vec<Frame>,
     values: Vec<Value>,
     /// Formula nesting depth of each entry of `values`; integers are 0.
     depths: Vec<u32>,
     /// Frames the script may still run, across all its [`Lowering::lower`]
-    /// calls, so template expansion is bounded per script.
+    /// calls, so template expansion is bounded per script. Each command
+    /// adds its share before it runs ([`Lowering::allow`]).
     budget: u64,
     /// Time after which lowering stops with [`Refusal::Deadline`].
     deadline: Option<std::time::Instant>,
@@ -131,24 +255,56 @@ pub(super) struct Lowering<'a> {
     /// constant comparisons ([`super::SmtOptions::simplify`]).
     simplify: bool,
     scratch: Vec<u32>,
-    pending: Vec<Formula>,
+    pending: Vec<Definition>,
+}
+
+/// What lowering keeps between the parts of one script that is read as it
+/// arrives: the session's templates, the session id of each reader symbol,
+/// and the frames left to run.
+pub(super) struct Carry {
+    templates: Templates,
+    sym_map: Vec<u32>,
+    budget: u64,
+}
+
+impl Carry {
+    /// The state at the start of a script, with the session's templates.
+    pub(super) fn new(templates: Templates) -> Self {
+        let budget = EXPANSION_BASE + EXPANSION_FACTOR * templates.nodes.len() as u64;
+        Self {
+            templates,
+            sym_map: Vec::new(),
+            budget,
+        }
+    }
+
+    /// The session's templates, at the end of the script.
+    pub(super) fn templates(self) -> Templates {
+        self.templates
+    }
 }
 
 impl<'a> Lowering<'a> {
+    /// Lowering of the script that `rd` has read from `src`, continuing
+    /// from `carry`.
     pub(super) fn new(
         rd: &'a Reader,
         src: &'a [u8],
-        templates: Templates,
+        carry: Carry,
         deadline: Option<std::time::Instant>,
         simplify: bool,
     ) -> Self {
-        let budget =
-            EXPANSION_BASE + EXPANSION_FACTOR * (rd.node_count() + templates.nodes.len()) as u64;
+        let Carry {
+            templates,
+            mut sym_map,
+            budget,
+        } = carry;
+        sym_map.resize(rd.symbol_count(), NONE);
         Self {
             rd,
             src,
             templates,
-            sym_map: vec![NONE; rd.symbol_count()],
+            sym_map,
             env: Vec::new(),
             bound: Vec::new(),
             shadow: Vec::new(),
@@ -164,86 +320,152 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    /// Return the session's templates.
-    pub(super) fn finish(self) -> Templates {
-        self.templates
+    /// Return what the next part of the script continues from.
+    pub(super) fn finish(self) -> Carry {
+        Carry {
+            templates: self.templates,
+            sym_map: self.sym_map,
+            budget: self.budget,
+        }
+    }
+
+    /// Add the frames of `nodes` reader nodes: those of the whole script when
+    /// it is read at once, or of each command before it runs when the script
+    /// arrives in parts. A part's commands then cannot use the shares of the
+    /// text that has not arrived, so a script sent in parts may reach the
+    /// limit earlier than the same script read at once.
+    pub(super) fn allow(&mut self, nodes: usize) {
+        let frames = EXPANSION_FACTOR.saturating_mul(nodes as u64);
+        self.budget = self.budget.saturating_add(frames);
     }
 
     /// Definitions of fresh terms introduced since the last call.
-    pub(super) fn take_pending(&mut self) -> Vec<Formula> {
+    pub(super) fn take_pending(&mut self) -> Vec<Definition> {
         std::mem::take(&mut self.pending)
     }
 
-    /// Keep the body at reader node `body` as a template and return its index.
-    /// Keep the body at reader node `body` as a template and return its
-    /// index. Every name the body uses must be a parameter, a name its own
-    /// `let`s bind, a reserved name, or declared already, as SMT-LIB requires;
-    /// the body may not name the template itself.
-    pub(super) fn define_macro(
+    /// Check the body at reader node `body` of a template with parameters
+    /// `params` and result sort `sort`, building nothing: every name it uses
+    /// has a meaning where it is used, and every sort matches. The body may
+    /// not name the template, `name`, itself.
+    pub(super) fn check_template(
+        &mut self,
+        sess: &mut SmtSession,
+        name: u32,
+        params: &[(u32, Sort)],
+        sort: Sort,
+        body: u32,
+    ) -> Result<(), Refused> {
+        self.reset();
+        for &(sym, sort) in params {
+            self.bind_once(sess, 0, sym, Value::placeholder(sort), NONE)?;
+        }
+        // The walk visits each node of the body once and expands no
+        // template, so it is not charged to the expansion budget.
+        let budget = std::mem::replace(&mut self.budget, u64::MAX);
+        let checked = self.run::<true>(sess, body);
+        self.budget = budget;
+        match checked {
+            Ok(value) => self.expect_sort(&sess.syms, &value, sort, "define-fun body", body),
+            Err(e) => Err(self.own_use(&sess.syms, sess.syms.name(name), e)),
+        }
+    }
+
+    /// The refusal `e` of a template whose parameters are at node `params`. One
+    /// that repeats a parameter stopped at it, the last one bound.
+    pub(super) fn repeated_parameter(&self, params: u32, mut e: Refused) -> Refused {
+        if matches!(e.reason, Refusal::Repeated(_)) && e.node == NONE {
+            let params = self.children(self.node(params).data);
+            e.node = self.node(params[self.bound.len() - 1]).data;
+        }
+        e
+    }
+
+    /// The refusal `e` of the body of a `define-fun` of `name`, which is
+    /// recursion when the undeclared name is its own. A parameter, a `let`
+    /// name or an earlier declaration of the same name is what the body means,
+    /// not the function.
+    pub(super) fn own_use(&self, syms: &Symbols, name: &str, mut e: Refused) -> Refused {
+        let own = matches!(&e.reason, Refusal::Undeclared(n) if **n == *name);
+        if own && !is_reserved(name) && !self.knows(syms, name) {
+            e.reason = Refusal::RecursiveDefinition(name.into());
+        }
+        e
+    }
+
+    /// The sort of the term at reader node `root`, when no mistake is found in
+    /// it where lowering stopped. It only reads, so it can follow a refusal. It
+    /// gives up on `let`, `!` and defined functions, on operators that are not
+    /// supported, and on products of two parts that are not plain numbers.
+    pub(super) fn sort_of(&self, syms: &Symbols, root: u32) -> Option<Sort> {
+        let end = self.rd.node(root).end;
+        let after = (root + 1..self.rd.node_count() as u32).take_while(|&i| self.offset(i) < end);
+        // Backwards, the arguments of a list come before it, the first one last.
+        let mut values = Vec::new();
+        for id in (root..=root + after.count() as u32).rev() {
+            let sort = match self.rd.kind(id) {
+                NodeKind::Numeral => Sort::Int,
+                NodeKind::Symbol if id != root && self.rd.is_head(id) => continue,
+                NodeKind::Symbol => self.value_sort(syms, self.symbol_text(id).ok()?)?,
+                NodeKind::List => {
+                    let items = self.children(self.rd.node(id).data);
+                    let (&head, given) = items.split_first()?;
+                    let name = self.symbol_text(head).ok()?;
+                    // An operator that no formula has used yet has no id.
+                    let sym = syms.find(name).unwrap_or(NONE);
+                    let hidden = sym != NONE && self.local(sym).is_some();
+                    let unknown = |&&id: &&u32| self.kind(id) != NodeKind::Numeral;
+                    match op(syms, name, sym).ok()? {
+                        Op::Macro(_) => return None,
+                        op if op.operands().is_some_and(|takes| !takes.supported) => return None,
+                        Op::Func(..) if hidden => return None,
+                        Op::Mul if given.iter().filter(unknown).count() > 1 => return None,
+                        op => {
+                            let mut args = values.split_off(values.len().checked_sub(given.len())?);
+                            args.reverse();
+                            self.check(syms, op, &args, id).ok()?
+                        }
+                    }
+                }
+                _ => return None,
+            };
+            values.push(Value::placeholder(sort));
+        }
+        values.pop().map(|value| value.sort())
+    }
+
+    /// The sort of the value that `name` stands for where lowering stopped.
+    pub(super) fn value_sort(&self, syms: &Symbols, name: &str) -> Option<Sort> {
+        let sym = syms.find(name);
+        let local = sym.and_then(|sym| self.local(sym));
+        local.or(match sym.map(|sym| syms.meaning(sym)) {
+            Some(Meaning::Const { sort, .. }) => Some(*sort),
+            Some(Meaning::Def(value)) => Some(value.sort()),
+            _ => matches!(name, "true" | "false").then_some(Sort::Bool),
+        })
+    }
+
+    /// Keep the body at reader node `body`, already checked, as a template
+    /// and return its index.
+    pub(super) fn add_template(
         &mut self,
         syms: &mut Symbols,
         name: u32,
         params: Vec<(u32, Sort)>,
         sort: Sort,
         body: u32,
-    ) -> Result<u32, SmtError> {
+    ) -> u32 {
         let (rd, src, map) = (self.rd, self.src, &mut self.sym_map);
-        let first = self.templates.nodes.len();
         let body = self
             .templates
             .copy(rd, src, body, |r| session_sym(map, rd, src, syms, r));
-        let t = &self.templates;
-        let ids = (first..t.nodes.len()).map(|k| k as u32 | POOL);
-        // Names bound by the body's `let`s: the first symbol of each pair.
-        let mut bound: Vec<u32> = Vec::new();
-        for id in ids.clone() {
-            let head = t.node(id).data;
-            if t.kind(id) == NodeKind::List
-                && head != NONE
-                && t.kind(head) == NodeKind::Symbol
-                && syms.name(t.node(head).data) == "let"
-            {
-                let bindings = t.node(head).next;
-                if bindings != NONE && t.kind(bindings) == NodeKind::List {
-                    let mut pair = t.node(bindings).data;
-                    while pair != NONE {
-                        let first = t.node(pair).data;
-                        if t.kind(pair) == NodeKind::List && first != NONE {
-                            bound.push(t.node(first).data);
-                        }
-                        pair = t.node(pair).next;
-                    }
-                }
-            }
-        }
-        let mut after_keyword = false;
-        for id in ids {
-            let kind = t.kind(id);
-            // A symbol after a keyword is an attribute value, such as a name.
-            let attribute = std::mem::replace(&mut after_keyword, kind == NodeKind::Keyword);
-            if kind != NodeKind::Symbol || attribute {
-                continue;
-            }
-            let sym = t.node(id).data;
-            let text = syms.name(sym);
-            if sym == name {
-                return Err(Refusal::RecursiveDefinition(text.into()).into());
-            }
-            let known = params.iter().any(|p| p.0 == sym)
-                || bound.contains(&sym)
-                || is_reserved(text)
-                || !matches!(syms.meaning(sym), Meaning::Free);
-            if !known {
-                return Err(Refusal::Undeclared(text.into()).into());
-            }
-        }
         self.templates.macros.push(Template {
             name,
             params,
             sort,
             body,
         });
-        Ok(self.templates.macros.len() as u32 - 1)
+        self.templates.macros.len() as u32 - 1
     }
 
     fn node(&self, id: u32) -> Node {
@@ -262,13 +484,199 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    /// A refusal located at node `id`; template nodes have no script offset.
-    pub(super) fn at(&self, reason: Refusal, id: u32) -> SmtError {
-        if id & POOL != 0 {
-            reason.into()
-        } else {
-            SmtError::at(reason, self.rd.node(id).start)
+    /// A refusal of the part at node `node`.
+    pub(super) fn at(&self, reason: Refusal, node: u32) -> Refused {
+        Refused { reason, node }
+    }
+
+    /// The part of the script to mark for a refusal at node `node`: that part, or the
+    /// application whose expansion reached it in the body of a template.
+    pub(super) fn marked(&self, node: u32) -> u32 {
+        match self.barriers.first() {
+            Some(outermost) if node & POOL != 0 => outermost.node,
+            _ => node,
         }
+    }
+
+    /// The template whose body holds the refused node `node`, and how many
+    /// nodes of the body come before it. Lowering stops in the innermost body.
+    pub(super) fn in_body(&self, node: u32) -> Option<(&Template, u32)> {
+        let template = &self.templates.macros[self.barriers.last()?.template as usize];
+        // A node of the script is less than every node of a template.
+        Some((template, node.checked_sub(template.body)?))
+    }
+
+    /// Where reader node `id` starts in the script.
+    pub(super) fn offset(&self, id: u32) -> u32 {
+        self.rd.node(id).start
+    }
+
+    /// Refuse `value`, lowered from node `id`, unless its sort is `sort`.
+    pub(super) fn expect_sort(
+        &self,
+        syms: &Symbols,
+        value: &Value,
+        sort: Sort,
+        context: &'static str,
+        id: u32,
+    ) -> Result<(), Refused> {
+        if value.sort() == sort {
+            return Ok(());
+        }
+        Err(self.mismatch(syms, value.sort(), sort, context, None, id))
+    }
+
+    /// The refusal of the term at node `id`, of sort `found` where `context`
+    /// requires `expected`; `applied` is the function it is an argument of.
+    #[cold]
+    #[inline(never)]
+    fn mismatch(
+        &self,
+        syms: &Symbols,
+        found: Sort,
+        expected: Sort,
+        context: &'static str,
+        applied: Option<AppliedFunction>,
+        id: u32,
+    ) -> Refused {
+        let text = |sort| syms.sort_name(sort).to_string().into();
+        let reason = Refusal::SortMismatch(Box::new(SortMismatch {
+            context,
+            expected: text(expected),
+            found: text(found),
+            applied,
+        }));
+        self.at(reason, id)
+    }
+
+    /// Check the number and sorts of the evaluated arguments of `op` at node
+    /// `node`, and return the sort of the application.
+    fn check(&self, syms: &Symbols, op: Op, args: &[Value], node: u32) -> Result<Sort, Refused> {
+        let Some(Operands {
+            least,
+            most,
+            sort,
+            result,
+            ..
+        }) = op.operands()
+        else {
+            return match op {
+                Op::Func(_, signature, result, _) => {
+                    let params = syms.signature(signature).iter().copied();
+                    self.check_params(syms, params, args, node)?;
+                    Ok(result)
+                }
+                Op::Macro(m) => {
+                    let t = &self.templates.macros[m as usize];
+                    self.check_params(syms, t.params.iter().map(|p| p.1), args, node)?;
+                    Ok(t.sort)
+                }
+                _ => {
+                    let [c, t, e] = args else {
+                        return Err(self.miscounted(syms, node, 3, 3, args.len()));
+                    };
+                    if c.sort() != Sort::Bool {
+                        return Err(self.misfit(syms, node, 0, c.sort(), Sort::Bool, "condition"));
+                    }
+                    if e.sort() != t.sort() {
+                        return Err(self.misfit(syms, node, 2, e.sort(), t.sort(), "branches"));
+                    }
+                    Ok(t.sort())
+                }
+            };
+        };
+        let sort = sort.unwrap_or_else(|| args.first().map_or(Sort::Bool, Value::sort));
+        if args.len() < least || args.len() > most {
+            return Err(self.miscounted(syms, node, least, most, args.len()));
+        }
+        for (i, v) in args.iter().enumerate() {
+            if v.sort() != sort {
+                return Err(self.misfit(syms, node, i, v.sort(), sort, "argument"));
+            }
+        }
+        Ok(result)
+    }
+
+    /// Check the arguments of a declared or defined function.
+    fn check_params(
+        &self,
+        syms: &Symbols,
+        params: impl ExactSizeIterator<Item = Sort>,
+        args: &[Value],
+        node: u32,
+    ) -> Result<(), Refused> {
+        let n = params.len();
+        if args.len() != n {
+            return Err(self.miscounted(syms, node, n, n, args.len()));
+        }
+        for (i, (v, sort)) in args.iter().zip(params).enumerate() {
+            if v.sort() != sort {
+                return Err(self.misfit(syms, node, i, v.sort(), sort, "argument"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The function or operator the application at node `node` names.
+    fn applied(&self, syms: &Symbols, node: u32) -> AppliedFunction {
+        let head = self.node(node).data;
+        let name = match self.symbol_text(head) {
+            Ok(name) => name,
+            Err(_) => syms.name(self.node(head).data),
+        };
+        AppliedFunction {
+            name: name.into(),
+            declared: syms.find(name).and_then(|sym| syms.declared_at(sym)),
+        }
+    }
+
+    /// The refusal of `found` arguments in the application at node `node`.
+    #[cold]
+    #[inline(never)]
+    fn miscounted(
+        &self,
+        syms: &Symbols,
+        node: u32,
+        least: usize,
+        most: usize,
+        found: usize,
+    ) -> Refused {
+        let reason = Refusal::Arity(Box::new(ArityMismatch {
+            applied: self.applied(syms, node),
+            least,
+            most: (most != usize::MAX).then_some(most),
+            found,
+        }));
+        self.at(reason, node)
+    }
+
+    /// The refusal of the application at node `node` to its `found` arguments.
+    #[cold]
+    #[inline(never)]
+    fn overfull(&self, syms: &Symbols, node: u32, found: usize) -> Refused {
+        let applied = Box::new(self.applied(syms, node));
+        self.at(Refusal::ArgumentCapacity(applied, found), node)
+    }
+
+    /// The refusal of argument `i`, of sort `found`, in the application at
+    /// node `node`.
+    #[cold]
+    #[inline(never)]
+    fn misfit(
+        &self,
+        syms: &Symbols,
+        node: u32,
+        i: usize,
+        found: Sort,
+        expected: Sort,
+        context: &'static str,
+    ) -> Refused {
+        let mut id = self.node(self.node(node).data).next;
+        for _ in 0..i {
+            id = self.node(id).next;
+        }
+        let applied = Some(self.applied(syms, node));
+        self.mismatch(syms, found, expected, context, applied, id)
     }
 
     /// Children of a list given its first child id.
@@ -281,7 +689,7 @@ impl<'a> Lowering<'a> {
         out
     }
 
-    pub(super) fn list_children(&self, id: u32) -> Result<Vec<u32>, SmtError> {
+    pub(super) fn list_children(&self, id: u32) -> Result<Vec<u32>, Refused> {
         if self.kind(id) != NodeKind::List {
             return Err(self.at(Refusal::Malformed("list"), id));
         }
@@ -289,7 +697,7 @@ impl<'a> Lowering<'a> {
     }
 
     /// Session id of the symbol at node `id`.
-    pub(super) fn symbol(&mut self, syms: &mut Symbols, id: u32) -> Result<u32, SmtError> {
+    pub(super) fn symbol(&mut self, syms: &mut Symbols, id: u32) -> Result<u32, Refused> {
         if self.kind(id) != NodeKind::Symbol {
             return Err(self.at(Refusal::Malformed("symbol"), id));
         }
@@ -307,12 +715,45 @@ impl<'a> Lowering<'a> {
     }
 
     /// Spelling of the symbol at reader node `id`.
-    pub(super) fn symbol_text(&self, id: u32) -> Result<&'a str, SmtError> {
+    pub(super) fn symbol_text(&self, id: u32) -> Result<&'a str, Refused> {
         if id & POOL != 0 || self.rd.kind(id) != NodeKind::Symbol {
             return Err(self.at(Refusal::Malformed("symbol"), id));
         }
         std::str::from_utf8(self.rd.symbol(self.src, self.rd.node(id).data))
             .map_err(|_| self.at(Refusal::NotUtf8, id))
+    }
+
+    /// The first name in the brackets at reader node `id`, when they apply a
+    /// sort to arguments, as `(Array Int Int)` and `(_ BitVec 8)` do. The
+    /// sorts of this solver take none.
+    pub(super) fn applied_sort(&self, syms: &Symbols, id: u32) -> Option<&'a str> {
+        let head = self.rd.node(id).data;
+        let applied =
+            self.rd.kind(id) == NodeKind::List && head != NONE && self.rd.node(head).next != NONE;
+        let name = applied.then(|| self.symbol_text(head).ok()).flatten()?;
+        (!syms.is_type(name)).then_some(name)
+    }
+
+    /// Whether `name` has a meaning of any kind where lowering stopped.
+    pub(super) fn knows(&self, syms: &Symbols, name: &str) -> bool {
+        syms.find(name).is_some_and(|sym| {
+            self.local(sym).is_some() || !matches!(syms.meaning(sym), Meaning::Free)
+        })
+    }
+
+    /// The sort of the `let` name or parameter `sym` where lowering stopped.
+    pub(super) fn local(&self, sym: u32) -> Option<Sort> {
+        self.binding(sym).map(Value::sort)
+    }
+
+    /// The `let` names and parameters visible where lowering stopped.
+    pub(super) fn locals(&self) -> impl Iterator<Item = u32> + '_ {
+        self.shadow.iter().map(|&(sym, _)| sym)
+    }
+
+    /// The number of parameters of the defined function `template`.
+    pub(super) fn parameters(&self, template: u32) -> usize {
+        self.templates.macros[template as usize].params.len()
     }
 
     /// Spelling of the keyword at reader node `id`, or empty for any other node.
@@ -333,7 +774,7 @@ impl<'a> Lowering<'a> {
         &src[node.start as usize..node.end as usize]
     }
 
-    pub(super) fn numeral(&self, id: u32) -> Result<i64, SmtError> {
+    pub(super) fn numeral(&self, id: u32) -> Result<i64, Refused> {
         if self.kind(id) != NodeKind::Numeral {
             return Err(self.at(Refusal::Malformed("numeral"), id));
         }
@@ -349,12 +790,28 @@ impl<'a> Lowering<'a> {
     }
 
     /// Lower the term at `root` without recursion.
-    pub(super) fn lower(&mut self, sess: &mut SmtSession, root: u32) -> Result<Value, SmtError> {
+    pub(super) fn lower(&mut self, sess: &mut SmtSession, root: u32) -> Result<Value, Refused> {
+        self.reset();
+        self.run::<false>(sess, root)
+    }
+
+    /// Clear what an earlier term, perhaps refused, left open.
+    fn reset(&mut self) {
         self.unwind(0);
         self.barriers.clear();
         self.frames.clear();
         self.values.clear();
         self.depths.clear();
+    }
+
+    /// Lower the term at `root` under the open bindings. With `CHECK`, only
+    /// check it: the result is a placeholder of its sort, and the session
+    /// gains no terms or definitions.
+    fn run<const CHECK: bool>(
+        &mut self,
+        sess: &mut SmtSession,
+        root: u32,
+    ) -> Result<Value, Refused> {
         self.frames.push(Frame::Eval(root));
         while let Some(frame) = self.frames.pop() {
             if self.budget == 0 {
@@ -369,13 +826,20 @@ impl<'a> Lowering<'a> {
                 return Err(self.at(Refusal::Deadline, root));
             }
             match frame {
-                Frame::Eval(id) => self.eval(sess, id)?,
+                Frame::Eval(id) => self.eval::<CHECK>(sess, id)?,
                 Frame::Apply { op, argc, node } => {
-                    let args = self.values.split_off(self.values.len() - argc as usize);
+                    let first = self.values.len() - argc as usize;
+                    let sort = self.check(&sess.syms, op, &self.values[first..], node)?;
                     // The arguments' depths stay on the stack while `apply`
                     // reads them, so no vector is split off for them.
                     let base = self.depths.len() - argc as usize;
-                    let applied = self.apply(sess, op, args, base, node)?;
+                    let applied = if CHECK {
+                        self.values.truncate(first);
+                        Some((Value::placeholder(sort), 0))
+                    } else {
+                        let args = self.values.split_off(first);
+                        self.apply(sess, op, sort, args, base, node)?
+                    };
                     self.depths.truncate(base);
                     if let Some((v, d)) = applied {
                         self.values.push(v);
@@ -390,10 +854,12 @@ impl<'a> Lowering<'a> {
                     let vals = self.values.split_off(self.values.len() - count as usize);
                     self.depths.truncate(self.depths.len() - count as usize);
                     let mut b = self.node(bindings).data;
+                    let first = self.bound.len();
                     for v in vals {
-                        let sym = self.symbol(&mut sess.syms, self.node(b).data)?;
+                        let name = self.node(b).data;
+                        let sym = self.symbol(&mut sess.syms, name)?;
                         let v = self.share(sess, v);
-                        self.bind(sym, v);
+                        self.bind_once(sess, first, sym, v, name)?;
                         b = self.node(b).next;
                     }
                     self.frames.push(Frame::End {
@@ -405,9 +871,7 @@ impl<'a> Lowering<'a> {
                 Frame::End { count, body_sort } => {
                     self.unwind(self.bound.len() - count as usize);
                     if let Some(sort) = body_sort {
-                        if !self.end_template(sess, sort) {
-                            return Err(self.at(Refusal::SortMismatch("define-fun body"), root));
-                        }
+                        self.end_template(sess, sort)?;
                     }
                 }
             }
@@ -415,19 +879,22 @@ impl<'a> Lowering<'a> {
         self.depths.clear();
         match (self.values.pop(), self.values.is_empty()) {
             (Some(v), true) => Ok(v),
-            _ => Err(self.at(Refusal::Malformed("term"), root)),
+            _ => Err(self.at(internal("a term without one value"), root)),
         }
     }
 
-    /// Close the template barrier and keep a body of its declared sort.
+    /// Close the template barrier and keep a body of its declared sort. A
+    /// body checked when it was defined has another sort only if a name it
+    /// uses left scope and was declared again.
     #[cold]
     #[inline(never)]
-    fn end_template(&mut self, sess: &mut SmtSession, sort: Sort) -> bool {
-        let key = self.barriers.pop().and_then(|b| b.2);
-        if self.values.last().map(Value::sort) != Some(sort) {
-            return false;
-        }
-        if let Some(key) = key {
+    fn end_template(&mut self, sess: &mut SmtSession, sort: Sort) -> Result<(), Refused> {
+        let open = self.barriers.last().expect("an open template");
+        let body = self.templates.macros[open.template as usize].body;
+        let value = self.values.last().expect("body value");
+        // A refusal leaves the application open, for its report.
+        self.expect_sort(&sess.syms, value, sort, "define-fun body", body)?;
+        if let Some(key) = self.barriers.pop().and_then(|open| open.key) {
             let mut value = self.values.pop().expect("checked body value");
             let depth = if matches!(&value, Value::B(f) if !is_literal(f)) {
                 1
@@ -443,12 +910,16 @@ impl<'a> Lowering<'a> {
             sess.template_values.insert(key, (value.clone(), depth));
             self.values.push(value);
         }
-        true
+        Ok(())
     }
 
-    fn eval(&mut self, sess: &mut SmtSession, id: u32) -> Result<(), SmtError> {
+    fn eval<const CHECK: bool>(&mut self, sess: &mut SmtSession, id: u32) -> Result<(), Refused> {
         let node = self.node(id);
         match self.kind(id) {
+            NodeKind::Numeral if CHECK => {
+                self.values.push(Value::placeholder(Sort::Int));
+                self.depths.push(0);
+            }
             NodeKind::Numeral => {
                 let value = match self.numeral(id) {
                     Ok(n) => LinearExpr::constant(n),
@@ -504,13 +975,30 @@ impl<'a> Lowering<'a> {
                         }
                     }
                     "!" => {
-                        if first_arg == NONE {
+                        if first_arg == NONE || self.node(first_arg).next == NONE {
                             return Err(self.at(Refusal::Malformed("annotation"), id));
+                        }
+                        // After the term come keywords, each with at most
+                        // one value.
+                        let mut a = self.node(first_arg).next;
+                        let mut value = false;
+                        while a != NONE {
+                            let keyword = self.kind(a) == NodeKind::Keyword;
+                            if !keyword && !value {
+                                return Err(self.at(Refusal::Malformed("annotation"), a));
+                            }
+                            value = keyword;
+                            a = self.node(a).next;
                         }
                         self.frames.push(Frame::Eval(first_arg));
                     }
-                    _ => {
-                        let op = op(&sess.syms, sym).map_err(|r| self.at(r, head))?;
+                    name => {
+                        let op = op(&sess.syms, name, sym).map_err(|r| self.at(r, head))?;
+                        if matches!(op, Op::Func(..) | Op::Macro(_)) && self.binding(sym).is_some()
+                        {
+                            // The name is a value here, not the function.
+                            return Err(self.at(Refusal::Undeclared(name.into()), head));
+                        }
                         self.scratch.clear();
                         let mut a = first_arg;
                         while a != NONE {
@@ -533,22 +1021,20 @@ impl<'a> Lowering<'a> {
         Ok(())
     }
 
-    fn resolve(&mut self, sess: &mut SmtSession, id: u32) -> Result<Value, SmtError> {
+    /// The value a `let` or a template parameter visible here gives `sym`.
+    fn binding(&self, sym: u32) -> Option<&Value> {
+        let slot = *self.env.get(sym as usize)?;
+        let visible = slot != NONE && slot as usize >= self.barriers.last().map_or(0, |b| b.depth);
+        visible.then(|| &self.bound[slot as usize])
+    }
+
+    fn resolve(&mut self, sess: &mut SmtSession, id: u32) -> Result<Value, Refused> {
         let sym = self.symbol(&mut sess.syms, id)?;
-        if let Some(&slot) = self.env.get(sym as usize) {
-            if slot != NONE && slot as usize >= self.barriers.last().map_or(0, |b| b.0) {
-                return Ok(self.bound[slot as usize].clone());
-            }
+        if let Some(v) = self.binding(sym) {
+            return Ok(v.clone());
         }
         Ok(match sess.syms.meaning(sym) {
-            Meaning::Const {
-                term,
-                sort: Sort::Int,
-            } => Value::I(LinearExpr::term(*term, 1)),
-            Meaning::Const {
-                term,
-                sort: Sort::Bool,
-            } => Value::B(bool_atom(*term)),
+            Meaning::Const { term, sort } => Value::of_term(*sort, *term),
             Meaning::Def(v) => v.clone(),
             _ => match sess.syms.name(sym) {
                 "true" => Value::B(Formula::True),
@@ -558,14 +1044,35 @@ impl<'a> Lowering<'a> {
         })
     }
 
-    fn bind(&mut self, sym: u32, v: Value) {
+    /// Bind `sym` to `v`, and return the slot of the binding it hides, or
+    /// [`NONE`].
+    fn bind(&mut self, sym: u32, v: Value) -> u32 {
         if self.env.len() <= sym as usize {
             self.env.resize(sym as usize + 1, NONE);
         }
         let slot = self.bound.len() as u32;
         self.bound.push(v);
-        self.shadow.push((sym, self.env[sym as usize]));
-        self.env[sym as usize] = slot;
+        let hidden = std::mem::replace(&mut self.env[sym as usize], slot);
+        self.shadow.push((sym, hidden));
+        hidden
+    }
+
+    /// [`Lowering::bind`] for the name at node `node`, which the bindings from
+    /// slot `first` on must not hold already.
+    #[inline(always)]
+    fn bind_once(
+        &mut self,
+        sess: &SmtSession,
+        first: usize,
+        sym: u32,
+        v: Value,
+        node: u32,
+    ) -> Result<(), Refused> {
+        // `NONE` becomes 0.
+        if self.bind(sym, v).wrapping_add(1) as usize > first {
+            return Err(self.at(Refusal::Repeated(sess.syms.name(sym).into()), node));
+        }
+        Ok(())
     }
 
     /// Close bindings until `depth` remain.
@@ -578,13 +1085,18 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    /// Keep `formula` as a definition of the fresh term `term`.
+    fn define(&mut self, term: u32, formula: Formula) {
+        self.pending.push(Definition::new(term, formula));
+    }
+
     /// Replace a compound formula by a proxy atom whose definition is pending.
     pub(super) fn share(&mut self, sess: &mut SmtSession, v: Value) -> Value {
         match v {
             Value::B(f) if !is_literal(&f) => {
                 let p = sess.fresh_term(format!("@b{}", sess.terms.len()));
                 let atom = bool_atom(p);
-                self.pending.push(iff(atom.clone(), f));
+                self.define(p, iff(atom.clone(), f));
                 Value::B(atom)
             }
             v => v,
@@ -594,13 +1106,14 @@ impl<'a> Lowering<'a> {
     fn shared_formula(&mut self, sess: &mut SmtSession, f: Formula) -> Formula {
         match self.share(sess, Value::B(f)) {
             Value::B(f) => f,
-            Value::I(_) => unreachable!("share keeps the sort"),
+            Value::I(_) | Value::U(..) => unreachable!("share keeps the sort"),
         }
     }
 
     /// A plain term id for a function argument.
     fn term(&mut self, sess: &mut SmtSession, v: Value) -> Result<u32, Refusal> {
         Ok(match v {
+            Value::U(_, term) => term,
             Value::I(mut lin) => {
                 if sess.needs_wide_operands() {
                     if let Some(n) = sess.wide_value(&lin) {
@@ -614,16 +1127,15 @@ impl<'a> Lowering<'a> {
                     return Ok(t);
                 }
                 let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
-                self.pending.push(equal(sess, k, lin)?);
+                self.define(k, equal(sess, k, lin)?);
                 k
             }
             Value::B(f) => {
                 let f = self.shared_formula(sess, f);
                 let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
-                self.pending
-                    .push(implies(f.clone(), equal(sess, k, LinearExpr::constant(1))?));
-                self.pending
-                    .push(implies(not(f), equal(sess, k, LinearExpr::constant(0))?));
+                let (one, zero) = (LinearExpr::constant(1), LinearExpr::constant(0));
+                self.define(k, implies(f.clone(), equal(sess, k, one)?));
+                self.define(k, implies(not(f), equal(sess, k, zero)?));
                 k
             }
         })
@@ -639,12 +1151,13 @@ impl<'a> Lowering<'a> {
     ) -> Result<u32, Refusal> {
         let k = sess.fresh_term(format!("@k{}", sess.terms.len()));
         let (then, other) = equalities(k, sess)?;
-        self.pending.push(implies(c.clone(), then));
-        self.pending.push(implies(not(c.clone()), other));
+        self.define(k, implies(c.clone(), then));
+        self.define(k, implies(not(c.clone()), other));
         Ok(k)
     }
 
-    /// Apply `op` to evaluated arguments whose formula depths are
+    /// Apply `op` to evaluated arguments that [`Lowering::check`] admitted
+    /// with result sort `sort`, and whose formula depths are
     /// `self.depths[base..]`, giving the value and its depth. A macro
     /// application schedules its body instead and returns `None`; the body
     /// pushes the value.
@@ -652,10 +1165,11 @@ impl<'a> Lowering<'a> {
         &mut self,
         sess: &mut SmtSession,
         op: Op,
+        sort: Sort,
         mut args: Vec<Value>,
         base: usize,
         node: u32,
-    ) -> Result<Option<(Value, u32)>, SmtError> {
+    ) -> Result<Option<(Value, u32)>, Refused> {
         let n = args.len();
         // A connective nests its arguments, so one near the depth limit is
         // first replaced by a proxy atom; lowered formulas stay shallow
@@ -677,45 +1191,14 @@ impl<'a> Lowering<'a> {
         }
         let mut implies_depth = 0;
         let fold = self.simplify;
-        let off = (node & POOL == 0).then(|| self.rd.node(node).start);
-        let at = move |reason| SmtError {
-            reason,
-            offset: off,
-            output: Vec::new(),
-        };
-        let bools = |args: Vec<Value>| -> Result<Vec<Formula>, SmtError> {
-            args.into_iter()
-                .map(|v| match v {
-                    Value::B(f) => Ok(f),
-                    Value::I(_) => Err(at(Refusal::SortMismatch("Boolean argument"))),
-                })
-                .collect()
-        };
-        let ints = |args: Vec<Value>| -> Result<Vec<LinearExpr>, SmtError> {
-            args.into_iter()
-                .map(|v| match v {
-                    Value::I(l) => Ok(l),
-                    Value::B(_) => Err(at(Refusal::SortMismatch("integer argument"))),
-                })
-                .collect()
-        };
-        let arity = |ok: bool, what: &str| {
-            if ok {
-                Ok(())
-            } else {
-                Err(at(Refusal::Arity(what.into())))
-            }
-        };
+        let at = move |reason| Refused { reason, node };
         let value = match op {
-            Op::Not => {
-                arity(n == 1, "not")?;
-                Value::B(not(bools(args)?.remove(0)))
-            }
+            Op::Not => Value::B(not(formulas(args).next().expect("one checked argument"))),
             Op::And | Op::Or => {
                 // `and` of `and` (and `or` of `or`) is flattened, so a nested
                 // chain stays one level deep.
                 let mut items = Vec::with_capacity(n);
-                for mut f in bools(args)? {
+                for mut f in formulas(args) {
                     match &mut f {
                         Formula::And { items: inner } if matches!(op, Op::And) => {
                             items.append(inner)
@@ -731,13 +1214,12 @@ impl<'a> Lowering<'a> {
                 })
             }
             Op::Implies => {
-                arity(n >= 2, "=>")?;
-                let mut fs = bools(args)?;
+                let mut fs = formulas(args).rev();
                 // The argument depths, read from the last.
                 let mut top = self.depths.len();
-                let mut acc = fs.pop().unwrap_or(Formula::True);
+                let mut acc = fs.next().unwrap_or(Formula::True);
                 let mut acc_depth = pop_depth(&self.depths, base, &mut top).min(deepest);
-                while let Some(f) = fs.pop() {
+                for f in fs {
                     if acc_depth + 2 > MAX_DEPTH {
                         acc = self.shared_formula(sess, acc);
                         acc_depth = 1;
@@ -750,64 +1232,52 @@ impl<'a> Lowering<'a> {
                 Value::B(acc)
             }
             Op::Ite => {
-                arity(n == 3, "ite")?;
-                let mut it = args.into_iter();
-                let (Some(Value::B(c)), Some(t), Some(e)) = (it.next(), it.next(), it.next())
-                else {
-                    return Err(at(Refusal::SortMismatch("ite condition")));
-                };
-                let c = self.shared_formula(sess, c);
-                match (t, e) {
-                    (Value::B(t), Value::B(e)) => {
-                        sess.census.bool_ite();
-                        Value::B(Formula::And {
-                            items: vec![implies(c.clone(), t), implies(not(c), e)],
-                        })
-                    }
-                    (Value::I(t), Value::I(e)) if !self.simplify => Value::I(LinearExpr::term(
-                        self.ite_term(sess, &c, |k, sess| {
+                let [c, t, e] =
+                    <[Value; 3]>::try_from(args).expect("the check admits three arguments");
+                let c = self.shared_formula(sess, c.formula());
+                if sort == Sort::Bool {
+                    sess.census.bool_ite();
+                    Value::B(Formula::And {
+                        items: vec![
+                            implies(c.clone(), t.formula()),
+                            implies(not(c), e.formula()),
+                        ],
+                    })
+                } else if !self.simplify {
+                    let (t, e) = (t.linear(), e.linear());
+                    let k = self
+                        .ite_term(sess, &c, |k, sess| {
                             Ok((equal(sess, k, t)?, equal(sess, k, e)?))
                         })
-                        .map_err(at)?,
-                        1,
-                    )),
-                    (Value::I(t), Value::I(e)) => {
-                        // An `ite` of the same condition literal and branch
-                        // forms as an earlier one is the same term.
-                        let key = (c, t, e);
-                        let k = match sess.ite_ids.get(&key) {
-                            Some(&k) => k,
-                            None => {
-                                // The key keeps the branch forms, so the
-                                // definitions read them in place.
-                                let (c, t, e) = &key;
-                                let k = self
-                                    .ite_term(sess, c, |k, sess| {
-                                        Ok((equal_to(sess, k, t)?, equal_to(sess, k, e)?))
-                                    })
-                                    .map_err(at)?;
-                                sess.ite_ids.insert(key, k);
-                                k
-                            }
-                        };
-                        Value::I(LinearExpr::term(k, 1))
-                    }
-                    _ => return Err(at(Refusal::SortMismatch("ite branches"))),
+                        .map_err(at)?;
+                    Value::of_term(sort, k)
+                } else {
+                    // An `ite` of the same condition literal and branch
+                    // forms as an earlier one is the same term.
+                    let key = (c, t.linear(), e.linear());
+                    let k = match sess.ite_ids.get(&key) {
+                        Some(&k) => k,
+                        None => {
+                            // The key keeps the branch forms, so the
+                            // definitions read them in place.
+                            let (c, t, e) = &key;
+                            let k = self
+                                .ite_term(sess, c, |k, sess| {
+                                    Ok((equal_to(sess, k, t)?, equal_to(sess, k, e)?))
+                                })
+                                .map_err(at)?;
+                            sess.ite_ids.insert(key, k);
+                            k
+                        }
+                    };
+                    Value::of_term(sort, k)
                 }
             }
             Op::Eq | Op::Distinct => {
-                arity(
-                    n >= 2,
-                    if matches!(op, Op::Eq) {
-                        "="
-                    } else {
-                        "distinct"
-                    },
-                )?;
                 let eq = matches!(op, Op::Eq);
                 if args[0].sort() == Sort::Bool {
                     let mut fs = Vec::with_capacity(n);
-                    for f in bools(args)? {
+                    for f in formulas(args) {
                         fs.push(self.shared_formula(sess, f));
                     }
                     if eq {
@@ -818,29 +1288,24 @@ impl<'a> Lowering<'a> {
                         Value::B(Formula::And { items })
                     } else if n == 2 {
                         let [a, b] = <[Formula; 2]>::try_from(fs)
-                            .map_err(|_| at(Refusal::Malformed("distinct")))?;
+                            .map_err(|_| at(internal("a pair of other length")))?;
                         Value::B(not(iff(a, b)))
                     } else {
                         // Three or more pairwise distinct Booleans cannot exist.
                         Value::B(Formula::False)
                     }
                 } else {
-                    let ls = ints(args)?;
-                    let mut items = Vec::new();
+                    let ls: Vec<_> = linears(args).collect();
                     if eq {
                         sess.census.int_equality(&ls);
-                        for w in ls.windows(2) {
-                            items.push(
-                                build_comparison(sess, Op::Eq, w[0].clone(), w[1].clone(), fold)
-                                    .map_err(at)?,
-                            );
-                        }
+                        Value::B(chain(sess, op, ls, fold).map_err(at)?)
                     } else {
                         // One formula per pair: refuse before building more
                         // pairs than a check could ever hold.
-                        if n * (n - 1) / 2 > MAX_FORMULA_NODES {
-                            return Err(at(Refusal::NodeCapacity("distinct")));
+                        if pairs(n) > MAX_FORMULA_NODES as u64 {
+                            return Err(at(Refusal::DistinctCapacity(n)));
                         }
+                        let mut items = Vec::new();
                         for i in 0..n {
                             for j in i + 1..n {
                                 items.push(
@@ -855,70 +1320,45 @@ impl<'a> Lowering<'a> {
                                 );
                             }
                         }
+                        Value::B(conj(items))
                     }
-                    Value::B(conj(items))
                 }
             }
             Op::Le | Op::Lt | Op::Ge | Op::Gt => {
-                if n < 2 {
-                    let sym = self.symbol(&mut sess.syms, self.node(node).data)?;
-                    return Err(at(Refusal::Arity(sess.syms.name(sym).into())));
-                }
-                let ls = ints(args)?;
-                let items = ls
-                    .windows(2)
-                    .map(|w| build_comparison(sess, op, w[0].clone(), w[1].clone(), fold))
-                    .collect::<Result<_, _>>()
-                    .map_err(at)?;
-                Value::B(conj(items))
+                let ls = linears(args).collect();
+                Value::B(chain(sess, op, ls, fold).map_err(at)?)
             }
-            Op::Add => {
-                let mut acc = LinearExpr::default();
-                for l in ints(args)? {
-                    acc.add_assign(&l).map_err(at)?;
-                }
-                sess.wide_integer(acc)
-            }
-            Op::Sub => {
-                arity(n >= 1, "-")?;
-                let mut ls = ints(args)?.into_iter();
-                let mut acc = ls.next().unwrap_or_default();
-                if n == 1 {
-                    acc.negate().map_err(at)?;
-                }
-                for mut l in ls {
-                    l.negate().map_err(at)?;
-                    acc.add_assign(&l).map_err(at)?;
-                }
-                sess.wide_integer(acc)
-            }
-            Op::Mul => {
-                arity(n >= 2, "*")?;
-                let mut ls = ints(args)?.into_iter();
-                let mut acc = ls.next().unwrap_or_default();
-                for l in ls {
-                    if acc.coeffs.is_empty() {
-                        let mut l = l;
-                        l.scale(acc.constant).map_err(at)?;
-                        acc = l;
-                    } else if l.coeffs.is_empty() {
-                        acc.scale(l.constant).map_err(at)?;
-                    } else if let Some(n) = sess.wide_value(&acc) {
-                        acc = sess
-                            .wide_scale(&l.coeffs, BigInt::from(l.constant), n)
-                            .map_err(at)?;
-                    } else if let Some(n) = sess.wide_value(&l) {
-                        acc = sess
-                            .wide_scale(&acc.coeffs, BigInt::from(acc.constant), n)
-                            .map_err(at)?;
-                    } else {
-                        return Err(at(Refusal::Nonlinear));
+            Op::Add | Op::Sub | Op::Mul => {
+                let arith = match op {
+                    Op::Add => Arith::Add,
+                    Op::Sub => Arith::Sub,
+                    _ => Arith::Mul,
+                };
+                let value = if narrow_arithmetic(arith, &args) {
+                    arithmetic(sess, arith, linears(args))
+                } else {
+                    // Kept, to be computed exactly if 64 bits overflow.
+                    let ls: Vec<_> = linears(args).collect();
+                    match arithmetic(sess, arith, ls.iter().cloned()) {
+                        Err(Refusal::Overflow) => sess.wide_arithmetic(arith, &ls),
+                        value => value,
                     }
-                }
-                sess.wide_integer(acc)
+                };
+                sess.wide_integer(value.map_err(at)?)
             }
-            Op::Func(sym, ar, sort, slot) => {
-                arity(ar as usize == n, sess.syms.name(sym))?;
+            Op::Div | Op::Mod | Op::Abs => {
+                let head = self.node(node).data;
+                let name = match op {
+                    Op::Div => "div",
+                    Op::Mod => "mod",
+                    _ => "abs",
+                };
+                return Err(self.at(Refusal::UnsupportedOperator(name.into()), head));
+            }
+            Op::Func(sym, _, _, slot) => {
+                if n > MAX_APP_ARITY {
+                    return Err(self.overfull(&sess.syms, node, n));
+                }
                 let kinds = sess.census.arguments(&args);
                 let mut ids = Vec::with_capacity(n);
                 for v in args {
@@ -926,26 +1366,16 @@ impl<'a> Lowering<'a> {
                 }
                 let app = sess.intern_app(sym, ids);
                 sess.census.application(app, slot, kinds);
-                match sort {
-                    Sort::Int => Value::I(LinearExpr::term(app, 1)),
-                    Sort::Bool => Value::B(bool_atom(app)),
-                }
+                Value::of_term(sort, app)
             }
             Op::Macro(m) => {
                 // A template body may apply only templates defined before it,
                 // so expansion cannot recurse.
-                if self.barriers.last().is_some_and(|b| m >= b.1) {
+                if self.barriers.last().is_some_and(|b| m >= b.template) {
                     let name = sess.syms.name(self.templates.macros[m as usize].name);
                     return Err(at(Refusal::RecursiveDefinition(name.into())));
                 }
-                let t = &self.templates.macros[m as usize];
-                let (body, sort) = (t.body, t.sort);
-                arity(t.params.len() == n, "define-fun application")?;
-                for ((_, sort), v) in t.params.iter().zip(&args) {
-                    if v.sort() != *sort {
-                        return Err(at(Refusal::SortMismatch("define-fun argument")));
-                    }
-                }
+                let body = self.templates.macros[m as usize].body;
                 let args: Vec<_> = args.into_iter().map(|v| self.share(sess, v)).collect();
                 let key = (m, args);
                 let (args, key) = if self.simplify {
@@ -960,7 +1390,12 @@ impl<'a> Lowering<'a> {
                 } else {
                     (key.1, None)
                 };
-                self.barriers.push((self.bound.len(), m, key));
+                self.barriers.push(Barrier {
+                    depth: self.bound.len(),
+                    template: m,
+                    node,
+                    key,
+                });
                 let params = self.templates.macros[m as usize].params.clone();
                 for ((sym, _), v) in params.into_iter().zip(args) {
                     self.bind(sym, v);
@@ -973,7 +1408,7 @@ impl<'a> Lowering<'a> {
                 return Ok(None);
             }
         };
-        let bool_result = value.sort() == Sort::Bool;
+        let bool_result = sort == Sort::Bool;
         let depth = match op {
             Op::Not | Op::And | Op::Or => 1 + deepest,
             Op::Implies => implies_depth,
@@ -989,8 +1424,9 @@ impl<'a> Lowering<'a> {
 /// Deepest formula nesting lowering builds; deeper subformulas are shared
 /// through proxy atoms.
 const MAX_DEPTH: u32 = 1024;
-/// Frames one script may run: a constant plus a multiple of the script's
-/// and earlier templates' nodes, so template expansion, exponential or
+/// Frames one script may run: a constant plus a multiple of the script's and
+/// earlier templates' nodes, counting only the commands that have arrived
+/// when the script arrives in parts, so template expansion, exponential or
 /// repeated, ends in a refusal.
 const EXPANSION_BASE: u64 = 1 << 20;
 const EXPANSION_FACTOR: u64 = 64;
@@ -1017,9 +1453,16 @@ fn flattens(op: Op, v: &Value) -> bool {
     )
 }
 
-/// The operator named by session symbol `sym`.
-fn op(syms: &Symbols, sym: u32) -> Result<Op, Refusal> {
-    let name = syms.name(sym);
+/// The pairs that a `distinct` of `n` arguments compares. Where `usize` has 32
+/// bits, a script can hold arguments enough to overflow it.
+pub(super) fn pairs(n: usize) -> u64 {
+    let n = n as u64;
+    n * n.saturating_sub(1) / 2
+}
+
+/// The operator `name`, or the function of session symbol `sym`, which is
+/// [`NONE`] for a name that the session has not met.
+fn op(syms: &Symbols, name: &str, sym: u32) -> Result<Op, Refusal> {
     Ok(match name {
         "not" => Op::Not,
         "and" => Op::And,
@@ -1035,12 +1478,20 @@ fn op(syms: &Symbols, sym: u32) -> Result<Op, Refusal> {
         "+" => Op::Add,
         "-" => Op::Sub,
         "*" => Op::Mul,
-        "div" | "mod" | "abs" | "/" | "to_real" | "to_int" | "is_int" => {
+        "div" => Op::Div,
+        "mod" => Op::Mod,
+        "abs" => Op::Abs,
+        "xor" | "/" | "to_real" | "to_int" | "is_int" => {
             return Err(Refusal::UnsupportedOperator(name.into()))
         }
+        _ if sym == NONE => return Err(Refusal::Undeclared(name.into())),
         _ => match *syms.meaning(sym) {
             Meaning::Macro(m) => Op::Macro(m),
-            Meaning::Func { arity, sort, slot } => Op::Func(sym, arity, sort, slot),
+            Meaning::Func {
+                signature,
+                sort,
+                slot,
+            } => Op::Func(sym, signature, sort, slot),
             _ => return Err(Refusal::Undeclared(name.into())),
         },
     })
@@ -1055,6 +1506,7 @@ pub(super) fn is_reserved(name: &str) -> bool {
             | "not"
             | "and"
             | "or"
+            | "xor"
             | "=>"
             | "ite"
             | "="
@@ -1089,6 +1541,12 @@ fn session_sym(map: &mut [u32], rd: &Reader, src: &[u8], syms: &mut Symbols, r: 
     let s = syms.intern(rd.symbol(src, r));
     map[r as usize] = s;
     s
+}
+
+/// A state that lowering never reaches.
+#[cold]
+fn internal(why: &str) -> Refusal {
+    Refusal::Internal(UfidlError(why.into()))
 }
 
 fn is_literal(f: &Formula) -> bool {
@@ -1135,11 +1593,37 @@ fn conj(mut items: Vec<Formula>) -> Formula {
     }
 }
 
-/// The formula `k = lin`, read from `lin` without copying it.
+/// The conjunction of `op` over each two neighbours of `ls`. Only an
+/// expression in two comparisons is copied.
+fn chain(
+    sess: &mut SmtSession,
+    op: Op,
+    ls: Vec<LinearExpr>,
+    fold: bool,
+) -> Result<Formula, Refusal> {
+    let mut ls = ls.into_iter();
+    let mut lhs = ls.next().unwrap_or_default();
+    let mut items = Vec::with_capacity(ls.len());
+    while let Some(rhs) = ls.next() {
+        let next = if ls.len() > 0 {
+            rhs.clone()
+        } else {
+            LinearExpr::default()
+        };
+        items.push(build_comparison(sess, op, lhs, rhs, fold)?);
+        lhs = next;
+    }
+    Ok(conj(items))
+}
+
+/// The formula `k = lin`, read from `lin` without copying it unless the
+/// difference leaves `i64`.
 fn equal_to(sess: &mut SmtSession, k: u32, lin: &LinearExpr) -> Result<Formula, Refusal> {
     let mut diff = LinearExpr::term(k, 1);
-    diff.sub_assign(lin)?;
-    build_comparison(sess, Op::Eq, diff, LinearExpr::default(), false)
+    match diff.sub_assign(lin) {
+        Ok(()) => build_comparison(sess, Op::Eq, diff, LinearExpr::default(), false),
+        Err(_) => equal(sess, k, lin.clone()),
+    }
 }
 
 /// The formula `k = lin`.
@@ -1214,6 +1698,51 @@ impl LinearExpr {
         self.coeffs.retain(|_, &mut c| c != 0);
         Ok(())
     }
+    /// Subtract `other` when the difference and the negation of each of its
+    /// coefficients and of its constant fit `i64`, and return whether it
+    /// did; otherwise `self` is left as it was.
+    pub(super) fn negatable_sub_assign(&mut self, other: &Self) -> bool {
+        let Some(constant) = self.constant.checked_sub(other.constant) else {
+            return false;
+        };
+        let mut failed = None;
+        for (i, (&t, &c)) in other.coeffs.iter().enumerate() {
+            let e = self.coeffs.entry(t).or_insert(0);
+            match e.checked_sub(c) {
+                Some(v) => *e = v,
+                None => {
+                    failed = Some(i);
+                    break;
+                }
+            }
+        }
+        let undo = |coeffs: &mut BTreeMap<u32, i64>, done: usize| {
+            // Each step succeeded, so adding it back is exact.
+            for (&t, &c) in other.coeffs.iter().take(done) {
+                *coeffs.get_mut(&t).expect("subtracted above") += c;
+            }
+            coeffs.retain(|_, &mut c| c != 0);
+        };
+        if let Some(done) = failed {
+            undo(&mut self.coeffs, done);
+            return false;
+        }
+        let mut negatable = constant != i64::MIN;
+        self.coeffs.retain(|_, &mut c| {
+            negatable &= c != i64::MIN;
+            c != 0
+        });
+        if !negatable {
+            // Restore the entries the subtraction emptied, then undo it.
+            for &t in other.coeffs.keys() {
+                self.coeffs.entry(t).or_insert(0);
+            }
+            undo(&mut self.coeffs, other.coeffs.len());
+            return false;
+        }
+        self.constant = constant;
+        true
+    }
     fn negate(&mut self) -> Result<(), Refusal> {
         self.constant = checked(self.constant.checked_neg())?;
         for c in self.coeffs.values_mut() {
@@ -1232,7 +1761,11 @@ impl LinearExpr {
 }
 
 fn checked(v: Option<i64>) -> Result<i64, Refusal> {
-    v.ok_or(Refusal::Overflow)
+    // A refusal owns data, so one is made only when it is returned.
+    match v {
+        Some(v) => Ok(v),
+        None => Err(Refusal::Overflow),
+    }
 }
 
 pub(super) fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
@@ -1279,6 +1812,94 @@ pub(super) fn make_le(coeffs: &BTreeMap<u32, i64>, bound: i64) -> Formula {
     }
 }
 
+/// The largest magnitude of `v`'s constant and coefficients.
+fn magnitude(v: &Value) -> u128 {
+    match v {
+        Value::I(l) => l
+            .coeffs
+            .values()
+            .map(|c| c.unsigned_abs())
+            .fold(l.constant.unsigned_abs(), u64::max)
+            .into(),
+        Value::U(..) => 1,
+        Value::B(_) => unreachable!("the sort check admits no Boolean"),
+    }
+}
+
+/// Whether `arith` over `args` keeps every constant and coefficient below
+/// 2^63 in magnitude, so 64-bit arithmetic cannot overflow: the sum of the
+/// operands' largest magnitudes, or their product, is below it. A product
+/// with two operands that hold terms is never narrow: one of them stands
+/// for a wide constant, whose value the magnitudes do not show.
+fn narrow_arithmetic(arith: Arith, args: &[Value]) -> bool {
+    let with_terms = |v: &Value| match v {
+        Value::I(l) => !l.coeffs.is_empty(),
+        Value::U(..) | Value::B(_) => true,
+    };
+    if matches!(arith, Arith::Mul) && args.iter().filter(|v| with_terms(v)).count() > 1 {
+        return false;
+    }
+    let limit = u128::from(i64::MAX.unsigned_abs());
+    let mut bound: u128 = match arith {
+        Arith::Mul => 1,
+        Arith::Add | Arith::Sub => 0,
+    };
+    for v in args {
+        bound = match arith {
+            Arith::Mul => bound.saturating_mul(magnitude(v)),
+            Arith::Add | Arith::Sub => bound.saturating_add(magnitude(v)),
+        };
+        if bound > limit {
+            return false;
+        }
+    }
+    true
+}
+
+/// The sum (`Arith::Add`), difference (`Arith::Sub`, the negation of a
+/// single operand) or product (`Arith::Mul`, of which at most one operand is
+/// not a fixed number) of `ls` in 64-bit arithmetic. It is the reader's
+/// common path; [`SmtSession::wide_arithmetic`] computes the same exactly
+/// where this one overflows.
+fn arithmetic(
+    sess: &mut SmtSession,
+    arith: Arith,
+    mut ls: impl ExactSizeIterator<Item = LinearExpr>,
+) -> Result<LinearExpr, Refusal> {
+    let single = ls.len() == 1;
+    let mut acc = ls.next().unwrap_or_default();
+    match arith {
+        Arith::Add => {
+            for l in ls {
+                acc.add_assign(&l)?;
+            }
+        }
+        Arith::Sub if single => acc.negate()?,
+        Arith::Sub => {
+            for l in ls {
+                acc.sub_assign(&l)?;
+            }
+        }
+        Arith::Mul => {
+            for mut l in ls {
+                if acc.coeffs.is_empty() {
+                    l.scale(acc.constant)?;
+                    acc = l;
+                } else if l.coeffs.is_empty() {
+                    acc.scale(l.constant)?;
+                } else if let Some(n) = sess.wide_value(&acc) {
+                    acc = sess.wide_scale(&l.coeffs, BigInt::from(l.constant), n)?;
+                } else if let Some(n) = sess.wide_value(&l) {
+                    acc = sess.wide_scale(&acc.coeffs, BigInt::from(acc.constant), n)?;
+                } else {
+                    return Err(Refusal::Nonlinear);
+                }
+            }
+        }
+    }
+    Ok(acc)
+}
+
 /// The formula `lhs op rhs`. With `fold`, a comparison whose sides differ by
 /// a constant is that constant comparison's value, `True` or `False`.
 fn build_comparison(
@@ -1291,9 +1912,9 @@ fn build_comparison(
     if sess.needs_wide_operands() {
         sess.wide_operands(&mut lhs, &mut rhs, fold)?;
     }
-    let mut neg_rhs = rhs;
-    neg_rhs.negate()?;
-    lhs.add_assign(&neg_rhs)?;
+    if !lhs.negatable_sub_assign(&rhs) {
+        lhs = sess.wide_difference(&lhs, &rhs)?;
+    }
     if fold && lhs.coeffs.is_empty() {
         // `lhs op rhs` is `c op 0` for the difference `c`.
         let c = lhs.constant;

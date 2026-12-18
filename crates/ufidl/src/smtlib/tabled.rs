@@ -53,9 +53,7 @@ pub(super) fn decide(
             }
         }
         Outcome::Model => Ok(CheckResult::Invalid {
-            model: ModelCertificate {
-                values: work.val.clone(),
-            },
+            model: ModelCertificate::narrow(work.val.clone()),
             stats,
         }),
         Outcome::Deadline => Ok(CheckResult::BudgetExceeded { stats }),

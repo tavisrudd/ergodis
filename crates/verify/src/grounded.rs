@@ -6,7 +6,7 @@
 //! whole least solution over the declared carrier or check a support
 //! certificate against it. Neither consults the producer's work order.
 
-use ergodis_contract::composition_graph::Limits;
+use ergodis_contract::composition_graph::{Error as ReplayError, Limits};
 use ergodis_contract::rule_contract::{
     check_invariance, decode_values, ground, Carrier, Certificate, Error, Grounded, Program,
     WireValue, MAX_PRODUCTS, MAX_SCALARS,
@@ -15,7 +15,7 @@ use ergodis_contract::support::SupportCertificate;
 use ergodis_contract::weight::{Boolean, BoundedMinPlus};
 
 use crate::composition_graph::{self, VerifiedGraph};
-use crate::support;
+use crate::support::{self, Rejection};
 
 /// The replayed least solution, typed by the carrier the source declared.
 #[derive(Clone, Debug)]
@@ -37,12 +37,13 @@ impl Verified {
 }
 
 fn replay<W: WireValue>(
+    program: &Program,
     grounded: &Grounded,
     certificate: &Certificate,
 ) -> Result<VerifiedGraph<W>, Error> {
     let inputs = decode_values::<W>(grounded.inputs())?;
     let claim = decode_values::<W>(&certificate.values)?;
-    Ok(composition_graph::verify(
+    composition_graph::verify(
         &inputs,
         grounded.products(),
         &claim,
@@ -51,12 +52,18 @@ fn replay<W: WireValue>(
             max_rules: MAX_PRODUCTS as u32,
             max_rounds: certificate.rounds,
         },
-    )?)
+    )
+    .map_err(|error| match error {
+        ReplayError::Saturated(slot) => Error::cost_limit(program, slot),
+        error => error.into(),
+    })
 }
 
 /// Reconstruct the admitted equations from the caller's source, then replay the
 /// entire least solution over the declared carrier, independently of the
 /// certificate producer. The certificate schema must be the carrier's own.
+/// Values that report a derivable fact as absent, because its least cost
+/// reaches `u32::MAX`, are refused with `Error::CostLimit`.
 ///
 /// `certificate.rounds` is a claimed from-zero convergence bound and is admitted
 /// only up to the grounding's own `round_bound` = `min(N, M + 1)`. Every
@@ -82,12 +89,15 @@ pub fn verify(program: &Program, certificate: &Certificate) -> Result<Verified, 
     }
     check_invariance(&program.symmetries, &certificate.values)?;
     match carrier {
-        Carrier::BoundedMinPlus => replay(&grounded, certificate).map(Verified::BoundedMinPlus),
-        Carrier::Boolean => replay(&grounded, certificate).map(Verified::Boolean),
+        Carrier::BoundedMinPlus => {
+            replay(program, &grounded, certificate).map(Verified::BoundedMinPlus)
+        }
+        Carrier::Boolean => replay(program, &grounded, certificate).map(Verified::Boolean),
     }
 }
 
 fn support_check<W: WireValue>(
+    program: &Program,
     grounded: &Grounded,
     certificate: &SupportCertificate,
 ) -> Result<(), Error> {
@@ -100,12 +110,16 @@ fn support_check<W: WireValue>(
         &certificate.ranks,
         &certificate.witnesses,
     )
-    .map_err(|_| Error::Support)
+    .map_err(|rejection| match rejection {
+        Rejection::Saturated(slot) => Error::cost_limit(program, slot),
+        _ => Error::Support,
+    })
 }
 
 /// Reconstruct the admitted equations and check a support certificate: local
 /// fixedness plus well-founded derivation, in one pass each over coordinates
-/// and products, without replaying the iteration.
+/// and products, without replaying the iteration. `Error::CostLimit` is
+/// refused as in `verify`.
 pub fn verify_support(program: &Program, certificate: &SupportCertificate) -> Result<(), Error> {
     let carrier = Carrier::from_declaration(&program.semiring).ok_or(Error::Schema)?;
     if certificate.schema != carrier.support_schema() {
@@ -120,7 +134,7 @@ pub fn verify_support(program: &Program, certificate: &SupportCertificate) -> Re
     }
     check_invariance(&program.symmetries, &certificate.values)?;
     match carrier {
-        Carrier::BoundedMinPlus => support_check::<BoundedMinPlus>(&grounded, certificate),
-        Carrier::Boolean => support_check::<Boolean>(&grounded, certificate),
+        Carrier::BoundedMinPlus => support_check::<BoundedMinPlus>(program, &grounded, certificate),
+        Carrier::Boolean => support_check::<Boolean>(program, &grounded, certificate),
     }
 }

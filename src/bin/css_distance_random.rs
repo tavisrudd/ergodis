@@ -3,8 +3,8 @@ use ergodis::{BinaryKernelSearchWorkspace, BinaryKernelTrialOptions, CompiledBin
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::{File, OpenOptions};
-use std::io::{BufWriter, Read, Write};
+use std::fs::OpenOptions;
+use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -153,10 +153,7 @@ pub(super) fn run(args: Args) -> Result<()> {
     let osd_window = u16::try_from(args.osd_window).context("--osd-window exceeds 65535")?;
     let options = BinaryKernelTrialOptions::new(args.target_weight, args.osd_order, osd_window)?;
 
-    let mut input_bytes = Vec::new();
-    File::open(&args.input)
-        .with_context(|| format!("opening input {}", args.input.display()))?
-        .read_to_end(&mut input_bytes)?;
+    let input_bytes = super::read_input_bytes(&args.input)?;
     let problem: SparseProblem =
         serde_json::from_slice(&input_bytes).context("parsing sparse CSS problem")?;
     let columns = usize::from(problem.coordinate_count);
@@ -252,8 +249,7 @@ pub(super) fn run(args: Args) -> Result<()> {
         witness_replayed,
         result,
     };
-    serde_json::to_writer(std::io::stdout().lock(), &evidence)?;
-    println!();
+    super::write_json_line(&evidence)?;
     if let Some(path) = &args.evidence {
         let file = OpenOptions::new()
             .write(true)

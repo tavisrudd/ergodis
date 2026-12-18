@@ -136,6 +136,24 @@ fn decode_rejects_wrong_content_identifiers_at_every_cause_depth() {
 }
 
 #[test]
+fn a_cost_limit_names_the_fact() {
+    let error = ergodis_contract::rule_contract::Error::CostLimit {
+        relation: "pair".into(),
+        tuple: vec![3, 2],
+    };
+    let diagnostic = core::contract(&error, "evaluate");
+    assert_eq!(diagnostic.code, "ERG.CORE.COST_LIMIT");
+    assert_eq!(
+        diagnostic.context,
+        [
+            Context::new("relation", "pair"),
+            Context::new("tuple", "3,2")
+        ]
+    );
+    diagnostic.encode().unwrap();
+}
+
+#[test]
 fn code_registry_is_unique_and_rejects_unknown_codes() {
     let mut codes = std::collections::BTreeSet::new();
     for code in CODES.iter().chain(REL_CODES) {

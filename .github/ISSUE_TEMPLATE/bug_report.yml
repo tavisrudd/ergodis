@@ -1,0 +1,25 @@
+name: Bug report
+description: A wrong answer, a crash, a confusing error or an installation problem
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version and platform
+      description: The output of `ergodis --version`, your operating system, and how you installed Ergodis.
+    validations:
+      required: true
+  - type: textarea
+    id: replay
+    attributes:
+      label: Command or code, and input
+      description: The smallest input that shows the problem. The issue is public, so attach only data you may publish.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+      description: Include the full error text. If another solver gives a different answer, name it and its version.
+    validations:
+      required: true

@@ -24,7 +24,10 @@ the same variable. Nonnegative costs make this replacement no more expensive.
 Repeating this pruning leaves a tree with at most N variables on every branch.
 Minimizing these bounded-height derivations gives the least solution in the
 information order (the greatest numerical fixed point reached from infinity).
-Saturating overflow denotes infinity and cannot improve a finite derivation.
+A sum of 4294967295 or more stops at infinity during the rounds, where it cannot
+improve a finite derivation. If that leaves a derivable fact infinite, the query
+or the replacement is refused with `Error::CostLimit`, and a refused replacement
+changes nothing ([the largest cost](rule-contract.md#the-largest-cost)).
 
 This is the mathematical argument for the admission bound. The runtime also
 enforces the bound and independently checks each concrete certificate; it does

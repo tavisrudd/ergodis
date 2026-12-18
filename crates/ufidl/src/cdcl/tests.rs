@@ -1,4 +1,5 @@
 use super::*;
+use crate::cnf::encode_vc;
 use crate::contract::{Formula, TermDef};
 use crate::rat::ExactRat;
 use crate::test_cnf::{random_cnf, XorShift};
@@ -186,7 +187,7 @@ fn a_full_arena_ends_the_search_over_budget() {
     assert_eq!(cdcl.add_clause(vec![lit_neg(1), lit_pos(2)]), Added::Full);
     assert_eq!(
         cdcl.add_theory_clause(vec![lit_neg(0), lit_pos(2)]),
-        Learned::OverBudget
+        Learned::Full
     );
     cdcl.learned.clear();
     cdcl.learned.push(lit_pos(2));
@@ -717,6 +718,7 @@ fn complete_checks_do_not_allocate_after_setup() {
             &mut Vec::new(),
             SolveLimits::default(),
             stats,
+            None,
         );
         assert!(matches!(r, TheoryCheck::Sat));
     };
@@ -1052,15 +1054,18 @@ fn split_atoms_reach_the_memory_ceiling_as_budget_exceeded() {
         + cdcl.clauses.capacity_bytes()
         + cdcl.watch_bytes()) as u64;
     // A ceiling below the setup ends the search before it starts.
-    let res = check_vc_cdcl(&vc, ceiling_limits(setup - 8)).expect("no internal error");
-    let CheckResult::BudgetExceeded { stats } = res else {
-        panic!("expected the ceiling to refuse the setup, got {res:?}");
+    let ended = |limits| single(&vc, limits, CdclOptions::default()).expect("no internal error");
+    let Ended { result, unknown } = ended(ceiling_limits(setup - 8));
+    assert_eq!(unknown, Some(UnknownReason::Memory));
+    let CheckResult::BudgetExceeded { stats } = result else {
+        panic!("expected the ceiling to refuse the setup, got {result:?}");
     };
     assert_eq!(stats.simplex_pivots, 0);
     // Room for the setup but not for one split atom ends the search.
-    let res = check_vc_cdcl(&vc, ceiling_limits(setup + 256)).expect("no internal error");
-    let CheckResult::BudgetExceeded { stats } = res else {
-        panic!("expected the ceiling to end the search, got {res:?}");
+    let Ended { result, unknown } = ended(ceiling_limits(setup + 256));
+    assert_eq!(unknown, Some(UnknownReason::Memory));
+    let CheckResult::BudgetExceeded { stats } = result else {
+        panic!("expected the ceiling to end the search, got {result:?}");
     };
     // The search ran past setup: the tableau pivoted before the first split.
     assert!(stats.simplex_pivots > 0);
@@ -1809,12 +1814,16 @@ fn a_set_cancel_flag_stops_the_search_like_a_passed_deadline() {
     let cancel = Control::new(None);
     cancel.cancel();
     let run = |control| solo(&vc, limits, CdclOptions::default(), control).expect("runs");
-    let stopped = run(Some(&cancel));
+    let Ended {
+        result: stopped,
+        unknown,
+    } = run(Some(&cancel));
+    assert_eq!(unknown, Some(UnknownReason::NotRecorded));
     let CheckResult::BudgetExceeded { stats } = stopped else {
         panic!("a cancelled search must stop: {stopped:?}");
     };
     let whole = run(None);
-    let CheckResult::Valid { stats: full, .. } = whole else {
+    let CheckResult::Valid { stats: full, .. } = whole.result else {
         panic!("expected a refutation, got {whole:?}");
     };
     // Cancellation is seen at the first complete assignment or after one
@@ -1883,4 +1892,303 @@ fn wide_value_numbering_is_canonical_and_allocation_free() {
     assert_eq!(values[n as usize - 4], values[n as usize - 3]);
     assert_eq!(values[n as usize - 2], values[n as usize - 1]);
     assert!(values[n as usize - 2] < values[0]);
+}
+
+#[test]
+fn the_cause_of_a_stop_is_the_one_that_was_met() {
+    let past = Some(std::time::Instant::now());
+    let limits = |max_learned_bytes, deadline| SolveLimits {
+        max_learned_bytes,
+        deadline,
+        ..SolveLimits::default()
+    };
+    // The clock is read once in a stride of charges that fit.
+    let mut late = Governor::new(limits(u64::MAX, past), None);
+    for _ in 1..DEADLINE_STRIDE {
+        assert!(!late.charge(1));
+    }
+    assert!(late.charge(1));
+    assert_eq!(late.cause(), UnknownReason::Timeout);
+    // Past both limits, the bytes are what `charge` met.
+    let mut full = Governor::new(limits(10, past), None);
+    assert!(full.charge(11));
+    assert_eq!(full.cause(), UnknownReason::Memory);
+    // At the ceiling there is still room, so only the deadline is met.
+    let mut exact = Governor::new(limits(10, past), None);
+    assert!(!exact.charge(10));
+    assert!(exact.expired());
+    assert_eq!(exact.cause(), UnknownReason::Timeout);
+    // A cancelled search does not say that it ran out of time.
+    let control = Control::new(None);
+    control.cancel();
+    let cancelled = Governor::new(limits(10, past), Some(&control));
+    assert!(cancelled.expired());
+    assert_eq!(cancelled.cause(), UnknownReason::NotRecorded);
+}
+
+#[test]
+fn a_search_says_which_limit_stopped_it() {
+    let vc = pigeons(7, false);
+    let limits = SolveLimits::governed_with(Some(1 << 30), None);
+    let reason = |limits| {
+        let ended = single(&vc, limits, CdclOptions::default()).expect("runs");
+        ended.unknown
+    };
+    assert_eq!(reason(limits), None);
+    let deadline = Some(std::time::Instant::now());
+    let late = SolveLimits { deadline, ..limits };
+    assert_eq!(reason(late), Some(UnknownReason::Timeout));
+    // Branch and pivot limits are fixed capacities.
+    let max_branches = 10;
+    let few = SolveLimits {
+        max_branches,
+        ..limits
+    };
+    assert_eq!(reason(few), Some(UnknownReason::Capacity));
+    let max_simplex_pivots = 5;
+    let few = SolveLimits {
+        max_simplex_pivots,
+        ..limits
+    };
+    assert_eq!(reason(few), Some(UnknownReason::Capacity));
+}
+
+/// The equation `sum coeff * term = bound` as two linear inequalities.
+fn equation(terms: Vec<(u32, i64)>, bound: i64) -> [Formula; 2] {
+    let negated = terms.iter().map(|&(t, c)| (t, -c)).collect();
+    [lin(terms, bound), lin(negated, -bound)]
+}
+
+/// Decide `vc` within a small branch budget, so that a search that does not
+/// end fails the test instead of running on.
+fn decide_quickly(vc: &RefinementVc) -> CheckResult {
+    let limits = SolveLimits {
+        max_branches: 2000,
+        ..SolveLimits::governed_with(Some(1 << 30), None)
+    };
+    let res = check_vc_cdcl(vc, limits).expect("solves");
+    verify_result(vc, &res).expect("certificate verifies");
+    res
+}
+
+#[test]
+fn an_equation_over_unbounded_terms_is_satisfied() {
+    // 4 y + 5 x + 5 z = 5 over y = 1, x = 2, z = 3: the integer solutions
+    // are y = 5 m, x + z = 1 - 4 m. Splitting single terms never ends,
+    // because the others move every rational solution past each bound.
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("y"), var("x"), var("z")],
+        assumptions: equation(vec![(1, 4), (2, 5), (3, 5)], 5).into(),
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let v = &model.values;
+    assert_eq!(4 * v[1] + 5 * v[2] + 5 * v[3], 5);
+}
+
+#[test]
+fn an_equation_with_large_coprime_coefficients_is_satisfied() {
+    // 1000000007 x - 998244353 y = 1 has integer solutions because the
+    // coefficients are coprime; the smallest have |x|, |y| below 10^9.
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y")],
+        assumptions: equation(vec![(1, 1_000_000_007), (2, -998_244_353)], 1).into(),
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let (x, y) = (i128::from(model.values[1]), i128::from(model.values[2]));
+    assert_eq!(1_000_000_007 * x - 998_244_353 * y, 1);
+}
+
+#[test]
+fn equations_without_integer_solutions_are_refuted_by_a_linear_branch() {
+    // x + 2 y = 1 makes x odd and x - 2 z = 0 makes it even; every term
+    // alone has rational solutions on both sides of any split.
+    let mut assumptions = Vec::new();
+    assumptions.extend(equation(vec![(1, 1), (2, 2)], 1));
+    assumptions.extend(equation(vec![(1, 1), (3, -2)], 0));
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y"), var("z")],
+        assumptions,
+        goal: Formula::False,
+    };
+    let res = decide_quickly(&vc);
+    let CheckResult::Valid {
+        proof: UnsatProof::CdclTheory { ref splits, .. },
+        ..
+    } = res
+    else {
+        panic!("expected a refutation, got {res:?}");
+    };
+    // The equations fix y + z at 1/2: the cut splits that form at 0.
+    let cut = |terms: &[(u32, i64)], floor: i64| match terms {
+        [(2, 1), (3, 1)] => floor == 0,
+        [(2, -1), (3, -1)] => floor == -1,
+        _ => false,
+    };
+    assert!(
+        splits
+            .iter()
+            .any(|s| matches!(s, SplitKind::LinearBranch { terms, floor } if cut(terms, *floor))),
+        "{splits:?}"
+    );
+}
+
+#[test]
+fn equations_with_large_coefficients_without_integer_solutions_are_refuted() {
+    // 1262408 x1 + 2221614 x4 - 160747 x0 = 280940 and
+    // 201664 x1 + 372030 x4 - 834887 x0 = 280931 have rational but no
+    // integer solutions; the echelon form's fixed forms have coefficients
+    // near 4 * 10^18, past the limits of a split, and the shortened ones fit.
+    let mut assumptions = Vec::new();
+    assumptions.extend(equation(
+        vec![(2, 1_262_408), (5, 2_221_614), (1, -160_747)],
+        280_940,
+    ));
+    assumptions.extend(equation(
+        vec![(2, 201_664), (5, 372_030), (1, -834_887)],
+        280_931,
+    ));
+    let vc = RefinementVc {
+        terms: xs(5),
+        assumptions,
+        goal: Formula::False,
+    };
+    let res = decide_quickly(&vc);
+    assert!(matches!(res, CheckResult::Valid { .. }), "{res:?}");
+}
+
+#[test]
+fn an_equation_beside_an_inequality_is_satisfied() {
+    // 5 x0 + x2 = -12 and 40 x1 - 5 x2 + x4 <= 4 over x0, x1, x2, x4 =
+    // terms 1, 2, 3, 4: the parameter of the equation and the inequality's
+    // other terms move together, so splits on the equation alone do not end.
+    let mut assumptions = Vec::new();
+    assumptions.extend(equation(vec![(1, 5), (3, 1)], -12));
+    assumptions.push(lin(vec![(2, 40), (3, -5), (4, 1)], 4));
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x0"), var("x1"), var("x2"), var("x4")],
+        assumptions,
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let v = &model.values;
+    assert_eq!(5 * v[1] + v[3], -12);
+    assert!(40 * v[2] - 5 * v[3] + v[4] <= 4);
+}
+
+/// Terms `x0..x(n-1)` as terms `1..=n`.
+fn xs(n: usize) -> Vec<TermDef> {
+    std::iter::once(TermDef::Zero)
+        .chain((0..n).map(|i| var(&format!("x{i}"))))
+        .collect()
+}
+
+#[test]
+fn equations_with_large_coefficients_and_large_rational_values_are_satisfied() {
+    // 6 x4 - 86 x2 + 600970842 x1 = -287560702,
+    // x0 - 42 x1 - 441630707 x2 = 7 and 2 x1 + 96 x5 - 23 x3 = -7: the
+    // first rational solution has values near 10^16, past the range the
+    // search splits, and forms of the solutions with coefficients near
+    // 10^13.
+    let mut assumptions = Vec::new();
+    assumptions.extend(equation(
+        vec![(5, 6), (3, -86), (2, 600_970_842)],
+        -287_560_702,
+    ));
+    assumptions.extend(equation(vec![(1, 1), (2, -42), (3, -441_630_707)], 7));
+    assumptions.extend(equation(vec![(2, 2), (6, 96), (4, -23)], -7));
+    let vc = RefinementVc {
+        terms: xs(6),
+        assumptions,
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let v: Vec<i128> = model.values.iter().map(|&x| i128::from(x)).collect();
+    assert_eq!(6 * v[5] - 86 * v[3] + 600_970_842 * v[2], -287_560_702);
+    assert_eq!(v[1] - 42 * v[2] - 441_630_707 * v[3], 7);
+    assert_eq!(2 * v[2] + 96 * v[6] - 23 * v[4], -7);
+}
+
+#[test]
+fn an_equation_with_widely_spaced_solutions_beside_inequalities_is_satisfied() {
+    // 567070809 x0 + 72 x1 = 522958734 has integer solutions about 6 * 10^7
+    // apart in x1, so rounding to one moves x1 past the slack of
+    // -78117625 x3 - x0 - 12 x1 <= -183532500 and past earlier splits on x0.
+    let mut assumptions = Vec::new();
+    assumptions.extend(equation(vec![(1, 567_070_809), (2, 72)], 522_958_734));
+    assumptions.push(lin(vec![(4, -78_117_625), (1, -1), (2, -12)], -183_532_500));
+    assumptions.push(lin(vec![(3, 1), (4, 66), (1, -44)], -48_919_123));
+    let vc = RefinementVc {
+        terms: xs(5),
+        assumptions,
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let v: Vec<i128> = model.values.iter().map(|&x| i128::from(x)).collect();
+    assert_eq!(567_070_809 * v[1] + 72 * v[2], 522_958_734);
+    assert!(-78_117_625 * v[4] - v[1] - 12 * v[2] <= -183_532_500);
+    assert!(v[3] + 66 * v[4] - 44 * v[1] <= -48_919_123);
+}
+
+#[test]
+fn one_inequality_over_unbounded_terms_is_satisfied() {
+    // 18 y + z - 44 x <= -1, with x, y and z terms 1, 2 and 3. Each split moves the
+    // rational solution one step along an unbounded edge and leaves x or y
+    // fractional again; z = -1 with x = y = 0 satisfies it.
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x"), var("y"), var("z")],
+        assumptions: vec![lin(vec![(2, 18), (3, 1), (1, -44)], -1)],
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let v = &model.values;
+    assert!(18 * v[2] + v[3] - 44 * v[1] <= -1, "{v:?}");
+}
+
+#[test]
+fn two_inequalities_over_unbounded_terms_are_satisfied() {
+    // 2 x1 + x3 < 34 x2 < 2 x0 + x1, with x0 to x3 terms 1 to 4; x0 = 1,
+    // x1 = x2 = 0, x3 = -1 satisfies both.
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, var("x0"), var("x1"), var("x2"), var("x3")],
+        assumptions: vec![
+            lin(vec![(2, 2), (4, 1), (3, -34)], -1),
+            lin(vec![(3, 34), (1, -2), (2, -1)], -1),
+        ],
+        goal: Formula::False,
+    };
+    let CheckResult::Invalid { model, .. } = decide_quickly(&vc) else {
+        panic!("expected a model");
+    };
+    let v = &model.values;
+    assert!(2 * v[2] + v[4] - 34 * v[3] <= -1, "{v:?}");
+    assert!(34 * v[3] - 2 * v[1] - v[2] <= -1, "{v:?}");
+}
+
+#[test]
+fn an_exhausted_theory_check_past_the_deadline_is_a_timeout() {
+    let limits = |timeout| SolveLimits::governed_with(Some(1 << 30), timeout);
+    let past = limits(Some(std::time::Duration::ZERO));
+    assert_eq!(
+        exhausted(&Governor::new(past, None)),
+        UnknownReason::Timeout
+    );
+    let open = limits(None);
+    assert_eq!(
+        exhausted(&Governor::new(open, None)),
+        UnknownReason::Capacity
+    );
 }

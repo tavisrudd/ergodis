@@ -21,6 +21,22 @@ formula. A consumer that checks a refutation rebuilds the verification
 condition by running the same script through `SmtSession` up to that check,
 because refutation literals are numbered by that condition's clause encoding.
 
+Use the version that wrote a file to check it. Another version can lower the
+same script to another condition and refuse the file. In particular, the
+conditions of version 0.2.0 kept the definitions of integers outside 64 bits
+that `pop` had removed or that no assertion used. Later versions also give a
+check with integers beyond 10^12 a helper term for 2^32 with its definition,
+whether or not a literal needs it, and lower arithmetic beyond 64 bits exactly
+instead of refusing it, so terms of such a script can be numbered differently.
+Refutation files of version 0.2.0 for such scripts may no longer check; run the
+script again to write new ones.
+
+The model body holds 64-bit values only. A `sat` answer whose model has an
+integer beyond 64 bits has no dense form and no file. The script runs on, and
+`--dense-out` writes the files of the other checks; after the answers, the
+command stops with the error `dense-wide-model`, which follows the script's own
+error if it has one.
+
 ## Payload bytes
 
 Every integer is fixed-width little-endian. There is no alignment, padding or

@@ -36,6 +36,7 @@ def call(context, op, handle=0, data=b"", capacity=65536, status=0):
     return output.raw[:written.value]
 
 
+LIMIT = 2**32 - 1
 program = json.loads((RULE_TESTS / "distance.json").read_text())
 cases = json.loads(subprocess.check_output([sys.executable, str(RULE_TESTS / "oracle.py")]))
 baseline = None
@@ -52,11 +53,16 @@ for index, case in enumerate([None] + cases):
         call(context, 1, data=payload, capacity=7, status=3)
         plan = struct.unpack("<Q", call(context, 1, data=payload, capacity=8))[0]
         workspace = struct.unpack("<Q", call(context, 2, plan, capacity=8))[0]
+        expected = case["distances"] if case else [0, 3, 2, 6]
+        if any(d is not None and d >= LIMIT for d in expected):
+            # A path costs more than a certificate can say.
+            call(context, 3, workspace, struct.pack("<I", 1), status=1)
+            continue
         call(context, 3, workspace, struct.pack("<I", 1), capacity=1, status=3)
         encoded = call(context, 3, workspace, struct.pack("<I", 1))
         certificate = json.loads(encoded)
         assert json.loads(call(context, 3, workspace, struct.pack("<I", 2) + encoded))["verified"]
-        expected = case["distances"] if case else [0, 3, 2, 6]
+        expected = [LIMIT if d is None else d for d in expected]
         start = source["domain"] ** 2
         assert certificate["values"][start:start + source["domain"]] == expected
         forged = dict(certificate, values=certificate["values"].copy())

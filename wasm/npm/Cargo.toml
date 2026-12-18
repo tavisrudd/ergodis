@@ -1,0 +1,20 @@
+[package]
+name = "ergodis-npm"
+version = "0.1.0"
+edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+publish = false
+description = "WebAssembly module inside the ergodis npm package"
+license = "AGPL-3.0-only"
+repository = "https://github.com/tavisrudd/ergodis"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ergodis = { path = "../..", default-features = false, features = ["rules"] }
+ergodis-report = { path = "../../crates/report" }
+ergodis-ufidl = { path = "../../crates/ufidl" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

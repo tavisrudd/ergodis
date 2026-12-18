@@ -1,7 +1,9 @@
 //! Exact radix chains, owned by the session with their persistent definitions.
 
 use super::lower::{make_le, LinearExpr};
+use super::needed::Definition;
 use super::{Atom, Formula, Refusal, SmtSession, Value};
+use crate::cdcl::WideUnits;
 use crate::contract::{MAX_BOUND_ABS, MAX_COEFF_SUM, MAX_TERMS};
 use num_bigint::{BigInt, Sign};
 use num_traits::{Signed, ToPrimitive};
@@ -17,6 +19,38 @@ pub(super) struct Wide {
     powers: BTreeMap<u32, Vec<u32>>,
 }
 
+/// A linear expression with exact coefficients and constant.
+#[derive(Default)]
+struct WideForm {
+    coeffs: BTreeMap<u32, BigInt>,
+    constant: BigInt,
+}
+
+impl WideForm {
+    /// Add `sign` times `other`.
+    fn add(&mut self, other: &WideForm, sign: i64) {
+        self.constant += &other.constant * sign;
+        for (&t, c) in &other.coeffs {
+            *self.coeffs.entry(t).or_default() += c * sign;
+        }
+    }
+
+    fn scale(&mut self, k: &BigInt) {
+        self.constant *= k;
+        for c in self.coeffs.values_mut() {
+            *c *= k;
+        }
+    }
+}
+
+/// An arithmetic operator that [`SmtSession::wide_arithmetic`] computes.
+#[derive(Clone, Copy)]
+pub(super) enum Arith {
+    Add,
+    Sub,
+    Mul,
+}
+
 impl Wide {
     fn value(&self, term: u32) -> Option<&BigInt> {
         self.values.get(term as usize)?.as_deref()
@@ -24,8 +58,25 @@ impl Wide {
 }
 
 impl SmtSession {
+    /// Whether some assertion or definition, in scope or not, has made wide
+    /// terms.
     pub(super) fn is_wide(&self) -> bool {
         self.wide.unit.is_some()
+    }
+
+    /// The unit term and its first radix power, made if they are missing,
+    /// with which a wide search writes its splits beyond the bound.
+    pub(super) fn wide_units(&mut self) -> Result<WideUnits, Refusal> {
+        let unit = self.wide_unit()?;
+        let power = self.wide_power(unit, 1)?;
+        Ok(WideUnits { unit, power })
+    }
+
+    /// [`SmtSession::wide_units`] when both exist.
+    pub(super) fn existing_wide_units(&self) -> Option<WideUnits> {
+        let unit = self.wide.unit?;
+        let power = *self.wide.powers.get(&unit)?.get(1)?;
+        Some(WideUnits { unit, power })
     }
 
     pub(super) fn needs_wide_operands(&self) -> bool {
@@ -43,7 +94,7 @@ impl SmtSession {
 
     fn wide_definition(&mut self, mut value: LinearExpr) -> Result<u32, Refusal> {
         if self.terms.len() >= MAX_TERMS {
-            return Err(Refusal::NodeCapacity("wide terms"));
+            return Err(Refusal::TermCapacity);
         }
         let t = self.fresh_term(format!("@w{}", self.terms.len()));
         value.coeffs.insert(t, -1);
@@ -51,8 +102,12 @@ impl SmtSession {
         for c in value.coeffs.values_mut() {
             *c = -*c;
         }
-        self.definitions.push(Formula::And {
+        let formula = Formula::And {
             items: vec![a, make_le(&value.coeffs, value.constant)],
+        };
+        self.definitions.push(Definition {
+            wide: true,
+            ..Definition::new(t, formula)
         });
         Ok(t)
     }
@@ -96,7 +151,10 @@ impl SmtSession {
         }
         let unit = self.wide_unit()?;
         let mut value = LinearExpr::default();
-        self.wide_digits(unit, &n, &mut value)?;
+        // Each radix term of one chain takes one digit.
+        self.wide_digits(unit, &n, |t, d| {
+            value.coeffs.insert(t, d);
+        })?;
         let t = self.wide_definition(value)?;
         let n = Arc::new(n);
         self.wide.constants.insert(n.clone(), t);
@@ -105,19 +163,17 @@ impl SmtSession {
         Ok(LinearExpr::term(t, 1))
     }
 
+    /// Call `add` with each radix term of `base` and its signed base-2^32
+    /// digit of `n`, making the terms that are missing.
     fn wide_digits(
         &mut self,
         base: u32,
         n: &BigInt,
-        result: &mut LinearExpr,
+        mut add: impl FnMut(u32, i64),
     ) -> Result<(), Refusal> {
         let sign = if n.sign() == Sign::Minus { -1 } else { 1 };
         for (i, d) in n.iter_u32_digits().enumerate().filter(|&(_, d)| d != 0) {
-            let t = self.wide_power(base, i)?;
-            let entry = result.coeffs.entry(t).or_default();
-            *entry = entry
-                .checked_add(sign * i64::from(d))
-                .ok_or(Refusal::Overflow)?;
+            add(self.wide_power(base, i)?, sign * i64::from(d));
         }
         Ok(())
     }
@@ -149,23 +205,117 @@ impl SmtSession {
         Ok(make_le(&value.coeffs, -value.constant))
     }
 
+    /// `factor * (coeffs + constant)` with every coefficient below 2^32 in
+    /// magnitude, so that the coefficients of an atom sum within
+    /// [`MAX_COEFF_SUM`], and a constant within [`MAX_BOUND_ABS`].
     pub(super) fn wide_scale(
         &mut self,
         coeffs: &BTreeMap<u32, i64>,
-        mut constant: BigInt,
+        constant: BigInt,
         factor: BigInt,
     ) -> Result<LinearExpr, Refusal> {
-        self.wide_unit()?;
-        let mut result = LinearExpr::default();
-        for (&base, &c) in coeffs {
-            if let Some(n) = self.wide.value(base) {
-                constant += n * c;
-            } else {
-                self.wide_digits(base, &(&factor * c), &mut result)?;
+        let mut form = self.wide_form(&LinearExpr {
+            coeffs: coeffs.clone(),
+            constant: 0,
+        });
+        form.constant += constant;
+        form.scale(&factor);
+        self.wide_linear(form, u64::from(u32::MAX))
+    }
+
+    /// `l` exactly, with the known values of wide constants in its constant.
+    fn wide_form(&self, l: &LinearExpr) -> WideForm {
+        let mut exact = WideForm {
+            coeffs: BTreeMap::new(),
+            constant: BigInt::from(l.constant),
+        };
+        for (&t, &c) in &l.coeffs {
+            match self.wide.value(t) {
+                Some(n) => exact.constant += n * c,
+                None => {
+                    exact.coeffs.insert(t, BigInt::from(c));
+                }
             }
         }
-        result.add_assign(&self.wide_constant(constant * factor)?)?;
+        exact
+    }
+
+    /// `form` written with coefficients of magnitude at most `most`, which
+    /// is below 2^63, so each can be negated, and a constant within
+    /// [`MAX_BOUND_ABS`]: a coefficient beyond `most` moves to the radix
+    /// terms of its term, and a constant beyond the bound becomes a wide
+    /// constant.
+    fn wide_linear(&mut self, mut form: WideForm, most: u64) -> Result<LinearExpr, Refusal> {
+        self.wide_unit()?;
+        let small = |c: &BigInt| c.magnitude() <= &most.into();
+        // A digit can land on a radix term that has a coefficient already,
+        // so the sums stay exact until every coefficient is small.
+        while let Some(t) = form
+            .coeffs
+            .iter()
+            .find_map(|(&t, c)| (!small(c)).then_some(t))
+        {
+            let c = form.coeffs.remove(&t).unwrap_or_default();
+            let coeffs = &mut form.coeffs;
+            self.wide_digits(t, &c, |p, d| *coeffs.entry(p).or_default() += d)?;
+        }
+        let mut result = LinearExpr::default();
+        for (t, c) in form.coeffs {
+            let c = i64::try_from(c).expect("a small coefficient");
+            if c != 0 {
+                result.coeffs.insert(t, c);
+            }
+        }
+        // A wide constant is a new term, or one with a value, which
+        // `wide_form` has folded away; it shares no term with the
+        // coefficients.
+        result.add_assign(&self.wide_constant(form.constant)?)?;
         Ok(result)
+    }
+
+    /// The sum (`Arith::Add`), difference (`Arith::Sub`, the negation of a
+    /// single operand) or product (`Arith::Mul`) of `ls`, computed exactly.
+    /// The reader calls it only where 64-bit arithmetic overflowed, since
+    /// its big-integer forms cost far more than the 64-bit path.
+    #[cold]
+    pub(super) fn wide_arithmetic(
+        &mut self,
+        op: Arith,
+        ls: &[LinearExpr],
+    ) -> Result<LinearExpr, Refusal> {
+        let mut operands = ls.iter().map(|l| self.wide_form(l));
+        let mut acc = operands.next().unwrap_or_default();
+        match op {
+            Arith::Add => operands.for_each(|l| acc.add(&l, 1)),
+            Arith::Sub if ls.len() == 1 => acc.scale(&BigInt::from(-1)),
+            Arith::Sub => operands.for_each(|l| acc.add(&l, -1)),
+            Arith::Mul => {
+                for mut l in operands {
+                    if acc.coeffs.is_empty() {
+                        l.scale(&acc.constant);
+                        acc = l;
+                    } else if l.coeffs.is_empty() {
+                        acc.scale(&l.constant);
+                    } else {
+                        return Err(Refusal::Nonlinear);
+                    }
+                }
+            }
+        }
+        self.wide_linear(acc, i64::MAX.unsigned_abs())
+    }
+
+    /// `lhs - rhs` with `i64` coefficients, none `i64::MIN`, and a constant
+    /// within [`MAX_BOUND_ABS`].
+    #[cold]
+    pub(super) fn wide_difference(
+        &mut self,
+        lhs: &LinearExpr,
+        rhs: &LinearExpr,
+    ) -> Result<LinearExpr, Refusal> {
+        let mut diff = self.wide_form(lhs);
+        diff.add(&self.wide_form(rhs), -1);
+        self.wide_linear(diff, i64::MAX.unsigned_abs())
     }
 
     #[cold]

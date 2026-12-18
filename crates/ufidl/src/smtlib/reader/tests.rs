@@ -154,3 +154,91 @@ fn reading_is_allocation_free_after_setup() {
         "Reader::read must not allocate"
     );
 }
+
+/// Every node of `rd` as data, for comparing two reads.
+fn all_nodes(rd: &Reader) -> Vec<(Node, NodeKind)> {
+    (0..rd.node_count() as u32)
+        .map(|id| (rd.node(id), rd.kind(id)))
+        .collect()
+}
+
+#[test]
+fn reading_in_parts_builds_the_nodes_of_one_read() {
+    let src = "(declare-fun |f g| (Int) Int) ; (a comment\n\
+               (assert (= (|f g| 1) 2)) (set-info :k \"a \"\"b\"\" (\") stray (check-sat)";
+    let mut whole = Reader::with_capacity(src.len());
+    whole.read(src.as_bytes()).expect("reads");
+    // Parts that end after each command, as `CommandEnds` finds them.
+    let mut ends = CommandEnds::default();
+    let mut cuts: Vec<usize> = src
+        .as_bytes()
+        .chunks(1)
+        .enumerate()
+        .filter_map(|(at, byte)| ends.scan(byte).map(|end| at + end))
+        .collect();
+    cuts.push(src.len());
+    let mut parts = Reader::with_capacity(0);
+    let mut from = 0;
+    for &cut in &cuts {
+        parts.extend(&src.as_bytes()[..cut], from).expect("reads");
+        from = cut;
+    }
+    assert_eq!(all_nodes(&parts), all_nodes(&whole));
+    assert_eq!(parts.first(), whole.first());
+    assert_eq!(parts.symbol_count(), whole.symbol_count());
+}
+
+#[test]
+fn command_ends_follow_brackets_comments_names_and_strings() {
+    let mut ends = CommandEnds::default();
+    // The bracket in the comment, the name and the string opens nothing.
+    assert_eq!(ends.scan(b"(a ; )\n |)| \"x\"\")\" b)"), Some(21));
+    assert_eq!(ends.scan(b"(c"), None);
+    assert_eq!(ends.scan(b" \"x"), None);
+    assert_eq!(ends.scan(b"\")"), Some(2));
+    // A top-level name ends at the byte after it.
+    assert_eq!(ends.scan(b"name"), None);
+    assert_eq!(ends.scan(b" "), Some(0));
+    // A string at top level may go on with a doubled quote.
+    assert_eq!(ends.scan(b"\"s\""), None);
+    assert_eq!(ends.scan(b"\"t\" "), Some(3));
+    // A `)` that closes nothing ends an item, for the reader to refuse.
+    assert_eq!(ends.scan(b")"), Some(1));
+}
+
+#[test]
+fn a_symbol_table_that_fills_grows_between_parts() {
+    let src: String = (0..2000).map(|k| format!("s{k} ")).collect();
+    let mut rd = Reader::with_capacity(0);
+    let mut from = 0;
+    for cut in (100..src.len()).step_by(500).chain([src.len()]) {
+        // Each cut is after a space, so it ends outside every item.
+        let cut = src[..cut].rfind(' ').map_or(0, |at| at + 1).max(from);
+        rd.extend(&src.as_bytes()[..cut], from).expect("reads");
+        from = cut;
+    }
+    assert_eq!(rd.symbol_count(), 2000);
+    let mut whole = Reader::with_capacities(src.len(), src.len() / 2 + 1);
+    whole.read(src.as_bytes()).expect("reads");
+    assert_eq!(all_nodes(&rd), all_nodes(&whole));
+}
+
+#[test]
+fn reading_a_part_is_allocation_free_once_the_pools_hold_it() {
+    let src = "(declare-fun |f| (Int) Int) (assert (= (f x) 1)) (check-sat) ";
+    let text = src.repeat(101);
+    let mut rd = Reader::with_capacity(text.len());
+    rd.extend(&text.as_bytes()[..src.len()], 0)
+        .expect("warm-up read");
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for part in 1..101 {
+            let (from, to) = (part * src.len(), (part + 1) * src.len());
+            rd.extend(&text.as_bytes()[..to], from).expect("read");
+        }
+    });
+    assert_eq!(
+        events,
+        ergodis_test_alloc::AllocationEvents::default(),
+        "Reader::extend must not allocate once its pools hold the text"
+    );
+}

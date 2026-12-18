@@ -55,4 +55,8 @@ pub enum Error {
     Stale,
     #[error("sequence overflow")]
     SequenceOverflow,
+    /// The variable is derivable, but its exact value collapses into the
+    /// carrier's zero, so the least summary would call it absent.
+    #[error("the value of variable {0} is too large for the carrier")]
+    Saturated(u32),
 }

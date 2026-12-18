@@ -676,8 +676,7 @@ fn verify(records: Vec<LoadedRecord>) -> Result<CoverageManifest> {
 }
 
 fn emit(manifest: &CoverageManifest, output: Option<&Path>) -> Result<()> {
-    serde_json::to_writer(std::io::stdout().lock(), manifest)?;
-    println!();
+    super::write_json_line(manifest)?;
     if let Some(path) = output {
         let file = OpenOptions::new()
             .write(true)

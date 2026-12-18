@@ -1,18 +1,20 @@
 [package]
 autotests = false
 name = "ergodis-verify"
-version = "0.1.0"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
 edition = "2021"
 authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
 license = "AGPL-3.0-only"
+description = "Independent, solver-free certificate checker for Ergodis answers"
 
 [features]
 default = []
 
 [dependencies]
-ergodis-contract = { path = "../contract" }
+ergodis-contract = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

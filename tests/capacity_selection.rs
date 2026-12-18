@@ -19,6 +19,8 @@ fn round_trip(case: &Case, maximum: u32) -> usize {
         let bytes = case.artifact(&surface, budget);
         assert!(bytes.len() <= surface.shape().certificate_bytes);
         let certificate = from_bytes(&bytes, &instance.source_identity(budget)).unwrap();
+        let payload = Payload::new(&surface, &instance, budget).unwrap();
+        assert_eq!(payload.certificate().unwrap(), certificate);
         saturated += usize::from(certificate.top < budget / certificate.divisor);
         let checked = check(&instance, &certificate).unwrap();
         let (mut score, mut witness) = (vec![0; k], vec![0; n]);

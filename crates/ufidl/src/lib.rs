@@ -13,6 +13,8 @@
 pub mod cdcl;
 mod cnf;
 pub mod contract;
+mod late_free;
+mod potentials;
 pub mod rat;
 pub mod simplex;
 pub mod smtlib;
@@ -26,11 +28,13 @@ pub use cdcl::{
 };
 pub use contract::{
     Atom, CheckResult, CheckStats, CongruenceStep, CycleEdge, FarkasTerm, Formula,
-    ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
+    ModelCertificate, RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnknownReason,
+    UnsatProof,
 };
 pub use smtlib::{
-    FiniteRefusal, Refusal, SmtAnswer, SmtCheck, SmtError, SmtKernel, SmtKernelRefusal, SmtOptions,
-    SmtPlan, SmtRouteOutcome, SmtSession, SmtTimes, SmtWork,
+    AppliedFunction, ArityMismatch, FiniteRefusal, MemoryNeed, ModelValue, Refusal, SmtAnswer,
+    SmtCheck, SmtError, SmtFlow, SmtKernel, SmtKernelRefusal, SmtOptions, SmtOutcome, SmtPlan,
+    SmtResult, SmtRouteOutcome, SmtSession, SmtStream, SmtTimes, SmtWork, SortMismatch,
 };
 pub use solver::{check_vc, SolveLimits};
 pub use verify::{verify_result, verify_result_by, Verdict};

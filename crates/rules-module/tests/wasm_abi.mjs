@@ -16,6 +16,7 @@ const selector = (n, payload=new Uint8Array()) => {
   const out = new Uint8Array(4+payload.length);
   new DataView(out.buffer).setUint32(0,n,true); out.set(payload,4); return out;
 };
+const LIMIT = 2**32-1;
 let provider = await ModuleProvider.load(manifest, bytes);
 const call = (op, handle=0n, input=new Uint8Array(), capacity=65536, status=0) => {
   const result=provider.call(op,handle,input,capacity);
@@ -33,12 +34,18 @@ try {
     call(1,0n,encode(source),7,3);
     const plan=handle(call(1,0n,encode(source),8));
     const workspace=handle(call(2,plan,new Uint8Array(),8));
+    const exact=test?.distances ?? [0,3,2,6];
+    if(exact.some(d=>d!==null&&d>=LIMIT)) {
+      // A path costs more than a certificate can say.
+      call(3,workspace,selector(1),65536,1);
+      continue;
+    }
     call(3,workspace,selector(1),1,3);
     const encoded=call(3,workspace,selector(1));
     const cert=decode(encoded);
     assert.deepEqual(decode(call(3,workspace,selector(2,encoded))),{verified:true});
     const start=source.domain**2;
-    assert.deepEqual(cert.values.slice(start,start+source.domain),test?.distances ?? [0,3,2,6]);
+    assert.deepEqual(cert.values.slice(start,start+source.domain),exact.map(d=>d??LIMIT));
     if(!test) {
       assert.deepEqual(cert,native.certificate);
       assert.equal(new TextDecoder().decode(encoded),native.certificate_json);

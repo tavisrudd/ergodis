@@ -85,7 +85,7 @@ fn answer(
     values: Vec<i64>,
     stats: CheckStats,
 ) -> Result<CheckResult, FiniteRefusal> {
-    let model = ModelCertificate { values };
+    let model = ModelCertificate::narrow(values);
     check_model(vc, &model).map_err(|_| FiniteRefusal::ModelRejected)?;
     Ok(CheckResult::Invalid { model, stats })
 }

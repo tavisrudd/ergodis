@@ -12,6 +12,9 @@
           pkgs = import nixpkgs { inherit system; };
           pin = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.channel;
           native = with pkgs; [ bash cargo rustc rustfmt clippy python314 uv nodejs stdenv.cc pkg-config ];
+          npm-pack = command "ergodis-npm-pack" (with pkgs; [ bash python314 nodejs stdenv.cc rustup lld binaryen ]) ''
+            exec python3 scripts/build_npm_package.py "$@"
+          '';
           browser = with pkgs; [ wasm-pack lld nodejs rustup wasm-bindgen-cli ] ++ pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.chromium ];
           inCheckout = ''
             if [[ ! -f Cargo.toml || ! -f wasm/Cargo.toml || ! -f rust-toolchain.toml ]]; then
@@ -37,8 +40,9 @@
               exec cargo build --locked --release --all-features "$@"
             '';
             python = command "ergodis-python" native ''
-              cargo build --locked --release --bin ergodis-rpc
+              cargo build --locked --release --features parallel --bin ergodis --bin ergodis-rpc
               target_dir="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+              export ERGODIS_BIN="$target_dir/release/ergodis"
               export ERGODIS_RPC_BIN="$target_dir/release/ergodis-rpc"
               export PYTHONPATH="$PWD/python''${PYTHONPATH:+:$PYTHONPATH}"
               exec python3 "$@"
@@ -78,6 +82,21 @@
                 : "''${CHROMIUM:?Set CHROMIUM to an installed Chromium browser executable}"
               fi
               exec node wasm/scripts/browser-smoke.mjs "$@"
+            '';
+            inherit npm-pack;
+            npm-test = command "ergodis-npm-test" (native ++ [ npm-pack pkgs.typescript pkgs.esbuild ]) ''
+              cargo test --locked --manifest-path wasm/Cargo.toml --package ergodis-npm
+              cargo build --locked --release --bin ergodis
+              target_dir="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+              export ERGODIS_BIN="$target_dir/release/ergodis"
+              project="$(mktemp -d)"
+              trap 'rm -rf "$project"' EXIT
+              ergodis-npm-pack "$project"
+              (cd "$project" && npm init --yes >/dev/null && npm install --offline ./ergodis-*.tgz)
+              cp -r wasm/npm/test "$project/test"
+              ERGODIS_FIXTURES="$PWD" node --test "$project"/test/*.test.mjs
+              # Node 22 runs the solver and Worker tests too; the pinned nixpkgs marks Node 20 insecure.
+              ERGODIS_FIXTURES="$PWD" ${pkgs.nodejs_22}/bin/node --test "$project"/test/solve.test.mjs
             '';
             serve = command "ergodis-serve" native ''
               exec cargo run --locked --release --quiet -p ergodis-serve -- "$@"

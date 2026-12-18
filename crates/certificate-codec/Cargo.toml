@@ -1,12 +1,14 @@
 [package]
 autotests = false
 name = "ergodis-certificate-codec"
-version = "0.1.0"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
 edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
 license = "AGPL-3.0-only"
-description = "Canonical dense certificate framing and bounded decoder registration"
+description = "Canonical dense certificate framing for the Ergodis exact solver"
 
 [dependencies]
 serde_json = "1"

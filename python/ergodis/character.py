@@ -2,14 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol, SupportsInt, TypeIs, cast
+from typing import TYPE_CHECKING, Protocol, SupportsIndex, Union, cast
 
+from ._inputs import integers, text
 from ._rpc import RpcClient
 
+if TYPE_CHECKING:
+    from typing_extensions import TypeIs
 
-type Coefficient = int | SupportsInt
-type PolynomialLike = Polynomial | Iterable[Coefficient]
-type LinearTwist = tuple[int, int]
+Coefficient = SupportsIndex
+PolynomialLike = Union["Polynomial", Iterable[Coefficient]]
+LinearTwist = tuple[int, int]
 
 
 class _SympyPolynomial(Protocol):
@@ -18,12 +21,16 @@ class _SympyPolynomial(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class Polynomial:
-    """Dense polynomial with coefficients in ascending degree order."""
+    """Dense polynomial with coefficients in ascending degree order.
+
+    Coefficients are integers of any size. Nothing is rounded: a fraction, a
+    float or text raises `ErgodisTypeError`.
+    """
 
     coefficients: tuple[int, ...]
 
     def __init__(self, coefficients: Iterable[Coefficient]):
-        object.__setattr__(self, "coefficients", tuple(int(value) for value in coefficients))
+        object.__setattr__(self, "coefficients", integers(coefficients, "coefficients"))
 
     @classmethod
     def from_sympy(cls, polynomial: object) -> Polynomial:
@@ -65,9 +72,10 @@ class CharacterSumQuery:
         *,
         twist: LinearTwist | None = None,
     ):
-        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "name", text(name, "name"))
         object.__setattr__(self, "polynomial", _polynomial(polynomial))
-        object.__setattr__(self, "twist", twist)
+        pair = None if twist is None else integers(twist, "twist", pair=True)
+        object.__setattr__(self, "twist", pair)
 
 
 @dataclass(frozen=True, slots=True)

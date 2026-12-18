@@ -1,6 +1,7 @@
 //! Wire contract and proof certificate types for `QF_UFIDL` refinement checks.
 
 use crate::rat::ExactRat;
+use num_bigint::BigInt;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -147,7 +148,49 @@ pub struct RefinementVc {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ModelCertificate {
     /// Concrete integer assignment for every term `0..terms.len()`, with `values[0] == 0`.
+    /// A term listed in [`ModelCertificate::wide`] has `0` here.
     pub values: Vec<i64>,
+    /// The terms whose values do not fit `i64`, in ascending term order,
+    /// each with its exact value; written as decimal text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "decimal")]
+    pub wide: Vec<(u32, BigInt)>,
+}
+
+impl ModelCertificate {
+    /// A model whose values all fit `i64`.
+    pub fn narrow(values: Vec<i64>) -> Self {
+        Self {
+            values,
+            wide: Vec::new(),
+        }
+    }
+}
+
+/// Wide model values as `[term, "digits"]` pairs.
+mod decimal {
+    use num_bigint::BigInt;
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        wide: &[(u32, BigInt)],
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        let text: Vec<(u32, String)> = wide.iter().map(|(t, v)| (*t, v.to_string())).collect();
+        text.serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Vec<(u32, BigInt)>, D::Error> {
+        let text = Vec::<(u32, String)>::deserialize(d)?;
+        text.into_iter()
+            .map(|(t, v)| match v.parse() {
+                Ok(v) => Ok((t, v)),
+                Err(_) => Err(D::Error::custom(format!("{v:?} is not a decimal integer"))),
+            })
+            .collect()
+    }
 }
 
 /// One congruence deduction: `t1 == t2` because both apply the same function
@@ -315,6 +358,28 @@ impl CheckResult {
     }
 }
 
+/// Why a check stopped undecided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum UnknownReason {
+    /// The deadline passed.
+    Timeout,
+    /// The clauses and proofs the search learned passed its memory limit.
+    Memory,
+    /// The search had to split an integer beyond [`MAX_BOUND_ABS`].
+    IntegerRange,
+    /// A fixed capacity of the search ran out: the room in the simplex
+    /// tableau or the clause arena, a branch or pivot limit, the size of an
+    /// exact fraction, or the number of splits of a value whose parts go
+    /// beyond 64 bits.
+    Capacity,
+    /// The two searches of a check stopped for different reasons. A search
+    /// that the other cancelled, whose result is not used, also stops with
+    /// this.
+    NotRecorded,
+}
+
 /// Errors from input validation, solving, or independent certificate verification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UfidlError(pub String);
@@ -327,6 +392,43 @@ impl fmt::Display for UfidlError {
 
 impl std::error::Error for UfidlError {}
 
+fn ill_formed(why: &str) -> UfidlError {
+    UfidlError(format!("ill-formed input: {why}"))
+}
+
+/// Why validation refuses a [`RefinementVc`]. The limits that only the size of
+/// an input can exceed are apart from what its builder must keep to.
+#[derive(Debug)]
+pub(crate) enum Invalid {
+    /// This many terms, more than [`MAX_TERMS`].
+    Terms(usize),
+    /// More formula nodes than [`MAX_FORMULA_NODES`].
+    Nodes,
+    /// A wrong form, an application with too many arguments, a formula too
+    /// deep, or a number too large.
+    Form(UfidlError),
+}
+
+impl From<Invalid> for UfidlError {
+    fn from(invalid: Invalid) -> Self {
+        match invalid {
+            Invalid::Terms(count) => Self(format!(
+                "Term count {count} out of bounds (1..={MAX_TERMS})"
+            )),
+            Invalid::Nodes => Self(format!(
+                "Formula exceeds maximum node bound ({MAX_FORMULA_NODES})"
+            )),
+            Invalid::Form(error) => error,
+        }
+    }
+}
+
+impl From<UfidlError> for Invalid {
+    fn from(error: UfidlError) -> Self {
+        Self::Form(error)
+    }
+}
+
 impl RefinementVc {
     /// Validate structural invariants and bounds before solving or verifying.
     pub fn validate(&self) -> Result<(), UfidlError> {
@@ -335,7 +437,7 @@ impl RefinementVc {
 
     /// [`RefinementVc::validate`], returning the size of the formulas.
     pub fn validated_size(&self) -> Result<FormulaSize, UfidlError> {
-        self.validated_within(MAX_TERMS, MAX_FORMULA_NODES)
+        Ok(self.validated_within(MAX_TERMS, MAX_FORMULA_NODES)?)
     }
 
     /// [`RefinementVc::validated_size`] under the given term and node limits.
@@ -343,41 +445,38 @@ impl RefinementVc {
         &self,
         max_terms: usize,
         max_nodes: usize,
-    ) -> Result<FormulaSize, UfidlError> {
-        if self.terms.is_empty() || self.terms.len() > max_terms {
-            return Err(UfidlError(format!(
-                "Term count {} out of bounds (1..={max_terms})",
-                self.terms.len()
-            )));
+    ) -> Result<FormulaSize, Invalid> {
+        if self.terms.len() > max_terms {
+            return Err(Invalid::Terms(self.terms.len()));
         }
-        if !matches!(self.terms[0], TermDef::Zero) {
-            return Err(UfidlError("Term 0 must be TermDef::Zero".into()));
+        if !matches!(self.terms.first(), Some(TermDef::Zero)) {
+            return Err(ill_formed("Term 0 must be TermDef::Zero").into());
         }
         let n = self.terms.len() as u32;
         for (idx, term) in self.terms.iter().enumerate() {
             match term {
                 TermDef::Zero if idx != 0 => {
-                    return Err(UfidlError(
-                        "TermDef::Zero is allowed only at index 0".into(),
-                    ));
+                    return Err(ill_formed("TermDef::Zero is allowed only at index 0").into());
                 }
                 TermDef::App { func, args, .. } => {
                     if func.is_empty() {
-                        return Err(UfidlError(format!(
-                            "App term {idx} has empty function name"
-                        )));
+                        return Err(
+                            ill_formed(&format!("App term {idx} has empty function name")).into(),
+                        );
                     }
                     if args.is_empty() || args.len() > MAX_APP_ARITY {
                         return Err(UfidlError(format!(
                             "App term {idx} arity {} out of bounds (1..={MAX_APP_ARITY})",
                             args.len()
-                        )));
+                        ))
+                        .into());
                     }
                     for &arg in args {
                         if arg >= idx as u32 {
-                            return Err(UfidlError(format!(
+                            return Err(ill_formed(&format!(
                                 "App term {idx} argument {arg} must refer to an earlier term"
-                            )));
+                            ))
+                            .into());
                         }
                     }
                 }
@@ -400,17 +499,16 @@ fn validate_formula(
     max_nodes: usize,
     depth: usize,
     size: &mut FormulaSize,
-) -> Result<(), UfidlError> {
+) -> Result<(), Invalid> {
     size.nodes += 1;
     if size.nodes > max_nodes {
-        return Err(UfidlError(format!(
-            "Formula exceeds maximum node bound ({max_nodes})"
-        )));
+        return Err(Invalid::Nodes);
     }
     if depth > MAX_FORMULA_DEPTH {
         return Err(UfidlError(format!(
             "Formula exceeds maximum depth ({MAX_FORMULA_DEPTH})"
-        )));
+        ))
+        .into());
     }
     let depth = depth + 1;
     match f {
@@ -419,7 +517,7 @@ fn validate_formula(
             if let Atom::LinearLe { terms, .. } = atom {
                 size.linear_entries += terms.len();
             }
-            validate_atom(atom, n_terms)
+            Ok(validate_atom(atom, n_terms)?)
         }
         Formula::Not { inner } => validate_formula(inner, n_terms, max_nodes, depth, size),
         Formula::And { items } | Formula::Or { items } => {
@@ -454,7 +552,7 @@ fn validate_atom_within(atom: &Atom, n_terms: u32, max_bound: u64) -> Result<(),
     match atom {
         Atom::DiffLe { lhs, rhs, bound } => {
             if *lhs >= n_terms || *rhs >= n_terms {
-                return Err(UfidlError(format!(
+                return Err(ill_formed(&format!(
                     "DiffLe term index out of range ({lhs}, {rhs} >= {n_terms})"
                 )));
             }
@@ -474,7 +572,7 @@ fn validate_atom_within(atom: &Atom, n_terms: u32, max_bound: u64) -> Result<(),
             let mut magnitude = 0u64;
             for &(term, coeff) in terms {
                 if term >= n_terms {
-                    return Err(UfidlError(format!(
+                    return Err(ill_formed(&format!(
                         "LinearLe term index {term} out of range (>= {n_terms})"
                     )));
                 }
@@ -491,7 +589,7 @@ fn validate_atom_within(atom: &Atom, n_terms: u32, max_bound: u64) -> Result<(),
         }
         Atom::Eq { lhs, rhs } | Atom::Neq { lhs, rhs } => {
             if *lhs >= n_terms || *rhs >= n_terms {
-                return Err(UfidlError(format!(
+                return Err(ill_formed(&format!(
                     "Equality term index out of range ({lhs}, {rhs} >= {n_terms})"
                 )));
             }

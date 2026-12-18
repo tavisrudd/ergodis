@@ -1,6 +1,6 @@
 //! Weighted score axis: the lexicographically greatest score vector under one
 //! capacity, then the smaller load, witnessed by the smallest choice vector.
-use super::{choice_cells, Family, SurfaceError, SurfaceShape};
+use super::{choice_cells, within, Excess, Family, SurfaceError, SurfaceShape};
 use crate::selection_dense::{payload_bytes, FORMAT, MAX_BYTES};
 use ergodis_contract::capacity_selection::{Instance, MAX_PRIORITY, NO_OPTION};
 use std::cmp::Reverse;
@@ -65,7 +65,14 @@ fn admit(
     instance: &Instance,
     maximum: u32,
     retention: ScoreRetention,
-) -> Result<Admission, SurfaceError> {
+) -> Result<Admission, Excess> {
+    let range = Excess {
+        error: SurfaceError::ScoreRange,
+        needed: 0,
+        limit: 0,
+        unit: "",
+    };
+    let workspace_limit = SurfaceError::WorkspaceLimit;
     let n = instance.families();
     let k = instance.priority() as usize;
     // Every sum the build or a query forms adds at most one score per family,
@@ -95,24 +102,21 @@ fn admit(
         }
         span += u64::from(widest);
         for r in 0..k {
-            high[r] = high[r]
-                .checked_add(most[r])
-                .ok_or(SurfaceError::ScoreRange)?;
-            low[r] = low[r]
-                .checked_add(least[r])
-                .ok_or(SurfaceError::ScoreRange)?;
+            high[r] = high[r].checked_add(most[r]).ok_or(range)?;
+            low[r] = low[r].checked_add(least[r]).ok_or(range)?;
         }
     }
     let divisor = divisor.max(1);
     let top = (span / u64::from(divisor)).min(u64::from(maximum / divisor)) as u32;
     let width = k as u64 + 1;
     let transitions = kept_options * (u64::from(top) + 1) - loads / u64::from(divisor);
-    if transitions * width > MAX_SCORE_WORDS {
-        return Err(SurfaceError::WorkLimit);
-    }
-    let cells = (top as usize)
-        .checked_add(1)
-        .ok_or(SurfaceError::WorkspaceLimit)?;
+    within(
+        SurfaceError::WorkLimit,
+        transitions,
+        MAX_SCORE_WORDS / width,
+        "updates",
+    )?;
+    let cells = (top as usize).saturating_add(1);
     let choices = choice_cells(cells, n)? as u64;
     let (cells64, n64) = (cells as u64, n as u64);
     let slots = match retention {
@@ -121,16 +125,17 @@ fn admit(
     };
     let workspace =
         kept_options * 8 * (1 + width) + 8 * n64 + choices + slots as u64 * cells64 * 8 * width;
-    if workspace > MAX_SCORE_WORKSPACE_BYTES {
-        return Err(SurfaceError::WorkspaceLimit);
-    }
+    within(
+        workspace_limit,
+        workspace,
+        MAX_SCORE_WORKSPACE_BYTES,
+        "bytes",
+    )?;
     let certificate = match retention {
         ScoreRetention::Witness => 0,
         ScoreRetention::Certificate => {
             let payload = payload_bytes(k as u64, n64, (n64 + 1) * cells64);
-            if payload > MAX_BYTES {
-                return Err(SurfaceError::WorkspaceLimit);
-            }
+            within(workspace_limit, payload, MAX_BYTES, "bytes")?;
             CERTIFICATE_HEADER_BYTES + payload
         }
     };
@@ -155,7 +160,16 @@ pub fn score_shape(
     maximum: u32,
     retention: ScoreRetention,
 ) -> Result<SurfaceShape, SurfaceError> {
-    admit(instance, maximum, retention).map(|admission| admission.shape)
+    Ok(admit(instance, maximum, retention)?.shape)
+}
+
+/// Why `score_shape` refuses, with the amounts.
+pub(crate) fn score_excess(
+    instance: &Instance,
+    maximum: u32,
+    retention: ScoreRetention,
+) -> Option<Excess> {
+    admit(instance, maximum, retention).err()
 }
 
 #[inline(always)]

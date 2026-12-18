@@ -1,5 +1,6 @@
 //! Generated-program properties for the rule-contract semantics: declared
-//! symmetries, the round budget, source binding and the saturating boundary.
+//! symmetries, the round budget and source binding. Costs near the largest
+//! value are covered in `cost_limit.rs`.
 //!
 //! The generators here are deliberately self-contained rather than shared with
 //! `properties.rs`, which installs a counting global allocator that would
@@ -197,10 +198,8 @@ const RULE_TEXT: [&str; 4] = [
 ];
 
 /// Recursive programs over a fixed admissible rule pool and generated facts,
-/// so every draw is admitted and no rejection sampling is needed. `costs`
-/// selects the cost band, which is what separates the ordinary properties from
-/// the saturating-boundary one.
-fn general_program(costs: impl Strategy<Value = u32> + Clone) -> impl Strategy<Value = Program> {
+/// so every draw is admitted and no rejection sampling is needed.
+fn general_program() -> impl Strategy<Value = Program> {
     (2u32..=4, vec(any::<bool>(), 4)).prop_flat_map(move |(domain, chosen)| {
         let rules: Vec<Rule> = RULE_TEXT
             .iter()
@@ -209,7 +208,7 @@ fn general_program(costs: impl Strategy<Value = u32> + Clone) -> impl Strategy<V
             .flat_map(|(text, _)| contract::parse_rules(text).unwrap())
             .collect();
         let fact =
-            (0usize..2, vec(0..domain, 2), costs.clone()).prop_map(move |(kind, xy, cost)| {
+            (0usize..2, vec(0..domain, 2), 0u32..=1_000).prop_map(move |(kind, xy, cost)| {
                 let (relation, tuple) = if kind == 0 {
                     ("e", xy.clone())
                 } else {
@@ -386,7 +385,7 @@ proptest! {
     /// accepted claim.
     #[test]
     fn the_rounds_field_is_an_admitted_budget(
-        program in general_program(0u32..=1_000),
+        program in general_program(),
         claimed in 0u32..=24,
     ) {
         let (plan, certificate) = certified(&program);
@@ -411,7 +410,7 @@ proptest! {
     /// of a certificate still verifies against its own source.
     #[test]
     fn certificates_do_not_transplant_between_sources(
-        program in general_program(0u32..=1_000),
+        program in general_program(),
         which in any::<prop::sample::Index>(),
         delta in 1u32..=7,
     ) {
@@ -430,45 +429,12 @@ proptest! {
         prop_assert_eq!(left.verify(&decoded), Ok(()));
     }
 
-    /// At the saturating boundary the sparse producer, an exact `u128` oracle
-    /// with an explicit clamp, and the independent replay all agree. Once a
-    /// coordinate reaches the sentinel no improvement elsewhere moves it: that
-    /// is the declared `exact_carrier: false` precondition, stated as a
-    /// property rather than as prose.
-    #[test]
-    fn the_saturating_carrier_boundary_is_consistent(
-        program in general_program(u32::MAX / 2..=u32::MAX),
-        which in any::<prop::sample::Index>(),
-    ) {
-        let (plan, certificate) = certified(&program);
-        let (expected, _) = naive_clamped(&program);
-        prop_assert_eq!(&certificate.values, &expected);
-        prop_assert_eq!(plan.verify(&certificate), Ok(()));
-        // At this cost band every derived coordinate saturates, so the sentinel
-        // is reached by addition rather than only by absence.
-        prop_assume!(certificate.values.contains(&u32::MAX));
-        let slot = which.index(program.facts.len());
-        let improved = plan
-            .with_fact(&program.facts[slot].relation, &program.facts[slot].tuple, 0)
-            .unwrap();
-        let after = improved.certificate(&mut improved.workspace()).unwrap();
-        let (oracle, _) = naive_clamped(improved.source());
-        prop_assert_eq!(&after.values, &oracle);
-        prop_assert_eq!(improved.verify(&after), Ok(()));
-        for (before, now) in certificate.values.iter().zip(&after.values) {
-            // Improving one fact can only lower coordinates. Where the value
-            // stays at the sentinel it is indistinguishable from absent, which
-            // is exactly what `exact_carrier: false` declares.
-            prop_assert!(now <= before);
-        }
-    }
-
     /// `with_fact` rebinds the grounding instead of rebuilding it, and the
     /// streamed source identity is byte-identical to the one a full
     /// re-grounding computes, for every program and every update sequence.
     #[test]
     fn streamed_identity_matches_full_grounding(
-        program in general_program(0u32..=1_000),
+        program in general_program(),
         updates in vec((any::<prop::sample::Index>(), 0u32..=1_000, any::<bool>()), 1..=6),
     ) {
         let mut plan = WeightedRulePlan::new(program.clone()).unwrap();

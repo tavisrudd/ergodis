@@ -28,8 +28,35 @@ should record which profile produced the executable.
 
 ## Exact CSS distance (`css-distance`)
 
+```sh
+ergodis css-distance --input - <<'EOF'
+{
+  "label": "five coordinates",
+  "coordinate_count": 5,
+  "physical_checks": [[0, 1, 2]],
+  "logical_observations": [[3]],
+  "maximum_weight": 4,
+  "anchors": [0, 1, 2, 3, 4]
+}
+EOF
+```
+
+Each check and each observation lists the coordinates it contains, counted from 0.
+The distance is the least number of coordinates that meet every check evenly and at
+least one observation oddly: here it is 1, by coordinate 3 alone. `maximum_weight` is
+the largest weight to search, and is required also when `--maximum-weight` is given.
+
+**The answer is only as complete as `anchors`.** The search looks at supports that
+contain an anchor and does not check that the anchors suffice. The output says so
+with `"anchor_verification": "trusted-input"`, and its `"complete"` and `"global"`
+take the anchors as given. With `"anchors": []` or `[0]`, the example above reports
+`"distance": null`, which is wrong. A list of every coordinate is always
+right. A shorter list is right when the code has symmetries and the list holds one
+coordinate of each orbit; [`css-automorphism`](#automorphisms-css-automorphism)
+finds such a list and checks it.
+
 `ergodis css-distance` consumes sparse physical checks, logical observations,
-verified coordinate-orbit anchors, and an optional incumbent support. It
+coordinate-orbit anchors, and an optional incumbent support. It
 independently replays the incumbent and exhaustively closes every smaller
 connected-support class to prove a lower bound. This connected-support approach
 follows the irreducible-cluster verification lineage of Dumer, Kovalev, and
@@ -182,13 +209,13 @@ On the official bivariate-bicycle `[[288,12,18]]` code:
   faster in time to proof on this protocol.
 
 Evidence records for these measurements live in the companion evidence
-repository: [bb288-native-distance.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-native-distance.jsonl),
-[bb288-native-scale-t1.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-native-scale-t1.jsonl) through
-[bb288-native-scale-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-native-scale-t8.jsonl),
-[bb288-native-cached-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-native-cached-t8.jsonl),
-[bb288-native-multiversion-t16.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-native-multiversion-t16.jsonl),
-[bb288-native-input.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-native-input.json), and
-[bb288-gurobi-binary-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/bb288-gurobi-binary-t8.jsonl), verified
+repository: [bb288-native-distance.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-native-distance.jsonl),
+[bb288-native-scale-t1.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-native-scale-t1.jsonl) through
+[bb288-native-scale-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-native-scale-t8.jsonl),
+[bb288-native-cached-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-native-cached-t8.jsonl),
+[bb288-native-multiversion-t16.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-native-multiversion-t16.jsonl),
+[bb288-native-input.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-native-input.json), and
+[bb288-gurobi-binary-t8.jsonl](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/bb288-gurobi-binary-t8.jsonl), verified
 independently by `python/check_bb_native.py` and `python/check_bb_gurobi.py`.
 See [BENCHMARKS.md](../BENCHMARKS.md#exact-css-distance-on-published-quantum-ldpc-codes)
 for additional published quantum LDPC codes.

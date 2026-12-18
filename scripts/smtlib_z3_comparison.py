@@ -100,7 +100,9 @@ SPECIAL = re.compile(rb'[();"|]')
 CHECK = re.compile(rb'\(\s*check-sat(?:-assuming\b.*)?\)', re.S)
 # Commands whose failure changes the problem the solver answers.
 ESSENTIAL = re.compile(rb'\(\s*(?:declare-|define-|assert\b|check-sat|push\b|pop\b|reset\b)')
-REFUSED = re.compile(r'refused \(([a-z0-9-]+)\)')
+REFUSED = re.compile(r'(?:^Error: refused \(|^error\[)([a-z0-9-]+)[)\]]', re.M)
+# The names that recordings use for two codes of a report.
+RECORDED = {'timeout': 'deadline', 'answer-rejected': 'certificate-rejected'}
 Z3_LINE = re.compile(r'line (\d+) column')
 SYNC = 'ergodis-compare-sync'
 SYNC_CMD = f'(echo "{SYNC}")'.encode()
@@ -324,17 +326,22 @@ def outcome(rec, expected, checks, limit_s, exit_required):
     return 'timeout' if rec['wall_ns'] >= limit_s * 1e9 else 'unknown'
 
 
+def refusal_of(stderr):
+    """The code of the refusal in Ergodis's standard error, or None."""
+    found = REFUSED.search(stderr)
+    return RECORDED.get(found[1], found[1]) if found else None
+
+
 def ergodis_sample(exe, cpu, path, limit_s, gnu_time, checked=False, dense_dir=None):
     """One Ergodis process. Unchecked, `ns` is its in-process solve time; checked,
     `check_ns` is its certificate-checking time and `ns` the solve time of that run."""
     cmd = ['taskset', '-c', str(cpu), *ergodis_command(exe, path, checked, limit_s, dense_dir)]
     rec, stdout, stderr = run_captured(cmd, limit_s + KILL_GRACE_S, gnu_time)
     solve_ns, check_ns, emit_ns = ergodis_times(stderr)
-    refusal = REFUSED.search(stderr)
     if emit_ns is not None:
         rec['emit_ns'] = emit_ns
     rec.update(answers=answers_of(stdout), ns=solve_ns,
-               refusal=refusal.group(1) if refusal else None,
+               refusal=refusal_of(stderr),
                error=next((l[:300] for l in stderr.splitlines() if 'rror' in l or 'panicked' in l), None))
     if checked:
         rec['check_ns'] = check_ns
@@ -666,8 +673,7 @@ def run(args):
             rec, stdout, stderr = run_captured(cmd, args.timeout_s, args.gnu_time)
             rec['answers'] = answers_of(stdout)
             lines = (stdout + '\n' + stderr).splitlines()
-            refusal = REFUSED.search(stderr) if args.solver.startswith('ergodis') else None
-            rec['refusal'] = refusal.group(1) if refusal else None
+            rec['refusal'] = refusal_of(stderr) if args.solver.startswith('ergodis') else None
             rec['errors'] = error_lines(lines)
             error = rec['errors'][0] if rec['errors'] else None
             checks = sum(1 for c in split_commands(data) if CHECK.fullmatch(c))

@@ -1,6 +1,6 @@
 //! Optional cold adapter from graph-automorphism proposals to verified CSS actions.
 
-use super::css_io::{blake3_file, dense_matrix, write_create_new};
+use super::css_io::{dense_matrix, write_create_new};
 use anyhow::{bail, Context, Result};
 use ergodis::{
     compile_permutation_orbits, verify_css_anchor_transversal, ExplicitPermutationAction, Matrix,
@@ -8,7 +8,7 @@ use ergodis::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -270,13 +270,12 @@ fn admissible_generator(physical: &Matrix, logical: &Matrix, generator: &[u16]) 
 }
 
 pub(super) fn run(args: Args) -> Result<()> {
-    let input_blake3 = blake3_file(&args.input)?;
-    let problem: SparseProblem = serde_json::from_reader(BufReader::new(
-        File::open(&args.input).with_context(|| format!("opening {}", args.input.display()))?,
-    ))
-    .context("parsing sparse CSS problem")?;
-    let mut document: Value = serde_json::from_reader(BufReader::new(File::open(&args.input)?))
-        .context("parsing preserved CSS input")?;
+    let input = super::read_input_bytes(&args.input)?;
+    let input_blake3 = blake3::hash(&input).to_hex().to_string();
+    let problem: SparseProblem =
+        serde_json::from_slice(&input).context("parsing sparse CSS problem")?;
+    let mut document: Value =
+        serde_json::from_slice(&input).context("parsing preserved CSS input")?;
     let coordinates = usize::from(problem.coordinate_count);
     let physical = dense_matrix(&problem.physical_checks, coordinates)?;
     let logical = dense_matrix(&problem.logical_observations, coordinates)?;

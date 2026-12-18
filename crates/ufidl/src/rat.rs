@@ -61,6 +61,26 @@ fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     a
 }
 
+/// Divide `num` and `den`, neither zero and `den` positive, by their greatest
+/// common divisor. A power of two in `den` needs only shifts; the integers and
+/// the radix digits of long numbers have no other denominator.
+fn reduce(num: &mut BigInt, den: &mut BigInt) {
+    let twos = den.trailing_zeros().unwrap_or(0);
+    if twos + 1 == den.bits() {
+        let shared = num.trailing_zeros().unwrap_or(0).min(twos);
+        if shared > 0 {
+            *num >>= shared;
+            *den >>= shared;
+        }
+        return;
+    }
+    let g = num.gcd(den);
+    if !g.is_one() {
+        *num /= &g;
+        *den /= &g;
+    }
+}
+
 impl ExactRat {
     pub const ZERO: Self = Self(Repr::Small { num: 0, den: 1 });
     pub const ONE: Self = Self(Repr::Small { num: 1, den: 1 });
@@ -109,11 +129,7 @@ impl ExactRat {
             num = -num;
             den = -den;
         }
-        let g = num.gcd(&den);
-        if !g.is_one() {
-            num /= &g;
-            den /= &g;
-        }
+        reduce(&mut num, &mut den);
         if let (Some(n64), Some(d64)) = (num.to_i64(), den.to_u64()) {
             Self(Repr::Small { num: n64, den: d64 })
         } else {
@@ -206,6 +222,15 @@ impl ExactRat {
         match &self.0 {
             Repr::Small { .. } => 64,
             Repr::Big { num, den } => num.bits().max(den.bits()),
+        }
+    }
+
+    /// The bits of the wider part of a value that does not fit 64 bits.
+    #[inline]
+    pub(crate) fn big_bits(&self) -> Option<u64> {
+        match &self.0 {
+            Repr::Small { .. } => None,
+            Repr::Big { .. } => Some(self.max_bits()),
         }
     }
 

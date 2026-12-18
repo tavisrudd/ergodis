@@ -405,7 +405,7 @@ specialized witness construction.
 
 See [BENCHMARKS.md](BENCHMARKS.md) for complete scales, control formulations,
 peak resident memory, replay commands, hardware flags, and crossover data.
-Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.2.0-docs2/evidence/benchmarks.json).
+Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.0/evidence/benchmarks.json).
 
 ## Try the main workflows
 
@@ -445,11 +445,19 @@ target/release/ergodis schedule \
 
 Choosing at most one option per family to maximize a score within one
 capacity (a multiple-choice knapsack, with up to four score components ranked
-lexicographically) is a library API with no command-line binding:
-`ergodis::allocation_surface::ScoreSurface` prepares one table that answers
-every budget up to a maximum, and each query returns the optimal scores, load
-and witness. The [allocation guide](docs/allocation-specializations.md) shows
-the calls, and the benchmark harness reads an instance file:
+lexicographically) is `ergodis select`, which checks each answer's optimality
+certificate before printing it:
+
+```text
+target/release/ergodis select \
+  --input examples/data/select.json
+```
+
+In Rust, `ergodis::allocation_surface::ScoreSurface` prepares one table that
+answers every budget up to a maximum, and each query returns the optimal
+scores, load and witness. The
+[allocation guide](docs/allocation-specializations.md) shows the JSON document
+and the calls, and the benchmark harness reads an instance file:
 
 ```text
 cargo run --release --example allocation_surface_bench -- \

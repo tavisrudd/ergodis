@@ -74,7 +74,7 @@ const KEEP: Settings = Settings {
 const GENERAL_TRAITS: u16 = bit::WIDE | bit::SORT | bit::MACRO | bit::BOOLSYM;
 
 /// The registered classes. The first is the general search, which every
-/// signature matches at the lowest priority. The sticky wide bit excludes
+/// signature matches at the lowest priority. The wide bit excludes
 /// finite-structure classes; check setup selects the wide search for it.
 pub(super) const CLASSES: [Class; 5] = [
     Class {

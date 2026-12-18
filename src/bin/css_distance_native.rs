@@ -20,6 +20,7 @@ use std::time::Instant;
 #[derive(Debug, clap::Args)]
 #[command(about = "Exact connected-support CSS distance search")]
 pub(super) struct Args {
+    /// JSON input file, or '-' for standard input.
     #[arg(long)]
     input: PathBuf,
     #[arg(long)]
@@ -527,8 +528,7 @@ fn binary_rank(rows: &[Vec<u16>], columns: usize) -> usize {
 }
 
 fn emit(record: &RunRecord<'_>, path: Option<&PathBuf>) -> Result<()> {
-    serde_json::to_writer(std::io::stdout().lock(), record)?;
-    println!();
+    super::write_json_line(record)?;
     if let Some(path) = path {
         let file = OpenOptions::new()
             .write(true)
@@ -549,8 +549,9 @@ pub(super) fn run(args: Args) -> Result<()> {
         (None, None) => None,
         _ => unreachable!("clap enforces paired shard arguments"),
     };
+    let input = super::read_input_bytes(&args.input)?;
     let shard_fingerprints = if search_shard.is_some() {
-        let input_blake3 = blake3_file(&args.input)?;
+        let input_blake3 = blake3::hash(&input).to_hex().to_string();
         let executable = std::env::current_exe().context("resolving current executable")?;
         let executable_blake3 = blake3_file(&executable)?;
         Some((input_blake3, executable_blake3))
@@ -561,10 +562,9 @@ pub(super) fn run(args: Args) -> Result<()> {
     if search_shard.is_some() {
         bail!("search sharding requires the `parallel` feature");
     }
-    let file = File::open(&args.input)
-        .with_context(|| format!("opening input {}", args.input.display()))?;
     let problem: SparseProblem =
-        serde_json::from_reader(BufReader::new(file)).context("parsing sparse CSS problem")?;
+        serde_json::from_slice(&input).context("parsing sparse CSS problem")?;
+    drop(input);
     let columns = usize::from(problem.coordinate_count);
     let maximum_weight = args.maximum_weight.unwrap_or(problem.maximum_weight);
     if maximum_weight == 0 {

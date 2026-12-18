@@ -1,22 +1,59 @@
-from ._rpc import ErgodisRpcError
-from .character import (
-    CharacterCensus,
-    CharacterSumBatch,
-    CharacterSumQuery,
-    NamedCharacterCensus,
-    Polynomial,
-    QuadraticCharacter,
+"""Exact solving from Python: assignments, selections, SMT-LIB scripts and rules."""
+
+from ._binary import ErgodisNotFoundError, package_version
+from ._errors import (
+    ErgodisError,
+    ErgodisInputError,
+    ErgodisLimitError,
+    ErgodisTypeError,
+    ErgodisUnsupportedError,
 )
-from .client import Client, PrimeField
+from ._solve import (
+    Assignment,
+    LeastCosts,
+    NamedAssignment,
+    NamedSelection,
+    Reachable,
+    Sat,
+    Selection,
+    SmtCheck,
+    SmtResult,
+    Unknown,
+    UnknownReason,
+    Unsat,
+    assign,
+    least_costs,
+    reachable,
+    run,
+    select,
+    smt,
+)
+
+__version__ = package_version()
 
 __all__ = (
-    "CharacterCensus",
-    "CharacterSumBatch",
-    "CharacterSumQuery",
-    "Client",
-    "ErgodisRpcError",
-    "NamedCharacterCensus",
-    "Polynomial",
-    "PrimeField",
-    "QuadraticCharacter",
+    "Assignment",
+    "ErgodisError",
+    "ErgodisInputError",
+    "ErgodisLimitError",
+    "ErgodisNotFoundError",
+    "ErgodisTypeError",
+    "ErgodisUnsupportedError",
+    "LeastCosts",
+    "NamedAssignment",
+    "NamedSelection",
+    "Reachable",
+    "Sat",
+    "Selection",
+    "SmtCheck",
+    "SmtResult",
+    "Unknown",
+    "UnknownReason",
+    "Unsat",
+    "assign",
+    "least_costs",
+    "reachable",
+    "run",
+    "select",
+    "smt",
 )

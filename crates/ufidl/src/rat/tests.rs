@@ -257,3 +257,20 @@ fn parts_borrow_the_canonical_form_at_the_64_bit_edges() {
     let below = ExactRat::from_big(-two63, BigInt::from(1));
     assert_eq!(below.parts(), RatParts::Small(i64::MIN, 1));
 }
+
+/// The lowest terms of fractions whose denominator is a power of two, checked
+/// against the general greatest common divisor.
+#[test]
+fn a_power_of_two_denominator_is_reduced_to_lowest_terms() {
+    let mut rng = XorShift(0x51ed_270b_9f3c_1a77);
+    for _ in 0..2000 {
+        let digits = 1 + rng.below(4);
+        let num = (random_big(&mut rng, digits) << rng.below(200)) * [1, -1][rng.below(2) as usize];
+        let den = BigInt::one() << rng.below(260);
+        let g = Integer::gcd(&num, &den);
+        let value = ExactRat::from_big(num.clone(), den.clone());
+        let lowest = ((num / &g).to_string(), (den / &g).to_string());
+        assert_eq!(value.to_string_pair(), lowest);
+        assert!(value.is_canonical());
+    }
+}

@@ -201,18 +201,30 @@ fn independent_python_shortest_path_oracle() {
     assert!(output.status.success());
     let cases: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(cases.len(), 128);
+    let mut refused = 0;
     for case in cases {
         let mut p = source();
         p.domain = case["n"].as_u64().unwrap() as u32;
         p.facts = serde_json::from_value(case["facts"].clone()).unwrap();
         let plan = WeightedRulePlan::new(p.clone()).unwrap();
-        let cert = plan.certificate(&mut plan.workspace()).unwrap();
+        let exact: Vec<Option<u64>> = serde_json::from_value(case["distances"].clone()).unwrap();
+        let outcome = plan.certificate(&mut plan.workspace());
+        if exact.iter().flatten().any(|&d| d >= u64::from(u32::MAX)) {
+            assert!(matches!(outcome, Err(Error::CostLimit { .. })));
+            refused += 1;
+            continue;
+        }
+        let cert = outcome.unwrap();
         plan.verify(&cert).unwrap();
         let start = (p.domain * p.domain) as usize;
-        let expected: Vec<u32> = serde_json::from_value(case["distances"].clone()).unwrap();
+        let expected: Vec<u32> = exact
+            .iter()
+            .map(|d| d.map_or(u32::MAX, |d| d as u32))
+            .collect();
         assert_eq!(&cert.values[start..start + p.domain as usize], expected);
         assert!(cert.rounds <= cert.scalar_count);
     }
+    assert!(refused > 0 && refused < 64, "{refused}");
 }
 
 #[test]

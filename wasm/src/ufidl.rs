@@ -49,6 +49,9 @@ pub fn run_smt_lib(script: &str) -> Result<String, JsValue> {
     let mut session = SmtSession::default();
     let lines = session
         .run_script(script)
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        .map_err(|e| {
+            let shown = script.get(..e.excerpt_end as usize).unwrap_or(script);
+            JsValue::from_str(&e.report.text(Some(shown), false))
+        })?;
     Ok(lines.join("\n"))
 }

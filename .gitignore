@@ -1,4 +1,4 @@
-/target/
+/target
 
 # Tool caches and build output. The publication lint refuses any of these as a
 # tracked path, on every branch; these entries keep them from being staged in

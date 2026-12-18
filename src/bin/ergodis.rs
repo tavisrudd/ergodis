@@ -1,8 +1,10 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
+use ergodis::allocation_io::{assign_or_best, schedule, select, AssignStop, ScheduleOutput};
 use ergodis::composition_io::{compose, FieldSpec, MatrixSpec};
 #[cfg(test)]
 use ergodis::composition_io::{ComposeInput, CostEntrySpec, CostTableSpec};
+use ergodis::rule_io::{least_costs, reachable, RuleAnswer, RuleRefusal};
 use ergodis::{
     azure_lrc_12_2_2_counted, ceph_xor_repair_family, ceph_xor_repair_supports,
     compile_binary_rank_one, compile_binary_target_subspace, confinement_by_generators_field,
@@ -10,14 +12,14 @@ use ergodis::{
     parse_ceph_xor_layers, schedule_repair_dag, solve_hall, verify_hall_certificate, CephXorLayer,
     CoefficientWitness, CompositionTower, ConfinementSector, DenseHallGraph, FiniteField, Gf4,
     GpuCheckpointCapacities, HallWorkspace, MatrixCoefficientWitness, Prime, QcLdpcCode,
-    RepairTask, ScheduleLimits, SchedulerError, TowerLevel, TowerWitness, WeightedRepairProblem,
-    WeightedRepairWorkspace, WeightedSchedulerBackend,
+    RepairTask, ScheduleLimits, TowerLevel, TowerWitness, WeightedRepairProblem,
 };
-use ergodis_sat::outcome::{Refusal, Resource};
+use ergodis_report::{escaped, Diagnostic, Kind, LimitValue, Report};
+use ergodis_ufidl::SmtResult;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, IsTerminal, Read, Write};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
@@ -31,6 +33,10 @@ mod css_distance_shard_ledger;
 #[path = "ergodis/css_io.rs"]
 mod css_io;
 mod css_isomorphism_adapter;
+#[path = "ergodis/parent_pipe.rs"]
+mod parent_pipe;
+#[path = "ergodis/smt_input.rs"]
+mod smt_input;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -41,6 +47,11 @@ mod css_isomorphism_adapter;
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    /// Exit when the pipe at this descriptor is closed: a caller that runs
+    /// the command as a child keeps the write end, so the command ends when
+    /// the caller does.
+    #[arg(long, global = true, hide = true, value_name = "FD")]
+    parent_pipe: Option<u32>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -96,12 +107,64 @@ enum Command {
         #[arg(long, requires = "parallel")]
         threads: Option<NonZeroUsize>,
     },
+    /// Assign as many jobs as fit the capacities, each by at most one of its options.
+    ///
+    /// The input is `{"capacities": [5, 4], "jobs": [[[3, 0], [0, 2]], ...]}`:
+    /// a job is a list of options, and an option lists the load it puts on
+    /// each capacity. All numbers are integers from 0 to 4294967295.
+    ///
+    /// The answer gives in `choices` the chosen option of each job, counted
+    /// from 0, or null for none; `assigned`, the number of jobs assigned,
+    /// which no other assignment passes; `all_assigned`; the load on each
+    /// capacity; and in `work` the work the search did: a count of search
+    /// steps and comparisons. The count repeats exactly for the same input
+    /// and options and grows with time, but the time for one unit differs
+    /// between problems.
+    ///
+    /// Mistakes in the input and limits are reported on standard error, with
+    /// exit status 1 and nothing on standard output. When a limit stops the
+    /// search, the best plan found so far is printed on standard output in
+    /// the same form, still with exit status 1; another plan may assign more
+    /// jobs. A stopped search whose plan assigns every job has the answer, so
+    /// it prints that plan with exit status 0. A `schedule` document is
+    /// accepted too, with `families` for `jobs`.
+    Assign {
+        #[command(flatten)]
+        input: InputFile,
+        /// Worker threads, up to 1024; one by default.
+        #[arg(long, allow_negative_numbers = true)]
+        threads: Option<i128>,
+        /// Work the search may do before it stops and prints the best plan
+        /// found so far: a count of search steps and comparisons. `work` in
+        /// an answer counts the same. The time for one unit differs between
+        /// problems; `--timeout` limits the time.
+        /// The limit is checked after each block of work: a layer's
+        /// transitions, or a block of pruning of at most about 2^22
+        /// comparisons, unless a frontier holds more than 2^22 states, or
+        /// 2^24 lattice cells. A stop can pass it by up to one block.
+        #[arg(long, allow_negative_numbers = true)]
+        max_work: Option<i128>,
+        /// Seconds the search may run before it stops and prints the best plan
+        /// found so far.
+        /// The clock is read after each block of work, at most once per 4096
+        /// units, so a stop can come as late as one block takes.
+        #[arg(long, allow_negative_numbers = true)]
+        timeout: Option<f64>,
+        /// How to print an error.
+        #[arg(long, value_enum, default_value_t)]
+        error_format: ErrorFormat,
+    },
     /// Maximize the number of demands assigned an option under resource capacities.
     ///
-    /// A run stopped by `--max-transitions` or `--timeout` prints
-    /// `{"refused": LIMIT, "limit": N}` instead of an answer and exits with an
-    /// error; LIMIT is `max-transitions` (N in transitions) or `timeout` (N
-    /// in milliseconds).
+    /// `assign` solves the same problem with a shorter answer and precise errors.
+    ///
+    /// The answer's `work` counts the search steps and comparisons it took.
+    /// `backend` is `first-fit` when a plan made in one pass over the families
+    /// was shown optimal and nothing was searched, otherwise the recommended
+    /// backend, `sparse-pareto` or `dense-lattice`. A run stopped by
+    /// `--max-work` or `--timeout` prints `{"refused": LIMIT, "limit": N}`
+    /// instead of an answer and exits with an error; LIMIT is `max-work` (N in
+    /// units of work) or `timeout` (N in milliseconds).
     Schedule {
         /// JSON input file, or '-' for standard input.
         #[arg(short, long, default_value = "-")]
@@ -112,19 +175,59 @@ enum Command {
         /// Number of workers; defaults to available parallelism.
         #[arg(long, requires = "parallel")]
         threads: Option<NonZeroUsize>,
-        /// Transitions the search may examine; `transitions_examined` counts
-        /// the same work. Each demand layer is charged before it runs, so
-        /// there a stopped search examines no more than this; the
-        /// counted-type scan is charged after each block of states and can
-        /// pass the limit by up to one block.
+        /// Work the search may do: a count of search steps and comparisons;
+        /// `work` counts the same. The time for one unit differs between
+        /// problems; `--timeout` limits the time.
+        /// The limit is checked after each block of work: a layer's
+        /// transitions, or a block of pruning of at most about 2^22
+        /// comparisons, unless a frontier holds more than 2^22 states, or
+        /// 2^24 lattice cells. A stop can pass it by up to one block.
         #[arg(long)]
-        max_transitions: Option<u64>,
-        /// Seconds the search may run, from the start of the solve. The clock
-        /// is read between layers, every few thousand transitions, so a stop
-        /// can run past the limit by up to one layer's work, including its
-        /// dominance pruning, which is not counted as transitions.
-        #[arg(long)]
+        max_work: Option<u64>,
+        /// Seconds the search may run, from the start of the solve.
+        /// The clock is read after each block of work, at most once per 4096
+        /// units, so a stop can come as late as one block takes.
+        #[arg(long, allow_negative_numbers = true)]
         timeout: Option<f64>,
+    },
+    /// Choose at most one option per group for the greatest total value within a budget.
+    ///
+    /// The input is `{"budget": 7, "groups": [[{"cost": 3, "value": 5}, ...], ...]}`.
+    /// `budget` may be a list, answered from one preparation. `value` may be a
+    /// list of up to four values, most important first: a later value only
+    /// breaks ties in the earlier ones. Costs and budgets are integers from 0
+    /// to 4294967295; values are integers and may be negative. The older names
+    /// `families`, `load` and `score` are accepted too.
+    ///
+    /// Each answer gives in `values` the greatest totals, the smallest `cost`
+    /// that reaches them, and in `choices` the chosen option of each group,
+    /// counted from 0, or null for none. `certificate_checked` is true when
+    /// the independent verifier accepted a certificate proving that answer
+    /// optimal, and false only with `--no-check`. `transitions_examined`
+    /// counts the table updates of the one build that answers every budget.
+    ///
+    /// The table has one entry for each unit of budget in each group: at most
+    /// 2000000 entries for each group and 32000000 for all groups, and at most
+    /// 2^32 table updates divided by the number of values plus one. A budget
+    /// in fine units, such as cents, meets these limits quickly. A coarser
+    /// unit for the costs and the budget, such as whole dollars, makes the
+    /// table smaller: round each cost up and the budget down, so that every
+    /// answer stays within the real budget. The best choice for the rounded
+    /// costs may differ from the best for the exact ones.
+    ///
+    /// Mistakes in the input and limits are reported on standard error, with
+    /// exit status 1 and nothing on standard output. A limit states its
+    /// number and what the problem needs.
+    Select {
+        #[command(flatten)]
+        input: InputFile,
+        /// Answer without producing and checking certificates, which take
+        /// most of the time and memory on large problems.
+        #[arg(long)]
+        no_check: bool,
+        /// How to print an error.
+        #[arg(long, value_enum, default_value_t)]
+        error_format: ErrorFormat,
     },
     /// Run a bundled domain demo model (storage, repair-DAG, QC-LDPC, vector-code, or GPU recovery).
     DemoApp {
@@ -133,6 +236,9 @@ enum Command {
         input: PathBuf,
     },
     /// Decide a finite Hall restriction graph and emit an exact obstruction or matching.
+    ///
+    /// Each side has at most 16777216 vertices, and the adjacency matrix,
+    /// one bit for each left and right pair, at most 1073741824 bytes.
     Hall {
         /// JSON input file, or '-' for standard input.
         #[arg(short, long, default_value = "-")]
@@ -150,6 +256,41 @@ enum Command {
         #[arg(long)]
         certificate: PathBuf,
     },
+    /// Find every fact that follows from rules, such as who can reach whom.
+    ///
+    /// The input is `{"rules": "path(x, y) :- edge(x, y). path(x, z) :-
+    /// path(x, y), edge(y, z).", "facts": {"edge": [["a", "b"], ["b", "c"]]}}`.
+    ///
+    /// A rule reads "the left side holds if every condition on the right
+    /// holds". It ends with a period, has one or two conditions and at most
+    /// three variables, and a relation has at most three arguments. Every name
+    /// inside brackets is a variable, also `home` in `road(home, y)`. Labels
+    /// are all text or all 64-bit integers. A rule can name an integer label
+    /// from 0 to 4294967295, as in `road(7, y)`, but no text label. Each
+    /// relation of the facts must be used by a rule.
+    ///
+    /// The answer gives in `relations` the facts of each relation, the given
+    /// ones included. `program` is the numeric document that was solved, and
+    /// `certificate` its proof, which the independent checker accepted;
+    /// `labels` lists what each label number in them stands for, from 0.
+    ///
+    /// Mistakes in the input and limits are reported on standard error, with
+    /// exit status 1 and nothing on standard output.
+    Reachable(RuleOptions),
+    /// Find the least cost of every fact that follows from rules, such as distances.
+    ///
+    /// The input is `{"rules": "dist(y) :- dist(x), road(x, y).", "facts":
+    /// {"dist": [{"tuple": ["home"], "cost": 0}],
+    /// "road": [{"tuple": ["home", "mall"], "cost": 4}]}}`.
+    ///
+    /// A rule adds the costs of its conditions, and each fact gets the least
+    /// cost over all the ways to derive it. Costs are integers from 0 to
+    /// 4294967294. A fact given twice has the smaller cost. A least cost above
+    /// that range is an error; a fact that is absent from the answer cannot be
+    /// derived. The rules, the other fields of the answer and the errors are
+    /// those of `reachable`: every name inside brackets is a variable, also
+    /// `home` in `road(home, y)`.
+    LeastCosts(RuleOptions),
     /// Evaluate a finite weighted/Boolean rule program and emit a checked JSON certificate.
     RulesCert {
         /// JSON program input file (`finite-min-plus-rules.v1`), or '-' for standard input.
@@ -161,18 +302,46 @@ enum Command {
     },
     /// Run an incremental SMT-LIB2 (`QF_UFLIA`) script using the CDCL(T) solver and verifier.
     ///
-    /// The search has no fixed branch budget: it runs until it decides, until
-    /// its learned clauses and proofs would exceed three quarters of the memory
-    /// available at start, or until the optional timeout, and then answers
-    /// `unknown`. Every answer's certificate is checked independently before
-    /// it is printed.
+    /// The search has no fixed branch budget. A check that stops without
+    /// deciding answers `unknown`, with one of these reasons: `timeout`, the
+    /// time given with `--timeout` ran out; `memory`, its learned clauses and
+    /// proofs would pass three quarters of the memory available at start, or
+    /// 1 GiB where the system does not report it, as on macOS;
+    /// `integer-range`, it needed to split an integer beyond the 64-bit range,
+    /// so bounds within that range on the integers can help; `capacity`, a
+    /// fixed capacity of the search stopped it (the number of branches or
+    /// simplex pivots, the room for learned clauses or in the simplex tableau,
+    /// the size of an exact fraction, or the number of splits of a value
+    /// whose parts go beyond 64 bits), so please report the script;
+    /// `not-recorded`, a check ran two searches and they stopped for
+    /// different reasons, where more time can help if one ran out of time;
+    /// otherwise, please report the script. Every answer's
+    /// certificate is checked independently before it is printed.
+    ///
+    /// Each command runs as soon as its closing bracket arrives, and each
+    /// response is printed and flushed at once, so a program can send one
+    /// command and read its answer before it sends the next.
+    ///
+    /// A mistake or a limit in a command stops the script. The answers before
+    /// it are printed, then an error on standard error that marks the place,
+    /// counting lines from the start of the input, and the exit status is 1.
+    ///
+    /// With `--format json` or `--dense-out` the whole script is read first.
+    /// With `--format json` the answers are data, printed when it ends:
+    /// `output` holds the text
+    /// printed otherwise, and `checks` the answer of each `check-sat` before
+    /// any mistake, with the value of every constant for `sat`. Integers are
+    /// plain numbers, so those beyond 2^53 need a JSON reader that keeps them
+    /// exact. Values of declared types are numbered across all types: equal
+    /// numbers mean equal values.
     Smt {
-        /// SMT-LIB2 input file, or '-' for standard input.
-        #[arg(short, long, default_value = "-")]
-        input: PathBuf,
+        #[command(flatten)]
+        input: InputFile,
         /// Seconds from start after which reading and lowering stop and each
-        /// check, or its certificate check, answers `unknown`.
-        #[arg(long)]
+        /// check, or its certificate check, answers `unknown`. The run ends
+        /// within about a tenth of a second of the time, later only by the
+        /// time one very large command takes to read and lower.
+        #[arg(long, allow_negative_numbers = true)]
         timeout: Option<f64>,
         /// Print answers without checking their certificates, for timing the
         /// solver alone.
@@ -210,8 +379,8 @@ enum Command {
         race: bool,
         /// Threads a check may use; one by default. With two or more, a plan
         /// may race the congruence modes on inputs where that pays.
-        #[arg(long)]
-        threads: Option<NonZeroUsize>,
+        #[arg(long, allow_negative_numbers = true)]
+        threads: Option<i128>,
         /// Whether each check's search settings come from the class of its
         /// assertions, and lowering shares identical integer `ite` terms and
         /// folds constant comparisons; on by default. `off` runs every check
@@ -221,12 +390,70 @@ enum Command {
         plan: Option<SmtPlanMode>,
         /// Write each check's dense certificate, format `smt-check.le.v1`,
         /// to `DIR/check-N.dense`, numbering checks from zero; `DIR` must
-        /// already exist. Encoding each into a reused memory buffer is timed
+        /// already exist. A model with a value beyond 64 bits has no dense
+        /// form and no file: the script runs on, the other checks are
+        /// written, and the command then stops with an error. Encoding each into a reused memory buffer is timed
         /// as `emit_ns` on the `--check-time` line, and the files are written
-        /// after that clock stops.
+        /// after that clock stops. The whole script is read before the first
+        /// check, because each certificate names it by a hash of all of it.
         #[arg(long, value_name = "DIR")]
         dense_out: Option<PathBuf>,
+        /// How to print the answers on standard output.
+        #[arg(long, value_enum, default_value_t)]
+        format: AnswerFormat,
+        /// How to print an error. It comes last on standard error.
+        #[arg(long, value_enum, default_value_t)]
+        error_format: ErrorFormat,
     },
+}
+
+/// The input of a command that takes it as `FILE` or as `--input FILE`.
+#[derive(Debug, clap::Args)]
+struct InputFile {
+    /// Input file, or '-' for standard input.
+    #[arg(short, long, default_value = "-")]
+    input: PathBuf,
+    /// Input file; the same as `--input FILE`.
+    #[arg(value_name = "FILE", conflicts_with = "input")]
+    file: Option<PathBuf>,
+}
+
+impl InputFile {
+    fn path(&self) -> &Path {
+        self.file.as_ref().unwrap_or(&self.input)
+    }
+}
+
+#[derive(Debug, clap::Args)]
+struct RuleOptions {
+    #[command(flatten)]
+    input: InputFile,
+    /// Return the certificate that names a rule for each derived fact.
+    #[arg(long)]
+    support: bool,
+    /// How to print an error.
+    #[arg(long, value_enum, default_value_t)]
+    error_format: ErrorFormat,
+}
+
+/// Values of `--error-format`.
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+enum ErrorFormat {
+    /// For reading: the place, what was found and a way forward.
+    #[default]
+    Text,
+    /// For a program: one line of JSON with the same data.
+    Json,
+}
+
+/// Values of `ergodis smt --format`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+enum AnswerFormat {
+    /// The responses SMT-LIB 2 defines.
+    #[default]
+    Text,
+    /// One JSON document, once the script has been read.
+    Json,
 }
 
 /// Values of `ergodis smt --plan`.
@@ -253,8 +480,39 @@ struct HallInput {
     edges: Vec<[u32; 2]>,
 }
 
+/// The most vertices `hall` takes on each side of the graph.
+const MAX_HALL_VERTICES: u32 = 1 << 24;
+/// The most bytes of the dense adjacency matrix, one bit for each pair of
+/// vertices, that `hall` allocates.
+const MAX_HALL_MATRIX_BYTES: u64 = 1 << 30;
+
 impl HallInput {
+    /// Refuse a graph whose storage would pass the stated limits, before its
+    /// adjacency matrix is allocated.
+    fn check_size(&self) -> Result<()> {
+        for (name, count) in [
+            ("left_count", self.left_count),
+            ("right_count", self.right_count),
+        ] {
+            if count > MAX_HALL_VERTICES {
+                bail!("{name} is {count}, but hall takes at most {MAX_HALL_VERTICES} vertices on each side");
+            }
+        }
+        let words_per_row = u64::from(self.right_count).div_ceil(64);
+        let bytes = u64::from(self.left_count) * words_per_row * 8;
+        if bytes > MAX_HALL_MATRIX_BYTES {
+            bail!(
+                "a graph of {} by {} vertices needs {bytes} bytes for its adjacency matrix, \
+                 but hall allocates at most {MAX_HALL_MATRIX_BYTES}",
+                self.left_count,
+                self.right_count
+            );
+        }
+        Ok(())
+    }
+
     fn into_graph(self) -> Result<DenseHallGraph> {
+        self.check_size()?;
         DenseHallGraph::new(
             self.left_count,
             self.right_count,
@@ -569,40 +827,6 @@ struct TransferTowerOutput {
     target_candidates_examined: u64,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ScheduleInput {
-    capacities: Vec<u32>,
-    families: Vec<Vec<Vec<u32>>>,
-    #[serde(default)]
-    positive_grading: Option<Vec<u32>>,
-}
-
-#[derive(Debug, Serialize)]
-struct ScheduleChoiceOutput {
-    demand: u32,
-    loads: Vec<u32>,
-}
-
-/// The limit that stopped a schedule search, named by its flag.
-#[derive(Debug, Serialize)]
-struct ScheduleRefusal {
-    refused: &'static str,
-    limit: u64,
-}
-
-#[derive(Debug, Serialize)]
-struct ScheduleOutput {
-    repaired_count: usize,
-    complete: bool,
-    assignment: Vec<ScheduleChoiceOutput>,
-    unmatched_demands: Vec<u32>,
-    total_loads: Vec<u64>,
-    backend: &'static str,
-    transitions_examined: u64,
-    peak_pareto_states: u32,
-}
-
 fn read_input_bytes(path: &Path) -> Result<Vec<u8>> {
     if path == Path::new("-") {
         let mut bytes = Vec::new();
@@ -620,35 +844,32 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
     serde_json::from_slice(&bytes).context("invalid JSON input")
 }
 
-fn rules_cert(path: &Path, support: bool) -> Result<Value> {
-    let raw = read_input_bytes(path)?;
-    let source = ergodis_contract::rule_contract::decode_program(&raw)
-        .map_err(|err| anyhow::anyhow!("invalid finite weighted-rule program: {err:?}"))?;
-    let plan = ergodis_rules::WeightedRulePlan::new(source)
-        .map_err(|err| anyhow::anyhow!("failed to compile weighted-rule plan: {err:?}"))?;
-    let mut workspace = plan.workspace();
-    let certificate = plan
-        .certificate(&mut workspace)
-        .map_err(|err| anyhow::anyhow!("failed to evaluate weighted-rule certificate: {err:?}"))?;
-    plan.verify(&certificate)
-        .map_err(|err| anyhow::anyhow!("certificate verification failed: {err:?}"))?;
-    if support {
-        let support_cert = plan
-            .support_certificate(&workspace)
-            .map_err(|err| anyhow::anyhow!("failed to build support certificate: {err:?}"))?;
-        plan.verify_support(&support_cert)
-            .map_err(|err| anyhow::anyhow!("support certificate verification failed: {err:?}"))?;
-        serde_json::to_value(&support_cert).context("failed to serialize support certificate")
-    } else {
-        serde_json::to_value(&certificate).context("failed to serialize certificate")
-    }
+fn write_json<T: Serialize>(value: &T) -> Result<()> {
+    write_document(|out| serde_json::to_writer_pretty(out, value))
 }
 
-fn write_json<T: Serialize>(value: &T) -> Result<()> {
-    serde_json::to_writer_pretty(io::stdout().lock(), value)
-        .context("failed to write JSON output")?;
-    println!();
-    Ok(())
+/// [`write_json`] on one line.
+fn write_json_line<T: Serialize>(value: &T) -> Result<()> {
+    write_document(|out| serde_json::to_writer(out, value))
+}
+
+/// Write one document and a newline to standard output, all of it before this
+/// returns, so that a failed write is an error here.
+fn write_document(
+    document: impl FnOnce(&mut io::StdoutLock<'_>) -> serde_json::Result<()>,
+) -> Result<()> {
+    let mut out = io::stdout().lock();
+    document(&mut out)
+        .map_err(io::Error::from)
+        .and_then(|()| writeln!(out))
+        .and_then(|()| out.flush())
+        .context("failed to write JSON output")
+}
+
+/// Print a line on standard error. When even that cannot be written there is no
+/// place left to say so; the exit status still tells.
+fn complain(line: &str) {
+    let _ = writeln!(io::stderr(), "{line}");
 }
 
 fn label_costs(entries: &[Option<CoefficientWitness>]) -> Vec<LabelCostOutput> {
@@ -1033,89 +1254,12 @@ fn transfer_tower(input: TransferTowerInput, parallel: bool) -> Result<TransferT
     })
 }
 
-fn schedule(
-    input: ScheduleInput,
-    parallel: bool,
-    limits: ScheduleLimits,
-) -> Result<Result<ScheduleOutput, ScheduleRefusal>> {
-    let problem = match input.positive_grading {
-        Some(weights) => WeightedRepairProblem::from_families_with_positive_grading(
-            &input.capacities,
-            &input.families,
-            &weights,
-        ),
-        None => WeightedRepairProblem::from_families(&input.capacities, &input.families),
-    }
-    .context("failed to compile repair scheduler")?;
-    let backend = match problem.recommended_backend() {
-        WeightedSchedulerBackend::SparsePareto => "sparse-pareto",
-        WeightedSchedulerBackend::DenseLattice => "dense-lattice",
-    };
-    let mut workspace = WeightedRepairWorkspace::new();
-    let answer = if parallel {
-        #[cfg(feature = "parallel")]
-        {
-            problem.solve_adaptive_parallel_limited_with_workspace(&mut workspace, limits)
-        }
-        #[cfg(not(feature = "parallel"))]
-        {
-            bail!("parallel execution requires building ergodis with --features parallel")
-        }
-    } else {
-        problem.solve_adaptive_limited_with_workspace(&mut workspace, limits)
-    };
-    let refusal = |refused, limit| Ok(Err(ScheduleRefusal { refused, limit }));
-    let answer = match answer {
-        Err(SchedulerError::Refused(Refusal::Capacity {
-            resource: Resource::Work,
-            limit,
-        })) => return refusal("max-transitions", limit),
-        Err(SchedulerError::Refused(Refusal::Capacity {
-            resource: Resource::WallTime,
-            limit,
-        })) => return refusal("timeout", limit),
-        answer => answer.context("failed to solve repair scheduler")?,
-    };
-    Ok(Ok(ScheduleOutput {
-        repaired_count: answer.repaired_count(),
-        complete: answer.complete(),
-        assignment: answer
-            .assignment
-            .iter()
-            .map(|choice| ScheduleChoiceOutput {
-                demand: choice.demand,
-                loads: choice.loads.to_vec(),
-            })
-            .collect(),
-        unmatched_demands: answer.unmatched_demands.to_vec(),
-        total_loads: answer.total_loads.to_vec(),
-        backend,
-        transitions_examined: answer.transitions_examined,
-        peak_pareto_states: answer.peak_pareto_states,
-    }))
-}
-
 fn application_schedule_output(problem: WeightedRepairProblem) -> Result<Value> {
-    let backend = match problem.recommended_backend() {
-        WeightedSchedulerBackend::SparsePareto => "sparse-pareto",
-        WeightedSchedulerBackend::DenseLattice => "dense-lattice",
-    };
     let answer = problem
         .solve_adaptive()
         .context("failed to solve application scheduler")?;
-    Ok(json!({
-        "repaired_count": answer.repaired_count(),
-        "complete": answer.complete(),
-        "assignment": answer.assignment.iter().map(|choice| json!({
-            "demand": choice.demand,
-            "loads": choice.loads,
-        })).collect::<Vec<_>>(),
-        "unmatched_demands": answer.unmatched_demands,
-        "total_loads": answer.total_loads,
-        "backend": backend,
-        "transitions_examined": answer.transitions_examined,
-        "peak_pareto_states": answer.peak_pareto_states,
-    }))
+    serde_json::to_value(ScheduleOutput::new(&problem, &answer))
+        .context("failed to serialize application schedule")
 }
 
 fn node_span_output<F: FiniteField>(
@@ -1497,6 +1641,158 @@ fn hall(input: HallInput, certificate: Option<&Path>) -> Result<HallOutput> {
     })
 }
 
+/// Print an answer, or report why there is none and exit with status 1.
+fn answer_or_report<T: Serialize>(
+    answer: Result<T, Report>,
+    input: &[u8],
+    format: ErrorFormat,
+) -> Result<()> {
+    match answer {
+        Ok(answer) => write_or_report(&answer, format),
+        Err(report) => stop(report, input, format),
+    }
+}
+
+/// Print an answer, or report that it could not be written and exit with
+/// status 1.
+fn write_or_report<T: Serialize>(answer: &T, format: ErrorFormat) -> Result<()> {
+    match write_json(answer) {
+        Ok(()) => Ok(()),
+        Err(error) => stop(unwritten(&error), &[], format),
+    }
+}
+
+fn answer_rules(
+    solve: fn(&[u8], bool) -> Result<RuleAnswer, RuleRefusal>,
+    options: RuleOptions,
+) -> Result<()> {
+    let format = options.error_format;
+    let document = match read_reported(options.input.path()) {
+        Ok(document) => document,
+        Err(report) => return stop(report, &[], format),
+    };
+    match solve(&document, options.support) {
+        Ok(answer) => write_or_report(&answer, format),
+        Err(refusal) => stop(refusal.report, refusal.source.as_bytes(), format),
+    }
+}
+
+/// Report why there is no answer on standard error and exit with status 1.
+fn stop(report: Report, input: &[u8], format: ErrorFormat) -> Result<()> {
+    let input = String::from_utf8_lossy(input);
+    let text = match format {
+        ErrorFormat::Json => escaped(&serde_json::to_string(&report.document(Some(&input)))?),
+        ErrorFormat::Text => {
+            let plain = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
+            let color = !plain && io::stderr().is_terminal();
+            report.spelled(flag).text(Some(&input), color)
+        }
+    };
+    complain(&text);
+    std::process::exit(1)
+}
+
+/// The command's spelling of a solver option.
+fn flag(option: &str) -> String {
+    match option {
+        "check" => "--no-check".to_owned(),
+        option => format!("--{}", option.replace('_', "-")),
+    }
+}
+
+/// Read the input of a command that reports its errors.
+fn read_reported(path: &Path) -> Result<Vec<u8>, Report> {
+    read_input_bytes(path).map_err(|error| unreadable(&error))
+}
+
+/// The report of an input that cannot be read.
+fn unreadable(error: &anyhow::Error) -> Report {
+    Diagnostic::new(Kind::Input, "unreadable-input", format!("{error:#}")).into()
+}
+
+/// Refuse an option outside its range; `shown` is the value as given.
+fn at_least(option: &'static str, valid: bool, shown: &str, least: &str) -> Result<(), Report> {
+    if valid {
+        return Ok(());
+    }
+    let message = format!("{{option}} is {shown}, but it must be {least}");
+    let diagnostic = Diagnostic::new(Kind::Input, "option-range", message);
+    Err(diagnostic.option(option).into())
+}
+
+/// Most worker threads `assign` starts.
+const MAX_THREADS: u64 = 1024;
+
+/// The `--timeout` of a command that reports its errors.
+fn reported_timeout(timeout: Option<f64>) -> Result<Option<std::time::Duration>, Report> {
+    let seconds = timeout.unwrap_or_default();
+    let least = match seconds.is_finite() {
+        true => "0 or more seconds",
+        false => "a finite number of seconds",
+    };
+    let valid = seconds >= 0.0 && seconds.is_finite();
+    at_least("timeout", valid, &seconds.to_string(), least)?;
+    // A time too long to count sets no limit.
+    Ok(timeout.and_then(|seconds| std::time::Duration::try_from_secs_f64(seconds).ok()))
+}
+
+/// The time limit of `smt`, once `--threads` is also found in range.
+fn smt_timeout(
+    threads: Option<i128>,
+    race: bool,
+    timeout: Option<f64>,
+) -> Result<Option<std::time::Duration>, Report> {
+    let count = threads.unwrap_or(2);
+    at_least("threads", count > 0, &count.to_string(), "1 or more")?;
+    let least = "2 or more with --race";
+    at_least("threads", !race || count > 1, &count.to_string(), least)?;
+    reported_timeout(timeout)
+}
+
+/// The report of an answer that cannot be written, or of a `--dense-out`
+/// directory or file that cannot be used.
+fn unwritten(error: &anyhow::Error) -> Report {
+    Diagnostic::new(Kind::Input, "unwritable-output", format!("{error:#}")).into()
+}
+
+fn assign_limits(
+    threads: i128,
+    max_work: Option<i128>,
+    timeout: Option<f64>,
+) -> Result<(NonZeroUsize, ScheduleLimits), Report> {
+    at_least("threads", threads > 0, &threads.to_string(), "1 or more")?;
+    let threads_error = |kind, code, message: String| {
+        Diagnostic::new(
+            kind,
+            code,
+            format!("{{option}} is {threads}, but {message}"),
+        )
+        .option("threads")
+    };
+    if threads > 1 && !cfg!(feature = "parallel") {
+        let message = "this build of ergodis has one thread".to_owned();
+        let diagnostic = threads_error(Kind::Unsupported, "one-thread", message);
+        let help = "build it with the Cargo feature `parallel` for more";
+        return Err(diagnostic.help(help).into());
+    }
+    if threads > MAX_THREADS.into() {
+        let message = format!("assign uses at most {MAX_THREADS}");
+        let diagnostic = threads_error(Kind::Limit, "threads", message);
+        return Err(Report::limit(
+            diagnostic,
+            Some(LimitValue::Count(MAX_THREADS)),
+        ));
+    }
+    let most = max_work.unwrap_or(u64::MAX.into());
+    at_least("max_work", most >= 0, &most.to_string(), "0 or more")?;
+    let limits = ScheduleLimits {
+        max_work: u64::try_from(most).unwrap_or(u64::MAX),
+        timeout: reported_timeout(timeout)?,
+    };
+    let threads = NonZeroUsize::new(threads as usize).unwrap_or(NonZeroUsize::MIN);
+    Ok((threads, limits))
+}
+
 fn verify_hall(input: HallInput, certificate: &Path) -> Result<Value> {
     let graph = input.into_graph()?;
     let file = File::open(certificate)
@@ -1507,11 +1803,12 @@ fn verify_hall(input: HallInput, certificate: &Path) -> Result<Value> {
 }
 
 fn main() -> Result<()> {
-    match Cli::parse().command {
-        Command::BenchKernels(args) => {
-            bench_kernels::run(args);
-            Ok(())
-        }
+    let cli = Cli::parse();
+    if let Some(descriptor) = cli.parent_pipe {
+        parent_pipe::watch(descriptor)?;
+    }
+    match cli.command {
+        Command::BenchKernels(args) => bench_kernels::run(args),
         Command::BinaryLinearDistance(args) => binary_linear_distance::run(args),
         Command::CssDistance(args) => css_distance_native::run(args),
         #[cfg(feature = "parallel")]
@@ -1547,19 +1844,57 @@ fn main() -> Result<()> {
                 transfer_tower(input, parallel)
             })?)
         }
+        Command::Assign {
+            input,
+            threads,
+            max_work,
+            timeout,
+            error_format,
+        } => {
+            let prepared = assign_limits(threads.unwrap_or(1), max_work, timeout)
+                .and_then(|options| Ok((options, read_reported(input.path())?)));
+            let ((threads, limits), document) = match prepared {
+                Ok(prepared) => prepared,
+                Err(report) => return answer_or_report::<()>(Err(report), &[], error_format),
+            };
+            let parallel = threads.get() > 1;
+            let answer = run_with_threads(parallel, Some(threads), || {
+                Ok(assign_or_best(&document, parallel, limits))
+            });
+            // Only starting the threads can fail here.
+            let answer = answer.unwrap_or_else(|_| {
+                let message = format!("the system did not start {threads} threads");
+                let diagnostic = Diagnostic::new(Kind::Fault, "threads-unavailable", message);
+                Err(Report::from(diagnostic).into())
+            });
+            match answer {
+                Ok(answer) => write_or_report(&answer, error_format),
+                Err(AssignStop { mut report, best }) => {
+                    // A plan that is lost is reported after the limit.
+                    if let Some(Err(error)) = best.map(|best| write_json(&best)) {
+                        report.diagnostics.extend(unwritten(&error).diagnostics);
+                    }
+                    stop(report, &document, error_format)
+                }
+            }
+        }
         Command::Schedule {
             input,
             parallel,
             threads,
-            max_transitions,
+            max_work,
             timeout,
         } => {
+            let timeout = match reported_timeout(timeout) {
+                Ok(timeout) => timeout,
+                Err(report) => return stop(report, &[], ErrorFormat::Text),
+            };
             let limits = ScheduleLimits {
-                max_transitions: max_transitions.unwrap_or(u64::MAX),
-                timeout: timeout_seconds(timeout)?,
+                max_work: max_work.unwrap_or(u64::MAX),
+                timeout,
             };
             let input = read_json(&input)?;
-            match run_with_threads(parallel, threads, || schedule(input, parallel, limits))? {
+            match run_with_threads(parallel, threads, || schedule(&input, parallel, limits))? {
                 Ok(output) => write_json(&output),
                 Err(refusal) => {
                     write_json(&refusal)?;
@@ -1570,6 +1905,14 @@ fn main() -> Result<()> {
                 }
             }
         }
+        Command::Select {
+            input,
+            no_check,
+            error_format,
+        } => match read_reported(input.path()) {
+            Ok(document) => answer_or_report(select(&document, !no_check), &document, error_format),
+            Err(report) => answer_or_report::<()>(Err(report), &[], error_format),
+        },
         Command::DemoApp { input } => {
             let input = read_json(&input)?;
             write_json(&application(input)?)
@@ -1582,7 +1925,12 @@ fn main() -> Result<()> {
             let input = read_json(&input)?;
             write_json(&verify_hall(input, &certificate)?)
         }
-        Command::RulesCert { input, support } => write_json(&rules_cert(&input, support)?),
+        Command::Reachable(options) => answer_rules(reachable, options),
+        Command::LeastCosts(options) => answer_rules(least_costs, options),
+        Command::RulesCert { input, support } => {
+            let program = read_input_bytes(&input)?;
+            write_json(&ergodis_rules::certify::certify_json(&program, support)?)
+        }
         Command::Smt {
             input,
             timeout,
@@ -1595,31 +1943,70 @@ fn main() -> Result<()> {
             threads,
             plan,
             dense_out,
+            format,
+            error_format,
         } => {
-            let script = read_text(&input)?;
-            // The script is hashed only for dense output.
-            let dense_out = match dense_out {
-                Some(dir) => {
-                    if !dir.is_dir() {
-                        anyhow::bail!("--dense-out {} is not an existing directory", dir.display());
-                    }
-                    let source = ergodis::smt_dense::SmtScriptSource::new(script.as_bytes());
-                    Some((dir, source))
-                }
-                None => None,
+            let limit = match smt_timeout(threads, race, timeout) {
+                Ok(limit) => limit,
+                Err(report) => return stop(report, &[], error_format),
             };
-            let (mut dense, mut emit_ns, mut dense_error) = (Vec::new(), 0u64, None);
-            let timeout = timeout_seconds(timeout)?;
+            // The JSON document is printed once, when the script ends, and
+            // each dense certificate names the script by a hash of all of it,
+            // so both read the whole script first. Otherwise each command
+            // runs as soon as it has arrived.
+            let json = format == AnswerFormat::Json;
+            let arrival = smt_input::Arrival::open(input.path(), json || dense_out.is_some());
+            let mut arrival = match arrival {
+                Ok(arrival) => arrival,
+                Err(error) => return stop(unreadable(&error), &[], error_format),
+            };
+            let script = match (json, &mut arrival) {
+                (true, smt_input::Arrival::Whole(script)) => script.take().unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let script = match String::from_utf8(script) {
+                Ok(script) => script,
+                Err(error) => {
+                    let (script, at) = (error.as_bytes(), error.utf8_error().valid_up_to());
+                    let mistake = Diagnostic::not_utf8("not-text", "script", script, at);
+                    return stop(mistake.into(), script, error_format);
+                }
+            };
+            let mut tally = SmtTally {
+                checks: json.then(Vec::new),
+                work,
+                ..SmtTally::default()
+            };
+            // The script is hashed only for dense output.
+            if let Some(dir) = dense_out {
+                if !dir.is_dir() {
+                    let why = "is not an existing directory";
+                    let error = anyhow::anyhow!("--dense-out {} {why}", dir.display());
+                    let mut lost = None;
+                    if let Some(checks) = tally.checks {
+                        let output = String::new();
+                        let empty = SmtResult::<JsonInteger> { output, checks };
+                        lost = write_json(&empty).err();
+                    }
+                    let mut report = unwritten(&error);
+                    let lost = lost.iter().flat_map(|error| unwritten(error).diagnostics);
+                    report.diagnostics.extend(lost);
+                    return stop(report, &[], error_format);
+                }
+                let whole = match &arrival {
+                    smt_input::Arrival::Whole(Some(text)) if !json => text.as_slice(),
+                    _ => script.as_bytes(),
+                };
+                let source = ergodis::smt_dense::SmtScriptSource::new(whole);
+                tally.dense = Some((dir, source));
+            }
             let mut options =
-                ergodis_ufidl::SmtOptions::new(ergodis_ufidl::SolveLimits::governed(timeout));
+                ergodis_ufidl::SmtOptions::new(ergodis_ufidl::SolveLimits::governed(limit));
             options.checking = !no_check;
             options.timing = check_time;
             options.search.seed = seed;
             options.race = race;
-            if race && threads.is_some_and(|t| t.get() < 2) {
-                anyhow::bail!("--race runs two threads, so it needs --threads 2 or more");
-            }
-            options.parallel = threads.is_some_and(|t| t.get() >= 2);
+            options.parallel = threads.is_some_and(|threads| threads > 1);
             let on = plan != Some(SmtPlanMode::Off);
             options.routing = on;
             options.simplify = on;
@@ -1628,85 +2015,284 @@ fn main() -> Result<()> {
                 None | Some(SmtCongruence::Complete) => ergodis_ufidl::CongruenceMode::Complete,
                 Some(SmtCongruence::Early) => ergodis_ufidl::CongruenceMode::Early,
             };
-            // The times of every check, and the race and work of the latest.
-            let mut total = ergodis_ufidl::SmtTimes::default();
-            let (mut last_race, mut last_work) = (None, None);
-            let result =
-                ergodis_ufidl::SmtSession::new(options).run_script_with(&script, &mut |check| {
-                    total.solve_ns += check.times.solve_ns;
-                    total.check_ns += check.times.check_ns;
-                    // The command line prints no race line for a rejected
-                    // answer, as it always has.
-                    last_race = check.race.filter(|_| check.answer.is_ok());
-                    if work {
-                        last_work = check
-                            .result
-                            .map(|res| (ergodis_ufidl::SmtWork::of(res), check.plan));
-                    }
-                    if let (Some((dir, source)), None) = (&dense_out, &dense_error) {
-                        let emitted = emit_dense(source, check, &mut dense);
-                        dense_error = emitted
-                            .and_then(|ns| {
-                                emit_ns += ns;
-                                let path = dir.join(format!("check-{}.dense", check.index));
-                                std::fs::write(&path, &dense)
-                                    .with_context(|| format!("Failed to write {}", path.display()))
-                            })
-                            .err();
-                    }
-                });
-            if let Some(e) = dense_error {
-                return Err(e);
+            let mut session = ergodis_ufidl::SmtSession::new(options);
+            let (result, unwritten_answers, output) = if json {
+                let result = session.run_script_with(&script, &mut |check| tally.record(check));
+                let checks = tally.checks.take().unwrap_or_default();
+                let lost = write_json(&SmtResult::new(&result, checks)).err();
+                let output = match &result {
+                    Ok(lines) => lines.iter().map(|line| format!("{line}\n")).collect(),
+                    Err(error) => error.report.output.clone(),
+                };
+                let result = result.map(|_| ());
+                (
+                    result.map_err(|e| stopped(e, script.as_bytes())),
+                    lost,
+                    output,
+                )
+            } else {
+                let deadline = options.limits.deadline;
+                let (result, lost, output) =
+                    stream_smt(&mut session, &mut arrival, deadline, &mut tally);
+                let lost =
+                    lost.map(|e| anyhow::Error::new(e).context("failed to write the answers"));
+                (result, lost, output)
+            };
+            if let Some(mut e) = tally.dense_error.take() {
+                // The answers the script gave stand; the command printed them
+                // as they were decided.
+                e.output = output;
+                return stop(e, &[], error_format);
             }
-            if check_time {
-                let emit = dense_out.map(|_| format!(" emit_ns={emit_ns}"));
-                eprintln!(
-                    "solve_ns={} check_ns={}{}",
-                    total.solve_ns,
-                    total.check_ns,
-                    emit.unwrap_or_default()
-                );
-                // The latest check's race alone; the line above is the
-                // session's total.
-                if let Some(r) = last_race {
-                    let [first, second] = r.arms;
-                    eprintln!(
-                        "race answered={:?} thread_ns={} first_decisions={} first_pivots={} \
-                         second_decisions={} second_pivots={}",
-                        r.answered,
-                        r.thread_ns,
-                        first.branches_explored,
-                        first.simplex_pivots,
-                        second.branches_explored,
-                        second.simplex_pivots
-                    );
+            // With a deadline the process ends next without dropping the
+            // session piece by piece, which would delay the exit past it;
+            // the system frees its memory at once. Without one it is dropped
+            // as usual.
+            if options.limits.deadline.is_some() {
+                std::mem::forget(session);
+            } else {
+                drop(session);
+            }
+            tally.report(check_time);
+            // Answers that could not be written are reported after the
+            // reason the script stopped, if it stopped.
+            let unwritten_answers = unwritten_answers.map(|error| unwritten(&error));
+            // A model --dense-out could not write comes after the script's
+            // own error, and a lost answer after both.
+            let wide_model = tally.wide_model.take();
+            match (result, wide_model, unwritten_answers) {
+                (Ok(()), None, None) => Ok(()),
+                (Ok(()), wide_model, unwritten_answers) => {
+                    let mut report = Report::default();
+                    report.diagnostics.extend(wide_model);
+                    report
+                        .diagnostics
+                        .extend(unwritten_answers.into_iter().flat_map(|r| r.diagnostics));
+                    report.output = output;
+                    stop(report, script.as_bytes(), error_format)
+                }
+                (
+                    Err(SmtStop {
+                        mut report,
+                        deadline,
+                        text,
+                    }),
+                    wide_model,
+                    unwritten_answers,
+                ) => {
+                    if deadline {
+                        report.value = timeout.map(LimitValue::seconds);
+                    }
+                    report.diagnostics.extend(wide_model);
+                    if let Some(also) = unwritten_answers {
+                        report.diagnostics.extend(also.diagnostics);
+                    }
+                    stop(report, &text, error_format)
                 }
             }
-            if let Some((w, plan)) = last_work {
-                eprintln!(
-                    "decisions={} pivots={} congruence_steps={} lemmas={} learned_clauses={} \
-                     fingerprint={:016x} plan={} signature={:04x} route={}",
-                    w.stats.branches_explored,
-                    w.stats.simplex_pivots,
-                    w.stats.congruence_steps,
-                    w.lemmas,
-                    w.learned_clauses,
-                    w.fingerprint,
-                    if plan.applied { plan.class } else { "off" },
-                    plan.signature,
-                    plan.outcome
-                );
-            }
-            let (lines, refusal) = match result {
-                Ok(lines) => (lines, None),
-                Err(mut e) => (std::mem::take(&mut e.output), Some(e)),
-            };
-            for line in lines {
-                println!("{line}");
-            }
-            refusal.map_or(Ok(()), |e| Err(anyhow::anyhow!("{e}")))
         }
     }
+}
+
+/// How an `smt` script stopped.
+struct SmtStop {
+    report: Report,
+    /// Whether its time ran out.
+    deadline: bool,
+    /// Its text up to there, for showing places.
+    text: Vec<u8>,
+}
+
+/// How `error` stopped the script `text`. The text kept for showing its
+/// places ends where the error's excerpt does, so it is the same whether the
+/// script came from a file or a pipe.
+fn stopped(error: ergodis_ufidl::SmtError, text: &[u8]) -> SmtStop {
+    let deadline = error.reason == ergodis_ufidl::Refusal::Deadline;
+    let text = error.excerpt(text).to_vec();
+    SmtStop {
+        report: error.report,
+        deadline,
+        text,
+    }
+}
+
+/// Run the script that `arrival` brings, one command at a time as it
+/// arrives, printing each response at once. Returns how the script ended,
+/// the error of an answer that could not be written, and the responses
+/// printed. The run stops at the first error in writing, since no one reads
+/// the answers after it.
+fn stream_smt(
+    session: &mut ergodis_ufidl::SmtSession,
+    arrival: &mut smt_input::Arrival,
+    deadline: Option<std::time::Instant>,
+    tally: &mut SmtTally,
+) -> (Result<(), SmtStop>, Option<io::Error>, String) {
+    use ergodis_ufidl::SmtFlow;
+    let mut stream = session.stream();
+    let mut out = io::stdout().lock();
+    // The first failure to write a response; none is written after it.
+    let failed_write = std::cell::RefCell::new(None);
+    // Each response is flushed as soon as it is made, so a reader of a pipe
+    // or a file has it before the next command runs.
+    // A failure stops the script after the command that printed.
+    let mut print = |line: &str| {
+        let mut failed_write = failed_write.borrow_mut();
+        if failed_write.is_none() {
+            *failed_write = writeln!(out, "{line}").and_then(|()| out.flush()).err();
+        }
+        failed_write.is_none()
+    };
+    let mut record = |check: &ergodis_ufidl::SmtCheck<'_>| tally.record(check);
+    let result = loop {
+        let flow = match arrival.next(deadline) {
+            Ok(smt_input::Part::Text(part)) => stream.give(&part, &mut print, &mut record),
+            Ok(smt_input::Part::Last(last)) => stream.end(last, &mut print, &mut record),
+            Ok(smt_input::Part::End) => stream.end(Vec::new(), &mut print, &mut record),
+            Ok(smt_input::Part::Late) => Err(stream.time_out()),
+            Err(error) => {
+                let text = stream.text().to_vec();
+                let (report, deadline) = (unreadable(&error), false);
+                break Err(SmtStop {
+                    report,
+                    deadline,
+                    text,
+                });
+            }
+        };
+        match flow {
+            Ok(SmtFlow::More) => {}
+            Ok(SmtFlow::Exited | SmtFlow::Stopped) => break Ok(()),
+            Err(e) => break Err(stopped(e, stream.text())),
+        }
+    };
+    let output = stream.output().to_owned();
+    (result, failed_write.into_inner(), output)
+}
+
+/// What the checks of an `smt` run did, for the lines and files that follow
+/// the answers.
+#[derive(Default)]
+struct SmtTally {
+    /// The answers as data, gathered only for a JSON document.
+    checks: Option<Vec<ergodis_ufidl::SmtOutcome<JsonInteger>>>,
+    /// The times of every check.
+    total: ergodis_ufidl::SmtTimes,
+    /// The race of the latest check, unless its answer was rejected.
+    last_race: Option<ergodis_ufidl::RaceReport>,
+    /// Whether to keep the latest check's work, and that work.
+    work: bool,
+    last_work: Option<(ergodis_ufidl::SmtWork, ergodis_ufidl::SmtPlan)>,
+    /// Where dense certificates go, and the script they name.
+    dense: Option<(PathBuf, ergodis::smt_dense::SmtScriptSource)>,
+    buffer: Vec<u8>,
+    emit_ns: u64,
+    /// The first failure to encode or write a certificate; no more are
+    /// written after it.
+    dense_error: Option<Report>,
+    /// The first model with no dense form; later checks are written.
+    wide_model: Option<Diagnostic>,
+}
+
+impl SmtTally {
+    fn record(&mut self, check: &ergodis_ufidl::SmtCheck<'_>) {
+        self.total.solve_ns += check.times.solve_ns;
+        self.total.check_ns += check.times.check_ns;
+        // The command line prints no race line for a rejected answer, as it
+        // always has.
+        self.last_race = check.race.filter(|_| check.answer.is_ok());
+        if self.work {
+            self.last_work = check
+                .result
+                .map(|res| (ergodis_ufidl::SmtWork::of(res), check.plan));
+        }
+        if let Some(checks) = &mut self.checks {
+            checks.extend(check.outcome(json_integer));
+        }
+        if let (Some((dir, source)), None) = (&self.dense, &self.dense_error) {
+            if let Some(wide) = wide_dense_model(check) {
+                self.wide_model.get_or_insert(wide);
+                return;
+            }
+            let emitted = emit_dense(source, check, &mut self.buffer);
+            self.dense_error = emitted
+                // Encoding touches only memory.
+                .map_err(|error| Report::fault(format!("{error:#}")))
+                .and_then(|ns| {
+                    self.emit_ns += ns;
+                    let path = dir.join(format!("check-{}.dense", check.index));
+                    std::fs::write(&path, &self.buffer)
+                        .with_context(|| format!("Failed to write {}", path.display()))
+                        .map_err(|error| unwritten(&error))
+                })
+                .err();
+        }
+    }
+
+    /// Print the `--check-time` lines and the latest check's work on
+    /// standard error.
+    fn report(&self, check_time: bool) {
+        if check_time {
+            let emit = self
+                .dense
+                .as_ref()
+                .map(|_| format!(" emit_ns={}", self.emit_ns));
+            complain(&format!(
+                "solve_ns={} check_ns={}{}",
+                self.total.solve_ns,
+                self.total.check_ns,
+                emit.unwrap_or_default()
+            ));
+            // The latest check's race alone; the line above is the
+            // session's total.
+            if let Some(r) = self.last_race {
+                let [first, second] = r.arms;
+                complain(&format!(
+                    "race answered={:?} thread_ns={} first_decisions={} first_pivots={} \
+                     second_decisions={} second_pivots={}",
+                    r.answered,
+                    r.thread_ns,
+                    first.branches_explored,
+                    first.simplex_pivots,
+                    second.branches_explored,
+                    second.simplex_pivots
+                ));
+            }
+        }
+        if let Some((w, plan)) = self.last_work {
+            complain(&format!(
+                "decisions={} pivots={} congruence_steps={} lemmas={} learned_clauses={} \
+                 fingerprint={:016x} plan={} signature={:04x} route={}",
+                w.stats.branches_explored,
+                w.stats.simplex_pivots,
+                w.stats.congruence_steps,
+                w.lemmas,
+                w.learned_clauses,
+                w.fingerprint,
+                if plan.applied { plan.class } else { "off" },
+                plan.signature,
+                plan.outcome
+            ));
+        }
+    }
+}
+
+/// The report of a check whose model has a value beyond 64 bits, which the
+/// dense model record cannot hold.
+fn wide_dense_model(check: &ergodis_ufidl::SmtCheck<'_>) -> Option<Diagnostic> {
+    let Some(ergodis_ufidl::CheckResult::Invalid { model, .. }) = check.result else {
+        return None;
+    };
+    if model.wide.is_empty() || check.answer.is_err() {
+        return None;
+    }
+    // Only the command has the option, so the message names it as written.
+    let message = format!(
+        "--dense-out cannot write the model of check {}, which has an integer beyond 64 bits",
+        check.index
+    );
+    let diagnostic = Diagnostic::new(Kind::Unsupported, "dense-wide-model", message)
+        .help("leave out --dense-out, or keep the integers of a satisfiable check within 64 bits");
+    Some(diagnostic)
 }
 
 /// Encode one check's dense certificate into `buffer`, sized beforehand,
@@ -1728,24 +2314,12 @@ fn emit_dense(
     Ok(u64::try_from(done.stopped.as_nanos()).unwrap_or(u64::MAX))
 }
 
-/// Parse a `--timeout` value given in seconds.
-fn timeout_seconds(seconds: Option<f64>) -> Result<Option<std::time::Duration>> {
-    seconds
-        .map(std::time::Duration::try_from_secs_f64)
-        .transpose()
-        .context("--timeout must be a non-negative number of seconds")
-}
+/// An integer of any size, written as a JSON number.
+type JsonInteger = Box<serde_json::value::RawValue>;
 
-fn read_text(path: &Path) -> Result<String> {
-    if path == Path::new("-") {
-        let mut buf = String::new();
-        io::stdin()
-            .read_to_string(&mut buf)
-            .context("Failed to read stdin")?;
-        Ok(buf)
-    } else {
-        std::fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))
-    }
+fn json_integer(integer: &num_bigint::BigInt) -> JsonInteger {
+    let digits = integer.to_string();
+    serde_json::value::RawValue::from_string(digits).expect("decimal digits are a JSON number")
 }
 
 #[cfg(test)]

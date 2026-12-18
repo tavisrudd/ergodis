@@ -1,0 +1,24 @@
+{
+  "name": "ergodis",
+  "description": "Exact solver: assign jobs to limited resources, select within a budget, check SMT-LIB scripts and derive facts from rules, in Node and the browser",
+  "license": "AGPL-3.0-only",
+  "author": "Tavis Rudd <tavis@damnsimple.com>",
+  "homepage": "https://tavisrudd.github.io/ergodis/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tavisrudd/ergodis.git",
+    "directory": "wasm/npm"
+  },
+  "bugs": "https://github.com/tavisrudd/ergodis/issues",
+  "keywords": ["solver", "optimization", "assignment", "scheduling", "knapsack", "smt", "datalog", "certificates", "wasm"],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./worker": { "types": "./worker.d.ts", "default": "./worker.js" },
+    "./package.json": "./package.json"
+  },
+  "engines": { "node": "^20.19.0 || >=22.12.0" }
+}

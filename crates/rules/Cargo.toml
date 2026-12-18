@@ -1,12 +1,14 @@
 [package]
 autotests = false
 name = "ergodis-rules"
-version = "0.1.0"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
 edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
 license = "AGPL-3.0-only"
-description = "Finite weighted-rule evaluation and certificate production"
+description = "Finite weighted and Boolean rule evaluation with certificates"
 
 [lib]
 crate-type = ["rlib"]
@@ -19,8 +21,8 @@ instrument = []
 parallel = []
 
 [dependencies]
-ergodis-contract = { path = "../contract" }
-ergodis-verify = { path = "../verify" }
+ergodis-contract = { workspace = true }
+ergodis-verify = { workspace = true }
 serde_json = "1"
 
 # The workspace reserves its large tables as anonymous `MAP_NORESERVE` mappings

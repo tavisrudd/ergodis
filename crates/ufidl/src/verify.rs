@@ -12,7 +12,9 @@ use crate::contract::{
     RefinementVc, SplitKind, TermDef, TheoryLemma, UfidlError, UnsatProof,
 };
 use crate::rat::ExactRat;
+use num_bigint::BigInt;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::time::Instant;
 
 mod rup;
@@ -67,7 +69,7 @@ pub fn verify_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), U
 }
 
 /// [`verify_model`] for a validated `vc`, whose limits keep the exact
-/// evaluation in range.
+/// evaluation in range. A model with wide values is evaluated in `BigInt`.
 pub(crate) fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result<(), UfidlError> {
     if model.values.len() != vc.terms.len() {
         return Err(UfidlError(format!(
@@ -82,17 +84,71 @@ pub(crate) fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result
             model.values[0]
         )));
     }
+    if model.wide.is_empty() {
+        return check_values(vc, &model.values);
+    }
+    let mut values: Vec<BigInt> = model.values.iter().map(|&v| BigInt::from(v)).collect();
+    let mut previous = 0;
+    for (term, value) in &model.wide {
+        let slot = *term as usize;
+        if *term <= previous || slot >= values.len() {
+            return Err(UfidlError(format!(
+                "Wide model value of term {term} is out of order or out of range"
+            )));
+        }
+        if model.values[slot] != 0 || i64::try_from(value).is_ok() {
+            return Err(UfidlError(format!(
+                "Wide model value of term {term} must replace 0 and must not fit i64"
+            )));
+        }
+        values[slot] = value.clone();
+        previous = *term;
+    }
+    check_values(vc, &values)
+}
 
+/// A model value that atoms can be evaluated on exactly.
+trait Evaluable: Clone + Ord + fmt::Display {
+    /// Whether `Σ coeff * vals[term] <= bound`.
+    fn linear_le(terms: &[(u32, i64)], vals: &[Self], bound: i64) -> bool;
+}
+
+impl Evaluable for i64 {
+    fn linear_le(terms: &[(u32, i64)], vals: &[Self], bound: i64) -> bool {
+        // Validated coefficients sum to at most 2^62, so the sum fits i128.
+        let mut sum: i128 = 0;
+        for &(term, coeff) in terms {
+            sum += i128::from(coeff) * i128::from(vals[term as usize]);
+        }
+        sum <= i128::from(bound)
+    }
+}
+
+impl Evaluable for BigInt {
+    fn linear_le(terms: &[(u32, i64)], vals: &[Self], bound: i64) -> bool {
+        let mut sum = BigInt::from(0);
+        for &(term, coeff) in terms {
+            sum += &vals[term as usize] * coeff;
+        }
+        sum <= BigInt::from(bound)
+    }
+}
+
+/// Check that `vals` satisfies every assumption, respects functional
+/// congruence on all `App` terms, and falsifies `vc.goal`.
+fn check_values<V: Evaluable>(vc: &RefinementVc, vals: &[V]) -> Result<(), UfidlError> {
     // Check functional congruence on every pair of App terms with the same symbol.
-    let mut seen: BTreeMap<(&str, Vec<i64>), i64> = BTreeMap::new();
+    let mut seen: BTreeMap<(&str, Vec<&V>), &V> = BTreeMap::new();
     for (idx, term) in vc.terms.iter().enumerate() {
         if let TermDef::App { func, args, .. } = term {
-            let arg_vals: Vec<i64> = args.iter().map(|&a| model.values[a as usize]).collect();
-            let val = model.values[idx];
+            let arg_vals: Vec<&V> = args.iter().map(|&a| &vals[a as usize]).collect();
+            let val = &vals[idx];
             if let Some(&prev) = seen.get(&(func.as_str(), arg_vals.clone())) {
                 if prev != val {
+                    let shown: Vec<String> = arg_vals.iter().map(ToString::to_string).collect();
                     return Err(UfidlError(format!(
-                        "Model violates congruence on {func}({arg_vals:?}): {prev} != {val}"
+                        "Model violates congruence on {func}([{}]): {prev} != {val}",
+                        shown.join(", ")
                     )));
                 }
             } else {
@@ -102,13 +158,13 @@ pub(crate) fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result
     }
 
     for (idx, assumption) in vc.assumptions.iter().enumerate() {
-        if !eval_formula(assumption, &model.values) {
+        if !eval_formula(assumption, vals) {
             return Err(UfidlError(format!(
                 "Counterexample model falsifies assumption {idx}"
             )));
         }
     }
-    if eval_formula(&vc.goal, &model.values) {
+    if eval_formula(&vc.goal, vals) {
         return Err(UfidlError(
             "Counterexample model satisfies the goal instead of falsifying it".into(),
         ));
@@ -116,7 +172,7 @@ pub(crate) fn check_model(vc: &RefinementVc, model: &ModelCertificate) -> Result
     Ok(())
 }
 
-fn eval_formula(f: &Formula, vals: &[i64]) -> bool {
+fn eval_formula<V: Evaluable>(f: &Formula, vals: &[V]) -> bool {
     match f {
         Formula::True => true,
         Formula::False => false,
@@ -128,18 +184,10 @@ fn eval_formula(f: &Formula, vals: &[i64]) -> bool {
     }
 }
 
-fn eval_atom(atom: &Atom, vals: &[i64]) -> bool {
+fn eval_atom<V: Evaluable>(atom: &Atom, vals: &[V]) -> bool {
     match atom {
-        Atom::DiffLe { lhs, rhs, bound } => {
-            i128::from(vals[*lhs as usize]) - i128::from(vals[*rhs as usize]) <= i128::from(*bound)
-        }
-        Atom::LinearLe { terms, bound } => {
-            let mut sum: i128 = 0;
-            for &(term, coeff) in terms {
-                sum += i128::from(coeff) * i128::from(vals[term as usize]);
-            }
-            sum <= i128::from(*bound)
-        }
+        Atom::DiffLe { lhs, rhs, bound } => V::linear_le(&[(*lhs, 1), (*rhs, -1)], vals, *bound),
+        Atom::LinearLe { terms, bound } => V::linear_le(terms, vals, *bound),
         Atom::Eq { lhs, rhs } => vals[*lhs as usize] == vals[*rhs as usize],
         Atom::Neq { lhs, rhs } => vals[*lhs as usize] != vals[*rhs as usize],
     }

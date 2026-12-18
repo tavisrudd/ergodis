@@ -194,6 +194,15 @@ class HelperTests(unittest.TestCase):
                                          '(error "x")', 'Error: refused (nonlinear): no']),
                          ['(error "x")', 'Error: refused (nonlinear): no'])
 
+    def test_refusal_codes_of_both_forms(self):
+        self.assertIsNone(sr.refusal_of('solve_ns=5 check_ns=0\nan error[x] elsewhere\n'))
+        self.assertEqual(sr.refusal_of('solve_ns=5\nError: refused (deadline): late\n'), 'deadline')
+        for code, recorded in [('timeout', 'deadline'), ('answer-rejected', 'certificate-rejected'),
+                               ('nonlinear', 'nonlinear')]:
+            report = f'solve_ns=5 check_ns=0\nerror[{code}]: text\n  = help: more\n'
+            self.assertEqual(sr.refusal_of(report), recorded)
+            self.assertEqual(sr.error_lines(report.splitlines()), [f'error[{code}]: text'])
+
     def test_command_and_times(self):
         self.assertEqual(sr.ergodis_times('solve_ns=5 check_ns=0\n'), (5, 0, None))
         self.assertEqual(sr.ergodis_times('solve_ns=5 check_ns=0 emit_ns=7\n'), (5, 0, 7))

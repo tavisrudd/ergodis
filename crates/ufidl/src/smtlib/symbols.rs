@@ -13,6 +13,7 @@
 //! not depend on the reader of the script that defined it.
 
 use super::lower::{Sort, Value};
+use super::print::Symbol;
 use super::reader::{Node, NodeKind, Reader, NONE};
 use super::refusal::Refusal;
 use std::collections::HashMap;
@@ -31,7 +32,8 @@ pub(super) enum Meaning {
         sort: Sort,
     },
     Func {
-        arity: u32,
+        /// The argument sorts, as [`Symbols::signature`] reads them.
+        signature: u32,
         sort: Sort,
         /// The function's slot in the session's census.
         slot: u32,
@@ -42,29 +44,56 @@ pub(super) enum Meaning {
     Macro(u32),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct Entry {
     meaning: Meaning,
-    /// The name is also a declared uninterpreted sort (a separate namespace).
-    sort: bool,
+    /// The uninterpreted sort the name also declares (a separate namespace).
+    sort: Option<u32>,
 }
 
-#[derive(Clone, Copy)]
+/// What a declaration replaced. A name's meaning and its sort come and go
+/// apart: either can be global while the other leaves scope.
+#[derive(Debug)]
+enum Replaced {
+    Meaning(Meaning),
+    Sort(Option<u32>),
+}
+
+/// Where a name's latest declaration starts.
+#[derive(Clone, Copy, Debug)]
+struct Declared {
+    script: u32,
+    offset: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Scope {
     trail: usize,
     assertions: usize,
 }
 
+#[derive(Debug)]
 pub(super) struct Symbols {
     /// Session id of each spelling; identity is by bytes.
     ids: HashMap<Box<[u8]>, u32>,
     /// Spelling of each id for display, with any non-UTF-8 byte replaced.
     names: Vec<Box<str>>,
     entries: Vec<Entry>,
-    /// Entries replaced since the outermost scope, as `(symbol, previous)`.
-    trail: Vec<(u32, Entry)>,
+    /// The latest declaration of each id that has had one.
+    declared: Vec<Option<Declared>>,
+    /// The name of each uninterpreted sort, and where it is declared. A sort declared again after
+    /// `pop` is another sort with the same name, so neither this nor
+    /// `signatures` ever shrinks.
+    sorts: Vec<(u32, Declared)>,
+    /// Argument sorts of each declared function.
+    signatures: Vec<Box<[Sort]>>,
+    /// What was replaced since the outermost scope, with its symbol.
+    trail: Vec<(u32, Replaced)>,
     scopes: Vec<Scope>,
     global: bool,
+    /// The number of scripts begun, so an offset is given only to the script
+    /// it belongs to.
+    script: u32,
 }
 
 impl Symbols {
@@ -73,10 +102,19 @@ impl Symbols {
             ids: HashMap::new(),
             names: Vec::new(),
             entries: Vec::new(),
+            declared: Vec::new(),
+            sorts: Vec::new(),
+            signatures: Vec::new(),
             trail: Vec::new(),
             scopes: Vec::new(),
             global: false,
+            script: 0,
         }
+    }
+
+    /// Offsets from now on are positions in another script.
+    pub(super) fn begin_script(&mut self) {
+        self.script = self.script.wrapping_add(1);
     }
 
     /// The session id of the spelling `name`, adding it if new.
@@ -89,9 +127,15 @@ impl Symbols {
         self.ids.insert(name.into(), id);
         self.entries.push(Entry {
             meaning: Meaning::Free,
-            sort: false,
+            sort: None,
         });
+        self.declared.push(None);
         id
+    }
+
+    /// The session id of the spelling `name`, if it has one.
+    pub(super) fn find(&self, name: &str) -> Option<u32> {
+        self.ids.get(name.as_bytes()).copied()
     }
 
     pub(super) fn name(&self, sym: u32) -> &str {
@@ -102,37 +146,116 @@ impl Symbols {
         &self.entries[sym as usize].meaning
     }
 
-    pub(super) fn is_sort(&self, sym: u32) -> bool {
-        self.entries[sym as usize].sort
+    /// The uninterpreted sort named `sym` in scope.
+    pub(super) fn sort(&self, sym: u32) -> Option<Sort> {
+        self.entries[sym as usize].sort.map(Sort::Declared)
     }
 
-    /// Give a free name its meaning in the current scope.
-    pub(super) fn declare(&mut self, sym: u32, meaning: Meaning) -> Result<(), Refusal> {
+    /// Whether `name` is a type here: Int, Bool or a declared one in scope.
+    pub(super) fn is_type(&self, name: &str) -> bool {
+        let declared = |sym| self.sort(sym).is_some();
+        matches!(name, "Int" | "Bool") || self.find(name).is_some_and(declared)
+    }
+
+    /// Whether a constant or function of this name left scope and none has
+    /// replaced it. Only [`Symbols::pop`] frees a name that was declared.
+    pub(super) fn popped(&self, sym: u32) -> bool {
+        matches!(self.meaning(sym), Meaning::Free) && self.declared[sym as usize].is_some()
+    }
+
+    /// The names whose meaning is one that `fits`.
+    pub(super) fn named(&self, fits: impl Fn(&Meaning) -> bool) -> impl Iterator<Item = &str> {
+        let named = self.entries.iter().zip(&self.names);
+        named.filter_map(move |(entry, name)| fits(&entry.meaning).then_some(&**name))
+    }
+
+    /// The names of the declared types in scope.
+    pub(super) fn declared_types(&self) -> impl Iterator<Item = &str> {
+        let named = self.entries.iter().zip(&self.names);
+        named.filter_map(|(entry, name)| entry.sort.map(|_| &**name))
+    }
+
+    /// `sort` as SMT-LIB 2 writes it.
+    pub(super) fn sort_name(&self, sort: Sort) -> Symbol<'_> {
+        Symbol(match sort {
+            Sort::Int => "Int",
+            Sort::Bool => "Bool",
+            Sort::Declared(s) => self.name(self.sorts[s as usize].0),
+        })
+    }
+
+    /// Keep the argument sorts of a function and return their index.
+    pub(super) fn add_signature(&mut self, args: Vec<Sort>) -> u32 {
+        self.signatures.push(args.into());
+        self.signatures.len() as u32 - 1
+    }
+
+    pub(super) fn signature(&self, signature: u32) -> &[Sort] {
+        &self.signatures[signature as usize]
+    }
+
+    /// Where the name's declaration starts, when the current script holds it.
+    pub(super) fn declared_at(&self, sym: u32) -> Option<u32> {
+        self.here(self.declared[sym as usize]?)
+    }
+
+    /// The same for the type of that name in scope.
+    pub(super) fn type_declared_at(&self, sym: u32) -> Option<u32> {
+        let sort = self.entries[sym as usize].sort?;
+        self.here(self.sorts[sort as usize].1)
+    }
+
+    fn here(&self, declared: Declared) -> Option<u32> {
+        (declared.script == self.script).then_some(declared.offset)
+    }
+
+    /// Give a free name its meaning in the current scope; `offset` is where
+    /// the current script declares it.
+    pub(super) fn declare(
+        &mut self,
+        sym: u32,
+        meaning: Meaning,
+        offset: u32,
+    ) -> Result<(), Refusal> {
         if !matches!(self.meaning(sym), Meaning::Free) {
             return Err(Refusal::Redeclared(self.name(sym).into()));
         }
-        self.record(sym);
-        self.entries[sym as usize].meaning = meaning;
+        let replaced = std::mem::replace(&mut self.entries[sym as usize].meaning, meaning);
+        self.record(sym, Replaced::Meaning(replaced));
+        self.declared[sym as usize] = Some(Declared {
+            script: self.script,
+            offset,
+        });
         Ok(())
     }
 
-    pub(super) fn declare_sort(&mut self, sym: u32) -> Result<(), Refusal> {
-        if self.is_sort(sym) {
+    /// Give a name that is no type here a sort of its own, as
+    /// [`Symbols::declare`] gives a free name its meaning.
+    pub(super) fn declare_sort(&mut self, sym: u32, offset: u32) -> Result<(), Refusal> {
+        if self.sort(sym).is_some() {
             return Err(Refusal::Redeclared(self.name(sym).into()));
         }
-        self.record(sym);
-        self.entries[sym as usize].sort = true;
+        let sort = Some(self.sorts.len() as u32);
+        let replaced = std::mem::replace(&mut self.entries[sym as usize].sort, sort);
+        self.record(sym, Replaced::Sort(replaced));
+        let script = self.script;
+        self.sorts.push((sym, Declared { script, offset }));
         Ok(())
     }
 
-    fn record(&mut self, sym: u32) {
+    fn record(&mut self, sym: u32, replaced: Replaced) {
         if !self.global && !self.scopes.is_empty() {
-            self.trail.push((sym, self.entries[sym as usize].clone()));
+            self.trail.push((sym, replaced));
         }
     }
 
     pub(super) fn set_global(&mut self, global: bool) {
         self.global = global;
+    }
+
+    /// The number of open scopes.
+    pub(super) fn levels(&self) -> usize {
+        self.scopes.len()
     }
 
     /// Open `count` scopes whose assertions start at index `assertions`.
@@ -163,8 +286,12 @@ impl Symbols {
         self.scopes.truncate(keep);
         let restored = self.trail.len() > scope.trail;
         while self.trail.len() > scope.trail {
-            if let Some((sym, prev)) = self.trail.pop() {
-                self.entries[sym as usize] = prev;
+            if let Some((sym, replaced)) = self.trail.pop() {
+                let entry = &mut self.entries[sym as usize];
+                match replaced {
+                    Replaced::Meaning(meaning) => entry.meaning = meaning,
+                    Replaced::Sort(sort) => entry.sort = sort,
+                }
             }
         }
         Ok((scope.assertions, restored))
@@ -221,6 +348,11 @@ impl Templates {
     /// Append the reader subtree at `root`, translating each symbol node's
     /// data with `sym`, and return the tagged root. A subtree is the
     /// contiguous run of pre-order nodes that start inside the root's span.
+    ///
+    /// Node `root + i` becomes node `i` of the copy, and none is left out.
+    /// `explain::refused` finds a part of a body in the script by that
+    /// distance, and the test
+    /// `each_node_of_a_body_is_found_where_the_script_has_it` holds it.
     pub(super) fn copy(
         &mut self,
         rd: &Reader,

@@ -168,9 +168,7 @@ fn verifier_rejects_tampered_proof_and_incongruent_model() {
 
     // Tamper 1: fake incongruent model claiming a==b==5 but f(a)==1, f(b)==2.
     let bad_model = CheckResult::Invalid {
-        model: ModelCertificate {
-            values: vec![0, 5, 5, 1, 2],
-        },
+        model: ModelCertificate::narrow(vec![0, 5, 5, 1, 2]),
         stats: CheckStats::default(),
     };
     assert!(verify_result(&vc, &bad_model).is_err());
@@ -195,41 +193,6 @@ fn verifier_rejects_tampered_proof_and_incongruent_model() {
         stats: CheckStats::default(),
     };
     assert!(verify_result(&vc, &bad_proof).is_err());
-}
-
-#[test]
-fn idl_workspace_hot_loop_is_allocation_free() {
-    let edges = [
-        DiffEdge {
-            weight: 0,
-            lhs: 0,
-            rhs: 1,
-        },
-        DiffEdge {
-            weight: -1,
-            lhs: 1,
-            rhs: 2,
-        },
-        DiffEdge {
-            weight: 0,
-            lhs: 2,
-            rhs: 0,
-        },
-    ];
-    let mut ws = IdlWorkspace::new(4, 16);
-    ws.reserve_edges(edges.len());
-    // Warm up once, then assert zero allocations across 100 iterations.
-    assert_eq!(ws.solve_idl(&edges), IdlOutcome::NegativeCycle);
-    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
-        for _ in 0..100 {
-            assert_eq!(ws.solve_idl(&edges), IdlOutcome::NegativeCycle);
-        }
-    });
-    assert_eq!(
-        events,
-        ergodis_test_alloc::AllocationEvents::default(),
-        "IdlWorkspace::solve_idl must not allocate"
-    );
 }
 
 #[test]
@@ -584,4 +547,89 @@ fn governed_limits_set_no_deadline_for_an_unrepresentable_timeout() {
     assert_eq!(limits.deadline, None);
     let limits = SolveLimits::governed_with(None, Some(std::time::Duration::from_secs(1)));
     assert!(limits.deadline.is_some());
+}
+
+/// Whether `edges`, each `lhs - rhs <= bound` over terms below `n`, have
+/// a negative cycle, by Bellman-Ford from a virtual source.
+fn negative_cycle_exists(n: usize, edges: &[(u32, u32, i64)]) -> bool {
+    let mut d = vec![0i64; n];
+    for _ in 0..=n {
+        let mut changed = false;
+        for &(lhs, rhs, bound) in edges {
+            if d[rhs as usize] + bound < d[lhs as usize] {
+                d[lhs as usize] = d[rhs as usize] + bound;
+                changed = true;
+            }
+        }
+        if !changed {
+            return false;
+        }
+    }
+    true
+}
+
+/// `check_vc` on the conjunction of `edges` over `n` terms, verified, and
+/// whether it found them unsatisfiable.
+fn decide_differences(n: usize, edges: &[(u32, u32, i64)]) -> bool {
+    let mut terms = vec![TermDef::Zero];
+    terms.extend((1..n).map(|i| var(&format!("x{i}"))));
+    let vc = RefinementVc {
+        terms,
+        assumptions: edges.iter().map(|&(l, r, b)| diff(l, r, b)).collect(),
+        goal: Formula::False,
+    };
+    let limits = SolveLimits::governed(None);
+    let res = check_vc(&vc, limits).expect("check succeeds");
+    verify_result(&vc, &res).expect("the answer verifies");
+    match res {
+        CheckResult::Valid { .. } => true,
+        CheckResult::Invalid { .. } => false,
+        CheckResult::BudgetExceeded { .. } => panic!("no budget runs out on {edges:?}"),
+    }
+}
+
+#[test]
+fn long_cycles_of_differences_get_verified_certificates() {
+    // All edges negative: the search closes the cycle by a back edge.
+    let n = 400;
+    let mut edges: Vec<_> = (1..n as u32 - 1).map(|i| (i + 1, i, -1)).collect();
+    edges.push((1, n as u32 - 1, -1));
+    assert!(decide_differences(n, &edges));
+    // Steps that alternate up and down, so that not every reduced cost is
+    // negative: the cycle shows among the parent edges.
+    let mut edges: Vec<_> = (1..n as u32 - 1)
+        .map(|i| (i + 1, i, if i % 2 == 0 { 1 } else { -2 }))
+        .collect();
+    edges.push((1, n as u32 - 1, 0));
+    assert!(decide_differences(n, &edges));
+    // The same cycle loosened by its weight is satisfiable.
+    let weight: i64 = edges.iter().map(|e| e.2).sum();
+    edges.last_mut().expect("an edge").2 -= weight;
+    assert!(!decide_differences(n, &edges));
+}
+
+#[test]
+fn random_differences_agree_with_bellman_ford() {
+    let mut rng = XorShift(0xd1b5_4a32_d192_ed03);
+    let (mut unsat, mut sat) = (0, 0);
+    for _ in 0..300 {
+        let n = 3 + rng.below(30) as usize;
+        let m = rng.below(3 * n as u64) as usize;
+        let edges: Vec<_> = (0..m)
+            .map(|_| {
+                let lhs = rng.below(n as u64) as u32;
+                let rhs = rng.below(n as u64) as u32;
+                (lhs, rhs, rng.below(9) as i64 - 4)
+            })
+            .filter(|&(l, r, _)| l != r)
+            .collect();
+        let found = decide_differences(n, &edges);
+        assert_eq!(found, negative_cycle_exists(n, &edges), "{edges:?}");
+        if found {
+            unsat += 1;
+        } else {
+            sat += 1;
+        }
+    }
+    assert!(unsat > 50 && sat > 50, "{unsat} unsat, {sat} sat");
 }

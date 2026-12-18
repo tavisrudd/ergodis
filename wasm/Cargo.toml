@@ -1,3 +1,6 @@
+[workspace]
+members = ["npm"]
+
 [package]
 name = "ergodis-wasm"
 version = "0.1.0"

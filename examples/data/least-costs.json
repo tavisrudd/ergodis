@@ -1,0 +1,11 @@
+{
+  "rules": "dist(y) :- dist(x), road(x, y).",
+  "facts": {
+    "dist": [{ "tuple": ["home"], "cost": 0 }],
+    "road": [
+      { "tuple": ["home", "mall"], "cost": 4 },
+      { "tuple": ["home", "park"], "cost": 1 },
+      { "tuple": ["park", "mall"], "cost": 2 }
+    ]
+  }
+}

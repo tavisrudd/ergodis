@@ -1,11 +1,13 @@
 //! Typed reasons an SMT-LIB script is refused.
 //!
-//! Lowering and the session return [`SmtError`], whose [`Refusal`] can be
-//! tallied by kind with [`Refusal::code`]. Text is produced only by the
-//! [`fmt::Display`] implementations, for the command layer.
+//! Lowering returns a `Refused`, and the session an [`SmtError`], whose
+//! report the `explain` module writes after the failure. A [`Refusal`] has no
+//! text of its own.
 
-use super::reader::{ReadError, ReadErrorCode};
-use crate::contract::UfidlError;
+use super::explain;
+use super::reader::{ReadError, ReadErrorCode, Reader};
+use crate::contract::{Invalid, UfidlError};
+use ergodis_report::Report;
 use std::fmt;
 
 /// Why a script was refused. A variant carries the data that names the
@@ -28,151 +30,181 @@ pub enum Refusal {
     /// A declaration of a name that already has a meaning in scope, or of a
     /// reserved name.
     Redeclared(Box<str>),
+    /// A name that one `let` binds twice, or one `define-fun` gives to two
+    /// parameters.
+    Repeated(Box<str>),
     /// An arithmetic operator this frontend does not lower, such as `div`.
     UnsupportedOperator(Box<str>),
     /// Multiplication of two non-constant terms.
     Nonlinear,
     /// An integer literal beyond the signed 64-bit range.
     LiteralRange,
-    /// Checked expression arithmetic outside the signed 64-bit range.
+    /// Checked expression arithmetic outside the signed 64-bit range. The
+    /// lowering takes it as the signal to compute the value exactly, with
+    /// radix terms, so no script path reaches it; its report remains as a
+    /// defensive path.
     Overflow,
-    /// A Boolean where an integer is required, or the reverse; names the construct.
-    SortMismatch(&'static str),
+    /// A term of one sort where another is required.
+    SortMismatch(Box<SortMismatch>),
     /// A function or operator applied to the wrong number of arguments.
-    Arity(Box<str>),
+    Arity(Box<ArityMismatch>),
     /// `pop` below the first assertion level.
     PopUnderflow,
     /// `push` beyond the most assertion levels a session holds.
     ScopeCapacity,
-    /// A `define-fun` template that applies itself or a later template.
+    /// A `define-fun` that uses its own name, or a template that reaches a
+    /// later one.
     RecursiveDefinition(Box<str>),
     /// Template expansion exceeding the lowering work bound.
     ExpansionCapacity,
-    /// A construct whose lowering needs more formula nodes than one check
-    /// admits; names the construct.
-    NodeCapacity(&'static str),
-    /// The caller's deadline passed while reading or lowering.
+    /// An application of a function to more arguments than the solver admits,
+    /// with their number.
+    ArgumentCapacity(Box<AppliedFunction>, usize),
+    /// A `distinct` of this many arguments, which compares more pairs than one
+    /// check admits formula nodes.
+    DistinctCapacity(usize),
+    /// More terms in the session than the solver admits: constants, distinct
+    /// applications, and terms that lowering adds.
+    TermCapacity,
+    /// More nodes in the formulas of a check than the solver admits.
+    FormulaCapacity,
+    /// The formulas of a check need more memory than the session allows.
+    Memory(Box<MemoryNeed>),
+    /// The caller's deadline passed before the script's first command ran, or
+    /// while the script waited for more of its text. Later, the checks left
+    /// answer `unknown` instead.
     Deadline,
-    /// `get-model` without a preceding satisfiable `check-sat`.
+    /// `get-model` before any `check-sat`, or after one that did not answer
+    /// `sat`.
     NoModel,
-    /// A consistent wide-route model cannot yet be represented by i64 values.
-    WideModel,
+    /// `get-model` after a command that changed the assertions, declarations
+    /// or scopes the last `check-sat` answered for.
+    StaleModel,
     /// An explicit race was requested on the single-search wide route.
     WideThreads,
-    /// The assembled check exceeds a solver contract limit.
-    SolverCapacity(UfidlError),
+    /// The solver failed on a check within its limits.
+    Internal(UfidlError),
     /// The solver's certificate failed independent verification.
     CertificateRejected(UfidlError),
 }
 
-impl Refusal {
-    /// Stable kebab-case name of the refusal kind, for tallies.
-    pub fn code(&self) -> &'static str {
-        match self {
-            Refusal::Read(_) => "read",
-            Refusal::Malformed(_) => "malformed",
-            Refusal::NotUtf8 => "not-utf8",
-            Refusal::UnsupportedCommand(_) => "unsupported-command",
-            Refusal::UnsupportedSort(_) => "unsupported-sort",
-            Refusal::UnsupportedLiteral => "unsupported-literal",
-            Refusal::Undeclared(_) => "undeclared",
-            Refusal::UnsupportedOperator(_) => "unsupported-operator",
-            Refusal::Redeclared(_) => "redeclared",
-            Refusal::Nonlinear => "nonlinear",
-            Refusal::LiteralRange => "literal-range",
-            Refusal::Overflow => "integer-overflow",
-            Refusal::SortMismatch(_) => "sort-mismatch",
-            Refusal::Arity(_) => "arity",
-            Refusal::PopUnderflow => "pop-underflow",
-            Refusal::ScopeCapacity => "scope-capacity",
-            Refusal::RecursiveDefinition(_) => "recursive-definition",
-            Refusal::ExpansionCapacity => "expansion-capacity",
-            Refusal::NodeCapacity(_) => "node-capacity",
-            Refusal::Deadline => "deadline",
-            Refusal::NoModel => "no-model",
-            Refusal::WideModel => "wide-model",
-            Refusal::WideThreads => "wide-threads",
-            Refusal::SolverCapacity(_) => "solver-capacity",
-            Refusal::CertificateRejected(_) => "certificate-rejected",
+impl From<Invalid> for Refusal {
+    fn from(invalid: Invalid) -> Self {
+        match invalid {
+            Invalid::Terms(_) => Self::TermCapacity,
+            Invalid::Nodes => Self::FormulaCapacity,
+            Invalid::Form(error) => Self::Internal(error),
         }
     }
 }
 
-impl fmt::Display for Refusal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Refusal::Read(code) => write!(f, "SMT-LIB 2 read error {code:?}"),
-            Refusal::Malformed(what) => write!(f, "malformed {what}"),
-            Refusal::NotUtf8 => f.write_str("symbol is not UTF-8"),
-            Refusal::UnsupportedCommand(c) => write!(f, "unsupported command '{c}'"),
-            Refusal::UnsupportedSort(s) => write!(f, "unsupported sort '{s}' outside QF_UFLIA"),
-            Refusal::UnsupportedLiteral => f.write_str("unsupported literal outside QF_UFLIA"),
-            Refusal::Undeclared(s) => write!(f, "undeclared symbol '{s}'"),
-            Refusal::UnsupportedOperator(s) => write!(f, "unsupported operator '{s}'"),
-            Refusal::Redeclared(s) => write!(f, "'{s}' is already declared or reserved"),
-            Refusal::Nonlinear => f.write_str("nonlinear multiplication is outside QF_UFLIA"),
-            Refusal::LiteralRange => f.write_str("integer literal exceeds the 64-bit range"),
-            Refusal::Overflow => f.write_str("integer arithmetic exceeds the 64-bit range"),
-            Refusal::SortMismatch(what) => write!(f, "sort mismatch in {what}"),
-            Refusal::Arity(name) => write!(f, "{name} has the wrong number of arguments"),
-            Refusal::PopUnderflow => f.write_str("pop on an empty assertion stack"),
-            Refusal::ScopeCapacity => f.write_str("push exceeds the assertion level limit"),
-            Refusal::RecursiveDefinition(s) => write!(f, "'{s}' is applied recursively"),
-            Refusal::ExpansionCapacity => f.write_str("template expansion exceeds the work bound"),
-            Refusal::NodeCapacity(what) => write!(f, "{what} exceeds the formula node limit"),
-            Refusal::Deadline => f.write_str("the deadline passed before the script was lowered"),
-            Refusal::NoModel => f.write_str("get-model without a satisfiable check-sat"),
-            Refusal::WideModel => f.write_str("wide route needs a model value outside i64"),
-            Refusal::WideThreads => f.write_str("wide route does not support racing"),
-            Refusal::SolverCapacity(e) => write!(f, "solver limit: {e}"),
-            Refusal::CertificateRejected(e) => write!(f, "certificate rejected: {e}"),
-        }
-    }
-}
-
-/// A refusal and the byte offset of the construct it names, when known.
+/// The two sorts of a [`Refusal::SortMismatch`]. The offset of its
+/// [`SmtError`] is that of the term whose sort is `found`.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SortMismatch {
+    /// The construct that requires `expected`.
+    pub context: &'static str,
+    /// The sorts as SMT-LIB 2 writes them. They are equal when a sort's name
+    /// was declared again after `pop`: the two are different sorts.
+    pub expected: Box<str>,
+    pub found: Box<str>,
+    /// The function or operator whose argument was refused.
+    pub applied: Option<AppliedFunction>,
+}
+
+/// The argument counts of a [`Refusal::Arity`]. The offset of its
+/// [`SmtError`] is that of the application.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ArityMismatch {
+    pub applied: AppliedFunction,
+    /// The fewest arguments it takes.
+    pub least: usize,
+    /// The most arguments it takes, if there is a most.
+    pub most: Option<usize>,
+    /// The arguments it was given.
+    pub found: usize,
+}
+
+/// The bytes of a [`Refusal::Memory`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct MemoryNeed {
+    /// An estimate of what the formulas of the check need.
+    pub needed: u64,
+    pub budget: u64,
+    /// Whether two searches race, each with its own copy of the formulas.
+    pub race: bool,
+}
+
+/// A declared or defined function, or a built-in operator, a script applies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AppliedFunction {
+    pub name: Box<str>,
+    /// Byte offset of its declaration, unless it is built in or an earlier
+    /// script of the session declared it.
+    pub declared: Option<u32>,
+}
+
+/// A refusal on its way out of lowering, and the node of the part at fault: in
+/// the script, or in the body of a defined function.
+#[derive(Debug)]
+pub(super) struct Refused {
+    pub(super) reason: Refusal,
+    pub(super) node: u32,
+}
+
+/// Why a script was refused, as a typed reason and as a report.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SmtError {
     pub reason: Refusal,
+    /// Byte offset of the part at fault, when known. For a mistake inside the
+    /// body of a defined function, it is that of the application that uses it.
     pub offset: Option<u32>,
-    /// Lines the script printed before the refused command, such as earlier
-    /// `check-sat` answers.
-    pub output: Vec<String>,
+    /// What to tell the person who wrote the script. Its `output` holds what
+    /// the script printed before it was refused, each response followed by a
+    /// newline. [`Report::text`] marks the lines when it is given the script.
+    pub report: Report,
+    /// The end of the script to give [`Report::text`]: the end of the
+    /// command that stopped it, or of the item that holds a mistake in
+    /// reading. The excerpt then shows the same text whether the rest of the
+    /// script had arrived or not.
+    pub excerpt_end: u32,
 }
 
 impl SmtError {
-    pub(super) fn at(reason: Refusal, offset: u32) -> Self {
+    pub(super) fn unread(rd: &Reader, script: &str, error: ReadError) -> Self {
         Self {
-            reason,
-            offset: Some(offset),
-            output: Vec::new(),
+            reason: Refusal::Read(error.code),
+            offset: Some(error.offset),
+            report: explain::unread(rd, script, error),
+            excerpt_end: rd.excerpt_end(script.as_bytes(), error),
         }
     }
-}
 
-impl From<Refusal> for SmtError {
-    fn from(reason: Refusal) -> Self {
+    /// The error of a script whose time ran out at its end, `script_end`.
+    pub(super) fn late(script_end: usize) -> Self {
         Self {
-            reason,
+            reason: Refusal::Deadline,
             offset: None,
-            output: Vec::new(),
+            report: explain::late(),
+            excerpt_end: script_end as u32,
         }
     }
-}
 
-impl From<ReadError> for SmtError {
-    fn from(e: ReadError) -> Self {
-        Self::at(Refusal::Read(e.code), e.offset)
+    /// `script` up to [`SmtError::excerpt_end`], for showing the error's
+    /// places.
+    pub fn excerpt<'s>(&self, script: &'s [u8]) -> &'s [u8] {
+        &script[..(self.excerpt_end as usize).min(script.len())]
     }
 }
 
 impl fmt::Display for SmtError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "refused ({})", self.reason.code())?;
-        if let Some(at) = self.offset {
-            write!(f, " at byte {at}")?;
-        }
-        write!(f, ": {}", self.reason)
+        self.report.fmt(f)
     }
 }
 

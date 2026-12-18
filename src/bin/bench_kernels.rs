@@ -81,8 +81,12 @@ fn linear_span_fixture(
     rank: usize,
     coordinates: usize,
     seed: u64,
-) -> (CompiledBinaryLinearCode, Vec<u64>, usize) {
-    assert!(rank > 0 && rank <= 63 && coordinates >= rank && coordinates <= u16::MAX as usize);
+) -> anyhow::Result<(CompiledBinaryLinearCode, Vec<u64>, usize)> {
+    anyhow::ensure!(
+        (1..=63).contains(&rank) && coordinates >= rank && coordinates <= usize::from(u16::MAX),
+        "linear-span takes a rank of 1 to 63 and from rank to {} coordinates",
+        u16::MAX
+    );
     let mut state = seed;
     let mut entries = Vec::with_capacity(rank * coordinates);
     for row in 0..rank {
@@ -95,8 +99,8 @@ fn linear_span_fixture(
             entries.push(entry);
         }
     }
-    let matrix = Matrix::new_field::<Prime<2>>(rank, coordinates, entries).unwrap();
-    let basis = matrix.canonical_row_basis::<2>().unwrap();
+    let matrix = Matrix::new_field::<Prime<2>>(rank, coordinates, entries)?;
+    let basis = matrix.canonical_row_basis::<2>()?;
     assert_eq!(basis.rows(), rank);
     let word_count = coordinates.div_ceil(64);
     let mut basis_words = vec![0_u64; rank * word_count];
@@ -107,11 +111,11 @@ fn linear_span_fixture(
             }
         }
     }
-    (
-        CompiledBinaryLinearCode::compile(&matrix).unwrap(),
+    Ok((
+        CompiledBinaryLinearCode::compile(&matrix)?,
         basis_words,
         word_count,
-    )
+    ))
 }
 
 fn binary_span_recompute(
@@ -469,8 +473,15 @@ impl FinitePermutationAction for BlockRotation {
     }
 }
 
-fn semantic_anchor_fixture(block_size: u32, blocks: u32) -> VerifiedExplicitBinarySupportProblem {
-    assert!(block_size >= 2 && blocks > 0 && block_size * blocks <= 64);
+fn semantic_anchor_fixture(
+    block_size: u32,
+    blocks: u32,
+) -> anyhow::Result<VerifiedExplicitBinarySupportProblem> {
+    anyhow::ensure!(
+        block_size >= 3 && blocks > 0 && block_size.checked_mul(blocks).is_some_and(|n| n <= 64),
+        "semantic-anchor takes blocks of at least 3 points and at least one block, \
+         with at most 64 points in all"
+    );
     let mut candidates = Vec::with_capacity((block_size * blocks * 2) as usize);
     for block in 0..blocks {
         let base = block * block_size;
@@ -488,8 +499,8 @@ fn semantic_anchor_fixture(block_size: u32, blocks: u32) -> VerifiedExplicitBina
         }
     }
     let action = BlockRotation { block_size, blocks };
-    let problem = ExplicitBinarySupportProblem::new(action.point_count(), candidates).unwrap();
-    compile_verified_explicit_binary_support(&action, problem).unwrap()
+    let problem = ExplicitBinarySupportProblem::new(action.point_count(), candidates)?;
+    Ok(compile_verified_explicit_binary_support(&action, problem)?)
 }
 
 fn all_anchor_minimum(
@@ -534,8 +545,11 @@ fn hall_fixtures(
     density_per_mille: u32,
     graph_count: usize,
     seed: u64,
-) -> Vec<HallBenchFixture> {
-    assert!(left > 0 && left <= right && density_per_mille <= 1_000);
+) -> anyhow::Result<Vec<HallBenchFixture>> {
+    anyhow::ensure!(
+        left > 0 && left <= right && density_per_mille <= 1_000,
+        "hall takes 0 < left <= right and a density of at most 1000 per mille"
+    );
     let mut state = seed;
     (0..graph_count)
         .map(|_| {
@@ -562,21 +576,28 @@ fn hall_fixtures(
                     offsets.push(neighbors.len() as u32);
                 }
             }
-            let auto = (backend == "auto").then(|| {
-                HallGraph::compile(left, right, edges.iter().copied(), HallLayout::Auto).unwrap()
-            });
+            let auto = if backend == "auto" {
+                Some(HallGraph::compile(
+                    left,
+                    right,
+                    edges.iter().copied(),
+                    HallLayout::Auto,
+                )?)
+            } else {
+                None
+            };
             let auto_layout = auto.as_ref().map_or(
                 resolve_hall_layout(left, right, edges.len(), HallLayout::Auto),
                 HallGraph::layout,
             );
-            HallBenchFixture {
-                dense: DenseHallGraph::new(left, right, edges).unwrap(),
+            Ok(HallBenchFixture {
+                dense: DenseHallGraph::new(left, right, edges)?,
                 adjacency,
                 offsets,
                 neighbors,
                 auto,
                 auto_layout,
-            }
+            })
         })
         .collect()
 }
@@ -714,8 +735,11 @@ fn jin_fu_outer_dual_basis() -> Matrix {
     Matrix::new_field::<Gf4>(7, 43, data).unwrap()
 }
 
-fn gf4_hamming_dual_basis(dimension: usize) -> Matrix {
-    assert!((2..=15).contains(&dimension));
+fn gf4_hamming_dual_basis(dimension: usize) -> anyhow::Result<Matrix> {
+    anyhow::ensure!(
+        (3..=15).contains(&dimension),
+        "jin-fu-hamming takes a dimension of 3 to 15"
+    );
     let column_count = (4usize.pow(dimension as u32) - 1) / 3;
     let mut rows = vec![Vec::with_capacity(column_count); dimension];
     for pivot in 0..dimension {
@@ -736,7 +760,7 @@ fn gf4_hamming_dual_basis(dimension: usize) -> Matrix {
         }
     }
     let data: Vec<u8> = rows.into_iter().flatten().collect();
-    Matrix::new_field::<Gf4>(dimension, column_count, data).unwrap()
+    Ok(Matrix::new_field::<Gf4>(dimension, column_count, data)?)
 }
 
 fn jin_fu_hamming_spec(variant: &str) -> Option<(&str, usize)> {
@@ -764,7 +788,10 @@ fn application_spec(variant: &str) -> Option<(&str, Vec<usize>)> {
     Some((application, parameters))
 }
 
-fn vector_repair_fixture(nodes: usize, subpacketization: usize) -> (Matrix, Vec<u16>, Matrix) {
+fn vector_repair_fixture(
+    nodes: usize,
+    subpacketization: usize,
+) -> anyhow::Result<(Matrix, Vec<u16>, Matrix)> {
     let ambient = 8;
     let coordinates = nodes * subpacketization;
     let mut data = vec![0u8; ambient * coordinates];
@@ -782,15 +809,18 @@ fn vector_repair_fixture(nodes: usize, subpacketization: usize) -> (Matrix, Vec<
     for diagonal in 0..ambient {
         target_data[diagonal * ambient + diagonal] = 1;
     }
-    (
-        Matrix::new::<2>(ambient, coordinates, data).unwrap(),
+    Ok((
+        Matrix::new::<2>(ambient, coordinates, data)?,
         owners,
-        Matrix::new::<2>(ambient, ambient, target_data).unwrap(),
-    )
+        Matrix::new::<2>(ambient, ambient, target_data)?,
+    ))
 }
 
-fn repair_dag_fixture(width: usize, layers: usize) -> Vec<RepairTask> {
-    assert!(width * layers <= 63);
+fn repair_dag_fixture(width: usize, layers: usize) -> anyhow::Result<Vec<RepairTask>> {
+    anyhow::ensure!(
+        width > 0 && layers > 0 && width.checked_mul(layers).is_some_and(|tasks| tasks <= 63),
+        "rdag takes a positive width and layer count with at most 63 tasks in all"
+    );
     let mut tasks = Vec::with_capacity(width * layers);
     for layer in 0..layers {
         let predecessors = if layer == 0 {
@@ -807,11 +837,22 @@ fn repair_dag_fixture(width: usize, layers: usize) -> Vec<RepairTask> {
             });
         }
     }
-    tasks
+    Ok(tasks)
 }
 
-fn ceph_fanout_fixture(levels: usize, branches: usize) -> (usize, Vec<CephXorLayer>, Vec<usize>) {
-    assert!(levels > 0 && branches > 1 && (branches + 1) * levels < 256);
+fn ceph_fanout_fixture(
+    levels: usize,
+    branches: usize,
+) -> anyhow::Result<(usize, Vec<CephXorLayer>, Vec<usize>)> {
+    anyhow::ensure!(
+        levels > 0
+            && branches > 1
+            && (branches + 1)
+                .checked_mul(levels)
+                .is_some_and(|coordinates| coordinates < 256),
+        "the ceph applications take a positive level count and at least 2 branches, \
+         with fewer than 256 coordinates in all"
+    );
     let common = levels;
     let mut layers = Vec::with_capacity(branches * levels);
     for level in 0..levels {
@@ -826,7 +867,7 @@ fn ceph_fanout_fixture(levels: usize, branches: usize) -> (usize, Vec<CephXorLay
             });
         }
     }
-    ((branches + 1) * levels + 1, layers, (0..levels).collect())
+    Ok(((branches + 1) * levels + 1, layers, (0..levels).collect()))
 }
 
 fn transfer_tower_spec(variant: &str) -> Option<(&str, usize, usize)> {
@@ -846,6 +887,7 @@ fn transfer_tower_spec(variant: &str) -> Option<(&str, usize, usize)> {
 fn scheduler_problem(small: bool) -> WeightedRepairProblem {
     let (resource_count, capacity, demand_count) = if small { (4, 2, 80) } else { (6, 3, 11) };
     scheduler_problem_with(resource_count, capacity, demand_count, 4, 0xA17E_5EED)
+        .expect("the fixed scheduler instances are valid")
 }
 
 fn scheduler_problem_with(
@@ -854,8 +896,11 @@ fn scheduler_problem_with(
     demand_count: usize,
     option_count: usize,
     seed: u64,
-) -> WeightedRepairProblem {
-    assert!(resource_count >= 2);
+) -> anyhow::Result<WeightedRepairProblem> {
+    anyhow::ensure!(
+        resource_count >= 2,
+        "scheduler-grid needs at least 2 resources"
+    );
     let capacities = vec![capacity; resource_count];
     let mut state = seed;
     let families: Vec<Vec<Vec<u32>>> = (0..demand_count)
@@ -875,7 +920,10 @@ fn scheduler_problem_with(
                 .collect()
         })
         .collect();
-    WeightedRepairProblem::from_families(&capacities, &families).unwrap()
+    Ok(WeightedRepairProblem::from_families(
+        &capacities,
+        &families,
+    )?)
 }
 
 fn scheduler_grid_spec(variant: &str) -> Option<(&str, usize, u32, usize, usize, u64)> {
@@ -899,7 +947,7 @@ fn heterogeneous_scheduler_problem_with(
     resource_count: usize,
     capacity: u32,
     demand_count: usize,
-) -> WeightedRepairProblem {
+) -> anyhow::Result<WeightedRepairProblem> {
     let capacities = vec![capacity; resource_count];
     let families = (0..demand_count)
         .map(|demand| {
@@ -912,7 +960,10 @@ fn heterogeneous_scheduler_problem_with(
                 .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
-    WeightedRepairProblem::from_families(&capacities, &families).unwrap()
+    Ok(WeightedRepairProblem::from_families(
+        &capacities,
+        &families,
+    )?)
 }
 
 fn heterogeneous_scheduler_grid_spec(variant: &str) -> Option<(&str, usize, u32, usize)> {
@@ -937,8 +988,11 @@ fn graded_scheduler_problem_with(
     option_count: usize,
     seed: u64,
     certified: bool,
-) -> WeightedRepairProblem {
-    assert!(resource_count >= 4);
+) -> anyhow::Result<WeightedRepairProblem> {
+    anyhow::ensure!(
+        resource_count >= 4,
+        "scheduler-graded-grid needs at least 4 resources"
+    );
     let capacities = vec![capacity; resource_count];
     let weights: Vec<u32> = (0..resource_count)
         .map(|resource| if resource % 2 == 0 { 1 } else { 2 })
@@ -973,12 +1027,15 @@ fn graded_scheduler_problem_with(
                 .collect()
         })
         .collect();
-    if certified {
-        WeightedRepairProblem::from_families_with_positive_grading(&capacities, &families, &weights)
-            .unwrap()
+    Ok(if certified {
+        WeightedRepairProblem::from_families_with_positive_grading(
+            &capacities,
+            &families,
+            &weights,
+        )?
     } else {
-        WeightedRepairProblem::from_families(&capacities, &families).unwrap()
-    }
+        WeightedRepairProblem::from_families(&capacities, &families)?
+    })
 }
 
 fn graded_scheduler_problem_streaming_4(
@@ -986,7 +1043,7 @@ fn graded_scheduler_problem_streaming_4(
     demand_count: usize,
     option_count: usize,
     seed: u64,
-) -> WeightedRepairProblem {
+) -> anyhow::Result<WeightedRepairProblem> {
     let remainder_calls = [0u64, 1, 2, 4];
     let calls_per_family =
         u64::try_from(option_count / 4).unwrap() * 6 + remainder_calls[option_count % 4];
@@ -1017,12 +1074,13 @@ fn graded_scheduler_problem_streaming_4(
             loads
         })
     });
-    WeightedRepairProblem::from_family_iterators_with_positive_grading(
-        &[capacity; 4],
-        families,
-        &[1, 2, 1, 2],
+    Ok(
+        WeightedRepairProblem::from_family_iterators_with_positive_grading(
+            &[capacity; 4],
+            families,
+            &[1, 2, 1, 2],
+        )?,
     )
-    .unwrap()
 }
 
 fn graded_scheduler_grid_spec(variant: &str) -> Option<(&str, usize, u32, usize, usize, u64)> {
@@ -1101,9 +1159,10 @@ pub(super) struct Args {
     repetitions: u32,
 }
 
-pub(super) fn run(args: Args) {
+pub(super) fn run(args: Args) -> anyhow::Result<()> {
     let variant = args.variant;
     let repetitions = args.repetitions;
+    check_backend(&variant)?;
 
     let started = Instant::now();
     let mut work = 0u64;
@@ -1121,7 +1180,11 @@ pub(super) fn run(args: Args) {
             dense_projective_generators(&field, dimension)
         };
         let index = ProjectiveIndex::new(&field, (dimension - 1) as u8).unwrap();
-        assert!(points <= index.point_count() as usize);
+        anyhow::ensure!(
+            points <= index.point_count() as usize,
+            "projective-action takes at most {} points",
+            index.point_count()
+        );
         let elapsed_ns = match backend {
             "legacy" => {
                 let nested: Vec<Vec<Vec<u8>>> = matrices
@@ -1274,16 +1337,16 @@ pub(super) fn run(args: Args) {
                 }
                 started.elapsed().as_nanos()
             }
-            _ => panic!("unknown projective-action backend"),
+            _ => anyhow::bail!(unknown_variant(&variant)),
         };
         println!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, rank, coordinates, seed)) = linear_span_spec(&variant) {
-        let (compiled, basis_words, word_count) = linear_span_fixture(rank, coordinates, seed);
+        let (compiled, basis_words, word_count) = linear_span_fixture(rank, coordinates, seed)?;
         let mut workspace = compiled.workspace();
         let mut current = vec![0_u64; word_count];
         for _ in 0..repetitions {
@@ -1311,7 +1374,7 @@ pub(super) fn run(args: Args) {
                     )
                 }
                 "recompute" => binary_span_recompute(&basis_words, rank, word_count, &mut current),
-                _ => panic!("unknown linear-span backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += candidates;
             checksum = checksum.wrapping_add(u64::from(weight));
@@ -1322,10 +1385,10 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, root_count, rounds, seed)) = root_execution_spec(&variant) {
-        assert!(root_count <= u32::MAX as usize);
+        in_range(&variant, root_count <= 1 << 26)?;
         let roots = (0..root_count)
             .scan(seed, |state, _| {
                 *state = state
@@ -1339,9 +1402,9 @@ pub(super) fn run(args: Args) {
             let aggregate = match backend {
                 "direct" => direct_root_execution(&kernel, &roots),
                 "generic" => {
-                    reduce_roots(&kernel, &roots, 1, || 0_u64, |left, right| left ^ right).unwrap()
+                    reduce_roots(&kernel, &roots, 1, || 0_u64, |left, right| left ^ right)?
                 }
-                _ => panic!("unknown root-execution backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work = work.wrapping_add(root_count as u64 * u64::from(rounds));
             checksum ^= aggregate;
@@ -1352,12 +1415,12 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, problem)) = integer_moment_spec(&variant) {
-        assert!(problem.degree > 0);
+        in_range(&variant, (1..=4096).contains(&problem.degree))?;
         let degree = problem.degree as usize;
-        let mut workspace = IntegerMomentWorkspace::new(problem.degree).unwrap();
+        let mut workspace = IntegerMomentWorkspace::new(problem.degree)?;
         let mut values = vec![0_i32; degree];
         let mut next_value = vec![0_i64; degree];
         let mut prefix_sum = vec![0_i64; degree + 1];
@@ -1369,8 +1432,7 @@ pub(super) fn run(args: Args) {
                     enumerate_integer_moments(problem, &mut workspace, |solution| {
                         solution_checksum =
                             solution_checksum.wrapping_add(hash_integer_moment_solution(solution));
-                    })
-                    .unwrap()
+                    })?
                     .solutions
                 }
                 "flat" => {
@@ -1384,7 +1446,7 @@ pub(super) fn run(args: Args) {
                     solution_checksum = checksum;
                     solutions
                 }
-                _ => panic!("unknown integer-moment backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += 1;
             checksum = checksum
@@ -1397,22 +1459,21 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, modulus, degree, seed)) = character_sum_spec(&variant) {
-        let character = PrimeQuadraticCharacter::new(modulus).unwrap();
+        in_range(&variant, degree <= 4096)?;
+        let character = PrimeQuadraticCharacter::new(modulus)?;
         let mut state = seed;
         let coefficients = (0..=degree)
             .map(|_| next_u32(&mut state) % modulus)
             .collect::<Vec<_>>();
-        let mut recurrence = PrimePolynomialRecurrence::compile(modulus, &coefficients).unwrap();
+        let mut recurrence = PrimePolynomialRecurrence::compile(modulus, &coefficients)?;
         for _ in 0..repetitions {
             let census = match backend {
-                "horner" => character.polynomial_census_reduced(&coefficients).unwrap(),
-                "recurrence" => character
-                    .polynomial_census_recurrence(&mut recurrence)
-                    .unwrap(),
-                _ => panic!("unknown character-sum backend"),
+                "horner" => character.polynomial_census_reduced(&coefficients)?,
+                "recurrence" => character.polynomial_census_recurrence(&mut recurrence)?,
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += u64::from(modulus);
             checksum = checksum
@@ -1426,10 +1487,9 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some(backend) = prime_arithmetic_spec(&variant) {
-        assert!(matches!(backend, "gf7" | "gf7-typed"));
         let mut state = 0xC103_0000_0000_0017_u64;
         let mut operands = [0_u8; 4096];
         for operand in &mut operands {
@@ -1470,11 +1530,14 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, term_count)) = selector_spec(&variant) {
         const SLOTS: usize = 5_usize.pow(5);
-        assert!(term_count > 0 && term_count <= SLOTS);
+        anyhow::ensure!(
+            term_count > 0 && term_count <= SLOTS,
+            "selector takes 1 to {SLOTS} terms"
+        );
         let mut dense_coefficients = vec![0_u8; SLOTS];
         let mut sparse_terms = Vec::with_capacity(term_count);
         for term in 0..term_count {
@@ -1494,9 +1557,9 @@ pub(super) fn run(args: Args) {
         );
         for _ in 0..repetitions {
             let answer = match backend {
-                "dense" => dense.select_nonzero(&mut dense_workspace).unwrap(),
-                "sparse" => sparse.select_nonzero(&mut sparse_workspace).unwrap(),
-                _ => panic!("unknown selector backend"),
+                "dense" => dense.select_nonzero(&mut dense_workspace)?,
+                "sparse" => sparse.select_nonzero(&mut sparse_workspace)?,
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += answer.partial_tests;
             let assignment_hash = answer
@@ -1515,15 +1578,15 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, block_size, blocks)) = semantic_anchor_spec(&variant) {
-        let verified = semantic_anchor_fixture(block_size, blocks);
+        let verified = semantic_anchor_fixture(block_size, blocks)?;
         for _ in 0..repetitions {
             let candidate = match backend {
                 "all" => all_anchor_minimum(&verified).unwrap(),
                 "orbit" => verified.anchored_minimum().unwrap().candidate(),
-                _ => panic!("unknown semantic-anchor backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += 1;
             checksum = checksum
@@ -1537,11 +1600,11 @@ pub(super) fn run(args: Args) {
             verified.cover().subproblem_count(),
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, left, right, density, graph_count, seed)) = hall_spec(&variant) {
-        let fixtures = hall_fixtures(backend, left, right, density, graph_count, seed);
-        let mut dense_workspace = HallWorkspace::new(left, right).unwrap();
+        let fixtures = hall_fixtures(backend, left, right, density, graph_count, seed)?;
+        let mut dense_workspace = HallWorkspace::new(left, right)?;
         let mut adjacency_workspace = AdjacencyHallWorkspace::new(left, right);
         // CSR validation is a compile-boundary cost, not a per-decision one, so
         // the views are built once exactly as a real caller would.
@@ -1549,9 +1612,9 @@ pub(super) fn run(args: Args) {
             fixtures
                 .iter()
                 .map(|fixture| {
-                    SparseHallView::new(left, right, &fixture.offsets, &fixture.neighbors).unwrap()
+                    SparseHallView::new(left, right, &fixture.offsets, &fixture.neighbors)
                 })
-                .collect()
+                .collect::<Result<_, _>>()?
         } else {
             Vec::new()
         };
@@ -1570,7 +1633,7 @@ pub(super) fn run(args: Args) {
                             .unwrap()
                             .cardinality()
                     }
-                    _ => panic!("unknown Hall backend"),
+                    _ => anyhow::bail!(unknown_variant(&variant)),
                 };
                 assert_eq!(cardinality, left);
                 work += 1;
@@ -1587,9 +1650,10 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((stage, budget)) = defect_spec(&variant) {
+        in_range(&variant, budget <= 19)?;
         let plane = ProjectivePlane::ternary(27).unwrap();
         match stage {
             // The correction-budget diagnostic: the signed-flip reachability
@@ -1682,30 +1746,32 @@ pub(super) fn run(args: Args) {
                     black_box(result);
                 }
             }
-            _ => panic!("unknown defect stage"),
+            _ => anyhow::bail!(unknown_variant(&variant)),
         }
         let elapsed_ns = started.elapsed().as_nanos();
         println!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((application, parameters)) = application_spec(&variant) {
         for _ in 0..repetitions {
             match (application, parameters.as_slice()) {
                 ("ceph", parameters @ &[levels, ..]) if parameters.len() <= 2 => {
                     let branches = parameters.get(1).copied().unwrap_or(2);
-                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches);
+                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches)?;
                     let answer = ceph_xor_repair_supports(
                         coordinates,
                         &layers,
                         levels - 1,
                         &unavailable,
                         1 << 34,
-                    )
-                    .unwrap();
-                    assert_eq!(answer.supports.len(), branches.pow(levels as u32));
+                    )?;
+                    anyhow::ensure!(
+                        Some(answer.supports.len()) == branches.checked_pow(levels as u32),
+                        "ceph finds one support for each path through the fan-out"
+                    );
                     work += answer.combinations_examined;
                     peak_states = peak_states.max(answer.supports.len() as u64);
                     checksum += answer.supports.len() as u64;
@@ -1713,35 +1779,39 @@ pub(super) fn run(args: Args) {
                 }
                 ("ceph-zdd", parameters @ &[levels, ..]) if parameters.len() <= 2 => {
                     let branches = parameters.get(1).copied().unwrap_or(2);
-                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches);
+                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches)?;
                     let answer = ceph_xor_repair_supports_compressed(
                         coordinates,
                         &layers,
                         levels - 1,
                         &unavailable,
                         1 << 24,
-                    )
-                    .unwrap();
-                    assert_eq!(answer.support_count, branches.pow(levels as u32) as u64);
+                    )?;
+                    anyhow::ensure!(
+                        Some(answer.support_count) == (branches as u64).checked_pow(levels as u32),
+                        "ceph-zdd finds one support for each path through the fan-out"
+                    );
                     work += answer.zdd_operations;
-                    assert!(!answer.zdd_storage_grew, "ZDD storage grew after setup");
+                    anyhow::ensure!(!answer.zdd_storage_grew, "ZDD storage grew after setup");
                     peak_states = peak_states.max(u64::from(answer.zdd_nodes));
                     checksum += answer.support_count;
                     black_box(answer);
                 }
                 ("ceph-reliability", parameters @ &[levels, ..]) if parameters.len() <= 2 => {
                     let branches = parameters.get(1).copied().unwrap_or(2);
-                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches);
+                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches)?;
                     let mut family = ceph_xor_repair_family(
                         coordinates,
                         &layers,
                         levels - 1,
                         &unavailable,
                         1 << 24,
-                    )
-                    .unwrap();
-                    let polynomial = family.reliability_polynomial().unwrap();
-                    assert_eq!(polynomial.variable_count(), coordinates - unavailable.len());
+                    )?;
+                    let polynomial = family.reliability_polynomial()?;
+                    anyhow::ensure!(
+                        polynomial.variable_count() == coordinates - unavailable.len(),
+                        "the reliability polynomial has one variable per available coordinate"
+                    );
                     work += polynomial.success_counts_by_available.len() as u64;
                     peak_states =
                         peak_states.max(polynomial.success_counts_by_available.len() as u64);
@@ -1749,15 +1819,14 @@ pub(super) fn run(args: Args) {
                     black_box(polynomial);
                 }
                 ("ceph-aggregate", &[levels, branches, demands]) => {
-                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches);
+                    let (coordinates, layers, unavailable) = ceph_fanout_fixture(levels, branches)?;
                     let family = ceph_xor_repair_family(
                         coordinates,
                         &layers,
                         levels - 1,
                         &unavailable,
                         1 << 24,
-                    )
-                    .unwrap();
+                    )?;
                     let mut resources = vec![0u8; coordinates];
                     resources[levels] = branches as u8;
                     for level in 0..levels {
@@ -1768,12 +1837,18 @@ pub(super) fn run(args: Args) {
                     let leaf_capacity = levels.saturating_mul(demands).div_ceil(branches) as u32;
                     let mut capacities = vec![leaf_capacity; branches];
                     capacities.push(demands as u32);
-                    let aggregated = family
-                        .aggregate_for_scheduler(&resources, &capacities, demands, 1 << 24)
-                        .unwrap();
+                    let aggregated = family.aggregate_for_scheduler(
+                        &resources,
+                        &capacities,
+                        demands,
+                        1 << 24,
+                    )?;
                     peak_states = peak_states.max(aggregated.options.len() as u64);
-                    let answer = aggregated.problem.solve_adaptive().unwrap();
-                    assert_eq!(answer.repaired_count(), demands);
+                    let answer = aggregated.problem.solve_adaptive()?;
+                    anyhow::ensure!(
+                        answer.repaired_count() == demands,
+                        "ceph-aggregate repairs every demand"
+                    );
                     work += answer.transitions_examined;
                     checksum += answer.repaired_count() as u64;
                     black_box((aggregated, answer));
@@ -1786,9 +1861,12 @@ pub(super) fn run(args: Args) {
                     black_box(answer);
                 }
                 ("rdag", &[width, layers]) => {
-                    let tasks = repair_dag_fixture(width, layers);
-                    let answer = schedule_repair_dag(&vec![1u16; width], &tasks, 1 << 28).unwrap();
-                    assert_eq!(usize::from(answer.slots), layers);
+                    let tasks = repair_dag_fixture(width, layers)?;
+                    let answer = schedule_repair_dag(&vec![1u16; width], &tasks, 1 << 28)?;
+                    anyhow::ensure!(
+                        usize::from(answer.slots) == layers,
+                        "rdag schedules one layer per slot"
+                    );
                     work += answer.states_examined;
                     checksum += u64::from(answer.slots);
                     black_box(answer);
@@ -1796,23 +1874,23 @@ pub(super) fn run(args: Args) {
                 ("qc", parameters @ &[lift, size, ..]) if parameters.len() <= 3 => {
                     let maximum_odd_checks = parameters.get(2).copied().unwrap_or(0);
                     let code =
-                        QcLdpcCode::new(2, 2, lift, vec![Some(0), Some(0), Some(0), Some(1)])
-                            .unwrap();
-                    let answer = code
-                        .search_trapping_set(size, maximum_odd_checks, 1 << 32)
-                        .unwrap();
+                        QcLdpcCode::new(2, 2, lift, vec![Some(0), Some(0), Some(0), Some(1)])?;
+                    let answer = code.search_trapping_set(size, maximum_odd_checks, 1 << 32)?;
                     work += answer.candidates_examined;
                     checksum += answer.answer.is_some() as u64;
                     black_box(answer);
                 }
                 ("vector", &[nodes, subpacketization]) => {
                     let (generator, owners, target) =
-                        vector_repair_fixture(nodes, subpacketization);
-                    let answer =
-                        minimum_node_span_repair::<Prime<2>>(&generator, &owners, &target, 1 << 16)
-                            .unwrap()
-                            .unwrap();
-                    assert_eq!(answer.node_cost, 4);
+                        vector_repair_fixture(nodes, subpacketization)?;
+                    let answer = minimum_node_span_repair::<Prime<2>>(
+                        &generator,
+                        &owners,
+                        &target,
+                        1 << 16,
+                    )?
+                    .ok_or_else(|| anyhow::anyhow!("the vector fixture has no repair"))?;
+                    anyhow::ensure!(answer.node_cost == 4, "the vector repair costs 4 nodes");
                     work += answer.transitions;
                     peak_states = peak_states.max(answer.generated_spans as u64);
                     checksum += u64::from(answer.node_cost);
@@ -1834,10 +1912,12 @@ pub(super) fn run(args: Args) {
                         &replacement_nodes,
                         &capacities,
                         1 << 24,
-                    )
-                    .unwrap();
-                    let answer = problem.solve_adaptive().unwrap();
-                    assert_eq!(answer.repaired_count(), failures);
+                    )?;
+                    let answer = problem.solve_adaptive()?;
+                    anyhow::ensure!(
+                        answer.repaired_count() == failures,
+                        "gpu repairs every failure"
+                    );
                     work += answer.transitions_examined;
                     peak_states = peak_states.max(answer.peak_pareto_states as u64);
                     checksum += answer.repaired_count() as u64;
@@ -1860,17 +1940,19 @@ pub(super) fn run(args: Args) {
                             same_rack: (data_shards * failures) as u32,
                             cross_rack: (data_shards * failures) as u32,
                         },
-                    )
-                    .unwrap()
-                    .unwrap();
-                    assert_eq!(answer.failure_count as usize, failures);
-                    assert_eq!(answer.data_shards as usize, data_shards);
-                    assert_eq!(answer.helper_shards.len(), failures * data_shards);
+                    )?
+                    .ok_or_else(|| anyhow::anyhow!("the gpu-compiled fixture has no recovery"))?;
+                    anyhow::ensure!(
+                        answer.failure_count as usize == failures
+                            && answer.data_shards as usize == data_shards
+                            && answer.helper_shards.len() == failures * data_shards,
+                        "the gpu-compiled recovery reads each failure's data shards"
+                    );
                     work += answer.assignments;
                     checksum += u64::from(answer.failure_count);
                     black_box(answer);
                 }
-                _ => panic!("unknown application benchmark variant"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
@@ -1878,10 +1960,10 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, dimension)) = jin_fu_hamming_spec(&variant) {
-        let functional_dual_basis = gf4_hamming_dual_basis(dimension);
+        let functional_dual_basis = gf4_hamming_dual_basis(dimension)?;
         let block_count = functional_dual_basis.cols();
         let profile = compile_binary_rank_one::<Gf4>(&[1, 2, 3], 0, 16).unwrap();
         let inner_dual = profile.inner_dual().unwrap();
@@ -1902,8 +1984,14 @@ pub(super) fn run(args: Args) {
                         inner_dual.cost,
                     )
                     .unwrap();
-                    assert_eq!(answer.cost, 5);
-                    assert_eq!(answer.nonzero_cost, Some(expected_nonzero));
+                    anyhow::ensure!(
+                        answer.cost == 5,
+                        "jin-fu-hamming did not find the expected costs"
+                    );
+                    anyhow::ensure!(
+                        answer.nonzero_cost == Some(expected_nonzero),
+                        "jin-fu-hamming did not find the expected costs"
+                    );
                     work += answer.transitions;
                     checksum += u64::from(answer.cost);
                     black_box(answer);
@@ -1919,7 +2007,10 @@ pub(super) fn run(args: Args) {
                         4,
                     )
                     .unwrap();
-                    assert!(answer.transfers_completely);
+                    anyhow::ensure!(
+                        answer.transfers_completely,
+                        "jin-fu-hamming transfer is incomplete"
+                    );
                     work += answer.candidates_examined;
                     checksum += 5;
                     black_box(answer);
@@ -1934,7 +2025,10 @@ pub(super) fn run(args: Args) {
                     )
                     .unwrap();
                     let answer = cache.context_cost_cached(&functional_dual_basis).unwrap();
-                    assert_eq!(answer.cost, 5);
+                    anyhow::ensure!(
+                        answer.cost == 5,
+                        "jin-fu-hamming did not find the expected costs"
+                    );
                     work += answer.work.outer_vectors;
                     peak_states = peak_states.max(cache.cached_probe_count() as u64);
                     checksum += u64::from(answer.cost);
@@ -1944,7 +2038,10 @@ pub(super) fn run(args: Args) {
                     let answer = warm_cache
                         .context_cost_cached(&functional_dual_basis)
                         .unwrap();
-                    assert_eq!(answer.cost, 5);
+                    anyhow::ensure!(
+                        answer.cost == 5,
+                        "jin-fu-hamming did not find the expected costs"
+                    );
                     work += answer.work.outer_vectors;
                     peak_states = peak_states.max(warm_cache.cached_probe_count() as u64);
                     checksum += u64::from(answer.cost);
@@ -1972,7 +2069,10 @@ pub(super) fn run(args: Args) {
                             },
                         )
                         .unwrap();
-                    assert_eq!(answer.result.cost, 5);
+                    anyhow::ensure!(
+                        answer.result.cost == 5,
+                        "jin-fu-hamming did not find the expected costs"
+                    );
                     work += answer
                         .result
                         .work
@@ -1982,7 +2082,7 @@ pub(super) fn run(args: Args) {
                     checksum += u64::from(answer.result.cost);
                     black_box(answer);
                 }
-                _ => panic!("unknown Jin--Fu Hamming benchmark backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
@@ -1990,17 +2090,9 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
-    if matches!(
-        variant.as_str(),
-        "jin-fu:rust"
-            | "jin-fu:certificate"
-            | "jin-fu:cache-cold"
-            | "jin-fu:cache-warm"
-            | "jin-fu:auto-one"
-            | "jin-fu:auto-zero-budget"
-    ) {
+    if JIN_FU_VARIANTS.contains(&variant.as_str()) {
         let functional_dual_basis = jin_fu_outer_dual_basis();
         let profile = compile_binary_rank_one::<Gf4>(&[1, 2, 3], 0, 16).unwrap();
         let inner_dual = profile.inner_dual().unwrap();
@@ -2089,7 +2181,7 @@ pub(super) fn run(args: Args) {
                     checksum += u64::from(answer.result.cost);
                     black_box(answer);
                 }
-                _ => unreachable!(),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
@@ -2097,14 +2189,17 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, depth, fanout)) = transfer_tower_spec(&variant) {
-        let normalization = Matrix::new::<2>(2, 2, vec![1, 0, 0, 1]).unwrap();
+        in_range(
+            &variant,
+            (1..=16).contains(&depth) && (1..=16).contains(&fanout),
+        )?;
+        let normalization = Matrix::new::<2>(2, 2, vec![1, 0, 0, 1])?;
         let profile =
-            compile_binary_target_subspace::<Gf4>(&[1, 2, 1, 2], &[0, 1], &normalization, 256, 16)
-                .unwrap();
-        let (ordinary, target) = profile.cost_tables::<Gf4>().unwrap();
+            compile_binary_target_subspace::<Gf4>(&[1, 2, 1, 2], &[0, 1], &normalization, 256, 16)?;
+        let (ordinary, target) = profile.cost_tables::<Gf4>()?;
         let levels = (0..depth)
             .map(|_| TowerLevel {
                 outer_blocks: (0..fanout)
@@ -2114,8 +2209,8 @@ pub(super) fn run(args: Args) {
                 target_block: 0,
             })
             .collect::<Vec<_>>();
-        let tower = CompositionTower::compile_field::<Gf4>(&ordinary, &target, &levels).unwrap();
-        let label = Matrix::new_field::<Gf4>(1, 2, vec![0, 0]).unwrap();
+        let tower = CompositionTower::compile_field::<Gf4>(&ordinary, &target, &levels)?;
+        let label = Matrix::new_field::<Gf4>(1, 2, vec![0, 0])?;
         for _ in 0..repetitions {
             if backend == "rust-stream" {
                 let mut visited = 0u64;
@@ -2135,9 +2230,8 @@ pub(super) fn run(args: Args) {
                                     .iter()
                                     .fold(0u64, |sum, &entry| sum + u64::from(entry)),
                             );
-                    })
-                    .unwrap()
-                    .unwrap();
+                    })?
+                    .ok_or_else(|| anyhow::anyhow!("transfer-tower found no witness"))?;
                 assert_eq!(visited, answer.witness_nodes);
                 work += visited;
                 peak_states = peak_states.max(visited);
@@ -2145,9 +2239,8 @@ pub(super) fn run(args: Args) {
                 black_box(answer);
             } else {
                 let answer = tower
-                    .answer_target_field::<Gf4>(&label, 1 << 30)
-                    .unwrap()
-                    .unwrap();
+                    .answer_target_field::<Gf4>(&label, 1 << 30)?
+                    .ok_or_else(|| anyhow::anyhow!("transfer-tower found no answer"))?;
                 work += answer.witness_nodes;
                 peak_states = peak_states.max(answer.witness_nodes);
                 checksum = checksum.wrapping_add(u64::from(answer.cost));
@@ -2159,13 +2252,17 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((family_count, option_count, width, seed)) = orbit_grid_spec(&variant) {
+        in_range(
+            &variant,
+            family_count <= 16384 && (1..=64).contains(&option_count) && (1..=64).contains(&width),
+        )?;
         let family_sizes = vec![option_count; family_count];
         let (families, target) = orbit_problem_with(&family_sizes, width, seed);
         for _ in 0..repetitions {
-            let answer = ternary_orbit_syndrome_search(&families, &target, &[]).unwrap();
+            let answer = ternary_orbit_syndrome_search(&families, &target, &[])?;
             work += answer.states_examined;
             peak_states = peak_states
                 .max(answer.correlated_suffix_states)
@@ -2178,12 +2275,16 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, resources, capacity, demands)) =
         heterogeneous_scheduler_grid_spec(&variant)
     {
-        let problem = heterogeneous_scheduler_problem_with(resources, capacity, demands);
+        in_range(
+            &variant,
+            (2..=64).contains(&resources) && capacity <= 65535 && demands <= 10000,
+        )?;
+        let problem = heterogeneous_scheduler_problem_with(resources, capacity, demands)?;
         let planner_dense = problem.recommended_backend() == WeightedSchedulerBackend::DenseLattice;
         #[cfg(feature = "parallel")]
         let parallel_pool = backend.strip_prefix("parallel-").map(|threads| {
@@ -2194,19 +2295,19 @@ pub(super) fn run(args: Args) {
         });
         for _ in 0..repetitions {
             let answer = if backend == "adaptive" {
-                problem.solve_adaptive().unwrap()
+                problem.solve_adaptive()?
             } else if backend.starts_with("parallel-") {
                 #[cfg(feature = "parallel")]
                 {
                     parallel_pool
                         .as_ref()
                         .expect("parallel pool was compiled")
-                        .install(|| problem.solve_adaptive_parallel().unwrap())
+                        .install(|| problem.solve_adaptive_parallel())?
                 }
                 #[cfg(not(feature = "parallel"))]
-                panic!("parallel benchmark requires the parallel feature")
+                anyhow::bail!("this variant needs a build with the parallel feature")
             } else {
-                panic!("unknown heterogeneous scheduler backend")
+                anyhow::bail!(unknown_variant(&variant))
             };
             work += answer.transitions_examined;
             peak_states = peak_states.max(u64::from(answer.peak_pareto_states));
@@ -2218,18 +2319,28 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum},\"planner_dense\":{planner_dense}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, resources, capacity, demands, options, seed)) =
         graded_scheduler_grid_spec(&variant)
     {
+        in_range(
+            &variant,
+            (4..=64).contains(&resources)
+                && capacity <= 65535
+                && demands <= 10000
+                && (1..=64).contains(&options),
+        )?;
         let certified = backend.starts_with("graded-");
         let streaming = backend.starts_with("graded-stream");
         let problem = if streaming {
-            assert_eq!(resources, 4, "streaming fixture has four resources");
-            graded_scheduler_problem_streaming_4(capacity, demands, options, seed)
+            anyhow::ensure!(
+                resources == 4,
+                "the streaming backends of scheduler-graded-grid take exactly 4 resources"
+            );
+            graded_scheduler_problem_streaming_4(capacity, demands, options, seed)?
         } else {
-            graded_scheduler_problem_with(resources, capacity, demands, options, seed, certified)
+            graded_scheduler_problem_with(resources, capacity, demands, options, seed, certified)?
         };
         let planner_dense = problem.recommended_backend() == WeightedSchedulerBackend::DenseLattice;
         let mut workspace = WeightedRepairWorkspace::new();
@@ -2245,18 +2356,16 @@ pub(super) fn run(args: Args) {
             });
         for _ in 0..repetitions {
             let answer = match backend {
-                "flat" | "graded-flat" => problem.solve().unwrap(),
-                "dense" | "graded-dense" => problem.solve_dense_lattice().unwrap(),
-                "adaptive" | "graded-adaptive" => problem.solve_adaptive().unwrap(),
-                "graded-stream" => problem
-                    .solve_adaptive_with_workspace(&mut workspace)
-                    .unwrap(),
-                "graded-dense-workspace" => problem
-                    .solve_dense_lattice_with_workspace(&mut workspace)
-                    .unwrap(),
-                "graded-adaptive-workspace" => problem
-                    .solve_adaptive_with_workspace(&mut workspace)
-                    .unwrap(),
+                "flat" | "graded-flat" => problem.solve()?,
+                "dense" | "graded-dense" => problem.solve_dense_lattice()?,
+                "adaptive" | "graded-adaptive" => problem.solve_adaptive()?,
+                "graded-stream" => problem.solve_adaptive_with_workspace(&mut workspace)?,
+                "graded-dense-workspace" => {
+                    problem.solve_dense_lattice_with_workspace(&mut workspace)?
+                }
+                "graded-adaptive-workspace" => {
+                    problem.solve_adaptive_with_workspace(&mut workspace)?
+                }
                 backend
                     if backend.starts_with("graded-parallel-")
                         || backend.starts_with("graded-stream-parallel-") =>
@@ -2267,15 +2376,13 @@ pub(super) fn run(args: Args) {
                             .as_ref()
                             .expect("parallel pool was compiled")
                             .install(|| {
-                                problem
-                                    .solve_adaptive_parallel_with_workspace(&mut workspace)
-                                    .unwrap()
-                            })
+                                problem.solve_adaptive_parallel_with_workspace(&mut workspace)
+                            })?
                     }
                     #[cfg(not(feature = "parallel"))]
-                    panic!("parallel benchmark requires the parallel feature")
+                    anyhow::bail!("this variant needs a build with the parallel feature")
                 }
-                _ => panic!("unknown graded scheduler grid backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += answer.transitions_examined;
             peak_states = peak_states.max(u64::from(answer.peak_pareto_states));
@@ -2287,12 +2394,19 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum},\"planner_dense\":{planner_dense},\"graded\":{certified}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
     if let Some((backend, resources, capacity, demands, options, seed)) =
         scheduler_grid_spec(&variant)
     {
-        let problem = scheduler_problem_with(resources, capacity, demands, options, seed);
+        in_range(
+            &variant,
+            (2..=64).contains(&resources)
+                && capacity <= 65535
+                && demands <= 10000
+                && (1..=64).contains(&options),
+        )?;
+        let problem = scheduler_problem_with(resources, capacity, demands, options, seed)?;
         let planner_dense = problem.recommended_backend() == WeightedSchedulerBackend::DenseLattice;
         let mut workspace = WeightedRepairWorkspace::new();
         #[cfg(feature = "parallel")]
@@ -2304,10 +2418,10 @@ pub(super) fn run(args: Args) {
         });
         for _ in 0..repetitions {
             let answer = match backend {
-                "flat" => problem.solve().unwrap(),
-                "flat-workspace" => problem.solve_sparse_with_workspace(&mut workspace).unwrap(),
-                "dense" => problem.solve_dense_lattice().unwrap(),
-                "adaptive" => problem.solve_adaptive().unwrap(),
+                "flat" => problem.solve()?,
+                "flat-workspace" => problem.solve_sparse_with_workspace(&mut workspace)?,
+                "dense" => problem.solve_dense_lattice()?,
+                "adaptive" => problem.solve_adaptive()?,
                 backend if backend.starts_with("parallel-workspace-") => {
                     #[cfg(feature = "parallel")]
                     {
@@ -2315,15 +2429,13 @@ pub(super) fn run(args: Args) {
                             .as_ref()
                             .expect("parallel pool was compiled")
                             .install(|| {
-                                problem
-                                    .solve_sparse_parallel_with_workspace(&mut workspace)
-                                    .unwrap()
-                            })
+                                problem.solve_sparse_parallel_with_workspace(&mut workspace)
+                            })?
                     }
                     #[cfg(not(feature = "parallel"))]
-                    panic!("parallel benchmark requires the parallel feature")
+                    anyhow::bail!("this variant needs a build with the parallel feature")
                 }
-                _ => panic!("unknown scheduler grid backend"),
+                _ => anyhow::bail!(unknown_variant(&variant)),
             };
             work += answer.transitions_examined;
             peak_states = peak_states.max(u64::from(answer.peak_pareto_states));
@@ -2335,86 +2447,353 @@ pub(super) fn run(args: Args) {
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum},\"planner_dense\":{planner_dense}}}",
             peak_rss_kib()
         );
-        return;
+        return Ok(());
     }
-    match variant.as_str() {
-        "scheduler-flat"
-        | "scheduler-mixed"
-        | "scheduler-dense"
-        | "scheduler-dense-unpacked"
-        | "scheduler-dense-wide"
-        | "scheduler-flat-small"
-        | "scheduler-mixed-small"
-        | "scheduler-dense-small" => {
-            let small = variant.ends_with("-small");
-            let problem = scheduler_problem(small);
-            for _ in 0..repetitions {
-                let answer = if variant.starts_with("scheduler-flat") {
-                    problem.solve().unwrap()
-                } else if variant.starts_with("scheduler-dense-unpacked") {
-                    problem.solve_dense_lattice_unpacked().unwrap()
-                } else if variant.starts_with("scheduler-dense-wide") {
-                    problem.solve_dense_lattice_wide().unwrap()
-                } else if variant.starts_with("scheduler-dense") {
-                    problem.solve_dense_lattice().unwrap()
-                } else {
-                    problem.solve_mixed_radix().unwrap()
-                };
-                work += answer.transitions_examined;
-                peak_states = peak_states.max(u64::from(answer.peak_pareto_states));
-                checksum = checksum.wrapping_add(answer.repaired_count() as u64);
-                black_box(answer);
-            }
-        }
-        "orbit-coordinate"
-        | "orbit-correlated"
-        | "orbit-meet"
-        | "orbit-meet-unreserved"
-        | "orbit-split-count"
-        | "orbit-split-balanced" => {
-            let (families, target) = if variant.starts_with("orbit-split") {
-                orbit_problem_with(&[2, 2, 2, 2, 2, 2, 64], 12, 0xA17E_5A17)
+    if SCHEDULER_VARIANTS.contains(&variant.as_str()) {
+        let small = variant.ends_with("-small");
+        let problem = scheduler_problem(small);
+        for _ in 0..repetitions {
+            let answer = if variant.starts_with("scheduler-flat") {
+                problem.solve().unwrap()
+            } else if variant.starts_with("scheduler-dense-unpacked") {
+                problem.solve_dense_lattice_unpacked().unwrap()
+            } else if variant.starts_with("scheduler-dense-wide") {
+                problem.solve_dense_lattice_wide().unwrap()
+            } else if variant.starts_with("scheduler-dense") {
+                problem.solve_dense_lattice().unwrap()
             } else {
-                orbit_problem()
+                problem.solve_mixed_radix().unwrap()
             };
-            for _ in 0..repetitions {
-                if variant.starts_with("orbit-meet") || variant.starts_with("orbit-split") {
-                    let answer = if variant == "orbit-meet" || variant == "orbit-split-balanced" {
-                        ternary_orbit_syndrome_meet_in_middle(&families, &target, &[]).unwrap()
-                    } else if variant == "orbit-split-count" {
-                        ternary_orbit_syndrome_meet_in_middle_count_split(&families, &target, &[])
-                            .unwrap()
-                    } else {
-                        ternary_orbit_syndrome_meet_in_middle_unreserved(&families, &target, &[])
-                            .unwrap()
-                    };
-                    work += answer.left_assignments + answer.right_assignments;
-                    peak_states = peak_states.max(u64::from(answer.unique_right_states));
-                    checksum = checksum.wrapping_add(answer.feasible() as u64);
-                    black_box(answer);
-                    continue;
-                }
-                let answer = if variant == "orbit-coordinate" {
-                    ternary_orbit_syndrome_search(&families, &target, &[]).unwrap()
+            work += answer.transitions_examined;
+            peak_states = peak_states.max(u64::from(answer.peak_pareto_states));
+            checksum = checksum.wrapping_add(answer.repaired_count() as u64);
+            black_box(answer);
+        }
+    } else if ORBIT_VARIANTS.contains(&variant.as_str()) {
+        let (families, target) = if variant.starts_with("orbit-split") {
+            orbit_problem_with(&[2, 2, 2, 2, 2, 2, 64], 12, 0xA17E_5A17)
+        } else {
+            orbit_problem()
+        };
+        for _ in 0..repetitions {
+            if variant.starts_with("orbit-meet") || variant.starts_with("orbit-split") {
+                let answer = if variant == "orbit-meet" || variant == "orbit-split-balanced" {
+                    ternary_orbit_syndrome_meet_in_middle(&families, &target, &[]).unwrap()
+                } else if variant == "orbit-split-count" {
+                    ternary_orbit_syndrome_meet_in_middle_count_split(&families, &target, &[])
+                        .unwrap()
                 } else {
-                    ternary_orbit_syndrome_search_correlated(&families, &target, &[], 100_000)
+                    ternary_orbit_syndrome_meet_in_middle_unreserved(&families, &target, &[])
                         .unwrap()
                 };
-                work += answer.states_examined;
-                peak_states = peak_states
-                    .max(answer.correlated_suffix_states)
-                    .max(u64::from(answer.memo_states));
+                work += answer.left_assignments + answer.right_assignments;
+                peak_states = peak_states.max(u64::from(answer.unique_right_states));
                 checksum = checksum.wrapping_add(answer.feasible() as u64);
                 black_box(answer);
+                continue;
             }
+            let answer = if variant == "orbit-coordinate" {
+                ternary_orbit_syndrome_search(&families, &target, &[]).unwrap()
+            } else {
+                ternary_orbit_syndrome_search_correlated(&families, &target, &[], 100_000).unwrap()
+            };
+            work += answer.states_examined;
+            peak_states = peak_states
+                .max(answer.correlated_suffix_states)
+                .max(u64::from(answer.memo_states));
+            checksum = checksum.wrapping_add(answer.feasible() as u64);
+            black_box(answer);
         }
-        _ => panic!("unknown benchmark variant"),
+    } else {
+        anyhow::bail!(unknown_variant(&variant))
     }
     let elapsed_ns = started.elapsed().as_nanos();
     println!(
         "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
         peak_rss_kib()
     );
+    Ok(())
+}
+
+/// The fixed-instance scheduler variants.
+const SCHEDULER_VARIANTS: [&str; 8] = [
+    "scheduler-flat",
+    "scheduler-mixed",
+    "scheduler-dense",
+    "scheduler-dense-unpacked",
+    "scheduler-dense-wide",
+    "scheduler-flat-small",
+    "scheduler-mixed-small",
+    "scheduler-dense-small",
+];
+/// The fixed-instance orbit-syndrome variants.
+const ORBIT_VARIANTS: [&str; 6] = [
+    "orbit-coordinate",
+    "orbit-correlated",
+    "orbit-meet",
+    "orbit-meet-unreserved",
+    "orbit-split-count",
+    "orbit-split-balanced",
+];
+/// The fixed-instance Jin-Fu transfer variants.
+const JIN_FU_VARIANTS: [&str; 6] = [
+    "jin-fu:rust",
+    "jin-fu:certificate",
+    "jin-fu:cache-cold",
+    "jin-fu:cache-warm",
+    "jin-fu:auto-one",
+    "jin-fu:auto-zero-budget",
+];
+
+/// Every variant named in full.
+fn named_variants() -> impl Iterator<Item = &'static str> {
+    SCHEDULER_VARIANTS
+        .into_iter()
+        .chain(ORBIT_VARIANTS)
+        .chain(JIN_FU_VARIANTS)
+}
+
+/// A family of variants written `<name>:<backend>:<parameters>`.
+struct Family {
+    name: &'static str,
+    /// The backends the family runs. A backend ending in `<threads>` takes a
+    /// positive thread count in its place.
+    backends: &'static [&'static str],
+    /// The fields after the backend, empty when there are none.
+    parameters: &'static str,
+    /// The ranges of the parameters that the family checks before it builds
+    /// its fixtures, empty when it states none.
+    ranges: &'static str,
+}
+
+impl Family {
+    fn accepts(&self, backend: &str) -> bool {
+        self.backends
+            .iter()
+            .any(|known| match known.strip_suffix("<threads>") {
+                Some(prefix) => backend
+                    .strip_prefix(prefix)
+                    .and_then(|threads| threads.parse::<usize>().ok())
+                    .is_some_and(|threads| threads > 0),
+                None => *known == backend,
+            })
+    }
+
+    fn form(&self) -> String {
+        match self.parameters {
+            "" => format!("{}:<backend>", self.name),
+            parameters => format!("{}:<backend>:{parameters}", self.name),
+        }
+    }
+}
+
+/// The families of variants with parameters. Each backend listed here has
+/// its own workload in [`run`].
+const FAMILIES: [Family; 17] = [
+    Family {
+        name: "application",
+        backends: &[
+            "ceph",
+            "ceph-zdd",
+            "ceph-reliability",
+            "ceph-aggregate",
+            "azure",
+            "rdag",
+            "qc",
+            "vector",
+            "gpu",
+            "gpu-compiled",
+        ],
+        parameters: "rust:<parameters>",
+        ranges: "",
+    },
+    Family {
+        name: "character-sum",
+        backends: &["horner", "recurrence"],
+        parameters: "<modulus>:<degree>:<seed>",
+        ranges: "a degree of at most 4096",
+    },
+    Family {
+        name: "defect",
+        backends: &[
+            "flip-scalar",
+            "flip-pencils",
+            "catalog",
+            "analysis",
+            "search",
+        ],
+        parameters: "[<budget>]",
+        ranges: "a budget of at most 19",
+    },
+    Family {
+        name: "hall",
+        backends: &["bitmap", "adjacency", "csr", "auto"],
+        parameters: "<left>:<right>:<density-per-mille>:<graphs>:<seed>",
+        ranges: "",
+    },
+    Family {
+        name: "integer-moment",
+        backends: &["envelope", "flat"],
+        parameters: "<degree>:<sum>:<square-sum>:<minimum>:<maximum>",
+        ranges: "a degree of 1 to 4096",
+    },
+    Family {
+        name: "jin-fu-hamming",
+        backends: &[
+            "rust",
+            "certificate",
+            "cache-cold",
+            "cache-warm",
+            "auto-one",
+            "auto-zero-budget",
+        ],
+        parameters: "<dimension>",
+        ranges: "",
+    },
+    Family {
+        name: "linear-span",
+        backends: &["gray", "bz", "auto", "recompute"],
+        parameters: "<rank>:<coordinates>:<seed>",
+        ranges: "",
+    },
+    Family {
+        name: "orbit-grid",
+        backends: &["rust"],
+        parameters: "<families>:<options>:<width>:<seed>",
+        ranges: "at most 16384 families, 1 to 64 options and a width of 1 to 64",
+    },
+    Family {
+        name: "prime-arithmetic",
+        backends: &["gf7", "gf7-typed"],
+        parameters: "",
+        ranges: "",
+    },
+    Family {
+        name: "projective-action",
+        backends: &[
+            "legacy",
+            "flat",
+            "binary-flat",
+            "binary-flat-sparse-fixture",
+            "binary-sparse",
+            "binary-lane",
+        ],
+        parameters: "<points>",
+        ranges: "",
+    },
+    Family {
+        name: "root-execution",
+        backends: &["direct", "generic"],
+        parameters: "<roots>:<rounds>:<seed>",
+        ranges: "at most 67108864 roots",
+    },
+    Family {
+        name: "scheduler-graded-grid",
+        backends: &[
+            "flat",
+            "graded-flat",
+            "dense",
+            "graded-dense",
+            "adaptive",
+            "graded-adaptive",
+            "graded-stream",
+            "graded-dense-workspace",
+            "graded-adaptive-workspace",
+            "graded-parallel-<threads>",
+            "graded-stream-parallel-<threads>",
+        ],
+        parameters: "<resources>:<capacity>:<demands>:<options>:<seed>",
+        ranges: "4 to 64 resources, a capacity of at most 65535, at most 10000 demands and 1 to 64 options",
+    },
+    Family {
+        name: "scheduler-grid",
+        backends: &[
+            "flat",
+            "flat-workspace",
+            "dense",
+            "adaptive",
+            "parallel-workspace-<threads>",
+        ],
+        parameters: "<resources>:<capacity>:<demands>:<options>:<seed>",
+        ranges: "2 to 64 resources, a capacity of at most 65535, at most 10000 demands and 1 to 64 options",
+    },
+    Family {
+        name: "scheduler-heterogeneous-grid",
+        backends: &["adaptive", "parallel-<threads>"],
+        parameters: "<resources>:<capacity>:<demands>",
+        ranges: "2 to 64 resources, a capacity of at most 65535 and at most 10000 demands",
+    },
+    Family {
+        name: "selector",
+        backends: &["dense", "sparse"],
+        parameters: "<terms>",
+        ranges: "",
+    },
+    Family {
+        name: "semantic-anchor",
+        backends: &["all", "orbit"],
+        parameters: "<block-size>:<blocks>",
+        ranges: "",
+    },
+    Family {
+        name: "transfer-tower",
+        backends: &["rust", "rust-stream"],
+        parameters: "<depth>:<fanout>",
+        ranges: "a depth of 1 to 16 and a fanout of 1 to 16",
+    },
+];
+
+/// The family a variant names in its first field, if it has parameters.
+fn family_of(variant: &str) -> Option<&'static Family> {
+    let name = variant.split(':').next()?;
+    FAMILIES.iter().find(|family| family.name == name)
+}
+
+/// Refuse a variant of a family with parameters whose backend that family
+/// does not run, before any of its fixtures is built.
+fn check_backend(variant: &str) -> anyhow::Result<()> {
+    let Some(family) = family_of(variant) else {
+        return Ok(());
+    };
+    let backend = variant.split(':').nth(1).unwrap_or("");
+    anyhow::ensure!(
+        family.accepts(backend),
+        "unknown backend `{backend}` for `{}`; its backends are {}",
+        family.name,
+        family.backends.join(", ")
+    );
+    Ok(())
+}
+
+/// Refuse a variant of a family with parameters unless `holds`, which says
+/// that its parameters are within the family's stated ranges.
+fn in_range(variant: &str, holds: bool) -> anyhow::Result<()> {
+    let family = family_of(variant).expect("a variant with parameters names its family");
+    anyhow::ensure!(
+        holds,
+        "benchmark variant `{variant}` is out of range; {} takes {}",
+        family.name,
+        family.ranges
+    );
+    Ok(())
+}
+
+/// The error of a variant that no workload has.
+fn unknown_variant(variant: &str) -> String {
+    if let Some(family) = family_of(variant) {
+        return format!(
+            "malformed benchmark variant `{variant}`; write {}",
+            family.form()
+        );
+    }
+    let named: Vec<&str> = named_variants().collect();
+    let families: Vec<&str> = FAMILIES.iter().map(|family| family.name).collect();
+    format!(
+        "unknown benchmark variant `{variant}`; the variants are {}, and those that start \
+         with {} followed by `:` and their parameters",
+        named.join(", "),
+        families.join(", ")
+    )
 }
 
 #[cfg(test)]

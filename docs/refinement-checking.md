@@ -170,12 +170,15 @@ function argument that is not a plain term, become fresh terms with defining
 assertions; an uninterpreted sort is represented by the integers. Each
 `check-sat` asks whether the assertions in scope imply `false`, so a valid VC
 is an `unsat` answer and a counterexample is a `sat` model. Input outside the
-fragment is refused with a typed reason instead of answered: `div`, `mod`,
-`abs`, products of two non-constant terms, checked expression arithmetic
-beyond 64 bits, undeclared symbols and sort errors. Integer literals wider
-than 64 bits are lowered exactly through auxiliary terms; a satisfying
-assignment that needs a model value beyond 64 bits is refused with
-`wide-model`. The limits of a
+fragment is refused with a typed reason and a
+[report that marks its place](errors.md) instead of answered: `div`, `mod`,
+`abs`, products of two non-constant terms, undeclared symbols, sort errors and operators with the wrong
+number of arguments. One form beyond the standard is accepted, because many
+generators write it: `and`, `or`, `+` and `*` may have a single argument, which
+is then the result. Integer literals and
+expression arithmetic wider than 64 bits are lowered exactly through auxiliary
+terms, and a model may hold values beyond 64 bits; the checker evaluates them
+exactly. The limits of a
 `RefinementVc`, such as a constant's magnitude of at most 10^12 and at most
 16 function arguments, are enforced when `check-sat` builds the VC, so input
 beyond them is refused there.
@@ -213,6 +216,19 @@ restarts on the Luby sequence. The theories work as follows.
   split more than twice is instead split on the integer part of its simplex
   row when that row gives a valid split, which helps when the other terms in
   the row keep compensating for it.
+- **Linear equations over the integers.** A term in asserted linear
+  equations that has been split eight times, and again at each doubling of
+  that count, or whose value lies beyond the range the search splits, takes
+  a lattice step. Unimodular column operations (extended gcd) give forms of
+  the integer solutions: some fixed by the equations, the others free
+  parameters. Rounding the parameters, and moving other terms or the free
+  directions to repair a bound the rounding broke, may give integer values
+  that satisfy every asserted bound, which end the check. Otherwise a free
+  parameter is split when the term's row has no other term, and after
+  sixteen splits a fixed form with a fractional value, which means the
+  equations have no integer solution, is split so that both sides fail.
+  Every split is on an integer linear form, a valid split that the
+  certificate records like any other.
 
 In the browser `runSmtLib` uses the same fixed limits as `check_vc`, on
 decisions and simplex pivots; `ergodis smt` has no fixed decision or pivot
@@ -287,7 +303,8 @@ against is valid or invalid, not that the VC states what the program needs.
   to at most 2^62; larger input is refused.
 - **Search limits.** In the browser both paths stop at fixed decision and
   pivot limits and answer `budget_exceeded` or `unknown`.
-- **Models.** `get-model` prints the values of constants, not the tables of
+- **Models.** `get-model` prints the values of constants, with abstract values
+  such as `(as @0 S)` for a declared sort `S`, but not the tables of
   functions; the counterexample certificate holds the value of every
   application term.
 - **The demo's parser.** Integer literals above 2^53 - 1 are refused

@@ -2,8 +2,8 @@
 //!
 //! A prepared program retains its admitted source and grounding. Evaluation is
 //! sparse synchronous polynomial iteration; the separate verifier re-grounds the
-//! source and uses semi-naive replay. No external source interpretation or
-//! unbounded-integer optimality is inferred from bounded min-plus results.
+//! source and uses semi-naive replay. A least cost that reaches `u32::MAX` is
+//! refused, so an infinite cost in a result means that the fact has no derivation.
 //!
 //! The solve kernel is the bounded min-plus kernel for every admitted carrier.
 //! A Boolean source is evaluated on its lift, `true ↦ 0` and `false ↦ infinity`,
@@ -13,6 +13,7 @@
 //! carrier's wire encoding, and the verifier replays them over the carrier
 //! itself.
 
+pub mod certify;
 pub mod demand;
 pub mod fact_text;
 pub mod family;
@@ -52,6 +53,7 @@ use ergodis_contract::support::{self, SupportCertificate};
 use ergodis_contract::weight::{Boolean, BoundedMinPlus, Stability, TransitionWeight};
 use ergodis_verify::grounded;
 use frontier::Users;
+use std::ops::Range;
 use std::sync::Arc;
 
 /// The laws the producer's own loop depends on, checked at compile time.
@@ -76,6 +78,20 @@ pub struct WeightedRulePlan {
     /// The grounded inputs lifted into the min-plus kernel encoding.
     kernel: Vec<u32>,
     users: Arc<Users>,
+    /// Whether an input has a finite cost of at least `LARGE`.
+    large_input: bool,
+    /// A range of slots that holds the output of every product. Evaluation
+    /// leaves every other slot at its input.
+    outputs: Range<usize>,
+}
+
+/// The least cost that can take part in a sum of two that reaches `u32::MAX`.
+const LARGE: u32 = 1 << 31;
+
+fn has_large(costs: &[u32]) -> bool {
+    costs.iter().fold(false, |large, cost| {
+        large | (LARGE..u32::MAX).contains(cost)
+    })
 }
 
 /// Lift a wire value of the carrier into the min-plus kernel encoding.
@@ -152,7 +168,11 @@ impl WeightedRulePlan {
         let graph = rule_contract::ground(&source)?;
         let users = Arc::new(Users::new(graph.inputs().len(), graph.products()));
         let kernel = Self::lifted(&graph);
+        let outputs = graph.products().iter().map(|rule| rule.output as usize);
+        let outputs = outputs.clone().min().unwrap_or(0)..outputs.max().map_or(0, |last| last + 1);
         Ok(Self {
+            large_input: has_large(&kernel),
+            outputs,
             source,
             graph,
             kernel,
@@ -217,6 +237,8 @@ impl WeightedRulePlan {
 
     /// Reset and evaluate into preallocated worker-owned storage. This loop has
     /// no allocation, recursion, serialization or shared mutable state.
+    /// A derivable fact whose least cost is `u32::MAX` or more is refused with
+    /// `Error::CostLimit`, and the workspace then holds no readable result.
     pub fn evaluate_into(&self, workspace: &mut Workspace) -> Result<Evaluation, Error> {
         let count = self.graph.inputs().len();
         if !self.workspace_shape(workspace) {
@@ -231,6 +253,7 @@ impl WeightedRulePlan {
             }
         }
         let result = self.propagate(workspace)?;
+        self.check_cost_limit(workspace)?;
         workspace.source_id = Some(self.graph.source_id());
         workspace.certified_rounds = result.rounds;
         Ok(result)
@@ -419,6 +442,8 @@ impl WeightedRulePlan {
         let mut kernel = self.kernel.clone();
         kernel[slot as usize] = lift(graph.carrier(), value);
         Ok(Self {
+            large_input: has_large(&kernel),
+            outputs: self.outputs.clone(),
             source,
             graph,
             kernel,
@@ -428,7 +453,8 @@ impl WeightedRulePlan {
 
     /// Recompute for an admitted source with the same ordered equations.
     /// Improvements propagate from held values; any worsening restarts at zero.
-    /// No allocation occurs here. On failure the workspace loses its binding;
+    /// No allocation occurs here unless the update is refused with
+    /// `Error::CostLimit`. On failure the workspace loses its binding;
     /// transactional callers retain a separate candidate workspace.
     pub fn update_into(
         &self,
@@ -463,6 +489,7 @@ impl WeightedRulePlan {
             }
         }
         let result = updated.propagate(workspace)?;
+        updated.check_cost_limit(workspace)?;
         workspace.source_id = Some(updated.graph.source_id());
         // Incremental rounds start from a held solution, so the sweep count
         // here is not a from-zero bound. The certificate claims the grounding's
@@ -483,6 +510,38 @@ impl WeightedRulePlan {
             && workspace.marks.len() == r
     }
 
+    /// Refuse a completed valuation in which addition stopped at infinity and
+    /// so left a derivable fact looking absent.
+    ///
+    /// Two costs below `LARGE` cannot reach `u32::MAX`, so the products are read
+    /// only if some finite cost is at least that large. One scan of them is
+    /// then enough. If any fact is hidden, a derivation of it contains a hidden
+    /// fact with no hidden fact below it. Input costs are representable, so a
+    /// product derives that fact: its factors hold their exact finite costs,
+    /// their sum reaches `u32::MAX`, and the output is infinite. Facts derived
+    /// only through a hidden one are covered by the one found.
+    ///
+    /// This is out of line, like `propagate`, so that neither changes how the
+    /// other is compiled.
+    #[inline(never)]
+    fn check_cost_limit(&self, workspace: &Workspace) -> Result<(), Error> {
+        if !self.large_input && !has_large(&workspace.current[self.outputs.clone()]) {
+            return Ok(());
+        }
+        let value = |slot: u32| workspace.current[slot as usize];
+        let hidden = self.graph.products().iter().find(|rule| {
+            value(rule.output) == u32::MAX
+                && value(rule.left) != u32::MAX
+                && value(rule.right) != u32::MAX
+                && value(rule.left).saturating_add(value(rule.right)) == u32::MAX
+        });
+        match hidden {
+            Some(rule) => Err(Error::cost_limit(&self.source, rule.output)),
+            None => Ok(()),
+        }
+    }
+
+    #[inline(never)]
     fn propagate(&self, workspace: &mut Workspace) -> Result<Evaluation, Error> {
         let mut product_checks = 0;
         if workspace.active.is_empty() {

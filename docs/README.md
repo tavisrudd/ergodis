@@ -37,6 +37,9 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
 - [Exact phasor moments](phasor-moments.md): exact moments of planar walks
   with uniform phases, loss gradients, and the inverse to squared step lengths.
 - [Optimization guide](../OPTIMIZATION.md): examples and the mathematical model.
+- [Rules over facts](rules.md): reachability and least costs from rule text.
+- [SMT-LIB scripts](smt.md): the commands and terms that `smt` accepts, its
+  integer range, and what to do when a check answers `unknown`.
 - [Allocation specializations](allocation-specializations.md): choosing an exact
   algorithm for resource-load families, including weighted selection under one
   capacity with every budget answered from one preparation.
@@ -90,6 +93,8 @@ and dense binary formats.
 
 ## Reference and contribution
 
+- [Error codes](errors.md): what each error of `ergodis assign`, `select`,
+  `smt`, `reachable` and `least-costs` means, with a corrected example.
 - [Glossary](glossary.md): shared mathematical and system terms.
 - [Component guide](../DESIGN.md): workspace crate responsibilities and trust
   boundaries.

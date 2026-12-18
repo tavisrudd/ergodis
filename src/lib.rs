@@ -9,6 +9,7 @@
 
 pub mod admission;
 pub mod alignment;
+pub mod allocation_io;
 pub mod allocation_surface;
 pub mod applications;
 mod arena;
@@ -35,6 +36,7 @@ pub mod continuation;
 pub mod css_distance;
 pub mod cyclic_action;
 pub mod defect;
+mod document;
 pub mod family_substitution;
 pub mod fibre;
 pub mod field;
@@ -67,6 +69,8 @@ pub mod reduction_language;
 pub use ergodis_residual_hitting as residual_hitting;
 pub mod root_execution;
 pub mod rpc;
+#[cfg(feature = "rules")]
+pub mod rule_io;
 pub mod sat;
 pub mod scheduler;
 pub mod scheduler_bound;
@@ -264,7 +268,7 @@ pub use residual_hitting::{
 };
 pub use scheduler::{
     maximum_parallel_repairs, CapacityCut, ParallelRepairResult, PositiveGradingCertificate,
-    RepairSupportChoice, ScheduleLimits, SchedulerError, WeightedParallelRepairResult,
+    RepairSupportChoice, ScheduleLimits, SchedulerError, StoppedPlan, WeightedParallelRepairResult,
     WeightedRepairProblem, WeightedRepairWorkspace, WeightedSchedulerBackend,
 };
 pub use scheduler_bound::{

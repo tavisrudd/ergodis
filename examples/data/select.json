@@ -1,0 +1,8 @@
+{
+  "budget": [5, 7],
+  "groups": [
+    [{ "cost": 3, "value": 5 }, { "cost": 4, "value": 6 }],
+    [{ "cost": 4, "value": 7 }],
+    [{ "cost": 2, "value": 3 }]
+  ]
+}

@@ -162,6 +162,7 @@ fn injectivity_needs_one_clique_per_function() {
     let body = permutes("f")
         .replace(" (distinct (f x1) (f x3))", "")
         .replace(" (distinct (f x2) (f x3))", "")
+        .replace("(and (distinct (f x1) (f x2)))", "(distinct (f x1) (f x2))")
         + " (declare-fun y () Int) (assert (and (<= 0 y) (< y 4) (distinct (f x3) y)))"
         + " (assert (= (f x1) (f x3)))";
     sat(&keys3(&body));

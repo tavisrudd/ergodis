@@ -1,0 +1,4 @@
+{
+  "rules": "path(x, y) :- edge(x, y). path(x, z) :- path(x, y), edge(y, z).",
+  "facts": { "edge": [["a", "b"], ["b", "c"]] }
+}

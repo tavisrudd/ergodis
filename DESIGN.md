@@ -64,6 +64,7 @@ implemented finite family.
 | `ergodis-contract` | Producer-facing wire formats, admitted carriers, budgets, admission, and certificate records. Depends on no other component. |
 | `ergodis-certificate-codec` | Compact binary framing and codec helpers for dense certificates and verification records. |
 | `ergodis-verify` | Independent finite checkers and scoped verification records. Depends on `ergodis-contract` and on neither the solver nor a host. |
+| `ergodis-report` | The error report every solver front end returns: places, related places and fixes as data, and its one text form. Depends on no other component. |
 | `ergodis-residual-hitting` | Reusable exact residual-hitting-set kernels used by search and verification backends. |
 | `ergodis-sat` | Public conjunctive normal form (CNF) parsing and core Boolean satisfiability (SAT) types. |
 | `ergodis-ufidl` | Proof-producing `QF_UFLIA` / `QF_UFIDL` solver (SMT-LIB 2 frontend with typed refusals, CDCL(T) search over an incremental exact-rational simplex with Farkas conflict lemmas, EUF congruence, an optimized difference-logic path for single obligations) and independent solver-free verifier that checks every `unsat` certificate and `sat` model. |

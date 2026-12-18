@@ -1,12 +1,18 @@
 # Ergodis from Python
 
-The `ergodis` package is the typed Python 3.14+ client for calling Ergodis's
-Rust solver over a persistent `ergodis-rpc` worker process, controlling native
-discovery campaigns, and running exact differential reference checks. For
-general CLI and Rust library usage (scheduling, Datalog/Rel, SAT, and domain
-case studies), start with [../README.md](../README.md).
+The `ergodis` package calls Ergodis's Rust solver from Python 3.10 or newer.
+`ergodis.assign`, `select`, `smt`, `reachable` and `least_costs` solve one
+problem per call; [PYPI.md](PYPI.md) has a short runnable example of each.
+`ergodis.run(arguments, document)` sends a JSON document to any other
+subcommand; with `--version` or `--help`, or the subcommand `help`, it needs no
+document and returns the command's text. `ergodis.__version__` is the package version. A `Client` keeps
+one `ergodis-rpc` worker process alive for exact character sums. This
+directory also holds the campaign control client and the exact reference
+checks, which need Python 3.14. For the command line and the Rust library,
+start with [../README.md](../README.md).
 
-- **Quickstart:** [Start a Python session](#start-a-python-session) and
+- **First solves:** [PYPI.md](PYPI.md).
+- **Worker sessions:** [Start a Python session](#start-a-python-session) and
   [Sum a quadratic character](#sum-a-quadratic-character).
 - **Campaign control:** [Control a native campaign](#control-a-native-campaign).
 - **Reference oracles & benchmarks:**
@@ -21,13 +27,14 @@ From the repository root, run:
 nix run path:./nix#python
 ```
 
-This entry point builds the Rust worker, selects Python 3.14 and makes the
+This entry point builds the Rust executables, selects Python 3.14 and makes the
 Python package available without installation. Pass a script after `--` to run
 it with the same setup: `nix run path:./nix#python -- example.py`.
 
-For a separate Python 3.14+ environment, install `./python` with your package
-manager and set `ERGODIS_RPC_BIN` to your built `ergodis-rpc` executable, or pass
-its path to `Client(binary=...)`.
+A wheel built by `scripts/build_python_wheels.py` carries both executables and
+needs neither Rust nor Nix to install. To use your own build instead, set
+`ERGODIS_BIN` to its `ergodis` and `ERGODIS_RPC_BIN` to its `ergodis-rpc`, or
+pass the worker's path to `Client(binary=...)`.
 
 ## Sum a quadratic character
 
@@ -35,7 +42,8 @@ This example sums a quadratic character over a finite field. It constructs two
 polynomial queries over the field with five elements and checks their answers:
 
 ```python
-from ergodis import CharacterSumQuery, Client, Polynomial
+from ergodis.character import CharacterSumQuery, Polynomial
+from ergodis.client import Client
 
 with Client() as client:
     chi = client.GF(5).quadratic_character
@@ -46,6 +54,7 @@ with Client() as client:
     assert (batch["S"].value, batch["S2"].value) == (2, 3)
 ```
 
+Coefficients are integers of any size; a fraction or a float is refused.
 `Polynomial.from_sympy()` accepts a SymPy polynomial without making SymPy a
 runtime dependency. `Client.call()` is the generic typed escape hatch for a
 newly registered RPC method; framing, process lifetime, large-integer encoding,

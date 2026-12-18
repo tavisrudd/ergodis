@@ -5,15 +5,12 @@ type: software
 authors:
   - family-names: "Rudd"
     given-names: "Tavis"
-version: "0.2.0"
-date-released: "2026-12-14"
+version: "0.3.0"
+date-released: "2026-12-18"
 doi: "10.5281/zenodo.25213412"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.25213412"
     description: "Concept DOI: all versions of ergodis"
-  - type: doi
-    value: "10.5281/zenodo.25213413"
-    description: "Version 0.2.0"
 repository-code: "https://github.com/tavisrudd/ergodis"
 license: AGPL-3.0-only

@@ -138,6 +138,40 @@ pub enum Error {
     Ranked(crate::ranked::Rejection),
     #[error("value is not a canonical encoding of the declared carrier")]
     Encoding,
+    /// The fact is derivable, but its least cost is `u32::MAX` or more, which
+    /// the min-plus carrier cannot tell from an absent fact.
+    #[error("the cost of {relation}({}) is above {}, the largest cost allowed", arguments(.tuple), u32::MAX - 1)]
+    CostLimit { relation: String, tuple: Vec<u32> },
+}
+
+fn arguments(tuple: &[u32]) -> String {
+    let values: Vec<String> = tuple.iter().map(u32::to_string).collect();
+    values.join(",")
+}
+
+impl Error {
+    /// The refusal for a derived cost that reaches `u32::MAX` at a scalar slot
+    /// of `program`, in the slot order of `Grounded`.
+    pub fn cost_limit(program: &Program, slot: u32) -> Self {
+        let mut code = slot;
+        for relation in &program.relations {
+            let count = program.domain.pow(relation.arity.into());
+            if code < count {
+                let mut tuple = vec![0; relation.arity.into()];
+                for value in tuple.iter_mut().rev() {
+                    *value = code % program.domain;
+                    code /= program.domain;
+                }
+                return Self::CostLimit {
+                    relation: relation.name.clone(),
+                    tuple,
+                };
+            }
+            code -= count;
+        }
+        // No rule derives the unit slot, and no slot follows it.
+        Self::Source
+    }
 }
 
 /// The admitted scalar carriers. Each is an ordered inflationary idempotent

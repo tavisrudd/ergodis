@@ -86,6 +86,37 @@ bound N and the rule-output bound `min N (M + 1)` apply to both; the Lean
 module `WeightedRules.OrderedConvergence` proves them once for every such
 carrier, and `WeightedRules.BooleanRules` gives the Boolean instance.
 
+### The largest cost
+
+The largest cost a min-plus result can hold is `4294967294`. The next value,
+`4294967295` (`u32::MAX`), means that a fact has no derivation. A program in
+which a derivable fact has a least cost of `4294967295` or more is refused with
+`Error::CostLimit`, which names the relation and tuple of one such fact. Its
+message reads "the cost of dist(2) is above 4294967294, the largest cost
+allowed". Evaluation, incremental updates and both certificate checkers refuse
+in this way, so an infinite cost in an accepted certificate means that the fact
+cannot be derived from the facts of finite cost. An input fact whose cost is
+`u32::MAX` is an absent fact and does not cause a refusal. Neither does a costly
+derivation of a fact that also has an affordable one. Boolean programs add no
+costs and have no such limit.
+
+Composition still stops at infinity, so the evaluation rounds and the
+certificate formats do not change. One scan of the products after the last round
+finds whether a cost was lost. It looks for a product whose two factors are
+finite, whose sum is `u32::MAX` or more, and whose output is infinite.
+
+Such a product exists exactly when some derivable fact is reported as infinite.
+Given the product, its output is derivable, and its infinite least value says
+that no derivation of it costs less than `u32::MAX`. For the other direction,
+call a fact hidden if it is derivable but infinite in the result, and take a
+finite derivation of a hidden fact. Follow hidden facts down this derivation
+until reaching one with no hidden fact below it. That fact is not an input,
+because a finite input cost is representable. It is therefore the output of a
+product whose factors are derivable and not hidden, so they have finite values,
+and their sum must be at least `u32::MAX` because the output is infinite. A
+fact that can be derived only through a hidden fact needs no search of its own:
+the scan finds the hidden fact below it.
+
 Both replay loops and the support checker depend on a fixed list of laws, now
 documented on the `TransitionWeight` trait and checked over generated triples of
 each carrier: an associative, commutative, idempotent alternative with unit
@@ -229,8 +260,11 @@ min-plus certificates by kernel reduction. A raw scalar program can be admitted 
 which expresses it as a source over one unary relation with constant-only rules.
 
 The claim concerns the supplied finite equations over the bounded carrier.
-`u32::MAX` is infinity and finite sums saturate there; unbounded path semantics
-requires a separate representability argument. The Lean contract states scalar
+`u32::MAX` is infinity and finite sums saturate there. The native checkers also
+refuse a result in which a sum saturated and hid a derivable fact, so the values
+they accept are the exact least costs. The Lean statements are about the bounded
+carrier alone: they do not include this check, and a Lean proof that a cost is
+infinite does not say that the fact is underivable. The Lean contract states scalar
 laws, monotone polynomial semantics, lowering commutation, symmetry invariance
 and finite-certificate leastness. Its concrete bounded min-plus example checks
 the same 21-coordinate distance system by kernel reduction. This does not
@@ -263,6 +297,10 @@ module host. Buffers are borrowed per call and must be disjoint and valid.
 | EXECUTE (3), selector 4 | Workspace handle, selector followed by support certificate JSON → `{"verified":true}` after the one-pass support check |
 | RELEASE (4) | Plan or workspace handle, empty input → empty output |
 
+A program over the largest cost is refused by selector 1 with the status
+`INVALID` (1), as are a malformed program and a rejected certificate. The module
+interface does not name the fact; the Rust interface does.
+
 Instances bind handles to a nonzero host nonce. Each supports 32 lifetime plan
 allocations and 32 lifetime workspace allocations. Released slots are not
 reused. A plan cannot be released while its workspaces remain live. Stale,
@@ -277,8 +315,8 @@ Generated properties additionally cover the round budget (chains, where the
 bound is sharp and the producer and the replay agree on the count), declared
 symmetry invariance of both certificate kinds, source binding across two
 programs of equal scalar count, the streamed incremental identity against a full
-re-grounding over random update sequences, the saturating boundary against an
-exact `u128` oracle with an explicit clamp, the algebra laws of both carriers,
+re-grounding over random update sequences, programs near the largest cost
+against exact `u128` arithmetic, the algebra laws of both carriers,
 and sequences of fact replacements through the recursive runtime against a fresh
 from-zero verification. No benchmark ranking or optimized recursive runtime is
 asserted.

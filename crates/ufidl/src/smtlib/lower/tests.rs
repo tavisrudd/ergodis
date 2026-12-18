@@ -1,7 +1,10 @@
+use super::super::tests::{arity, mismatch};
+use super::super::Commands;
 use super::super::{Refusal, SmtOptions, SmtSession};
-use super::{Formula, Lowering, Reader};
+use super::{pairs, Carry, Formula, LinearExpr, Lowering, Reader, Templates, NONE};
+use crate::contract::{MAX_BOUND_ABS, MAX_COEFF_SUM};
 use crate::test_cnf::XorShift;
-use crate::verify_result;
+use crate::{verify_result, SolveLimits};
 use std::fmt::Write;
 
 fn run(script: &str) -> Vec<String> {
@@ -85,6 +88,122 @@ fn uninterpreted_sorts_are_integers() {
     assert_eq!(check(decls, "(distinct (h a) (h b))"), "sat");
 }
 
+/// For each operator and each place a sort is required, terms that fit and
+/// terms that do not.
+#[test]
+fn every_argument_is_checked_against_its_sort() {
+    let decls = "(declare-sort S 0) (declare-sort T 0) (declare-const i Int) \
+                 (declare-const b Bool) (declare-const s S) (declare-const t T) \
+                 (declare-fun f (Int) Int) (declare-fun g (S Bool) T) (declare-fun p (S) Bool) \
+                 (define-fun m ((v S) (w Int)) S (ite (= w 0) v s)) (define-fun d () S s)";
+    let accepted = [
+        "(not b)",
+        "(and b (p s) true)",
+        "(or b (p s))",
+        "(=> b b b)",
+        "(= i 1 (f i))",
+        "(= b (p s) true)",
+        "(= s d (m s 1))",
+        "(distinct t (g s b))",
+        "(distinct s d (m s 1))",
+        "(distinct b true)",
+        "(< i 1 2)",
+        "(<= i 1)",
+        "(> i 1)",
+        "(>= i 1)",
+        "(= (+ i 1) (- i) (- i 1) (* 2 i))",
+        "(= (ite b i 1) 1)",
+        "(= (ite b s d) s)",
+        "(ite b b (p s))",
+        "(= (g (ite b s d) (p s)) t)",
+        "(let ((x s) (y i)) (= (m x y) x))",
+        "(p (let ((i s)) i))",
+        "(p (! s :named n))",
+    ];
+    let refused = [
+        ("(not i)", "i", "Bool", "Int"),
+        ("(not s)", "s", "Bool", "S"),
+        ("(and b i)", "i", "Bool", "Int"),
+        ("(or s b)", "s", "Bool", "S"),
+        ("(=> b t b)", "t", "Bool", "T"),
+        ("(= i 1 s)", "s", "Int", "S"),
+        ("(= s 3)", "3", "S", "Int"),
+        ("(= s s t)", "t", "S", "T"),
+        ("(= b 1)", "1", "Bool", "Int"),
+        ("(distinct s d t)", "t)", "S", "T"),
+        ("(distinct i b)", "b", "Int", "Bool"),
+        ("(< i s)", "s", "Int", "S"),
+        ("(<= s i)", "s", "Int", "S"),
+        ("(> i 2 t)", "t", "Int", "T"),
+        ("(>= b i)", "b", "Int", "Bool"),
+        ("(= (+ i s) 1)", "s", "Int", "S"),
+        ("(= (- s) 1)", "s", "Int", "S"),
+        ("(= (- i b) 1)", "b", "Int", "Bool"),
+        ("(= (* 2 s) 1)", "s", "Int", "S"),
+        ("(ite i b b)", "i b", "Bool", "Int"),
+        ("(= (ite b s t) s)", "t)", "S", "T"),
+        ("(= (ite b i s) i)", "s", "Int", "S"),
+        ("(ite b b 1)", "1", "Bool", "Int"),
+        ("(= (ite b s s) i)", "i)", "S", "Int"),
+        ("(= (f b) 1)", "b", "Int", "Bool"),
+        ("(= (f s) 1)", "s", "Int", "S"),
+        ("(= (g t b) t)", "t b", "S", "T"),
+        ("(= (g s i) t)", "i)", "Bool", "Int"),
+        ("(= (g s b) s)", "s)", "T", "S"),
+        ("(p i)", "i", "S", "Int"),
+        ("(= (m i i) s)", "i i", "S", "Int"),
+        ("(= (m s s) s)", "s) s", "Int", "S"),
+        ("(= (m s 1) t)", "t)", "S", "T"),
+        ("(= d i)", "i", "S", "Int"),
+        ("(let ((x s)) (= x 1))", "1", "S", "Int"),
+        ("(let ((x 1)) (p x))", "x))", "S", "Int"),
+        ("(p (! 1 :named n))", "(! 1", "S", "Int"),
+        ("i", "i", "Bool", "Int"),
+        ("(f 1)", "(f 1)", "Bool", "Int"),
+        ("(let ((x b)) s)", "(let", "Bool", "S"),
+    ];
+    for simplify in [true, false] {
+        let run = |body: &str| {
+            let mut session = SmtSession::new(SmtOptions {
+                simplify,
+                ..SmtOptions::default()
+            });
+            // The second assertion meets whatever the first left to reuse.
+            session.run_script(&format!(
+                "{decls} (assert (= (m s 1) (m s 1))) (assert {body}) (check-sat)"
+            ))
+        };
+        for body in accepted {
+            run(body).unwrap_or_else(|e| panic!("{body}: {e}"));
+        }
+        for (body, at, expected, found) in refused {
+            let e = run(body).expect_err(body);
+            let Refusal::SortMismatch(m) = e.reason else {
+                panic!("{body}: {:?}", e.reason);
+            };
+            assert_eq!((&*m.expected, &*m.found), (expected, found), "{body}");
+            let start = decls.len() + " (assert (= (m s 1) (m s 1))) (assert ".len();
+            let within = e.offset.map(|o| o as usize - start);
+            assert_eq!(within, body.rfind(at), "{body}");
+        }
+    }
+}
+
+#[test]
+fn a_let_name_cannot_be_applied_as_the_function_it_hides() {
+    let script = |body| {
+        format!("(declare-fun f (Int) Int) (define-fun g ((v Int)) Int (f v)) (assert {body})")
+    };
+    for hidden in ["(let ((f 3)) (= (f 1) 3))", "(let ((g 3)) (= (g 1) 3))"] {
+        let e = SmtSession::default()
+            .run_script(&script(hidden))
+            .unwrap_err();
+        assert!(matches!(e.reason, Refusal::Undeclared(_)), "{hidden}");
+    }
+    // A template's body sees its own function, not the caller's binding.
+    run(&script("(let ((f 3)) (= (g 1) f))"));
+}
+
 #[test]
 fn define_fun_macros_see_globals_not_caller_lets() {
     let decls = "(declare-const c Int) (define-fun inc ((v Int)) Int (+ v 1)) \
@@ -118,11 +237,23 @@ fn shared_template_expansion_uses_linear_frames() {
     let mut reader = Reader::with_capacity(src.len());
     reader.read(src).expect("reads");
     let mut session = SmtSession::default();
-    let mut lowering = Lowering::new(&reader, src, Default::default(), None, true);
+    let carry = Carry::new(Templates::default());
+    let mut lowering = Lowering::new(&reader, src, carry, None, true);
+    lowering.allow(reader.node_count());
     let initial_budget = lowering.budget;
     let mut out = Vec::new();
+    let mut print = |line: &str| {
+        out.push(line.to_owned());
+        true
+    };
+    let commands = Commands {
+        from: reader.first(),
+        stop: NONE,
+        shares: false,
+        late: false,
+    };
     session
-        .run_commands(&reader, &mut lowering, &mut out, &mut |_| {})
+        .run_commands(&reader, &mut lowering, commands, &mut print, &mut |_| {})
         .expect("lowers and checks");
     assert_eq!(out, ["sat"]);
     assert_eq!(session.template_values.len(), depth + 1);
@@ -149,13 +280,10 @@ fn macro_keys_use_argument_values_and_preserve_lexical_scope() {
     assert_eq!(out, ["sat"]);
     assert_eq!(session.template_values.len(), 4);
     for (script, reason) in [
-        (
-            "(assert (= (addc 1 2) 6))",
-            Refusal::Arity("define-fun application".into()),
-        ),
+        ("(assert (= (addc 1 2) 6))", arity("addc", 1, Some(1), 2)),
         (
             "(assert (= (addc true) 6))",
-            Refusal::SortMismatch("define-fun argument"),
+            mismatch("argument", "Int", "Bool", Some(("addc", None))),
         ),
     ] {
         assert_eq!(session.run_script(script).unwrap_err().reason, reason);
@@ -383,8 +511,11 @@ fn nary_distinct_and_chained_comparisons() {
 fn comparison_arity_names_the_operator_after_evaluating_arguments() {
     for op in ["<", "<=", ">", ">="] {
         for (arg, reason) in [
-            ("v", Refusal::Arity(op.into())),
-            ("(+ true)", Refusal::SortMismatch("integer argument")),
+            ("v", arity(op, 2, None, 1)),
+            (
+                "(- true)",
+                mismatch("argument", "Int", "Bool", Some(("-", None))),
+            ),
         ] {
             let comparison = format!("({op} {arg})");
             for script in [
@@ -395,6 +526,125 @@ fn comparison_arity_names_the_operator_after_evaluating_arguments() {
                 assert_eq!(err.reason, reason, "{script}");
             }
         }
+    }
+}
+
+#[test]
+fn one_argument_of_a_connective_sum_or_product_is_the_result() {
+    let decls = "(declare-const b Bool) (declare-const x Int)";
+    for same in [
+        "(= (and b) b)",
+        "(= (or b) b)",
+        "(= (+ x) x)",
+        "(= (* x) x)",
+        "(= (and (or (and b))) b)",
+    ] {
+        assert_eq!(check(decls, &format!("(not {same})")), "unsat", "{same}");
+        assert_eq!(check(decls, same), "sat", "{same}");
+    }
+    for (term, expected, found) in [
+        ("(and x)", "Bool", "Int"),
+        ("(or x)", "Bool", "Int"),
+        ("(= (+ b) 1)", "Int", "Bool"),
+        ("(= (* b) 1)", "Int", "Bool"),
+    ] {
+        let e = SmtSession::default()
+            .run_script(&format!("{decls} (assert {term})"))
+            .unwrap_err();
+        let Refusal::SortMismatch(m) = e.reason else {
+            panic!("{term}: {:?}", e.reason);
+        };
+        assert_eq!((&*m.expected, &*m.found), (expected, found), "{term}");
+    }
+}
+
+/// Each operator with too few, enough and too many arguments, asserted and in
+/// the body of an unused definition.
+#[test]
+fn every_operator_counts_its_arguments() {
+    let decls = "(declare-const b Bool) (declare-const x Int) (declare-fun f (Int Int) Bool) \
+                 (define-fun m ((v Int)) Bool (> v 0))";
+    // The name, an argument, whether the result is an integer, and the
+    // fewest and most arguments.
+    let many = usize::MAX;
+    for (name, arg, integer, least, most) in [
+        ("not", "b", false, 1, 1),
+        ("and", "b", false, 1, many),
+        ("or", "b", false, 1, many),
+        ("=>", "b", false, 2, many),
+        ("=", "x", false, 2, many),
+        ("=", "b", false, 2, many),
+        ("distinct", "x", false, 2, many),
+        ("distinct", "b", false, 2, many),
+        ("ite", "b", false, 3, 3),
+        ("<", "x", false, 2, many),
+        ("<=", "x", false, 2, many),
+        (">", "x", false, 2, many),
+        (">=", "x", false, 2, many),
+        ("+", "x", true, 1, many),
+        ("-", "x", true, 1, many),
+        ("*", "2", true, 1, many),
+        ("f", "x", false, 2, 2),
+        ("m", "x", false, 1, 1),
+        ("div", "x", true, 2, many),
+        ("mod", "x", true, 2, 2),
+        ("abs", "x", true, 1, 1),
+    ] {
+        for n in 0..=4 {
+            let mut term = format!("({name}{})", format!(" {arg}").repeat(n));
+            if integer {
+                term = format!("(= {term} 1)");
+            }
+            let lowered = !matches!(name, "div" | "mod" | "abs");
+            for (script, lowered) in [
+                (format!("{decls} (assert {term})"), lowered),
+                (
+                    format!("{decls} (define-fun u ((w Int)) Bool {term})"),
+                    true,
+                ),
+            ] {
+                let reason =
+                    SmtSession::default()
+                        .run_script(&script)
+                        .map_err(|e| match e.reason {
+                            // `f` and `m` are declared in the script.
+                            Refusal::Arity(mut m) => {
+                                m.applied.declared = None;
+                                Refusal::Arity(m)
+                            }
+                            reason => reason,
+                        });
+                let expected = if !(least..=most).contains(&n) {
+                    Err(arity(name, least, (most != many).then_some(most), n))
+                } else if !lowered {
+                    Err(Refusal::UnsupportedOperator(name.into()))
+                } else {
+                    Ok(Vec::new())
+                };
+                assert_eq!(reason, expected, "{script}");
+            }
+        }
+    }
+    let refused = |script: &str| SmtSession::default().run_script(script).unwrap_err().reason;
+    assert_eq!(
+        refused("(assert (xor true false))"),
+        Refusal::UnsupportedOperator("xor".into())
+    );
+    assert_eq!(
+        refused("(declare-fun xor (Bool Bool) Bool)"),
+        Refusal::Redeclared("xor".into())
+    );
+}
+
+#[test]
+fn an_annotation_holds_one_term_and_attributes() {
+    for good in ["(! b :a)", "(! b :a c :b (d e) :c :d 1)", "(! b :named n)"] {
+        run(&format!("(declare-const b Bool) (assert {good})"));
+    }
+    for bad in ["(!)", "(! b)", "(! b b)", "(! b false :a)", "(! b :a c d)"] {
+        let script = format!("(declare-const b Bool) (assert {bad})");
+        let e = SmtSession::default().run_script(&script).unwrap_err();
+        assert_eq!(e.reason, Refusal::Malformed("annotation"), "{bad}");
     }
 }
 
@@ -424,33 +674,92 @@ fn deep_let_chains_lower_without_recursion() {
     assert_eq!(out, ["sat"]);
 }
 
+/// 2^64 + 2^32 - 1, a literal beyond 64 bits with two radix digits.
+const WIDE: &str = "18446744078004518911";
+
 #[test]
-fn integer_arithmetic_beyond_64_bits_is_refused_not_wrapped() {
+fn integer_arithmetic_beyond_64_bits_is_exact() {
     let max = i64::MAX;
     let x = "(declare-const x Int)";
-    for body in [
-        // 2^62 * 4 wraps to 0 in unchecked arithmetic.
-        "(and (= x (* 4611686018427387904 4)) (= x 0))".to_string(),
-        format!("(= x (+ {max} 1))"),
-        format!("(= x (- (- {max}) 2))"),
-        format!("(= x (* (+ x 2) {max}))"),
-        format!("(< (+ x (- 0 {max} 1)) 0)"),
-        format!("(< (* (- 0 {max} 1) x) 0)"),
+    for (body, answer) in [
+        // 2^62 * 4 is 2^64, which unchecked arithmetic wraps to 0.
+        (
+            "(and (= x (* 4611686018427387904 4)) (= x 0))".to_string(),
+            "unsat",
+        ),
+        ("(= x (* 4611686018427387904 4))".to_string(), "sat"),
+        (format!("(= x (+ {max} 1))"), "sat"),
+        (format!("(and (= x (+ {max} 1)) (< x {max}))"), "unsat"),
+        (format!("(= x (- (- {max}) 2))"), "sat"),
+        (
+            format!("(and (= x (- (- {max}) 2)) (> x (- {max})))"),
+            "unsat",
+        ),
+        // `x < 2^63` and `-2^63 * x < 0`, that is `x > 0`.
+        (format!("(< (+ x (- 0 {max} 1)) 0)"), "sat"),
+        (format!("(< (* (- 0 {max} 1) x) 0)"), "sat"),
+        (format!("(and (< (* (- 0 {max} 1) x) 0) (< x 1))"), "unsat"),
+        // (2^63 - 2) * x = -2 * (2^63 - 1) has no integer solution.
+        (format!("(= x (* (+ x 2) {max}))"), "unsat"),
+        // A wide literal times a term times a large constant, in each order:
+        // the product is positive exactly when x is.
+        (
+            format!("(> (* {w} x {k}) 0)", w = WIDE, k = 1u64 << 62),
+            "sat",
+        ),
+        (
+            format!("(> (* x {w} {k}) 0)", w = WIDE, k = 1u64 << 62),
+            "sat",
+        ),
+        (
+            format!("(> (* {k} x {w}) 0)", w = WIDE, k = 1u64 << 62),
+            "sat",
+        ),
+        (
+            format!(
+                "(and (> (* {w} x {k}) 0) (< x 1))",
+                w = WIDE,
+                k = 1u64 << 62
+            ),
+            "unsat",
+        ),
+        (
+            format!(
+                "(and (> (* x {w} {k}) 0) (< x 1))",
+                w = WIDE,
+                k = 1u64 << 62
+            ),
+            "unsat",
+        ),
+        // Large coefficients alone, as in `27670116110564327421 * x > 0`.
+        ("(> (* 27670116110564327421 x) 0)".to_string(), "sat"),
+        (format!("(> (* {max} (* 3 x)) 1)"), "sat"),
+        (format!("(and (> (* {max} (* 3 x)) 1) (< x 1))"), "unsat"),
+        // x > 0 would need x = -2^63 * x; otherwise x is the else branch.
+        (
+            format!("(= x (ite (> x 0) (* (- 0 {max} 1) x) 5))"),
+            "unsat",
+        ),
+        (
+            format!("(= x (ite (> x 0) (* (- 0 {max} 1) x) (- 5)))"),
+            "sat",
+        ),
     ] {
-        let e = SmtSession::default()
-            .run_script(&format!("{x} (assert {body}) (check-sat)"))
-            .expect_err(&body);
-        assert_eq!(e.reason, Refusal::Overflow, "{body}");
+        let script = format!("{x} (assert {body}) (check-sat)");
+        let output = SmtSession::default().run_script(&script);
+        assert_eq!(output.expect(&body), [answer], "{body}");
     }
-    // A doubling let chain reaches a coefficient of 2^63 at its last step.
+    // A doubling let chain reaches a coefficient of 2^63 at its last step:
+    // 2^63 * (x + 1) = 0 holds only at x = -1.
     let mut body = "(= v63 0)".to_string();
     for i in (1..64).rev() {
         body = format!("(let ((v{i} (+ v{p} v{p}))) {body})", p = i - 1);
     }
-    let e = SmtSession::default()
-        .run_script(&format!("{x} (assert (let ((v0 (+ x 1))) {body}))"))
-        .expect_err("doubling chain");
-    assert_eq!(e.reason, Refusal::Overflow);
+    let script = format!("{x} (assert (let ((v0 (+ x 1))) {body})) (check-sat) (get-model)");
+    let output = SmtSession::default()
+        .run_script(&script)
+        .expect("doubling chain");
+    assert_eq!(output, ["sat", "(model\n  (define-fun x () Int (- 1))\n)"]);
 }
 
 #[test]
@@ -802,11 +1111,103 @@ fn wide_distinct_is_refused_before_building_its_pairs() {
     let e = SmtSession::default()
         .run_script(&format!("{decls}(assert (distinct {}))", args.join(" ")))
         .expect_err("too wide");
-    assert_eq!(e.reason, Refusal::NodeCapacity("distinct"));
+    assert_eq!(e.reason, Refusal::DistinctCapacity(5794));
     assert_eq!(
         check(&decls, &format!("(distinct {})", args[..12].join(" "))),
         "sat"
     );
+}
+
+#[test]
+fn the_pairs_of_a_distinct_are_counted_past_32_bits() {
+    for (arguments, count) in [
+        (2, 1),
+        (5794, 16_782_321),
+        // 65,536 * 65,535 fits in 32 bits, and 65,537 * 65,536 does not.
+        (65_536, 2_147_450_880),
+        (65_537, 2_147_516_416),
+        (92_682, 4_294_930_221),
+        (92_683, 4_295_022_903),
+        (1 << 30, 576_460_751_766_552_576),
+    ] {
+        assert_eq!(pairs(arguments), count, "{arguments}");
+    }
+}
+
+/// Validation calls a formula too deep, a number too large or an application of
+/// too many arguments a fault, so no script may reach them.
+#[test]
+fn every_check_keeps_within_the_limits_that_only_lowering_can_break() {
+    let nested = |open: &str, depth: usize, close: &str| {
+        format!("{}p{}", open.repeat(depth), close.repeat(depth))
+    };
+    let mut formulas = Vec::new();
+    for depth in [1021, 1023, 1024] {
+        for (open, close) in [
+            ("(not ", ")"),
+            ("(and p (or p ", "))"),
+            ("(=> ", " p)"),
+            ("(=> p ", ")"),
+            ("(= p ", ")"),
+            ("(ite p ", " p)"),
+            ("(= 0 (ite ", " 1 2))"),
+            ("(m ", ")"),
+        ] {
+            formulas.push(nested(open, depth, close));
+        }
+        formulas.push(format!("(=> {}p)", "p ".repeat(depth)));
+    }
+    let (half, bound) = (MAX_BOUND_ABS / 2, MAX_BOUND_ABS);
+    for n in [half - 1, half, half + 1, bound, bound + 1] {
+        for op in ["=", "distinct", "<="] {
+            for (left, right) in [
+                (format!("(+ x {n})"), format!("(- y {n})")),
+                (format!("(- x {n})"), format!("(+ y {n})")),
+                (format!("(+ x {n})"), format!("(- {n})")),
+                (format!("(- (* 2 x) {n})"), format!("(* 3 {n})")),
+                (format!("(ite p (+ x {n}) (- {n}))"), format!("(- y {n})")),
+                (format!("(f (+ x {n}))"), format!("(- {n})")),
+            ] {
+                formulas.push(format!("({op} {left} {right})"));
+            }
+        }
+    }
+    let sum = MAX_COEFF_SUM as i64;
+    for n in [sum / 2, sum / 2 + 1, sum - 1, sum, sum + 1, i64::MAX - 1] {
+        for op in ["=", "distinct", "<"] {
+            formulas.push(format!("({op} (+ (* {n} x) y) (* {n} z))"));
+            formulas.push(format!("({op} (f (+ (* {n} x) (* {n} y))) {bound})"));
+            formulas.push(format!("({op} (ite p (* {n} x) (* {n} y)) (* 2 z))"));
+        }
+    }
+    for simplify in [true, false] {
+        // No search: only the check that lowering builds matters.
+        let options = SmtOptions {
+            simplify,
+            ..SmtOptions::new(SolveLimits {
+                max_learned_bytes: 0,
+                ..SolveLimits::default()
+            })
+        };
+        let start = "(declare-const p Bool) (declare-fun f (Int) Int) (declare-const x Int) \
+                     (declare-const y Int) (declare-const z Int) \
+                     (define-fun m ((v Bool)) Bool (not (and v p)))";
+        for formula in &formulas {
+            // A session remembers that it has met a large number.
+            let mut session = SmtSession::new(options);
+            let mut sizes = 0;
+            let script = format!("{start} (assert {formula}) (check-sat)");
+            let error = session.run_script_with(&script, &mut |check| {
+                let size = check.vc.validated_size();
+                sizes += 1;
+                assert!(size.is_ok(), "{size:?}: {formula:.80}");
+            });
+            let reason = error.expect_err("no memory").reason;
+            let refused_first = reason == Refusal::Overflow && sizes == 0;
+            let checked = matches!(reason, Refusal::Memory(_)) && sizes == 1;
+            assert!(refused_first || checked, "{reason:?}: {formula:.80}");
+        }
+    }
 }
 
 #[test]
@@ -825,4 +1226,29 @@ fn cached_boolean_literals_keep_their_depth_and_shared_argument() {
     let (value, depth) = session.template_values.values().next().unwrap();
     assert!(matches!(value, super::Value::B(crate::Formula::Not { .. })));
     assert_eq!(*depth, 2);
+}
+
+#[test]
+fn a_difference_that_leaves_64_bits_leaves_its_minuend_unchanged() {
+    let form = |constant: i64, coeffs: &[(u32, i64)]| LinearExpr {
+        coeffs: coeffs.iter().copied().collect(),
+        constant,
+    };
+    let lhs = form(5, &[(1, 3), (2, i64::MIN + 1), (4, 7)]);
+    // 3 - 1 = 2, then (i64::MIN + 1) - 2 overflows: the first step is undone.
+    let mut changed = lhs.clone();
+    assert!(!changed.negatable_sub_assign(&form(0, &[(1, 1), (2, 2)])));
+    assert_eq!(changed, lhs);
+    // (i64::MIN + 1) - 1 is i64::MIN, which has no negation; term 3 is new
+    // and term 4 empties, and both are restored as they were.
+    let mut changed = lhs.clone();
+    assert!(!changed.negatable_sub_assign(&form(0, &[(2, 1), (3, 9), (4, 7)])));
+    assert_eq!(changed, lhs);
+    let mut changed = lhs.clone();
+    assert!(!changed.negatable_sub_assign(&form(i64::MIN, &[])));
+    assert_eq!(changed, lhs);
+    // 5 - 1 = 4, 3 - 3 = 0 drops term 1, and term 3 enters with -2.
+    let mut changed = lhs.clone();
+    assert!(changed.negatable_sub_assign(&form(1, &[(1, 3), (3, 2)])));
+    assert_eq!(changed, form(4, &[(2, i64::MIN + 1), (3, -2), (4, 7)]));
 }

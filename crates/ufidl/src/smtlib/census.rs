@@ -27,8 +27,8 @@ use crate::contract::{Atom, Formula};
 
 /// Bits of a [`Signature`].
 pub(super) mod bit {
-    /// Wide terms exist. Check setup adds this bit from the session's sticky
-    /// fact; scoped census restoration cannot undo persistent radix chains.
+    /// The check needs wide terms. Check setup adds this bit from the
+    /// definitions the assertions in scope reach.
     pub(in super::super) const WIDE: u16 = 1 << 0;
     /// Some uninterpreted sort is declared.
     pub(in super::super) const SORT: u16 = 1 << 1;
@@ -415,6 +415,10 @@ impl Census {
                 Value::I(l) => {
                     consts = false;
                     vars &= l.single_term().is_some_and(|t| self.is_var(t));
+                }
+                Value::U(_, t) => {
+                    consts = false;
+                    vars &= self.is_var(*t);
                 }
                 Value::B(_) => (consts, vars) = (false, false),
             }

@@ -1,16 +1,46 @@
 [build-system]
-requires = ["flit_core>=3.11,<4"]
-build-backend = "flit_core.buildapi"
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
 
 [project]
 name = "ergodis"
-version = "0.1.0"
-description = "Typed Python 3.14+ client for Ergodis exact primitives"
-requires-python = ">=3.14"
+dynamic = ["version"]
+description = "Exact solving for assignments, budgeted selections, SMT-LIB scripts and rules over facts"
+readme = "PYPI.md"
+requires-python = ">=3.10"
 license = "AGPL-3.0-only"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.txt", "COPYRIGHT-library.html"]
 authors = [{ name = "Tavis Rudd", email = "tavis@damnsimple.com" }]
+keywords = ["solver", "optimization", "scheduling", "smt", "datalog", "certificates"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://tavisrudd.github.io/ergodis/"
+Documentation = "https://github.com/tavisrudd/ergodis/tree/main/docs"
+Source = "https://github.com/tavisrudd/ergodis"
+Issues = "https://github.com/tavisrudd/ergodis/issues"
+
+[project.scripts]
+ergodis = "ergodis.__main__:main"
+
+[tool.hatch.version]
+path = "../Cargo.toml"
+pattern = '(?m)^version = "(?P<version>[^"]+)"$'
+
+[tool.hatch.build.targets.wheel]
+packages = ["ergodis"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
 
 [tool.pyright]
-pythonVersion = "3.14"
+pythonVersion = "3.10"
 typeCheckingMode = "strict"
 include = ["ergodis", "tests"]

@@ -2,12 +2,64 @@
 
 **An exact, structure-compiling solver and reasoning engine in Rust, with independent verification.**
 
-`v0.2.0 (git-only)` · `Rust 1.95.0` · `Linux x86-64 & wasm32` · `AGPL-3.0` ([commercial licensing](#license))
+`v0.3.0` · `Python 3.10+` · `Node.js 20.19+` · `Rust 1.95.0` · `AGPL-3.0` ([commercial licensing](#license))
 
 > **Try it in your browser (no install):**
 > **[Live interactive web demo](https://tavisrudd.github.io/ergodis/)** runs
-> compiled Ergodis WebAssembly solvers, certificate checkers, and
-> multi-threaded search races locally in your browser.
+> compiled Ergodis WebAssembly solvers and certificate checkers locally in your
+> browser.
+
+## First solve
+
+Install the Python package, which contains the solver and the `ergodis` command:
+
+```sh
+pip install ergodis
+```
+
+Choose at most one option from each group for the greatest value within a
+budget of 8:
+
+```python
+import ergodis
+
+best = ergodis.select(8, {
+    "site": {"small": (3, 5), "large": (4, 6)},  # (cost, value)
+    "app": {"small": (4, 7), "large": (6, 9)},
+})
+print(best.value, best.choices)  # 13 {'site': 'large', 'app': 'small'}
+```
+
+The `ergodis` command also answers SMT-LIB scripts. Ask whether a function can
+give two results for equal inputs:
+
+```sh
+ergodis smt <<'EOF'
+(declare-fun f (Int) Int)
+(declare-const x Int)
+(declare-const y Int)
+(assert (= x y))
+(assert (not (= (f x) (f y))))
+(check-sat)
+EOF
+```
+
+The answer is `unsat`: no counterexample exists, and Ergodis has checked a
+proof of that.
+
+| Install with | What you get |
+| :--- | :--- |
+| `pip install ergodis` | Python functions and the `ergodis` command, for Linux and macOS ([examples](python/PYPI.md)) |
+| `npm install ergodis` | JavaScript and TypeScript functions for Node.js and the browser ([examples](wasm/npm/package/README.md)) |
+| `cargo +1.95.0 install --locked --features parallel ergodis` | The `ergodis` command, compiled from source |
+| `cargo add ergodis` | The Rust library |
+
+The Python package needs no Rust. Compiling from source needs Rust 1.95.0, which
+[`rustup`](https://rustup.rs/) installs with `rustup toolchain install 1.95.0`.
+[Getting started](docs/getting-started.md) has more examples, and
+[CONTRIBUTING.md](CONTRIBUTING.md) says where to send bugs and ideas.
+
+## What Ergodis solves
 
 Ergodis solves exact problems across **discrete optimization and multi-budget
 scheduling** (MILP / CP-SAT class), **recursive relational logic and graph
@@ -143,6 +195,16 @@ on the same CPU beside Z3's recorded times, pending a full rerun.
 - **General CNF:** Ergodis has no general SAT search. Its SAT comparison
   covers only parity and clique formulas its examples decide; for general
   CNF, including random 3-SAT, use Kissat, CaDiCaL or CryptoMiniSat.
+- **Packing jobs onto a few equal machines:** `ergodis assign` and `schedule` can
+  run without finishing from about 15 jobs, when each job may go to any of
+  several equal machines and needs more than one resource, such as processors
+  and memory. Fourteen jobs on 3 machines take several seconds. Of 20 jobs on 3 machines,
+  `assign` had placed 17 after 100 s, where CP-SAT proves in 0.07 s that 18 is
+  the most. Use CP-SAT for such problems, or give `assign` a `--timeout` and take
+  the best plan it has found, which may leave out jobs that fit. The same holds for
+  other problems with several capacities in which only some of the jobs fit: of 8
+  random ones with 40 or 60 jobs and 5 capacities, 3 took more than 8 s, and CP-SAT
+  proved each within 0.1 s.
 - **Tightly contended single-budget schedules:** On problems lacking reusable
   multi-budget structure (e.g., a 36-task contended DAG, 111.6 ms vs. CP-SAT's
   48.1 ms), general CP-SAT wins.
@@ -165,7 +227,7 @@ be driven from several environments:
 | **Rust library** | Zero-overhead embedding, custom solvers, standalone `ergodis-verify` TCB | [Rust library](#rust-library) |
 | **Browser / JavaScript (WASM)** | Interactive IDEs, zero-install demos, client-side certificate checking in Web Workers | [wasm/README.md](wasm/README.md) · [Local server](docs/local-workspace.md) |
 | **CLI (`ergodis`)** | Scripting, CI pipelines, and language-agnostic JSON stdin/stdout integration | [CLI](#cli-json-stdinstdout) |
-| **Python & Jupyter** | Persistent `ergodis-rpc` worker, notebooks, campaign proposer loops, and differential oracles | [python/README.md](python/README.md) |
+| **Python & Jupyter** | `assign`, `select`, `smt`, `reachable` and `least_costs` for scripts and notebooks, from Python 3.10 | [python/README.md](python/README.md) |
 | **DuckDB & graph analytics** | SQL/Parquet/SBOM ingestion paired with certified Ergodis Datalog reachability | [Live SBOM demo](https://tavisrudd.github.io/ergodis/demos/real-dependencies) · [Datalog certificates](docs/datalog-certificates.md) |
 | **Lean 4 backend (`Ergodis` / `WeightedRules`)** | Zero-Mathlib `ergodis_solve` & `by ergodis` tactic (`lean/core/`) plus Mathlib proofs (`lean/`) | [lean/README.md](lean/README.md) |
 | **Dense binary certificates** | High-throughput native/WASM binary framing with zero JSON on the hot path | [Dense certificate formats](#dense-binary-certificate-formats) |
@@ -174,7 +236,7 @@ be driven from several environments:
 
 Ergodis requires **Rust 1.95.0** (pinned in `rust-toolchain.toml`, selected
 automatically by `rustup`) or the repository's [Nix flake](docs/getting-started.md#option-2-use-the-pinned-nix-flake).
-The crates are `publish = false` (git-only at `v0.2.0`). Pass
+Pass
 `default-features = false` when embedding as a library to skip `clap`:
 
 ```toml
@@ -224,10 +286,12 @@ See [wasm/README.md](wasm/README.md) for the JavaScript Worker clients
 
 ### CLI (JSON stdin/stdout)
 
-Install the CLI with `cargo install --path . --features parallel`, or run it
-directly with `cargo run --release -- ...` or `nix run path:./nix -- ...`.
-Every subcommand reads JSON from `--input FILE` or `--input -` (standard input)
-and writes structured JSON to standard output:
+[Install the `ergodis` command](#first-solve), or run it from a checkout with
+`cargo run --release -- ...` or `nix run path:./nix -- ...`. `smt` reads and
+answers SMT-LIB scripts. The other subcommands that solve a problem read JSON from
+`--input FILE` or `--input -` (standard input) and write JSON to standard output.
+`assign`, `select`, `reachable`, `least-costs` and `smt` also take the file as
+`ergodis assign FILE`:
 
 ```sh
 git clone https://github.com/tavisrudd/ergodis.git
@@ -243,26 +307,33 @@ cargo run --release -- demo-app --input examples/data/gpu-checkpoint-recovery.js
 
 | Command | Purpose |
 | :--- | :--- |
-| `schedule` | Assign at most one option to each demand within resource capacities, maximizing the number of demands assigned (`--parallel`, `--max-transitions`, `--timeout`) |
+| `schedule` | Assign at most one option to each demand within resource capacities, maximizing the number of demands assigned (`--parallel`, `--max-work`, `--timeout`) |
+| `assign` | The same problem with `jobs` for `families`, options named by position, and errors that name each mistake's place (`--max-work`, `--timeout`, `--threads`, `--error-format`) |
+| `select` | Choose at most one option per group for the best value within one budget, for one or many budgets, with checked optimality certificates (`--no-check`) |
+| `smt` | Run an SMT-LIB 2 script over integers and uninterpreted functions (`QF_UFLIA`), checking each answer's certificate; `ergodis smt FILE` or `--input FILE` (`--timeout`, `--threads`, `--format`, `--error-format`; [guide](docs/smt.md)) |
+| `reachable` | Find every fact that follows from rules such as `path(x, z) :- path(x, y), edge(y, z).`, with a checked certificate ([guide](docs/rules.md)) |
+| `least-costs` | Find the least cost of every such fact, for example distances ([guide](docs/rules.md)) |
 | `rules-cert` | Evaluate a finite weighted/Boolean rule program and emit a checked certificate (`--support`) |
 | `demo-app` | Run bundled domain case-study models ([see all 6 models](docs/domain-case-studies.md#run-the-bundled-demo-app-examples)) |
 | `compose` | Compose a labelled cost table through an outer layer (`--parallel`) |
 | `transfer`, `transfer-subspace`, `transfer-tower` | Exact finite-field transfer analysis and multi-layer witness replay |
 | `css-distance`, `css-distance-random`, `css-distance-shard-ledger` | Exact and randomized quantum CSS code distance and sharded ledgers ([guide](docs/css-distance.md)) |
 | `css-automorphism`, `css-isomorphism` | Check proposed coordinate symmetries and transport exact verdicts |
-| `binary-linear-distance`, `hall`, `verify-hall` | Exact binary linear code weight and bounded projective-plane instances |
+| `binary-linear-distance` | Exact binary linear code weight |
+| `hall`, `verify-hall` | Decide a bipartite Hall restriction graph, giving a matching or an exact obstruction, and replay its certificate; at most 16777216 vertices on each side and a 1 GiB adjacency matrix, refused before the adjacency matrix is allocated |
 
-Run `ergodis <command> --help` for options; bundled input schemas live in
-`examples/data/`. See [Getting started and testing guide](docs/getting-started.md)
+Run `ergodis <command> --help` for options. Example inputs are in
+[`examples/data/`](https://github.com/tavisrudd/ergodis/tree/main/examples/data) of
+the repository; the installed packages do not contain them. See [Getting started and testing guide](docs/getting-started.md)
 for pure-Cargo vs. Nix setup and feature flags.
 
 ### Python, Jupyter, DuckDB, and Lean 4
 
-- **Python & Jupyter:** Start a typed Python 3.14+ session backed by a
-  persistent `ergodis-rpc` worker via `nix run path:./nix#python` (see
-  [python/README.md](python/README.md)). From any Python version or Jupyter
-  notebook, you can also drive `ergodis` over JSON stdin/stdout (`subprocess`),
-  or attach external proposers to long-running campaigns via
+- **Python & Jupyter:** `ergodis.assign`, `select`, `smt`, `reachable` and
+  `least_costs` solve one problem per call from Python 3.10 or newer; see
+  [python/PYPI.md](python/PYPI.md) for an example of each.
+  `nix run path:./nix#python` starts a Python session with the package ready.
+  To attach external proposers to long-running campaigns, use
   `python/ergodis_client.py` and [CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md).
 - **DuckDB & graph analytics:** Pair DuckDB (native or DuckDB-WASM in the
   browser) for SQL/Parquet/SBOM ingestion with Ergodis's positive Datalog and
@@ -331,6 +402,14 @@ Ordinary solves do not compile this layer or pay its search-path costs.
 - [CSS & binary linear distance](docs/css-distance.md) — Quantum LDPC exact distance, symmetry verification, and sharding.
 - [Browser guide (wasm/README.md)](wasm/README.md) and [Local workspace server](docs/local-workspace.md).
 - [Python guide (python/README.md)](python/README.md) and [Control protocol](CONTROL_PROTOCOL.md).
+
+## Support and contributing
+
+Report bugs and suggest features in the
+[issue tracker](https://github.com/tavisrudd/ergodis/issues). Pull requests are
+not accepted; [CONTRIBUTING.md](CONTRIBUTING.md) explains why and what makes a
+report useful. Report vulnerabilities privately, as [SECURITY.md](SECURITY.md)
+describes. [CHANGELOG.md](CHANGELOG.md) lists what each release changed.
 
 ## Citing ergodis
 

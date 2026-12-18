@@ -8,6 +8,7 @@ mod score_axis;
 pub use count_axis::CountSurface;
 #[cfg(feature = "parallel")]
 pub use parallel::SurfaceParallelWorkspace;
+pub(crate) use score_axis::score_excess;
 pub use score_axis::{score_shape, ScoreRetention, ScoreSurface};
 
 #[derive(Clone, Copy)]
@@ -55,16 +56,46 @@ pub struct SurfaceShape {
     pub certificate_bytes: usize,
 }
 
+/// A refused table with the amount it needs and the most allowed, in `unit`.
+/// A score range has no single amount, so both are zero.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Excess {
+    pub error: SurfaceError,
+    pub needed: u64,
+    pub limit: u64,
+    pub unit: &'static str,
+}
+impl From<Excess> for SurfaceError {
+    fn from(excess: Excess) -> Self {
+        excess.error
+    }
+}
+
+/// Refuse `needed` above `limit`.
+fn within(error: SurfaceError, needed: u64, limit: u64, unit: &'static str) -> Result<(), Excess> {
+    if needed <= limit {
+        return Ok(());
+    }
+    Err(Excess {
+        error,
+        needed,
+        limit,
+        unit,
+    })
+}
+
 /// The shared workspace ceilings: cells per layer and choice cells over all
 /// layers. Returns the choice cell count.
-fn choice_cells(cells: usize, layers: usize) -> Result<usize, SurfaceError> {
-    let choices = cells
-        .checked_mul(layers)
-        .ok_or(SurfaceError::WorkspaceLimit)?;
-    if cells > 2_000_000 || choices > 32_000_000 {
-        return Err(SurfaceError::WorkspaceLimit);
-    }
-    Ok(choices)
+fn choice_cells(cells: usize, layers: usize) -> Result<usize, Excess> {
+    let error = SurfaceError::WorkspaceLimit;
+    within(error, cells as u64, 2_000_000, "entries for each group")?;
+    within(
+        error,
+        (cells as u64).saturating_mul(layers as u64),
+        32_000_000,
+        "entries",
+    )?;
+    Ok(cells * layers)
 }
 
 /// Immutable source-derived records. No workload-specific constants or answers.

@@ -4,14 +4,17 @@
 //! the input. Each answer carries the answering search's certificate;
 //! long portfolio searches diversify their order at root restarts.
 
-use super::{solo, CdclOptions, CongruenceMode};
-use crate::contract::{CheckResult, CheckStats, RefinementVc, UfidlError};
+use super::{solo, CdclOptions, CongruenceMode, Ended};
+use crate::contract::{CheckResult, CheckStats, RefinementVc, UfidlError, UnknownReason};
 use crate::solver::SolveLimits;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Instant;
+
+/// Starts the error of a race whose threads the system did not start.
+pub(crate) const NO_THREAD: &str = "a race could not start a thread";
 
 /// What a race or portfolio that ended without an error did. Its arms are,
 /// in order, the search with the caller's options and the search in the
@@ -28,7 +31,8 @@ pub struct RaceReport {
     /// The elapsed time of the two threads, summed, in nanoseconds. It is
     /// the processor time of a race only when each thread had a processor
     /// to itself; for a portfolio, whose threads take turns, it is the
-    /// elapsed time of the whole portfolio.
+    /// elapsed time of the whole portfolio, or zero when the portfolio
+    /// was not asked to read the clock.
     pub thread_ns: u64,
 }
 
@@ -190,6 +194,9 @@ struct TurnState {
     /// Whether each arm may still run: neither answered, and it has not
     /// ended at a limit or been dropped.
     open: [bool; 2],
+    /// Whether early congruence was dropped at the shared memory ceiling,
+    /// and then whether complete congruence was still running.
+    dropped: Option<bool>,
 }
 
 impl Turns {
@@ -202,6 +209,7 @@ impl Turns {
                 bytes: [0; 2],
                 epochs: [None; 2],
                 open,
+                dropped: None,
             }),
             changed: Condvar::new(),
             weights,
@@ -243,6 +251,7 @@ impl Turns {
         state.bytes[arm] = work.bytes;
         if state.open[1] && state.bytes[0].saturating_add(state.bytes[1]) >= self.max_bytes {
             state.open[1] = false;
+            state.dropped = Some(state.open[0]);
         }
         let epoch = NonZeroU64::new(state.units[arm] / EPOCH_WORK[arm]);
         let epoch = if epoch > state.epochs[arm] {
@@ -269,6 +278,28 @@ impl Turns {
         }
         state.holder = 1 - arm;
         self.changed.notify_all();
+    }
+}
+
+/// The reason two searches that both stopped have in common. Otherwise the
+/// check has no one reason: what stopped one did not stop the other.
+fn agreed(first: Option<UnknownReason>, second: Option<UnknownReason>) -> UnknownReason {
+    match first {
+        Some(reason) if first == second => reason,
+        _ => UnknownReason::NotRecorded,
+    }
+}
+
+impl Turns {
+    /// Why neither arm answered, from what stopped each. An arm dropped at
+    /// the shared memory ceiling stopped for that; while complete congruence
+    /// could go on alone, only what then stopped it counts.
+    fn reason(&self, arms: [Option<UnknownReason>; 2]) -> UnknownReason {
+        match self.lock().dropped {
+            Some(true) => arms[0].unwrap_or(UnknownReason::NotRecorded),
+            Some(false) => agreed(arms[0], Some(UnknownReason::Memory)),
+            None => agreed(arms[0], arms[1]),
+        }
     }
 }
 
@@ -306,18 +337,20 @@ impl Drop for CancelOnPanic<'_> {
 /// the first arm's limit when both ended at one.
 fn conclude(
     arms: [CdclOptions; 2],
-    outcomes: [Result<CheckResult, UfidlError>; 2],
+    outcomes: [Result<Ended, UfidlError>; 2],
     first: Option<usize>,
     thread_ns: u64,
-) -> Result<(CheckResult, RaceReport), UfidlError> {
+) -> Result<(Ended, RaceReport), UfidlError> {
     let [a, b] = outcomes;
     let (a, b) = (a?, b?);
+    let reason = agreed(a.unknown, b.unknown);
     let report = RaceReport {
         answered: first.map(|i| arms[i].congruence),
-        arms: [a.stats(), b.stats()],
+        arms: [a.result.stats(), b.result.stats()],
         thread_ns,
     };
-    Ok((if first == Some(1) { b } else { a }, report))
+    let ended = if first == Some(1) { b } else { a };
+    Ok((Ended::new(ended.result, reason), report))
 }
 
 /// Decide a [`RefinementVc`] with two searches at once: one with the
@@ -350,6 +383,16 @@ pub fn check_vc_cdcl_race(
     limits: SolveLimits,
     base: CdclOptions,
 ) -> Result<(CheckResult, RaceReport), UfidlError> {
+    let (ended, report) = race(vc, limits, base)?;
+    Ok((ended.result, report))
+}
+
+/// [`check_vc_cdcl_race`], with the reason when neither search answered.
+pub(crate) fn race(
+    vc: &RefinementVc,
+    limits: SolveLimits,
+    base: CdclOptions,
+) -> Result<(Ended, RaceReport), UfidlError> {
     let limits = SolveLimits {
         max_learned_bytes: limits.max_learned_bytes / 2,
         ..limits
@@ -371,7 +414,7 @@ pub fn check_vc_cdcl_race(
             if let Err(e) = spawned {
                 // Stop an arm already started; the scope waits for it.
                 controls[0].cancel();
-                return Err(UfidlError(format!("a race could not start a thread: {e}")));
+                return Err(UfidlError(format!("{NO_THREAD}: {e}")));
             }
         }
         drop(send);
@@ -379,7 +422,7 @@ pub fn check_vc_cdcl_race(
         let (mut first, mut thread_ns) = (None, 0u64);
         while let Ok((i, done, time)) = results.recv() {
             thread_ns += u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
-            if first.is_none() && !matches!(done, Ok(CheckResult::BudgetExceeded { .. })) {
+            if first.is_none() && !undecided(&done) {
                 controls[1 - i].cancel();
                 first = Some(i);
             }
@@ -425,11 +468,16 @@ pub fn check_vc_cdcl_race(
 /// in the second search makes the caller panic once both searches have
 /// ended, without the original message; a panic in the first reaches the
 /// caller unchanged.
+///
+/// The report's [`RaceReport::thread_ns`] is read from the clock only when
+/// `timing` is on, and is zero otherwise, because browser WebAssembly has
+/// no clock and reading it there traps.
 pub(crate) fn check_vc_cdcl_portfolio(
     vc: &RefinementVc,
     limits: SolveLimits,
     base: CdclOptions,
-) -> Result<(CheckResult, RaceReport), UfidlError> {
+    timing: bool,
+) -> Result<(Ended, RaceReport), UfidlError> {
     let complete = CdclOptions {
         congruence: CongruenceMode::Complete,
         ..base
@@ -443,22 +491,22 @@ pub(crate) fn check_vc_cdcl_portfolio(
         Control::new(Some((&turns, 0))),
         Control::new(Some((&turns, 1))),
     ];
-    let start = Instant::now();
+    let start = timing.then(Instant::now);
     let Some([first, second]) =
         take_turns(&turns, |i| solo(vc, limits, arms[i], Some(&controls[i])))
     else {
         return without_second_thread(vc, limits, arms[0], &turns, &controls[0], start);
     };
     let (a, b) = (first?, second?);
-    let answered = [&a, &b]
-        .iter()
-        .position(|r| !matches!(r, CheckResult::BudgetExceeded { .. }));
+    let answered = [&a, &b].iter().position(|ended| ended.unknown.is_none());
+    let reason = turns.reason([a.unknown, b.unknown]);
     let report = RaceReport {
         answered: answered.map(|i| arms[i].congruence),
-        arms: [a.stats(), b.stats()],
+        arms: [a.result.stats(), b.result.stats()],
         thread_ns: elapsed_ns(start),
     };
-    Ok((if answered == Some(1) { b } else { a }, report))
+    let ended = if answered == Some(1) { b } else { a };
+    Ok((Ended::new(ended.result, reason), report))
 }
 
 fn without_second_thread(
@@ -467,15 +515,14 @@ fn without_second_thread(
     options: CdclOptions,
     turns: &Turns,
     control: &Control<'_>,
-    start: Instant,
-) -> Result<(CheckResult, RaceReport), UfidlError> {
+    start: Option<Instant>,
+) -> Result<(Ended, RaceReport), UfidlError> {
     // No second thread: the remaining arm never waits for a turn.
     turns.finish(1, false);
     let done = solo(vc, limits, options, Some(control))?;
     let report = RaceReport {
-        answered: (!matches!(done, CheckResult::BudgetExceeded { .. }))
-            .then_some(CongruenceMode::Complete),
-        arms: [done.stats(), CheckStats::default()],
+        answered: done.unknown.is_none().then_some(CongruenceMode::Complete),
+        arms: [done.result.stats(), CheckStats::default()],
         thread_ns: elapsed_ns(start),
     };
     Ok((done, report))
@@ -488,20 +535,20 @@ fn without_second_thread(
 /// thread cannot start, before either search ran. If the second search
 /// panics, so does the caller, once the scope has waited for the thread;
 /// the original panic message is not kept.
-fn take_turns<F>(turns: &Turns, search: F) -> Option<[Result<CheckResult, UfidlError>; 2]>
+fn take_turns<F>(turns: &Turns, search: F) -> Option<[Result<Ended, UfidlError>; 2]>
 where
-    F: Fn(usize) -> Result<CheckResult, UfidlError> + Sync,
+    F: Fn(usize) -> Result<Ended, UfidlError> + Sync,
 {
     let arm = |i: usize| {
         let _finish = FinishOnPanic(turns, i);
         let done = if turns.start(i) {
-            Ok(CheckResult::BudgetExceeded {
-                stats: CheckStats::default(),
-            })
+            let stats = CheckStats::default();
+            let never_ran = CheckResult::BudgetExceeded { stats };
+            Ok(Ended::new(never_ran, UnknownReason::NotRecorded))
         } else {
             search(i)
         };
-        turns.finish(i, !matches!(done, Ok(CheckResult::BudgetExceeded { .. })));
+        turns.finish(i, !undecided(&done));
         done
     };
     // The second search's result comes back over a channel and its thread
@@ -529,8 +576,16 @@ where
     })
 }
 
-fn elapsed_ns(start: Instant) -> u64 {
-    u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX)
+/// Whether a search ended at a limit, with neither an answer nor an error.
+fn undecided(done: &Result<Ended, UfidlError>) -> bool {
+    done.as_ref().is_ok_and(|ended| ended.unknown.is_some())
+}
+
+/// The nanoseconds since `start`, or zero when the clock was not read.
+pub(crate) fn elapsed_ns(start: Option<Instant>) -> u64 {
+    start.map_or(0, |s| {
+        u64::try_from(s.elapsed().as_nanos()).unwrap_or(u64::MAX)
+    })
 }
 
 #[cfg(test)]

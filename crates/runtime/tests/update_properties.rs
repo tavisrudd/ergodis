@@ -7,7 +7,7 @@
 
 use ergodis_contract::rule_contract::{self as contract, Fact, Program, Relation, SCHEMA};
 use ergodis_rules::WeightedRulePlan;
-use ergodis_runtime::recursive::{FactReplacement, RecursiveQuery, UpdateKind};
+use ergodis_runtime::recursive::{Error, FactReplacement, RecursiveQuery, UpdateKind};
 use ergodis_verify::grounded::verify as verify_grounded;
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -96,6 +96,24 @@ fn fresh(source: &Program) -> Vec<u32> {
     let certificate = plan.certificate(&mut plan.workspace()).unwrap();
     assert_eq!(plan.verify(&certificate), Ok(()));
     certificate.values
+}
+
+#[test]
+fn a_replacement_that_makes_a_cost_too_large_is_refused_and_changes_nothing() {
+    let half = 1 << 31;
+    let source = distance_program(3, vec![(0, 1, half), (1, 2, half - 2)]);
+    let mut query = RecursiveQuery::new(source, 4).unwrap();
+    let held = query.snapshot();
+    assert_eq!(query.values()[11], ABSENT - 1);
+    let error = query.replace(&request(&query, 1, 2, half - 1)).unwrap_err();
+    assert!(matches!(
+        error,
+        Error::Rule(contract::Error::CostLimit { relation, tuple })
+            if relation == "dist" && tuple == [2]
+    ));
+    assert_eq!(query.snapshot(), held);
+    query.replace(&request(&query, 1, 2, ABSENT)).unwrap();
+    assert_eq!(query.values()[11], ABSENT);
 }
 
 proptest! {

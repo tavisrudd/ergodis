@@ -195,16 +195,32 @@ impl<'a> Iterator for Conjuncts<'a> {
 pub fn encode_vc(
     vc: &RefinementVc,
     table: &mut AtomTable,
-    mut at: impl FnMut(&Formula, Range<usize>),
+    at: impl FnMut(&Formula, Range<usize>),
 ) -> Vec<Vec<Lit>> {
+    encode_vc_until(vc, table, at, None).unwrap_or_default()
+}
+
+/// [`encode_vc`], reading the clock before each conjunct when there is a
+/// `deadline`; `None` once it has passed.
+pub(crate) fn encode_vc_until(
+    vc: &RefinementVc,
+    table: &mut AtomTable,
+    mut at: impl FnMut(&Formula, Range<usize>),
+    deadline: Option<std::time::Instant>,
+) -> Option<Vec<Vec<Lit>>> {
     let mut enc = TseitinEncoder::new(table);
     for (f, negated) in conjuncts(vc) {
+        if deadline.is_some_and(|deadline| std::time::Instant::now() >= deadline) {
+            // The clauses built so far are freed on a background thread.
+            drop(crate::late_free::LateFree::new(enc.clauses, deadline));
+            return None;
+        }
         let nnf = to_nnf(f, negated);
         let start = enc.clauses.len();
         enc.assert_nnf(&nnf);
         at(&nnf, start..enc.clauses.len());
     }
-    enc.clauses
+    Some(enc.clauses)
 }
 
 /// Tseitin-encode a list of NNF formulas into CNF clauses over `table`.

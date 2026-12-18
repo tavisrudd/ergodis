@@ -1,3 +1,4 @@
+use ergodis::allocation_io::select;
 use ergodis::balanced::{
     BalancedCarrierCoefficients, BalancedTerminalRejection, BalancedTransversalCatalog,
     HighFiberSpec,
@@ -15,6 +16,7 @@ use ergodis::{
 use ergodis_contract::capacity_selection::NO_OPTION;
 use ergodis_verify::capacity_selection::check as check_selection;
 use serde::Deserialize;
+use serde_json::json;
 
 use crate::selection_support::Case as SelectionCase;
 
@@ -949,6 +951,35 @@ fn check_capacity_selection(case: &CapacitySelectionCase) {
             (&*expected.score, expected.load)
         );
         assert_eq!(checked.witness(), witness.as_slice());
+    }
+    check_select_document(case);
+}
+
+/// Asks the JSON request of `case` for every budget at once and compares each
+/// answer with the reference, with and without certificates.
+fn check_select_document(case: &CapacitySelectionCase) {
+    let k = case.priority as usize;
+    let families: Vec<Vec<_>> = (case.offsets.windows(2))
+        .map(|pair| {
+            (pair[0] as usize..pair[1] as usize)
+                .map(|o| json!({"cost": case.loads[o], "value": case.scores[o * k..(o + 1) * k]}))
+                .collect()
+        })
+        .collect();
+    let budgets: Vec<_> = (0..=case.maximum).collect();
+    let request = json!({"budget": budgets, "groups": families}).to_string();
+    for check in [true, false] {
+        let output = select(request.as_bytes(), check).unwrap();
+        assert_eq!(output.answers.len(), case.expected.len());
+        for ((answer, expected), budget) in output.answers.iter().zip(&case.expected).zip(0..) {
+            // A request without options states no score count and gets one.
+            let width = if case.loads.is_empty() { 1 } else { k };
+            assert_eq!(answer.budget, budget);
+            assert_eq!(answer.values, expected.score[..width]);
+            assert_eq!(u64::from(answer.cost), expected.load);
+            assert_eq!(answer.choices, expected.witness);
+            assert_eq!(answer.certificate_checked, check);
+        }
     }
 }
 

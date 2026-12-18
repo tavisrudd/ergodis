@@ -237,6 +237,7 @@ pub fn contract(error: &Error, operation: &str) -> Diagnostic {
                 Error::Binding => ("ERG.CORE.BINDING", Class::Binding, None),
                 Error::Support => ("ERG.CORE.SUPPORT", Class::Certificate, None),
                 Error::Encoding => ("ERG.CORE.ENCODING", Class::Source, None),
+                Error::CostLimit { .. } => ("ERG.CORE.COST_LIMIT", Class::Budget, None),
                 Error::Replay(r) => (
                     "ERG.CORE.REPLAY",
                     Class::Certificate,
@@ -259,6 +260,11 @@ pub fn contract(error: &Error, operation: &str) -> Diagnostic {
                 d.context.push(Context::new("rejection", reason));
             }
             match other {
+                Error::CostLimit { relation, tuple } => {
+                    let tuple: Vec<String> = tuple.iter().map(u32::to_string).collect();
+                    d.context.push(Context::new("relation", relation));
+                    d.context.push(Context::new("tuple", tuple.join(",")));
+                }
                 Error::Derivation(r) => {
                     if let Some(index) = derivation_reason(*r).1 {
                         d.context.push(Context::new("index", index));
@@ -300,6 +306,7 @@ fn replay_reason(error: ergodis_contract::composition_graph::Error) -> &'static 
         E::Claim => "claim",
         E::Stale => "stale",
         E::SequenceOverflow => "sequence_overflow",
+        E::Saturated(_) => "saturated",
     }
 }
 

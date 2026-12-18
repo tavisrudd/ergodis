@@ -119,6 +119,7 @@ HASHED_TREES = (
     "scripts",
     "src",
     "tests",
+    "wasm/npm",
     "wasm/src",
 )
 

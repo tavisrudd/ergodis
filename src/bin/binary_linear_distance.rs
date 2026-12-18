@@ -2,14 +2,15 @@ use anyhow::{bail, Context, Result};
 use ergodis::{CompiledBinaryLinearCode, Matrix};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::{File, OpenOptions};
-use std::io::{BufWriter, Read, Write};
+use std::fs::OpenOptions;
+use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
 #[derive(Debug, clap::Args)]
 #[command(about = "Exact minimum nonzero weight of a small-rank binary linear code")]
 pub(super) struct Args {
+    /// JSON input file, or '-' for standard input.
     #[arg(long)]
     input: PathBuf,
     /// Create one JSON evidence record. Existing files are never overwritten.
@@ -42,10 +43,7 @@ struct Evidence<'a> {
 }
 
 pub(super) fn run(args: Args) -> Result<()> {
-    let mut input = Vec::new();
-    File::open(&args.input)
-        .with_context(|| format!("opening input {}", args.input.display()))?
-        .read_to_end(&mut input)?;
+    let input = super::read_input_bytes(&args.input)?;
     let code: SparseLinearCode =
         serde_json::from_slice(&input).context("parsing sparse binary linear code")?;
     let columns = usize::from(code.coordinate_count);
@@ -91,8 +89,7 @@ pub(super) fn run(args: Args) -> Result<()> {
         information_sets: compiled.information_set_count(),
         result,
     };
-    serde_json::to_writer(std::io::stdout().lock(), &evidence)?;
-    println!();
+    super::write_json_line(&evidence)?;
     if let Some(path) = args.evidence {
         let file = OpenOptions::new()
             .write(true)

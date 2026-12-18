@@ -237,9 +237,7 @@ fn every_refutation_shape_round_trips_exactly() {
 #[test]
 fn a_model_has_the_specified_bytes() {
     let result = CheckResult::Invalid {
-        model: ergodis_ufidl::ModelCertificate {
-            values: vec![0, -2],
-        },
+        model: ergodis_ufidl::ModelCertificate::narrow(vec![0, -2]),
         stats: CheckStats::default(),
     };
     let bytes = encode(&result, SmtAnswer::Sat);
@@ -276,6 +274,15 @@ fn shapes_without_a_dense_form_and_corrupt_payloads_are_refused() {
         let payload = SmtCheckPayload::new(&source, 0, Some(SmtAnswer::Unsat), Some(result));
         assert!(publish_into(&mut buffer, &payload, || ()).is_err());
     }
+    let wide = CheckResult::Invalid {
+        model: ergodis_ufidl::ModelCertificate {
+            values: vec![0, 0],
+            wide: vec![(1, num_bigint::BigInt::from(u64::MAX))],
+        },
+        stats: CheckStats::default(),
+    };
+    let payload = SmtCheckPayload::new(&source, 0, Some(SmtAnswer::Sat), Some(&wide));
+    assert!(publish_into(&mut buffer, &payload, || ()).is_err());
     let bytes = encode(&every_shape(), SmtAnswer::Unsat);
     let body = 80;
     // Version, answer, body kind, reserved word, the reserved count word,
@@ -507,4 +514,44 @@ fn records_crossing_the_staging_boundary_round_trip() {
         decode(&bytes, LIMITS, None).unwrap().certificate,
         Some(result)
     );
+}
+
+#[test]
+fn a_model_beyond_64_bits_has_no_file_and_its_error_follows_the_scripts() {
+    let directory = tempfile::tempdir().unwrap();
+    let run = |script: &str| {
+        let out = tempfile::tempdir_in(directory.path()).unwrap();
+        let input = out.path().join("script.smt2");
+        std::fs::write(&input, script).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_ergodis"))
+            .args(["smt", "--dense-out"])
+            .arg(out.path())
+            .arg("--input")
+            .arg(&input)
+            .output()
+            .unwrap();
+        let files: Vec<bool> = (0..3)
+            .map(|i| out.path().join(format!("check-{i}.dense")).exists())
+            .collect();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        (output.status.code(), stdout, stderr, files)
+    };
+    // The wide model of check 1 has no file; checks 0 and 2 have theirs.
+    let wide = "(declare-const x Int)(assert (> x 3))(check-sat)
+                (push 1)(assert (> x 99999999999999999999))(check-sat)(pop 1)(check-sat)";
+    let (code, stdout, stderr, files) = run(wide);
+    assert_eq!(code, Some(1));
+    assert_eq!(stdout, "sat\nsat\nsat\n");
+    assert!(stderr.starts_with("error[dense-wide-model]: "), "{stderr}");
+    assert_eq!(files, [true, false, true]);
+    // A later mistake of the script comes first, then the dense error.
+    let mistaken = "(declare-const x Int)(assert (> x 99999999999999999999))(check-sat)
+                    (assert (> y 0))";
+    let (code, stdout, stderr, files) = run(mistaken);
+    assert_eq!(code, Some(1));
+    assert_eq!(stdout, "sat\n");
+    assert!(stderr.starts_with("error[unknown-symbol]: "), "{stderr}");
+    assert!(stderr.contains("error[dense-wide-model]: "), "{stderr}");
+    assert_eq!(files, [false, false, false]);
 }

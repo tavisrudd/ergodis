@@ -132,6 +132,12 @@ impl<E: Entries> Pool<E> {
         Ok(start)
     }
 
+    /// Compact the pool now, as a test that fills it needs.
+    #[cfg(test)]
+    pub(super) fn compact_now(&mut self) {
+        self.compact();
+    }
+
     /// Move every list's slots down over the holes moved lists left behind.
     fn compact(&mut self) {
         self.order.clear();

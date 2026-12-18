@@ -13,10 +13,10 @@ Kissat) to compile structure and fail closed on the unstructured residual.
 
 | Problem shape | Entry point | What you get back | When to hand off instead |
 | :--- | :--- | :--- | :--- |
-| Discrete choices under resource capacities / multi-budget grids | `ergodis schedule` or `ergodis` scheduler API | Exact assignment, aggregate loads, work counters, optimality certificates | Continuous variables or arbitrary side constraints → Gurobi / HiGHS / CP-SAT |
-| Weighted selection under one capacity (multiple-choice knapsack), lexicographic scores, many budgets | Rust API `ergodis::allocation_surface::ScoreSurface` (no CLI command) | Optimal score vector, load and smallest optimal choice vector for any budget up to the prepared maximum; optional suffix-bound certificate checked by `ergodis_verify::capacity_selection::check` | More than one capacity, or families times (capacity ÷ common load divisor + 1) above 32 million, which `ScoreSurface::new` refuses with `WorkspaceLimit` → CBC / CP-SAT |
+| Discrete choices under resource capacities / multi-budget grids | `ergodis assign`, `ergodis schedule` or `ergodis` scheduler API | Exact assignment, aggregate loads, work counters, optimality certificates | Continuous variables or arbitrary side constraints → Gurobi / HiGHS / CP-SAT |
+| Weighted selection under one capacity (multiple-choice knapsack), lexicographic scores, many budgets | `ergodis select`, or Rust API `ergodis::allocation_surface::ScoreSurface` | Optimal score vector, load and smallest optimal choice vector for each budget; suffix-bound certificate checked by `ergodis_verify::capacity_selection::check`, reported per answer as `certificate_checked` | More than one capacity, or a table refused as `memory` (`WorkspaceLimit` in Rust), where capacity ÷ common load divisor + 1 exceeds 2 million or that times families exceeds 32 million, or one refused as `work` (`WorkLimit`), where its updates times (scores + 1) exceed 2^32 → CBC / CP-SAT |
 | Precedence DAG scheduling under shared budgets | `ergodis demo-app` (`"kind": "repair-dag"`) or `PrecedenceSurfaceKernel` | Minimum-round schedule + replayed plan across budget grids | Single tightly contended schedule with no reusable structure → CP-SAT |
-| Recursive graph reachability, policy audits, min-plus rules | `ergodis-rules`, `ergodis-rel-driver`, or WASM Datalog module | Exact derived tuples + soundness-and-completeness certificate (proves omitted rows are unreachable) | Ad-hoc SQL analytics without recursion or proofs → DuckDB |
+| Recursive graph reachability, policy audits, min-plus rules | `ergodis reachable` or `ergodis least-costs` for up to 32 labels ([guide](rules.md)); `ergodis-rules`, `ergodis-rel-driver`, or WASM Datalog module | Exact derived tuples + soundness-and-completeness certificate (proves omitted rows are unreachable) | Ad-hoc SQL analytics without recursion or proofs → DuckDB |
 | Structured SAT / CNF parsing and algebraic checks | `ergodis-sat` (public CNF/SAT types) | Shared parsed CNF, typed refusals on unsupported shapes | General unstructured CDCL SAT (in progress) → Kissat / CryptoMiniSat / Z3 |
 | Exact quantum CSS or binary linear code distance | `ergodis css-distance`, `ergodis binary-linear-distance` | Exact bounded distance, logical-operator witness, sharded ledger | — |
 | Finite-field composition, coding theory, character sums | `ergodis compose`, `ergodis transfer*`, Python `Client` (`ergodis-rpc`) | Exact costs, coefficient witnesses, finite-field sums | Symbolic algebra outside finite fields → SymPy / Sage |
@@ -24,8 +24,9 @@ Kissat) to compile structure and fail closed on the unstructured residual.
 
 ## 2. CLI cheatsheet (JSON stdin/stdout contract)
 
-Every CLI subcommand reads JSON from `--input FILE` or `--input -` (standard
-input) and writes structured JSON to standard output. Non-zero exit codes
+Subcommands that solve a problem read JSON from `--input FILE` or `--input -`
+(standard input) and write structured JSON to standard output. `assign`, `select`,
+`reachable`, `least-costs` and `smt` also take the file as `ergodis assign FILE`. Non-zero exit codes
 indicate invalid input, budget exhaustion, or typed refusal; inspect stderr for
 diagnostics.
 
@@ -36,7 +37,32 @@ cargo build --release --features parallel --bin ergodis
 
 ### Minimal copy-pasteable JSON inputs
 
-**Capacitated discrete scheduling (`ergodis schedule --input -`):**
+**Assigning jobs under capacities (`ergodis assign --input -`):**
+
+```json
+{
+  "capacities": [1, 1],
+  "jobs": [
+    [[1, 0], [0, 1]],
+    [[1, 0], [0, 1]]
+  ]
+}
+```
+
+A job is a list of options, and an option lists its load on each capacity.
+`"choices"` gives each job's option, counted from 0, or `null`. `"assigned"` is
+the greatest possible number of jobs; the answer carries no certificate.
+
+`assign` and `select` report every mistake with its place on standard error, and
+print nothing on standard output. Add `--error-format json` to read the report
+from a program; see
+[allocation-specializations.md](allocation-specializations.md#errors).
+`smt` stops at the first mistake, after printing the answers before it, and
+accepts `--error-format json` too. `--format json` prints its answers and models
+as [one JSON document](getting-started.md#check-an-smt-lib-script). [errors.md](errors.md) lists the codes with
+corrected examples.
+
+**The same problem in the older form (`ergodis schedule --input -`):**
 
 ```json
 {
@@ -55,15 +81,41 @@ example capacity `[1]` with two demands that each need one unit leaves one
 demand unmatched at the maximum. The CLI output carries no optimality flag. To
 confirm that `"repaired_count"` is the maximum, use the scheduling certificate
 checkers `verify_certificate` and `verify_partition`
-(see [verification.md](verification.md)).
+(see [verification.md](verification.md)). `"backend"` is `first-fit` when a plan
+made in one pass over the families was shown optimal and nothing was searched,
+otherwise the recommended backend, `sparse-pareto` or `dense-lattice`.
 
-`--max-transitions N` and `--timeout SECONDS` bound the search. A run that
-reaches either limit prints `{"refused": "max-transitions", "limit": N}` or
+`--max-work N` and `--timeout SECONDS` bound the search. Work counts search
+steps and comparisons, and the answer's `work` gives the amount a finished run
+took. The count repeats exactly for the same input and options and grows with
+time, but the time for one unit differs between problems. A run that reaches either limit
+prints `{"refused": "max-work", "limit": N}` or
 `{"refused": "timeout", "limit": MILLISECONDS}` instead of an answer and exits
-with an error. The timeout is checked between demand layers, every few
-thousand transitions, so a stop can come up to one layer's work after the
-limit; that work includes dominance pruning, which is not counted as
-transitions.
+with an error. Both limits are checked after each block of work: a layer's
+transitions, or a block of pruning of at most about 2^22 comparisons, unless a
+frontier holds more than 2^22 states, or 2^24 lattice cells. A stop can pass
+the work limit by up to one block and the timeout by the time one block takes.
+
+**Weighted selection under one capacity (`ergodis select --input -`):**
+
+```json
+{
+  "budget": [5, 7],
+  "groups": [
+    [{ "cost": 3, "value": 5 }, { "cost": 4, "value": 6 }],
+    [{ "cost": 4, "value": 7 }],
+    [{ "cost": 2, "value": 3 }]
+  ]
+}
+```
+
+`"budget"` is one integer or a list. `"value"` is one integer or a list of up to
+four, most important first. Each entry of `"answers"` has the best `"values"`,
+their `"cost"`, the option chosen in each group (`null` for none) and
+`"certificate_checked"`, which is false only with `--no-check`. Report an answer
+as proved optimal only when it is true. On the error `certificate-memory`, only
+the certificates do not fit: `--no-check` gives the unchecked answer. See
+[allocation-specializations.md](allocation-specializations.md) for the limits.
 
 **Precedence-DAG scheduling (`ergodis demo-app --input -`):**
 
@@ -80,17 +132,23 @@ transitions.
 }
 ```
 
-**Bundled working schemas:** Inspect `examples/data/*.json` before inventing a
-JSON shape — every supported CLI schema has a tested example there (`schedule.json`,
+**Bundled working schemas:** Inspect `examples/data/*.json` (in a checkout or
+[on GitHub](https://github.com/tavisrudd/ergodis/tree/main/examples/data); the
+installed packages do not contain them) before inventing a JSON shape. Most CLI schemas have a tested example there (`assign.json`, `schedule.json`, `select.json`,
+`reachable.json`, `least-costs.json`,
 `repair-dag.json`, `azure-repair-batch.json`, `ceph-repair.json`,
 `gpu-checkpoint-recovery.json`, `qc-ldpc-search.json`, `vector-repair.json`,
-`f4-scalar-separation.json`, `transfer-tower.json`).
+`f4-scalar-separation.json`, `transfer-tower.json`). The input of `css-distance` is in
+[its guide](css-distance.md#exact-css-distance-css-distance).
 
 **Common flags and contracts:**
 
-- `--parallel --threads N` — enable Rayon workers (`compose`, `transfer-tower`, `schedule`, `css-distance`).
-- Evidence / certificate output paths are **create-only**: Ergodis refuses to
-  overwrite an existing evidence file. Pass a fresh path per run.
+- `--parallel --threads N` — enable Rayon workers (`compose`, `transfer-tower`, `schedule`). `css-distance` takes `--threads N` alone.
+- Evidence and artifact output paths, such as those of `css-distance`, are
+  **create-only**: Ergodis refuses to overwrite an existing file. Pass a fresh
+  path per run. `smt --dense-out DIR` is the exception: it writes
+  `DIR/check-N.dense` and replaces a file of that name without warning, so give
+  each run its own directory.
 - `ergodis <subcommand> --help` is the authoritative flag reference.
 
 ## 3. Using Ergodis as an AI proposer-and-verifier loop
@@ -127,14 +185,27 @@ a bounded proposer via `python/ergodis_client.py` (`ProposalRole.HEURISTIC`) or
 | Independent verification (zero solver dependency) | `ergodis-verify`, `ergodis-contract` | Always call this to validate certificates or admissions |
 | Browser WebAssembly workers | `wasm` (`wasm32-unknown-unknown`) | Runs the same Rust kernels and verifiers client-side |
 
-## 5. Python client quickstart (`ergodis-rpc`)
+## 5. Python quickstart
+
+`ergodis.assign`, `select`, `smt`, `reachable` and `least_costs` each solve one
+problem and return typed results; `ergodis.run(["compose"], document)` sends a JSON
+document to a subcommand that reads one from standard input. A run that reaches a
+limit raises `ErgodisLimitError`, and an SMT check that runs out of time answers
+`Unknown`. When the solver refuses a problem or fails, these functions raise an
+`ErgodisError` with a stable [code](errors.md) and, for a mistake, its place. A
+missing executable raises `ErgodisNotFoundError`, and a system that cannot start
+another process raises its own `OSError`; neither is an `ErgodisError`. See
+[the package page](../python/PYPI.md) for an example of each.
+
+For many character sums, keep one `ergodis-rpc` worker alive with `Client`:
 
 ```sh
 nix run path:./nix#python -- my_agent_script.py
 ```
 
 ```python
-from ergodis import CharacterSumQuery, Client, Polynomial
+from ergodis.character import CharacterSumQuery, Polynomial
+from ergodis.client import Client
 
 with Client() as client:
     chi = client.GF(5).quadratic_character
@@ -143,6 +214,11 @@ with Client() as client:
     ])
     print(batch["S"].value)
 ```
+
+`Client` has errors of its own, which are not `ErgodisError`s. An error that the
+worker reports is an `ErgodisRpcError` from `ergodis.client`, a `RuntimeError`. When
+the worker has stopped or the client is closed, a call raises a `RuntimeError`, an
+`OSError` such as `BrokenPipeError`, or a `ValueError`.
 
 Use `Client.call()` for newly registered RPC methods; one persistent
 `ergodis-rpc` worker stays alive across calls in the `with` block.

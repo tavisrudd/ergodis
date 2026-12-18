@@ -121,21 +121,19 @@ to both native Rust (`ergodis smt` CLI and Rust library) and browser WebAssembly
 (`checkUfidlJson`, `verifyUfidlJson`, and `runSmtLib` in `ergodis_wasm`, adding
 about 155 KiB gzipped to the WASM bundle):
 
-- **SMT-LIB 2 frontend:** `SmtSession` (`ergodis smt` / WASM `runSmtLib`)
-  reads incremental SMT-LIB 2 scripts with an iterative reader
-  (`declare-const`, `declare-fun`, `declare-sort`, `define-fun`, `assert`,
-  `push`/`pop`, `check-sat`, `get-model`, and `:global-declarations`). It lowers
-  `let`, `ite`, Boolean terms (including as function arguments), n-ary
-  `distinct`, chained comparisons, and nested `and`/`or`; `define-fun` and
-  declarations follow `push`/`pop` scoping. Wide integer literals lower to
-  exact radix chains over auxiliary terms; large atom bounds and coefficient
-  sums use the same encoding. Checked expression arithmetic can still return
-  `integer-overflow`. Refutations
-  use the existing certificate format. `Refusal::WideModel` (`wide-model`)
-  means the solver found a satisfying assignment that the signed 64-bit
-  model format cannot represent. Unsupported and over-limit inputs return
-  typed refusal codes, including undeclared symbols, `div`/`mod`/`abs`,
-  nonlinear products, capacity and nesting limits, and the deadline.
+- **SMT-LIB 2 frontend:** `SmtSession` (`ergodis smt` / WASM `runSmtLib`) reads
+  incremental SMT-LIB 2 scripts with an iterative reader (`declare-const`,
+  `declare-fun`, `declare-sort`, `define-fun`, `assert`, `push`/`pop`,
+  `check-sat`, `get-model`, and `:global-declarations`). It lowers `let`, `ite`,
+  Boolean terms (including as function arguments), n-ary `distinct`, chained
+  comparisons, and nested `and`/`or`; `define-fun` and declarations follow
+  `push`/`pop` scoping. Wide integer literals lower to exact radix chains over
+  auxiliary terms; large atom bounds, coefficient sums and expression arithmetic
+  beyond 64 bits use the same encoding. Refutations use the existing
+  certificate format, and a model lists the values beyond 64 bits exactly
+  beside its 64-bit values. Unsupported and over-limit inputs return typed
+  refusal codes, including undeclared symbols, `div`/`mod`/`abs`, nonlinear
+  products, capacity and nesting limits, and the deadline.
 - **CDCL(T) search:** `check_vc_cdcl` runs a conflict-driven clause-learning
   Boolean core with two watched literals, 1-UIP clause learning, decisions
   from an activity heap (VSIDS-style) with saved phases, and Luby restarts.
@@ -152,12 +150,16 @@ about 155 KiB gzipped to the WASM bundle):
   constraints, and EUF congruence conflicts are explained by exactly the
   equalities and congruence steps they used. Integer search branches on a
   single term and switches to branching on a row's integer part when the same
-  term keeps being split; both kinds of split are recorded in the certificate.
+  term keeps being split. A term in linear equations that keeps being split
+  takes a lattice step: unimodular column operations give the integer
+  solutions of its equations as fixed forms and free parameters, whose
+  rounding may give a model at once and whose forms give further splits.
+  Every kind of split is recorded in the certificate.
 - **Non-CDCL entry point with a `QF_UFIDL` fast path:** `check_vc` decides a
   single refinement obligation by explicit case splitting. Pure
   difference-logic obligations (`0 <= i`, `i < len(xs)`, `j == i + 1`,
-  `x != 0`) run through a pre-allocated SPFA negative-cycle kernel
-  (`IdlWorkspace`) with EUF congruence closure and Nelson–Oppen trichotomy
+  `x != 0`) run through a Goldberg–Radzik negative-cycle kernel with
+  presized buffers, with EUF congruence closure and Nelson–Oppen trichotomy
   splits; general linear obligations (`len(append(xs, ys)) == len(xs) + len(ys)`,
   `2*mid <= lo + hi`, `2*x + 3*y == 5`) use an exact-rational Dual Simplex with
   Bland's rule, exact integer GCD tightening, and integer branch-and-bound
@@ -175,9 +177,10 @@ about 155 KiB gzipped to the WASM bundle):
   `sat` model by default; `--no-check` skips checking for timing runs, and
   `--check-time` reports solve and check times separately.
   `--congruence early` checks congruence of function applications after
-  every propagation fixpoint instead of only at complete assignments (the
-  default, `--congruence complete`); the answers are the same and the search
-  path differs, so neither is faster on every input. `--seed N` changes how
+  every propagation fixpoint, and `--congruence complete` only at complete
+  assignments. Without the option, the kind of each check's input chooses. The
+  answers are the same and the search path differs, so neither is faster on
+  every input. `--seed N` changes how
   the search breaks ties between equally active variables. Under either
   option every answer given is the same, while the time, and whether a run
   ends at a limit with `unknown`, vary. `--race` decides each check with two
@@ -187,8 +190,8 @@ about 155 KiB gzipped to the WASM bundle):
 - **Standard benchmarks:** On the 659-file SMT-LIB 2025 `QF_UFLIA` benchmark
   set, Ergodis decides 580 files with checked certificates and gives Z3's
   answer on every file it decides. Z3 with proofs on decides 26 files that
-  Ergodis does not: 24 files with integers beyond 64 bits, which Ergodis
-  refuses, and 2 it does not finish within 10 s. See the
+  Ergodis does not: 24 files with integers beyond 64 bits, which the measured
+  version refused, and 2 it does not finish within 10 s. See the
   [SMT-LIB comparison](../BENCHMARKS.md#smt-lib-qf_uflia-against-z3).
 - **Try it live:** [Liquid refinement types & SMT-LIB2 demo](https://tavisrudd.github.io/ergodis/demos/liquid).
   [How refinement-type obligations are checked](refinement-checking.md)
@@ -273,13 +276,12 @@ See [Browser / WebAssembly guide](../wasm/README.md),
   active development in `ergodis-rel-frontend` / `ergodis-rel-driver`).
 - **Scoped SMT-LIB 2 (`QF_UFLIA` only):** `ergodis smt` and WASM `runSmtLib`
   support incremental `QF_UFLIA` scripts and return a reason code for
-  unsupported operations such as `div`/`mod`/`abs`. The wide integer route
-  runs on a single search thread and refuses explicit race requests with
-  `wide-threads`; `--threads` permission still uses that single search.
+  unsupported operations such as `div`/`mod`/`abs`. A check with very
+  large integers runs on a single search thread, also with `--threads`, and
+  `--race` refuses it with `race-unsupported`.
   Z3 decides files of the standard `QF_UFLIA` benchmark set that Ergodis does
-  not, mostly in its Certora family, where integers exceed 64 bits. Wide
-  literals now lower through exact chains, but Ergodis does not yet decide
-  those files. Pair with Z3 when you need those results or wider model values,
-  arrays, bitvectors, strings, nonlinear arithmetic, or quantifiers.
+  not, mostly in its Certora family, where integers exceed 64 bits. Ergodis
+  accepts integers beyond 64 bits but does not yet decide those files. Pair
+  with Z3 when you need those results, arrays, bitvectors, strings, nonlinear arithmetic, or quantifiers.
 - **License and toolchain:** Public core is `AGPL-3.0` (commercial licensing
   available) and pins Rust `1.95.0` via `rust-toolchain.toml` and `nix/`.

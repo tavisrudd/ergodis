@@ -6,43 +6,36 @@ import os
 import subprocess
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
-from typing import Literal, ReadOnly, Self, TypeIs, TypedDict, cast
+from typing import TYPE_CHECKING, TypeVar, Union, cast
 
+from ._binary import executable
 
-type JsonScalar = None | bool | int | float | str
-type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
-type RequestId = int | str
+if TYPE_CHECKING:
+    from typing_extensions import Self, TypeIs
 
+    JsonValue = Union[None, bool, int, float, str, list["JsonValue"], dict[str, "JsonValue"]]
 
-class RpcErrorBody(TypedDict):
-    code: ReadOnly[int]
-    message: ReadOnly[str]
-
-
-class RpcSuccess[T](TypedDict):
-    jsonrpc: ReadOnly[Literal["2.0"]]
-    id: ReadOnly[RequestId]
-    result: ReadOnly[T]
-
-
-class RpcFailure(TypedDict):
-    jsonrpc: ReadOnly[Literal["2.0"]]
-    id: ReadOnly[RequestId | None]
-    error: ReadOnly[RpcErrorBody]
+T = TypeVar("T")
 
 
 class ErgodisRpcError(RuntimeError):
+    """The worker process refused a call."""
+
+    __module__ = "ergodis.client"
+
     def __init__(self, code: int, message: str):
         super().__init__(f"Ergodis RPC {code}: {message}")
         self.code = code
         self.message = message
 
+    def __reduce__(self) -> tuple[type[ErgodisRpcError], tuple[int, str]]:
+        return type(self), (self.code, self.message)
+
 
 def _is_mapping(value: object) -> TypeIs[dict[str, object]]:
     if not isinstance(value, dict):
         return False
-    untyped = cast(dict[object, object], value)
+    untyped = cast("dict[object, object]", value)
     return all(isinstance(key, str) for key in untyped)
 
 
@@ -54,10 +47,10 @@ def _encode(value: object) -> JsonValue:
             return value
         return {"$integer": str(value)}
     if isinstance(value, Mapping):
-        mapping = cast(Mapping[object, object], value)
+        mapping = cast("Mapping[object, object]", value)
         return {str(key): _encode(item) for key, item in mapping.items()}
     if isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray):
-        sequence = cast(Sequence[object], value)
+        sequence = cast("Sequence[object]", value)
         return [_encode(item) for item in sequence]
     raise TypeError(f"value of type {type(value).__name__} is not JSON-RPC encodable")
 
@@ -67,14 +60,7 @@ class RpcClient:
 
     def __init__(self, binary: os.PathLike[str] | str | None = None):
         if binary is None:
-            binary = os.environ.get("ERGODIS_RPC_BIN")
-        if binary is None:
-            binary = (
-                Path(__file__).resolve().parents[2]
-                / "target"
-                / "release"
-                / "ergodis-rpc"
-            )
+            binary = executable("ergodis-rpc", "ERGODIS_RPC_BIN")
         self._process = subprocess.Popen(
             [os.fspath(binary)],
             stdin=subprocess.PIPE,
@@ -86,7 +72,7 @@ class RpcClient:
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
 
-    def call[T](
+    def call(
         self,
         method: str,
         params: Mapping[str, object],

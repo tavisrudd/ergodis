@@ -1,18 +1,17 @@
 # Shared helpers for Ergodis benchmark, evidence, and A/B scripts.
 # Source, do not execute:  . "$(dirname "$0")/lib.sh"
 #
-# Build artifacts live in one shared out-of-tree target directory per crate,
-# declared by that crate's .cargo/config.toml. Never hardcode an in-tree
-# target/release path; ask ergodis_bin instead.
+# Build artifacts live in the target directory that the checkout's
+# .cargo/config.toml declares. Never hardcode a target/release path; ask ergodis_bin instead.
 
 ergodis_cache_root() {
   printf '%s\n' "${ERGODIS_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/ergodis}"
 }
 
 # ergodis_target_dir <crate-dir>
-# Resolve the shared target directory for a crate by honouring
+# Resolve the target directory for a crate by honouring
 # CARGO_TARGET_DIR, then the nearest ancestor .cargo/config.toml build.target-dir,
-# then falling back to the in-tree default.
+# relative to the directory that holds .cargo, then the in-tree default.
 ergodis_target_dir() {
   local dir
   dir=$(cd "${1:?crate dir required}" && pwd)
@@ -35,6 +34,7 @@ ergodis_target_dir() {
           exit
         }' "$cfg")
       if [[ -n $value ]]; then
+        [[ $value == /* ]] || value="${probe%/}/$value"
         printf '%s\n' "$value"
         return 0
       fi

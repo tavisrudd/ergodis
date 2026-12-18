@@ -1,0 +1,19 @@
+[package]
+name = "ergodis-report"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
+edition = "2021"
+authors = ["Tavis Rudd <tavis@damnsimple.com>"]
+rust-version = "1.95.0"
+license = "AGPL-3.0-only"
+description = "Error reports that name the place, the value found and a way forward, as data and as text"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

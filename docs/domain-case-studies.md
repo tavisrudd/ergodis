@@ -91,7 +91,8 @@ how much work fits across a grid of runner, bandwidth, and disk-time limits.
   refuses a table whose families times capacity, in units of the common
   load divisor, exceed 32 million
   ([benchmark](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)).
-  It is a Rust library API without a command-line binding.
+  On the command line it is [`ergodis select`](allocation-specializations.md), and
+  the Python and npm packages have it as `select`.
 
 Try it in your browser: [Every budget at once](https://tavisrudd.github.io/ergodis/demos/budgets).
 
@@ -135,7 +136,10 @@ Try it in your browser: [How strong is the code?](https://tavisrudd.github.io/er
 ## Run the bundled `demo-app` examples
 
 The `ergodis demo-app` subcommand runs six worked domain models from bundled
-JSON inputs in `examples/data/`:
+JSON inputs in
+[`examples/data/`](https://github.com/tavisrudd/ergodis/tree/main/examples/data) of
+the repository. A `pip` or `npm` install does not contain them, so run the commands
+below from a checkout:
 
 | Input `kind` | Domain question | Principal reduction | Example command |
 | :--- | :--- | :--- | :--- |

@@ -6,6 +6,8 @@ mod boolean;
 mod contract_properties;
 #[path = "../contracts.rs"]
 mod contracts;
+#[path = "../cost_limit.rs"]
+mod cost_limit;
 #[path = "../demand.rs"]
 mod demand;
 #[path = "../demand_nary.rs"]

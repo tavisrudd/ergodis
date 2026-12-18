@@ -1,14 +1,16 @@
 [package]
 name = "ergodis-ufidl"
-version = "0.1.0"
+version.workspace = true
+repository.workspace = true
+readme = "README.md"
 edition = "2021"
 authors = ["Tavis Rudd <tavis@damnsimple.com>"]
 rust-version = "1.95.0"
-publish = false
-description = "Proof-producing QF_UFIDL (uninterpreted functions + integer difference logic) solver and independent verifier"
 license = "AGPL-3.0-only"
+description = "Proof-producing solver and checker for QF_UFLIA, with an SMT-LIB 2 front end"
 
 [dependencies]
+ergodis-report = { workspace = true }
 num-bigint = "0.4"
 num-integer = "0.1"
 num-traits = "0.2"

@@ -145,6 +145,10 @@ fn check(
     {
         return Err(Error::NonCanonical("dominance result counts"));
     }
+    // The format records dominance deletions only.
+    if !value.count_bound.witnesses.is_empty() {
+        return Err(Error::Refused("dominance count-bound deletions"));
+    }
     let mut seen = [false; 4096];
     for choice in &value.assignment {
         if choice.demand >= source.jobs
@@ -374,11 +378,13 @@ fn parse(
         unmatched_demands,
         total_loads,
         transitions_examined: transitions,
+        pruning_work: 0,
         peak_pareto_states: peak,
         dominance: counters,
         dominance_layout,
         dominance_witnesses: witnesses.into(),
         dominance_layer_starts,
+        count_bound: Default::default(),
     };
     check(&source, &result, mode)?;
     Ok(DominancePayload {

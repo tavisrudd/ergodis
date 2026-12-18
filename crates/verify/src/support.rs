@@ -5,7 +5,8 @@
 //! base fact, or the product of one listed rule whose two factors have
 //! strictly smaller rank. The rank excludes unsupported cycles, which are
 //! fixed but not least. Checking preflights rule endpoints, then checks the
-//! coordinates and rule equations. These two passes over the rules do not
+//! coordinates and rule equations, and last that no coordinate at zero has a
+//! derivation too large for the carrier. These passes over the rules do not
 //! replay the iteration, so checking cost is independent of the round count. The argument uses only the idempotent-semiring laws, so
 //! the same checker serves bounded min-plus and Boolean reachability. The
 //! formal statement and its proof live in the Lean `WeightedRules.Support`
@@ -15,6 +16,8 @@
 
 use ergodis_contract::composition_graph::ProductRule;
 use ergodis_contract::weight::{Stability, TransitionWeight};
+
+use crate::composition_graph::saturated;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rejection {
@@ -28,6 +31,9 @@ pub enum Rejection {
     Product(u32),
     /// A coordinate has no valid justification.
     Unsupported(u32),
+    /// The values are least, but a coordinate at zero has a derivation whose
+    /// exact value the carrier cannot hold.
+    Saturated(u32),
 }
 
 /// Check local fixedness and well-founded support against the grounded
@@ -93,7 +99,10 @@ pub fn check<W: TransitionWeight>(
             return Err(Rejection::Unsupported(i as u32));
         }
     }
-    Ok(())
+    match saturated(products, values) {
+        Some(output) => Err(Rejection::Saturated(output)),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

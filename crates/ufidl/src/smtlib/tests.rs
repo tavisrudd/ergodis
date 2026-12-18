@@ -2,6 +2,39 @@ use super::*;
 
 pub(super) const WIDE_TEST_VALUE: u128 = 1 << 70;
 
+/// The refusal of a term of sort `found` where `context` requires
+/// `expected`, with the applied function's name and declaration offset.
+pub(super) fn mismatch(
+    context: &'static str,
+    expected: &str,
+    found: &str,
+    applied: Option<(&str, Option<u32>)>,
+) -> Refusal {
+    Refusal::SortMismatch(Box::new(SortMismatch {
+        context,
+        expected: expected.into(),
+        found: found.into(),
+        applied: applied.map(|(name, declared)| AppliedFunction {
+            name: name.into(),
+            declared,
+        }),
+    }))
+}
+
+/// The refusal of `found` arguments where `name`, not declared in the
+/// current script, takes from `least` to `most`.
+pub(super) fn arity(name: &str, least: usize, most: Option<usize>, found: usize) -> Refusal {
+    Refusal::Arity(Box::new(ArityMismatch {
+        applied: AppliedFunction {
+            name: name.into(),
+            declared: None,
+        },
+        least,
+        most,
+        found,
+    }))
+}
+
 #[test]
 fn wide_refutations_have_checked_certificates() {
     use crate::contract::{MAX_BOUND_ABS, MAX_COEFF_SUM};
@@ -46,6 +79,10 @@ fn wide_refutations_have_checked_certificates() {
             "(assert (= x 0))
              (assert (distinct (f (+ x {beyond_bound})) (f {beyond_bound})))",
         ),
+        // Odd right-hand sides: x would be 10^12 + 1/2 and -(2 * 10^12 + 1/2),
+        // so the search splits beyond 10^12.
+        "(assert (= (* 2 x) 2000000000001))".to_owned(),
+        "(assert (= (+ y y) (- 4000000000001)))".to_owned(),
     ] {
         let script = format!(
             "(declare-const x Int) (declare-const y Int) (declare-fun f (Int) Int)
@@ -77,27 +114,28 @@ fn wide_refutations_have_checked_certificates() {
 }
 
 #[test]
-fn a_sticky_wide_route_preserves_narrow_model_values() {
+fn a_wide_route_preserves_narrow_model_values() {
     use crate::contract::MAX_COEFF_SUM;
 
     let mut session = SmtSession::default();
     session
         .run_script(&format!(
             "(declare-const x Int) (declare-const y Int)
-             (push 1) (assert (<= (+ (* {MAX_COEFF_SUM} x) y) 0)) (pop 1)",
+             (assert (<= (+ (* {MAX_COEFF_SUM} x) y) 0))",
         ))
         .expect("the excessive coefficient sum is carried");
     assert!(session.is_wide());
     let mut verified = false;
     let output = session
         .run_script_with(
-            "(assert (= x 3)) (assert (= y (- 2))) (check-sat) (get-model)",
+            "(assert (= x (- 3))) (assert (= y 2)) (check-sat) (get-model)",
             &mut |check| {
+                assert_eq!(check.plan.signature & census::bit::WIDE, census::bit::WIDE);
                 let result = check.result.expect("a narrow model on the wide route");
                 let CheckResult::Invalid { model, .. } = result else {
                     panic!("expected a model, got {result:?}");
                 };
-                assert_eq!(model.values[1..3], [3, -2]);
+                assert_eq!(model.values[1..3], [-3, 2]);
                 crate::verify_result(check.vc, result).expect("model verifies");
                 verified = true;
             },
@@ -108,13 +146,13 @@ fn a_sticky_wide_route_preserves_narrow_model_values() {
         output,
         [
             "sat",
-            "(model\n  (define-fun x () Int 3)\n  (define-fun y () Int (- 2))\n)"
+            "(model\n  (define-fun x () Int (- 3))\n  (define-fun y () Int 2)\n)"
         ],
     );
 }
 
 #[test]
-fn wide_route_survives_pop_and_failed_commands() {
+fn wide_terms_survive_pop_and_failed_commands_without_affecting_checks() {
     let wide = WIDE_TEST_VALUE;
     for (script, fails) in [
         (format!("(push 1) (assert (= x {wide})) (pop 1)"), false),
@@ -128,13 +166,64 @@ fn wide_route_survives_pop_and_failed_commands() {
         assert!(!session.definitions.is_empty());
         assert!(session.assertions.is_empty());
         assert_eq!(
-            session
-                .run_script("(assert (= x 0)) (check-sat)")
-                .unwrap_err()
-                .reason,
-            Refusal::WideModel,
+            session.run_script("(assert (= x 0)) (check-sat)").unwrap(),
+            ["sat"],
         );
     }
+}
+
+#[test]
+fn a_wide_search_splits_beyond_the_bound() {
+    // x = 1, y = 0, z = 0 satisfies both; the search first meets
+    // fractional values near -2.4 * 10^12.
+    let script = "(declare-const x Int) (declare-const y Int) (declare-const z Int)
+                  (assert (< z x)) (assert (distinct (- x (+ y 4832788383435)) y))
+                  (check-sat)
+                  (assert (= (* 3 x) 3000000000003)) (assert (= (* 2 y) (- 4000000000002)))
+                  (check-sat) (get-model)";
+    let mut models = 0;
+    let out = SmtSession::default()
+        .run_script_with(script, &mut |check| {
+            let result = check.result.expect("a model");
+            assert!(matches!(result, CheckResult::Invalid { .. }));
+            crate::verify_result(check.vc, result).expect("model verifies");
+            models += 1;
+        })
+        .unwrap();
+    assert_eq!(models, 2);
+    assert_eq!(out[..2], ["sat", "sat"]);
+    assert!(
+        out[2].contains("(define-fun x () Int 1000000000001)"),
+        "{}",
+        out[2]
+    );
+    assert!(
+        out[2].contains("(define-fun y () Int (- 2000000000001))"),
+        "{}",
+        out[2]
+    );
+}
+
+#[test]
+fn a_wide_search_splits_values_of_parts_beyond_64_bits() {
+    // The coefficient of x is about -4.8 * 10^31, so the simplex gives x a
+    // value with a huge denominator; x = -1, y = 0 satisfies the assertion.
+    let script = "(declare-const x Int) (declare-const y Int)
+                  (assert (> (* 9223372036854775805 (* (- 5197725359691) x))
+                             (+ (- (* 9223372036854775804 y) (+ x x))
+                                (* 4674213615193 (+ 2035986019164 x)))))
+                  (check-sat)";
+    let mut verified = false;
+    let out = SmtSession::default()
+        .run_script_with(script, &mut |check| {
+            let result = check.result.expect("a model");
+            assert!(matches!(result, CheckResult::Invalid { .. }));
+            crate::verify_result(check.vc, result).expect("model verifies");
+            verified = true;
+        })
+        .unwrap();
+    assert!(verified);
+    assert_eq!(out, ["sat"]);
 }
 
 #[test]
@@ -150,11 +239,23 @@ fn a_wide_fractional_value_is_unknown() {
 }
 
 #[test]
-fn a_wide_model_has_a_typed_refusal() {
-    let script = format!("(declare-const x Int) (assert (= x {WIDE_TEST_VALUE})) (check-sat)",);
-    let err = SmtSession::default().run_script(&script).unwrap_err();
-    assert_eq!(err.reason, Refusal::WideModel);
-    assert_eq!(err.reason.code(), "wide-model");
+fn a_wide_model_is_checked_and_printed_exactly() {
+    // 2^70 = 1180591620717411303424, so x + 1 and -x are exact here.
+    let script = format!(
+        "(declare-const x Int) (declare-const y Int) (declare-const z Int)
+         (assert (= x {WIDE_TEST_VALUE})) (assert (= y (+ x 1))) (assert (= z (- x)))
+         (check-sat) (get-model)",
+    );
+    let output = SmtSession::default().run_script(&script).unwrap();
+    assert_eq!(
+        output,
+        [
+            "sat",
+            "(model\n  (define-fun x () Int 1180591620717411303424)\n  \
+             (define-fun y () Int 1180591620717411303425)\n  \
+             (define-fun z () Int (- 1180591620717411303424))\n)",
+        ]
+    );
 }
 
 #[test]
@@ -171,7 +272,6 @@ fn a_wide_check_refuses_only_explicit_racing() {
         });
         let err = session.run_script(&script).unwrap_err();
         assert_eq!(err.reason, Refusal::WideThreads);
-        assert_eq!(err.reason.code(), "wide-threads");
         let mut session = SmtSession::new(SmtOptions {
             parallel,
             ..SmtOptions::default()
@@ -181,7 +281,7 @@ fn a_wide_check_refuses_only_explicit_racing() {
 }
 
 #[test]
-fn a_wide_model_refusal_clears_the_previous_model() {
+fn a_wide_model_replaces_the_previous_model() {
     let mut session = SmtSession::default();
     assert_eq!(
         session
@@ -190,13 +290,92 @@ fn a_wide_model_refusal_clears_the_previous_model() {
         ["sat"],
     );
     assert!(session.run_script("(get-model)").is_ok());
-    let err = session
-        .run_script(&format!("(assert (= x {WIDE_TEST_VALUE})) (check-sat)"))
-        .unwrap_err();
-    assert_eq!(err.reason, Refusal::WideModel);
-    let err = session.run_script("(get-model)").unwrap_err();
-    assert_eq!(err.reason, Refusal::NoModel);
-    assert!(err.output.is_empty());
+    let wide = format!("(assert (= x {WIDE_TEST_VALUE})) (check-sat) (get-model)");
+    let output = session.run_script(&wide).unwrap();
+    assert_eq!(
+        output[1],
+        "(model\n  (define-fun x () Int 1180591620717411303424)\n)"
+    );
+}
+
+#[test]
+fn get_model_is_refused_once_the_last_check_no_longer_applies() {
+    let start = "(declare-const x Int) (push 1) (assert (> x 0)) (check-sat)";
+    for change in [
+        "(assert (< x 0))",
+        "(declare-const y Int)",
+        "(declare-fun y () Int)",
+        "(declare-fun f (Int) Int)",
+        "(declare-sort S 0)",
+        "(define-fun d () Int (ite (> x 1) 1 2))",
+        "(define-fun d ((v Int)) Int v)",
+        "(push 1)",
+        "(pop 1)",
+    ] {
+        let e = SmtSession::default()
+            .run_script(&format!("{start} {change} (get-model)"))
+            .expect_err(change);
+        assert_eq!(e.reason, Refusal::StaleModel, "{change}");
+        assert_eq!(e.report.output, "sat\n");
+        // Another check gives a model again.
+        let out = SmtSession::default()
+            .run_script(&format!("{start} {change} (check-sat)"))
+            .unwrap();
+        let again =
+            SmtSession::default().run_script(&format!("{start} {change} (check-sat) (get-model)"));
+        assert_eq!(again.is_ok(), out[1] == "sat", "{change}");
+    }
+    for kept in [
+        "(set-info :a b)",
+        "(set-option :a b)",
+        "(get-model)",
+        "(push 0)",
+        "(pop 0)",
+    ] {
+        SmtSession::default()
+            .run_script(&format!("{start} {kept} (get-model)"))
+            .expect(kept);
+    }
+    // A refused command changes nothing, so the model stays.
+    let mut session = SmtSession::default();
+    session.run_script(start).unwrap();
+    for refused in [
+        "(assert missing)",
+        "(declare-const x Int)",
+        "(pop 5)",
+        "(reset)",
+        "(reset-assertions)",
+    ] {
+        session.run_script(refused).expect_err(refused);
+        session.run_script("(get-model)").expect(refused);
+    }
+}
+
+#[test]
+fn get_model_needs_a_satisfiable_check() {
+    let reason = |session: &mut SmtSession, script: &str| {
+        session.run_script(script).expect_err(script).reason
+    };
+    let declared = "(declare-const x Int) (get-model)";
+    assert_eq!(
+        reason(&mut SmtSession::default(), declared),
+        Refusal::NoModel
+    );
+    assert_eq!(
+        reason(
+            &mut SmtSession::default(),
+            "(assert false) (check-sat) (get-model)"
+        ),
+        Refusal::NoModel
+    );
+    let mut limited = SmtSession::new(SmtOptions::new(SolveLimits {
+        max_branches: 0,
+        ..SolveLimits::default()
+    }));
+    let undecided = "(declare-const p Bool) (declare-const q Bool) (assert (or p q))
+                     (assert (or p (not q))) (check-sat)";
+    assert_eq!(limited.run_script(undecided).unwrap(), ["unknown"]);
+    assert_eq!(reason(&mut limited, "(get-model)"), Refusal::NoModel);
 }
 
 #[test]
@@ -255,11 +434,12 @@ fn smtlib_header_literals_are_ignored_and_formula_literals_refused() {
         .run_script(header)
         .expect("header literals are ignored");
     assert_eq!(out, ["sat"]);
+    let wide = "(declare-fun x () Int) (assert (<= x 123456789012345678901234)) (check-sat)";
+    assert_eq!(SmtSession::default().run_script(wide).unwrap(), ["sat"]);
 
     for refused in [
         "(declare-fun x () Int) (assert (<= x 2.5)) (check-sat)",
         "(declare-fun x () Int) (assert (<= x \"s\")) (check-sat)",
-        "(declare-fun x () Int) (assert (<= x 123456789012345678901234)) (check-sat)",
     ] {
         assert!(
             SmtSession::default().run_script(refused).is_err(),
@@ -295,7 +475,7 @@ fn learned_memory_ceiling_returns_unknown() {
         .run_script(script)
         .expect_err("over budget");
     assert!(
-        matches!(&e.reason, Refusal::SolverCapacity(m) if m.0.contains("memory budget")),
+        matches!(&e.reason, Refusal::Memory(need) if need.budget == 1 && need.needed > 1),
         "{e:?}"
     );
     let governed = crate::SolveLimits::governed(None);
@@ -335,8 +515,8 @@ fn refusals_carry_a_typed_reason_and_offset() {
     let refused = |s: &str| SmtSession::default().run_script(s).expect_err(s);
     let e = refused("(declare-fun x () Int) (assert (<= x 2.5))");
     assert_eq!(
-        (e.reason.code(), e.offset),
-        ("unsupported-literal", Some(37))
+        (e.reason, e.offset),
+        (Refusal::UnsupportedLiteral, Some(37))
     );
     let e = refused("(declare-fun x () Real)");
     assert_eq!(e.reason, Refusal::UnsupportedSort("Real".into()));
@@ -346,9 +526,7 @@ fn refusals_carry_a_typed_reason_and_offset() {
     assert_eq!((e.reason, e.offset), (Refusal::NoModel, Some(0)));
     let e = refused("(pop 1)");
     assert_eq!(e.reason, Refusal::PopUnderflow);
-    assert!(e
-        .to_string()
-        .starts_with("refused (pop-underflow) at byte 0"));
+    assert!(e.to_string().starts_with("error[nothing-to-pop]: "));
 }
 
 #[test]
@@ -435,9 +613,9 @@ fn governed_limits_hold_without_a_memory_reading() {
 }
 
 #[test]
-fn a_passed_deadline_stops_before_the_first_theory_check() {
-    // `x > 0` is decided by one theory check, with no learned clause to
-    // trigger the periodic deadline check.
+fn a_passed_deadline_stops_the_check_before_it_decides() {
+    // `x > 0` would be decided by one theory check; with the deadline
+    // already passed, the encoding stops before its first formula.
     let vc = RefinementVc {
         terms: vec![TermDef::Zero, TermDef::Var { name: "x".into() }],
         assumptions: vec![Formula::Atom {
@@ -454,6 +632,26 @@ fn a_passed_deadline_stops_before_the_first_theory_check() {
         crate::check_vc_cdcl(&vc, expired).expect("runs"),
         CheckResult::BudgetExceeded { .. }
     ));
+}
+
+#[test]
+fn a_search_stopped_in_its_encoding_reports_the_timeout() {
+    // The deadline has passed before the search starts, so the encoding
+    // stops it; a stop inside the tableau maps through the same governor.
+    let vc = RefinementVc {
+        terms: vec![TermDef::Zero, TermDef::Var { name: "x".into() }],
+        assumptions: vec![Formula::Atom {
+            atom: crate::Atom::DiffLe {
+                lhs: 0,
+                rhs: 1,
+                bound: -1,
+            },
+        }],
+        goal: Formula::False,
+    };
+    let expired = crate::SolveLimits::governed_with(Some(1 << 30), Some(std::time::Duration::ZERO));
+    let ended = crate::cdcl::single(&vc, expired, Default::default()).expect("runs");
+    assert_eq!(ended.unknown, Some(UnknownReason::Timeout));
 }
 
 #[test]
@@ -717,7 +915,7 @@ fn a_refusal_keeps_the_answers_printed_before_it() {
         .run_script("(declare-const x Int) (assert (> x 0)) (check-sat) (assert (> y 0))")
         .expect_err("y is undeclared");
     assert_eq!(e.reason, Refusal::Undeclared("y".into()));
-    assert_eq!(e.output, ["sat"]);
+    assert_eq!(e.report.output, "sat\n");
 }
 
 #[test]
@@ -742,15 +940,16 @@ fn formula_memory_is_charged_to_the_budget() {
             .max_learned_bytes,
         7
     );
-    let solo = session(bytes - 1)
-        .limits_after(bytes, false)
-        .expect_err("over");
-    assert!(!solo.0.contains("race"), "{}", solo.0);
     // A race the plan added is named, though the caller asked for none.
-    let raced = session(bytes - 1)
-        .limits_after(bytes, true)
-        .expect_err("over");
-    assert!(raced.0.contains("race"), "{}", raced.0);
+    for race in [false, true] {
+        let over = session(bytes - 1).limits_after(bytes, race);
+        let need = MemoryNeed {
+            needed: bytes,
+            budget: bytes - 1,
+            race,
+        };
+        assert_eq!(over.expect_err("over"), Refusal::Memory(Box::new(need)));
+    }
     for literal in [1, WIDE_TEST_VALUE] {
         let mut seen = false;
         let err = session(0)
@@ -763,7 +962,7 @@ fn formula_memory_is_charged_to_the_budget() {
             )
             .unwrap_err();
         assert!(seen);
-        assert!(matches!(err.reason, Refusal::SolverCapacity(_)));
+        assert!(matches!(err.reason, Refusal::Memory(_)));
     }
 }
 
@@ -841,20 +1040,20 @@ fn a_refused_check_reports_its_refusal_and_no_result() {
     script.push_str("(check-sat)");
     let (out, seen) = run_seen(&mut session, &script);
     let e = out.expect_err("refused");
-    assert_eq!(e.output.len(), 1);
+    assert_eq!(e.report.output.lines().count(), 1);
     let [answered, refused] = &seen[..] else {
         panic!("two checks: {seen:?}");
     };
     assert!(answered.answer.is_ok() && answered.work.is_some());
     assert_eq!(refused.answer, Err(e.reason));
-    assert!(matches!(refused.answer, Err(Refusal::SolverCapacity(_))));
+    assert!(matches!(refused.answer, Err(Refusal::Memory(_))));
     assert_eq!(refused.work, None);
 }
 
 #[test]
 fn the_work_fingerprint_covers_the_answer_and_not_the_counters() {
     let model = |values: Vec<i64>, branches_explored| CheckResult::Invalid {
-        model: ModelCertificate { values },
+        model: ModelCertificate::narrow(values),
         stats: CheckStats {
             branches_explored,
             ..CheckStats::default()
@@ -895,7 +1094,7 @@ fn a_race_charges_each_search_its_own_normal_form_and_clauses() {
         while fits - refused > 1 {
             let mid = refused + (fits - refused) / 2;
             match run(mid, race) {
-                Err(Refusal::SolverCapacity(_)) => refused = mid,
+                Err(Refusal::Memory(_)) => refused = mid,
                 _ => fits = mid,
             }
         }
@@ -904,14 +1103,14 @@ fn a_race_charges_each_search_its_own_normal_form_and_clauses() {
     let (one, two) = (least(false), least(true));
     // The session's own copies are held once and each search's are not.
     assert!(one < two && two < 2 * one, "{one} and {two}");
-    let Err(Refusal::SolverCapacity(e)) = run(two - 1, true) else {
+    let Err(Refusal::Memory(need)) = run(two - 1, true) else {
         panic!("a race needs room for both searches' copies");
     };
-    assert!(e.0.contains("each search of a race"), "{e:?}");
-    let Err(Refusal::SolverCapacity(e)) = run(one - 1, false) else {
+    assert!(need.race && need.needed == two, "{need:?}");
+    let Err(Refusal::Memory(need)) = run(one - 1, false) else {
         panic!("one search needs room for its copy");
     };
-    assert!(!e.0.contains("race"), "{e:?}");
+    assert!(!need.race && need.needed == one, "{need:?}");
     assert_eq!(run(1 << 30, true).expect("a race fits"), ["sat"]);
 }
 
@@ -942,9 +1141,9 @@ fn a_race_reports_on_each_check_it_runs() {
         ..crate::SolveLimits::default()
     });
     let (out, seen) = run_seen(&mut SmtSession::new(tight), &script);
-    assert_eq!(out.expect_err("refused").output.len(), 1);
+    assert_eq!(out.expect_err("refused").report.output.lines().count(), 1);
     assert!(seen[0].race.is_some());
-    assert!(matches!(seen[1].answer, Err(Refusal::SolverCapacity(_))));
+    assert!(matches!(seen[1].answer, Err(Refusal::Memory(_))));
     assert_eq!(seen[1].race, None);
     // A session that does not race reports no race.
     let (out, seen) = run_seen(&mut SmtSession::default(), PIGEONS);
@@ -955,9 +1154,12 @@ fn a_race_reports_on_each_check_it_runs() {
 #[test]
 fn a_checked_answer_is_reported_as_its_verdict_allows() {
     let decided = || {
-        Ok(CheckResult::Invalid {
-            model: ModelCertificate { values: vec![0] },
-            stats: CheckStats::default(),
+        Ok(Ended {
+            result: CheckResult::Invalid {
+                model: ModelCertificate::narrow(vec![0]),
+                stats: CheckStats::default(),
+            },
+            unknown: None,
         })
     };
     let rejected = || UfidlError("forged".into());
@@ -970,22 +1172,25 @@ fn a_checked_answer_is_reported_as_its_verdict_allows() {
     // A check that runs out of time reports `unknown` and keeps the result.
     let (answer, res) = settle(decided(), |_| Some(Ok(Verdict::DeadlinePassed)));
     assert_eq!(answer, Ok(SmtAnswer::Unknown));
-    assert!(matches!(res, Some(CheckResult::Invalid { .. })));
+    let res = res.unwrap();
+    assert!(matches!(res.result, CheckResult::Invalid { .. }));
+    assert_eq!(res.unknown, Some(UnknownReason::Timeout));
     // A rejected certificate is refused and keeps the result.
     let (answer, res) = settle(decided(), |_| Some(Err(rejected())));
     assert_eq!(answer, Err(Refusal::CertificateRejected(rejected())));
     assert!(res.is_some());
     // A limit is not checked; a solver error has no result.
-    let limit = Ok(CheckResult::BudgetExceeded {
+    let stopped = CheckResult::BudgetExceeded {
         stats: CheckStats::default(),
-    });
-    let (answer, res) = settle(limit, |_| panic!("a limit has no certificate"));
+    };
+    let limit = Ended::new(stopped, UnknownReason::Memory);
+    let (answer, res) = settle(Ok(limit.clone()), |_| panic!("a limit has no certificate"));
     assert_eq!(answer, Ok(SmtAnswer::Unknown));
-    assert!(res.is_some());
-    let (answer, res) = settle(Err(Refusal::SolverCapacity(rejected())), |_| {
+    assert_eq!(res, Some(limit));
+    let (answer, res) = settle(Err(Refusal::Internal(rejected())), |_| {
         panic!("nothing to check")
     });
-    assert_eq!(answer, Err(Refusal::SolverCapacity(rejected())));
+    assert_eq!(answer, Err(Refusal::Internal(rejected())));
     assert!(res.is_none());
 }
 
@@ -1061,41 +1266,174 @@ fn defined(sess: &SmtSession, k: u32) -> bool {
             _ => false,
         }
     }
-    sess.definitions.iter().any(|f| mentions(f, k))
+    sess.definitions
+        .iter()
+        .any(|d| d.term == k && mentions(&d.formula, k))
+}
+
+/// Run `script` in `session` with a deadline `left` from the moment it has been
+/// read, so that the time reading takes does not count: what it prints, and
+/// why it is refused, if it is. With no time left the first command still runs
+/// as if the time ended in it.
+fn run_once_read(
+    session: &mut SmtSession,
+    script: &str,
+    left: std::time::Duration,
+    on_check: &mut dyn FnMut(&SmtCheck<'_>),
+) -> (Vec<String>, Option<Refusal>) {
+    let src = script.as_bytes();
+    let (rd, read) = Reader::of(src);
+    read.expect("reads");
+    let deadline = Some(Instant::now() + left);
+    session.options.limits.deadline = deadline;
+    let carry = Carry::new(std::mem::take(&mut session.templates));
+    let mut low = Lowering::new(&rd, src, carry, deadline, session.options.simplify);
+    low.allow(rd.node_count());
+    let commands = Commands {
+        from: rd.first(),
+        stop: NONE,
+        shares: false,
+        late: false,
+    };
+    let mut lines = Vec::new();
+    let mut print = |line: &str| {
+        lines.push(line.to_owned());
+        true
+    };
+    let ran = session.run_commands(&rd, &mut low, commands, &mut print, on_check);
+    let refused = ran.err().map(|(_, e)| e.reason);
+    session.definitions.extend(low.take_pending());
+    session.templates = low.finish().templates();
+    (lines, refused)
+}
+
+/// Definitions of `f0` to `f30`, where each uses the one before it twice, so
+/// `f30` expands into far more steps than lowering runs between two reads of
+/// the clock.
+fn doubling() -> String {
+    let mut script = String::from("(define-fun f0 ((z Int)) Int (+ z 1))");
+    for i in 1..=30 {
+        let (last, step) = (i - 1, 1u64 << i);
+        script +=
+            &format!("(define-fun f{i} ((z Int)) Int (+ (f{last} z) (f{last} (+ z {step}))))");
+    }
+    script
 }
 
 #[test]
 fn a_deadline_during_lowering_keeps_the_definitions_of_shared_terms() {
-    // Each macro doubles the one before it, so the second conjunct expands
-    // past any deadline a test can wait for, after the `ite` is built.
-    let mut script = String::from(
-        "(declare-const x Int) (declare-const p Bool) (define-fun f0 ((z Int)) Int (+ z 1))",
+    // The time is over from the start, and the clock is first read while the
+    // second conjunct expands, after the `ite` is built.
+    let script = format!(
+        "(declare-const x Int)(declare-const p Bool){}\
+         (assert (and (= x (ite p 1 2)) (= x (f30 x))))",
+        doubling()
     );
-    for i in 1..=30 {
-        script += &format!(
-            " (define-fun f{i} ((z Int)) Int (+ (f{prev} z) (f{prev} (+ z {offset}))))",
-            prev = i - 1,
-            offset = 1u64 << i
-        );
-    }
-    script += " (assert (and (= x (ite p 1 2)) (= x (f30 x))))";
-    let soon = crate::SolveLimits {
-        deadline: Some(std::time::Instant::now() + std::time::Duration::from_millis(20)),
-        ..crate::SolveLimits::default()
-    };
-    let mut sess = SmtSession::new(SmtOptions::new(soon));
-    let e = sess.run_script(&script).expect_err("stops");
-    // A slow host may run out of expansion budget first; either refusal
-    // comes after the `ite` is built.
-    assert!(
-        matches!(e.reason, Refusal::Deadline | Refusal::ExpansionCapacity),
-        "{e:?}"
-    );
+    let mut sess = SmtSession::default();
+    let ran = run_once_read(&mut sess, &script, Default::default(), &mut |_| {});
+    assert_eq!(ran, (Vec::new(), None));
+    // The assertion has no effect past the deadline.
+    assert!(sess.assertions.is_empty());
     // The session refuses every later script once its deadline has passed,
     // so check the invariant directly: every shared term is defined.
     assert_eq!(sess.ite_ids.len(), 1);
     for &k in sess.ite_ids.values() {
         assert!(defined(&sess, k), "term {k}");
+    }
+}
+
+/// Far less than the check of [`pigeonhole`] takes.
+const TIGHT: std::time::Duration = std::time::Duration::from_millis(60);
+
+/// `pigeons` pigeons in one hole fewer, which has no short refutation.
+fn pigeonhole(pigeons: usize) -> String {
+    let mut script = String::new();
+    for p in 0..pigeons {
+        script += &format!(
+            "(declare-const p{p} Int)(assert (<= 1 p{p} {}))",
+            pigeons - 1
+        );
+        for q in 0..p {
+            script += &format!("(assert (not (= p{q} p{p})))");
+        }
+    }
+    script
+}
+
+/// What a script prints and why it is refused when its time ends in its first
+/// check, or before that check on a slow host, and how many checks it reports.
+fn after_a_timeout(rest: &str) -> (Vec<String>, Option<Refusal>, u64) {
+    let mut checks = 0;
+    let script = format!("{}(check-sat){rest}", pigeonhole(14));
+    let mut session = SmtSession::default();
+    let (lines, refused) = run_once_read(&mut session, &script, TIGHT, &mut |_| checks += 1);
+    (lines, refused, checks)
+}
+
+#[test]
+fn every_check_after_a_timeout_is_unknown_however_long_the_script() {
+    let tail = "(push 1)(assert (= (f 2) 1))(check-sat)(pop 1)";
+    for asserts in [0, 1, 100, 20_000] {
+        let long = "(assert (<= (+ p1 p2 p3) 20))".repeat(asserts);
+        let rest = format!("(declare-fun f (Int) Int){long}{tail}(check-sat)(exit)(check-sat)");
+        let (lines, refused, checks) = after_a_timeout(&rest);
+        assert_eq!((refused, checks), (None, 3), "{asserts}");
+        assert_eq!(lines, ["unknown"; 3], "{asserts}");
+    }
+}
+
+#[test]
+fn a_command_that_prints_is_still_checked_after_a_timeout() {
+    for (rest, reason, unknown) in [
+        ("(check-sat p1)", Refusal::Malformed("arguments"), 1),
+        ("(check-sat)(get-model)(check-sat)", Refusal::NoModel, 2),
+        (
+            "(assert (> y 1))(get-info :name)",
+            Refusal::UnsupportedCommand("get-info".into()),
+            1,
+        ),
+        ("(assert true)(get-model)", Refusal::StaleModel, 1),
+    ] {
+        let (lines, refused, _) = after_a_timeout(rest);
+        assert_eq!(refused, Some(reason), "{rest}");
+        assert_eq!(lines, vec!["unknown"; unknown], "{rest}");
+    }
+}
+
+#[test]
+fn a_time_that_ends_in_an_assertion_leaves_the_next_checks_unknown() {
+    // The time is over from the start, and the clock is first read in the
+    // expansion of the first assertion.
+    let script = format!(
+        "{}(assert (= 0 (f30 1)))(assert false)(check-sat)",
+        doubling()
+    );
+    let mut session = SmtSession::default();
+    let ran = run_once_read(&mut session, &script, Default::default(), &mut |_| {});
+    assert_eq!(ran, (vec!["unknown".to_owned()], None));
+    assert!(session.assertions.is_empty());
+}
+
+#[test]
+fn long_numbers_do_not_outlast_the_deadline() {
+    // Each value takes thousands of times as long as a 64-bit one.
+    let time = std::time::Duration::from_millis(200);
+    for digits in [300, 2_000, 20_000] {
+        let number = "9".repeat(digits);
+        let script = format!(
+            "(declare-const x Int)(declare-const y Int)\
+             (assert (< {number} (+ (* 3 x) (* 5 y)) (* 2 {number})))(check-sat)"
+        );
+        let start = Instant::now();
+        let (lines, refused) =
+            run_once_read(&mut SmtSession::default(), &script, time, &mut |_| {});
+        assert_eq!((lines.len(), refused), (1, None), "{digits}");
+        // A debug build on a loaded host stays well within this.
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(30),
+            "{digits}: {:?}",
+            start.elapsed()
+        );
     }
 }
 
@@ -1202,11 +1540,18 @@ fn a_hidden_free_name_cannot_leave_a_cached_failed_application() {
             simplify,
             ..SmtOptions::default()
         });
-        // The current admission check treats x as known everywhere because
-        // it is a let binder somewhere in the body, even outside that let.
+        // A let binder names nothing outside its let.
+        let hidden = "(define-fun f ((v Int)) Int (+ (let ((x v)) x) x))";
+        assert_eq!(
+            session.run_script(hidden).unwrap_err().reason,
+            Refusal::Undeclared("x".into())
+        );
         session
-            .run_script("(define-fun f ((v Int)) Int (+ (let ((x v)) x) x))")
-            .expect("currently admitted");
+            .run_script(&format!(
+                "(push 1) (declare-const x Int)
+                 (set-option :global-declarations true) {hidden} (pop 1)"
+            ))
+            .expect("f outlives x");
         assert_eq!(
             session
                 .run_script("(assert (= (f 1) 3))")
@@ -1237,12 +1582,17 @@ fn a_hidden_free_name_cannot_leave_a_cached_failed_application() {
 #[test]
 fn cached_templates_do_not_bypass_recursion_or_body_sort_checks() {
     let mut session = SmtSession::default();
+    // Templates that outlive the names their bodies use can meet later
+    // declarations of those names.
     session
         .run_script(
-            "(define-fun f ((v Int)) Int (+ (let ((g v)) g) (g v)))
-         (define-fun g ((v Int)) Int v) (assert (= (g 1) 1))",
+            "(push 1) (define-fun g ((v Int)) Int v) (declare-const x Bool)
+         (set-option :global-declarations true)
+         (define-fun f ((v Int)) Int (g v)) (define-fun bad ((v Int)) Bool x)
+         (pop 1)
+         (define-fun g ((v Int)) Int v) (declare-const x Int) (assert (= (g 1) 1))",
         )
-        .expect("the existing validator admits the hidden forward name");
+        .expect("f and bad outlive g and x");
     assert_eq!(session.template_values.len(), 1);
     assert_eq!(
         session
@@ -1252,12 +1602,9 @@ fn cached_templates_do_not_bypass_recursion_or_body_sort_checks() {
         Refusal::RecursiveDefinition("g".into())
     );
     assert_eq!(session.template_values.len(), 1);
-    session
-        .run_script("(define-fun bad ((v Int)) Bool (+ v 1))")
-        .unwrap();
     assert_eq!(
         session.run_script("(assert (bad 1))").unwrap_err().reason,
-        Refusal::SortMismatch("define-fun body")
+        mismatch("define-fun body", "Bool", "Int", None)
     );
     assert_eq!(session.template_values.len(), 1);
 }
@@ -1280,9 +1627,290 @@ fn argument_sort_failures_do_not_create_earlier_boolean_proxies() {
             .run_script("(assert (f (and p q) true))")
             .unwrap_err()
             .reason,
-        Refusal::SortMismatch("define-fun argument"),
+        mismatch("argument", "Int", "Bool", Some(("f", None))),
     );
     assert_eq!(session.terms.len(), terms);
     assert!(session.definitions.is_empty());
     assert!(session.template_values.is_empty());
+}
+
+#[test]
+fn a_definition_is_checked_when_it_is_made_and_adds_nothing() {
+    let mut session = SmtSession::default();
+    session
+        .run_script("(declare-sort S 0) (declare-const s S) (declare-fun f (S) Int)")
+        .unwrap();
+    let terms = session.terms.len();
+    for (script, reason) in [
+        (
+            "(define-fun d ((v S)) S (+ (f v) 1))",
+            mismatch("define-fun body", "S", "Int", None),
+        ),
+        (
+            "(define-fun d ((v Int)) Int (f v))",
+            mismatch("argument", "S", "Int", Some(("f", None))),
+        ),
+        (
+            "(define-fun d ((v S)) Int (f v v))",
+            arity("f", 1, Some(1), 2),
+        ),
+    ] {
+        assert_eq!(session.run_script(script).unwrap_err().reason, reason);
+    }
+    // A product of parameters or an operator lowering refuses is refused
+    // only where it is applied.
+    session
+        .run_script(
+            "(define-fun mul ((v Int) (w Int)) Int (* v w)) (define-fun half ((v Int)) Int (div v 2))
+             (define-fun big ((v S)) Bool (and (= v s) (< (f v) 99999999999999999999999)))",
+        )
+        .expect("well sorted");
+    assert_eq!(session.terms.len(), terms);
+    assert!(session.definitions.is_empty());
+    assert!(!session.needs_wide_operands());
+    let refused =
+        |script: &str, session: &mut SmtSession| session.run_script(script).unwrap_err().reason;
+    assert_eq!(
+        refused("(assert (= (half 2) 1))", &mut session),
+        Refusal::UnsupportedOperator("div".into())
+    );
+    assert_eq!(
+        session
+            .run_script("(assert (= (mul 2 (f s)) 6)) (check-sat)")
+            .unwrap(),
+        ["sat"]
+    );
+}
+
+#[test]
+fn a_sort_declared_again_after_pop_is_another_sort() {
+    let script = "(push 1) (declare-sort S 0) (set-option :global-declarations true)
+                  (declare-const a S) (pop 1) (declare-sort S 0) (declare-const b S)";
+    let mut session = SmtSession::default();
+    session.run_script(script).unwrap();
+    let reason = session.run_script("(assert (= a b))").unwrap_err().reason;
+    assert_eq!(reason, mismatch("argument", "S", "S", Some(("=", None))));
+}
+
+#[test]
+fn a_sort_mismatch_locates_the_argument_and_the_declaration() {
+    let script = "(declare-fun |f g| (Int |my sort|) Int) (declare-const b Bool) \
+                  (assert (= (|f g| 1 b) 1))"
+        .replace("(declare-fun", "(declare-sort |my sort| 0) (declare-fun");
+    let e = SmtSession::default().run_script(&script).unwrap_err();
+    let at = |text: &str| script.find(text).map(|i| i as u32);
+    assert_eq!(e.offset, at("b) 1)"));
+    assert_eq!(
+        e.reason,
+        mismatch(
+            "argument",
+            "|my sort|",
+            "Bool",
+            Some(("f g", at("f g| (Int"))),
+        )
+    );
+}
+
+#[test]
+fn an_arity_refusal_locates_the_declaration() {
+    for script in [
+        "(declare-fun f (Int) Bool) (assert (f 1 2))",
+        "(define-fun f ((v Int)) Bool (> v 0)) (assert (f 1 2))",
+    ] {
+        let mut session = SmtSession::default();
+        let e = session.run_script(script).unwrap_err();
+        assert_eq!(e.offset, script.find("(f 1 2)").map(|i| i as u32));
+        let Refusal::Arity(m) = e.reason else {
+            panic!("{script}: {:?}", e.reason);
+        };
+        let declared = script.find("f (").map(|i| i as u32);
+        assert_eq!(m.applied.declared, declared, "{script}");
+        // An offset in an earlier script is not given.
+        let e = session.run_script("(assert (f 1 2))").unwrap_err();
+        assert_eq!(e.reason, arity("f", 1, Some(1), 2));
+    }
+}
+
+#[test]
+fn a_model_gives_constants_of_a_declared_sort_abstract_values() {
+    let out = SmtSession::default()
+        .run_script(
+            "(declare-sort S 0) (declare-sort |T 1| 0) (declare-const a S) (declare-const b S)
+             (declare-const c S) (declare-const t |T 1|)
+             (assert (= a c)) (assert (distinct a b)) (check-sat) (get-model)",
+        )
+        .unwrap();
+    assert_eq!(
+        out[1],
+        "(model\n  (define-fun a () S (as @0 S))\n  (define-fun b () S (as @1 S))\n  \
+         (define-fun c () S (as @0 S))\n  (define-fun t () |T 1| (as @0 |T 1|))\n)"
+    );
+}
+
+#[test]
+fn a_constant_false_assertion_does_not_hide_a_solver_limit() {
+    let vc = RefinementVc {
+        terms: vec![
+            TermDef::Zero,
+            TermDef::App {
+                name: "a".into(),
+                func: "f".into(),
+                args: vec![0; 17],
+            },
+        ],
+        assumptions: vec![Formula::False],
+        goal: Formula::False,
+    };
+    let routed = plan::Routed {
+        route: plan::Route::Refuted,
+        ..plan::route(&plan::CLASSES[0], &SmtOptions::default())
+    };
+    let (decided, ..) = SmtSession::default().decide(&vc, routed);
+    assert!(matches!(decided, Err(Refusal::Internal(_))));
+}
+
+/// A function may be declared with any number of parameters, and is refused
+/// where a formula uses it with more than the solver admits.
+#[test]
+fn a_function_of_too_many_arguments_is_refused_where_it_is_used() {
+    let (types, values) = (" Int".repeat(17), " 1".repeat(17));
+    let declare = format!("(declare-fun h ({types}) Int)");
+    let start = format!("{declare} (define-fun g ((v Int)) Int (h{values}))");
+    let run = |rest: &str| SmtSession::default().run_script(&format!("{start} {rest}"));
+    assert_eq!(run("(check-sat)").expect("no use"), ["sat"]);
+    for used in [
+        format!("(assert (= 1 (h{values})))"),
+        "(assert (= 1 (g 1)))".into(),
+        format!("(define-fun c () Int (h{values}))"),
+    ] {
+        let error = run(&used).expect_err(&used);
+        let Refusal::ArgumentCapacity(applied, 17) = &error.reason else {
+            panic!("{used}: {error:?}");
+        };
+        assert_eq!((&*applied.name, applied.declared), ("h", Some(13)));
+        let diagnostic = &error.report.diagnostics[0];
+        assert_eq!(diagnostic.code, "arguments");
+        assert_eq!(
+            diagnostic.message,
+            "`h` takes 17 arguments, but a function can have at most 16"
+        );
+        assert_eq!(
+            error.report.value,
+            Some(ergodis_report::LimitValue::Count(16))
+        );
+    }
+    // A wrong count is the mistake to report first.
+    let error = run("(assert (= 1 (h 1)))").expect_err("one argument");
+    assert!(matches!(error.reason, Refusal::Arity(_)));
+    let sixteen = format!(
+        "(declare-fun k ({}) Int) (assert (= 1 (k{}))) (check-sat)",
+        " Int".repeat(16),
+        " 1".repeat(16)
+    );
+    assert_eq!(run(&sixteen).expect("at the limit"), ["sat"]);
+}
+
+/// A name can be both a type and a constant, and each is declared in its own
+/// level.
+#[test]
+fn a_global_declaration_outlives_a_local_one_of_the_same_name() {
+    let global = "(set-option :global-declarations true)";
+    for (local, declare, used) in [
+        (
+            "(declare-sort S 0)",
+            "(declare-const S Int)",
+            "(assert (> S 1))",
+        ),
+        (
+            "(declare-sort S 0)",
+            "(declare-fun S (Int) Int)",
+            "(assert (> (S 1) 1))",
+        ),
+        (
+            "(declare-const S Int)",
+            "(declare-sort S 0)",
+            "(declare-const a S)",
+        ),
+    ] {
+        let script = format!("(push 1) {local} {global} {declare} (pop 1) {used} (check-sat)");
+        let mut session = SmtSession::default();
+        assert_eq!(session.run_script(&script).expect(&script), ["sat"]);
+        // The local declaration is gone and the global one is still there.
+        session.run_script(local).expect(local);
+        let again = session.run_script(declare).unwrap_err();
+        assert_eq!(again.reason, Refusal::Redeclared("S".into()), "{script}");
+    }
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "takes about 2 s optimized and minutes unoptimized; run with --release"
+)]
+fn row_splits_are_kept_beside_equations_with_large_coefficients() {
+    // Equations through function applications with coefficients near 10^8
+    // and bounded constants: the row splits decide both checks, and
+    // parameter splits in their place did not within 20 seconds.
+    let script = [
+        "(declare-fun f (Int) Int)",
+        "(declare-const x0 Int)",
+        "(declare-const x1 Int)",
+        "(declare-const x2 Int)",
+        "(declare-const x3 Int)",
+        "(declare-const x4 Int)",
+        "(declare-const x5 Int)",
+        "(declare-const p0 Bool)",
+        "(declare-const p1 Bool)",
+        "(assert (= (+ (* (- 503449) x5) (* 7 x3) 427279297) (f x0)))",
+        "(assert (or (= p1 (>= (+ (* 300538 x5) (* (- 6) (f x0)) (* 8 x3) (* (- 6) (ite p0 x5 x0)) 436384114) x4)) (<= (+ (* 9 x5) (* (- 1) x4) 754101915) (f x4))))",
+        "(assert (= (+ (* (- 103783383) (f x2)) (* (- 2) (f x3)) (* (- 615711133) x1) (* (- 420333) x3) (- 10)) x0))",
+        "(assert (<= (- 446835) x2 446835))",
+        "(assert (<= (- 26308) x1 26308))",
+        "(assert (<= (- 5) x0 5))",
+        "(check-sat)",
+        "(push 1)",
+        "(assert (> (+ (* 192919900 (f x4)) (* 163074 (ite p1 x3 x4)) (* 126150 x3) (- 903758088)) 0))",
+        "(assert (or (> (+ (* (- 76) x2) (* 1 x4) (* 1 (f x3)) (- 1)) 0) (= (+ (* (- 803816046) (f (+ x5 1))) (* 9 x5) (* 15 x2) (* (- 7) (f x3)) 200941130) (ite p1 x4 x3))))",
+        "(assert (>= (+ (* 207614 (f x0)) (* 6 x0) (* (- 607556869) x5) (* (- 3) x1) (- 252877645)) 0))",
+        "(assert (= p1 (= (+ (* (- 773977343) x0) (- 953846851)) 0)))",
+        "(check-sat)",
+        "(pop 1)",
+    ]
+    .join("\n");
+    // The governed limits of the command, without a time limit.
+    let limits = SolveLimits::governed(None);
+    assert_eq!(
+        SmtSession::new(SmtOptions::new(limits))
+            .run_script(&script)
+            .expect("runs"),
+        ["sat", "sat"]
+    );
+}
+
+#[test]
+fn cube_values_that_a_function_splits_on_do_not_repeat_the_trial() {
+    // The search splits one term four times, and the cube test then gives
+    // integer values that a disequality or a function's consistency splits
+    // on three ways, with no integer split of that term. Run again at the
+    // same count, the trial gives such values each time and the search
+    // drifts until its limit.
+    let script = "(declare-fun f (Int) Int)
+        (declare-const x0 Int) (declare-const x1 Int) (declare-const x2 Int)
+        (declare-const x3 Int) (declare-const x4 Int) (declare-const x5 Int)
+        (declare-const x6 Int) (declare-const x7 Int) (declare-const x8 Int)
+        (assert (= (+ (* (- 1) x2) x0 (f x3) (* 62 x0)) 85))
+        (assert (> (+ (* (- 39) x7) (f (+ x1 (- 2))) (* (- 3) x7)) (- 114)))
+        (assert (or (> (+ (* 2 x1) (* 27 (f (+ x2 (- 2)))) (* 42 x8)) 4) (= x3 (+ x3 (* 25 x1)))))
+        (assert (or (= (+ (* (- 65) x1) (* (- 32) x0) (* (- 2) x5)) 1)
+                    (> (+ (* (- 60) x2) (* (- 1) x4)) (- 22))))
+        (assert (or (<= (+ (* (- 13) (f x4)) (* 3 x8) x4) (- 75)) (<= (f x6) 36)))
+        (assert (distinct (f x5) (f (+ x7 2))))
+        (assert (= (+ (* 39 (f x2)) x4 (* (- 1) x2)) (- 2)))
+        (assert (= (+ (* (- 29) x6) x8) 32))
+        (check-sat)";
+    let mut session = SmtSession::new(SmtOptions::new(SolveLimits {
+        max_branches: 50_000,
+        ..SolveLimits::default()
+    }));
+    assert_eq!(session.run_script(script).expect("runs"), ["sat"]);
 }

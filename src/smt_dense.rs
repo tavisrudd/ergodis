@@ -168,7 +168,10 @@ impl<'a> SmtCheckPayload<'a> {
     ) -> Self {
         let body = match (answer, result) {
             (Some(SmtAnswer::Unknown) | None, _) => Body::None,
-            (Some(SmtAnswer::Sat), Some(CheckResult::Invalid { model, .. })) => {
+            // The model record holds 64-bit values only.
+            (Some(SmtAnswer::Sat), Some(CheckResult::Invalid { model, .. }))
+                if model.wide.is_empty() =>
+            {
                 Body::Model(&model.values)
             }
             (Some(SmtAnswer::Unsat), Some(CheckResult::Valid { proof, .. })) => match proof {
@@ -369,7 +372,9 @@ impl DensePayload for SmtCheckPayload<'_> {
                 }
                 bytes
             }
-            Body::Unsupported => return Err(Error::Refused("SMT proof without a dense form")),
+            Body::Unsupported => {
+                return Err(Error::Refused("SMT certificate without a dense form"))
+            }
         })
     }
     fn encode_body<W: Write + ?Sized>(&self, w: &mut PayloadWriter<'_, W>) -> Result<()> {
@@ -469,7 +474,7 @@ fn read(r: &mut PayloadReader<'_>) -> Result<(SmtDenseCheck, Option<[u32; 9]>)> 
             r.claim_records(u64::from(n), 8)?;
             let values = (0..n).map(|_| r.i64()).collect::<Result<_>>()?;
             Some(CheckResult::Invalid {
-                model: ModelCertificate { values },
+                model: ModelCertificate::narrow(values),
                 stats,
             })
         }

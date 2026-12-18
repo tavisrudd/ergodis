@@ -10,7 +10,8 @@ use ergodis_contract::weight::{semi_naive_product, Stability, TransitionWeight};
 
 /// Verified in-memory replay state. Graph and inputs are owned and never
 /// accepted from an update proof. This establishes only the supplied equations'
-/// least solution over W, not external optimality or publication authenticity.
+/// least solution over W, and that every variable at zero has no derivation, not
+/// external optimality or publication authenticity.
 #[derive(Clone, Debug)]
 pub struct VerifiedGraph<W: TransitionWeight> {
     rules: Vec<ProductRule>,
@@ -31,6 +32,7 @@ fn copy<T: Copy>(source: &[T]) -> Result<Vec<T>, Error> {
 
 /// Replay from zero before comparing every claimed variable. Checking only
 /// F(claim)=claim is unsound for cycles with unsupported self-justifying values.
+/// A least solution that hides a derivable variable is refused as `Saturated`.
 pub fn verify<W: TransitionWeight>(
     inputs: &[W],
     rules: &[ProductRule],
@@ -64,6 +66,9 @@ pub fn verify<W: TransitionWeight>(
     let rounds = propagate(rules, &mut values, previous, delta, limits.max_rounds)?;
     if values != claim {
         return Err(Error::Claim);
+    }
+    if let Some(output) = saturated(rules, &values) {
+        return Err(Error::Saturated(output));
     }
     Ok(VerifiedGraph {
         rules: copy(rules)?,
@@ -140,12 +145,45 @@ impl<W: TransitionWeight> VerifiedGraph<W> {
         if values != claim {
             return Err(Error::Claim);
         }
+        if let Some(output) = saturated(&self.rules, &values) {
+            return Err(Error::Saturated(output));
+        }
         self.inputs = inputs;
         self.values = values;
         self.sequence = next_sequence;
         self.rounds = rounds;
         Ok(())
     }
+}
+
+/// A variable whose exact value the carrier cannot hold, given the least
+/// solution `values` of these rules.
+///
+/// In a carrier whose costs stop at a largest value, two present factors can
+/// compose to zero, which is also the value of an absent variable. One scan
+/// decides whether that hides any variable. If it hides some, take a finite
+/// derivation of one and, in it, a hidden variable below which none is hidden.
+/// Inputs are representable, so that variable comes from a rule; both factors
+/// are present, their product is zero, and the variable itself is zero, which
+/// is what the scan looks for. Conversely, a rule that matches derives its
+/// output, and no derivation gave that output a representable value.
+/// Variables that are derivable only through a hidden one need no rule of
+/// their own here, because the hidden one is found.
+pub(crate) fn saturated<W: TransitionWeight>(rules: &[ProductRule], values: &[W]) -> Option<u32> {
+    if W::PROPERTIES.exact_carrier {
+        return None;
+    }
+    let zero = W::zero();
+    rules
+        .iter()
+        .find(|rule| {
+            let (left, right) = (values[rule.left as usize], values[rule.right as usize]);
+            values[rule.output as usize] == zero
+                && left != zero
+                && right != zero
+                && left.times(right) == zero
+        })
+        .map(|rule| rule.output)
 }
 
 /// Replay to fixedness within `max_rounds` rule scans, returning the number of

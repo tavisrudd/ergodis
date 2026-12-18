@@ -26,11 +26,13 @@ pub fn run() -> u32 {
         unmatched_demands: vec![1].into(),
         total_loads: vec![1].into(),
         transitions_examined: 0,
+        pruning_work: 0,
         peak_pareto_states: 1,
         dominance: DominanceCounters::default(),
         dominance_layout: None,
         dominance_layer_starts: vec![].into(),
         dominance_witnesses: vec![].into(),
+        count_bound: Default::default(),
     };
     let payload = DominancePayload::new(&source, &result, DominanceMode::Legacy).unwrap();
     let mut original = Vec::new();
