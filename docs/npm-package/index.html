@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>wasm/npm/package/README.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
+    <span>Source: <code>wasm/npm/package/README.md</code> (snapshot of release v0.3.0, built 2026-12-18)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/wasm/npm/package/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -45,7 +45,7 @@ const plan = assign([5, 4], [
 console.log(plan.choices, plan.totalLoads); // [ 1, null ] [ 3, 0 ]
 console.log(plan.allAssigned); // false</code></pre>
 <p>A choice is then the position of an option. Compare it with <code>null</code>, because position 0 counts as false. When several assignments are equally large, you get one of them.</p>
-<p>The option <code>maxWork</code> stops a long search with an <code>ErgodisLimitError</code>. It counts the search&#x27;s work: the steps it takes and the comparisons it makes to drop plans that another plan beats. The count repeats exactly for the same input and grows with time, but the time for each unit differs between problems. The result&#x27;s <code>work</code> shows how much a similar problem takes. A stop can pass the limit by one block of work, so <code>work</code> can be larger than <code>maxWork</code>. The error&#x27;s <code>best</code> holds the best plan found before the stop, in the form <code>assign</code> returns; another plan may assign more jobs. A stopped search whose plan assigns every job returns that plan as the answer instead.</p>
+<p>The option <code>maxWork</code> stops a long search with an <code>ErgodisLimitError</code>. It counts the search&#x27;s work: the steps it takes and the comparisons it makes to drop plans that another plan beats. The count repeats exactly for the same input and grows with time, but the time for each unit differs between problems. The result&#x27;s <code>work</code> shows how much a similar problem takes. A stop can pass the limit by one block of work, so <code>work</code> can be larger than <code>maxWork</code>. The error&#x27;s <code>best</code> holds the best plan found before the stop, in the form <code>assign</code> returns; another plan may assign more jobs. A larger <code>maxWork</code> never gives a smaller plan. A stopped search whose plan assigns every job returns that plan as the answer instead.</p>
 <p>The option <code>positiveGrading</code> can make the search faster when options put different loads on different resources. It gives each capacity a weight, in the same form as the capacities, such that weight times load adds up to the same positive total for every option that fits, and at least one option must fit. With <code>{ positiveGrading: { gpu: 1, cpu: 2 } }</code>, an option with <code>{ gpu: 2 }</code> and one with <code>{ cpu: 1 }</code> both total 2. Weights that do this leave the number of jobs assigned unchanged; others throw an <code>ErgodisInputError</code> with the code <code>grading</code>.</p>
 <h2 id="select-within-a-budget">Select within a budget</h2>
 <p><code>select(budget, groups, options)</code> chooses at most one option from each group for the greatest total value, then for the smallest cost.</p>

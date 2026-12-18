@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>docs/errors.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
+    <span>Source: <code>docs/errors.md</code> (snapshot of release v0.3.0, built 2026-12-18)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/errors.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -74,7 +74,7 @@ echo &#x27;{&quot;capacities&quot;: [1], &quot;jobs&quot;: [[[1]]]}&#x27; | ergo
 <h3 id="unreadable-input"><code>unreadable-input</code></h3>
 <p>The input file cannot be opened or read. The message gives the system&#x27;s reason. Check the path and its permissions, or leave out <code>--input</code> to read standard input.</p>
 <h3 id="unwritable-output"><code>unwritable-output</code></h3>
-<p>The directory given to <code>--dense-out</code> does not exist, or a file in it could not be written. Or the answer could not be written to standard output, as when the disk is full or the program reading it has ended. An <code>smt</code> script then stops after the command whose answer was lost. Without standard error as well, only the exit status 1 tells.</p>
+<p>The directory given to <code>--dense-out</code> does not exist, or a file in it could not be written. Or the answer could not be written to standard output, as when the disk is full or the program reading it has ended. An <code>smt</code> script then stops after the command whose answer was lost. Without standard error as well, only the exit status 1 tells. A standard output that the caller has closed, as <code>&gt;&amp;-</code> does in a shell, is not noticed: the answer is lost and the exit status is 0.</p>
 <h2 id="malformed-rules">Malformed rules</h2>
 <p>These errors have the kind <code>input</code>. They concern the rule text of <code>ergodis reachable</code> and <code>least-costs</code>, and the facts that go with it. <a href="/ergodis/docs/rules">Rules over facts</a> describes both.</p>
 <h3 id="rule-shape"><code>rule-shape</code></h3>
@@ -304,7 +304,7 @@ echo &#x27;(declare-const x Int) (assert (= (* 2 x) 4))&#x27; | ergodis smt</cod
 <p>The search reached <code>--timeout</code>. Raise it, or leave it out to run until the answer is found. An SMT-LIB check that runs out of time answers <code>unknown</code>, and so does every later one. A script gets this error when the time ends before its first command runs, or before all of the script has been read from a pipe. An <code>assign</code> stopped by it gives its best plan, as described under <code>max-work</code>.</p>
 <h3 id="max-work"><code>max-work</code></h3>
 <p>The search reached <code>--max-work</code>, which counts its work: the search steps it takes and the comparisons it makes to drop plans that another plan beats. The count repeats exactly for the same input and options. It grows with time, but the time for one unit differs between problems, so use <code>--timeout</code> to limit the time. A stop can pass the limit by one block of work. A finished assignment prints the number it needed as <code>work</code>, which is a guide for similar problems.</p>
-<p>When <code>assign</code> stops at this limit or at <code>--timeout</code>, the message ends &quot;the best plan found assigns N of M jobs&quot;, and the best plan found so far is printed on standard output, in the form of an answer, still with exit status 1. Another plan may assign more jobs. The Python and npm packages give it as the error&#x27;s <code>best</code>. A stopped search whose plan assigns every job has the answer, which it prints with exit status 0.</p>
+<p>When <code>assign</code> stops at this limit or at <code>--timeout</code>, the message ends &quot;the best plan found assigns N of M jobs&quot;, and the best plan found so far is printed on standard output, in the form of an answer, still with exit status 1. Another plan may assign more jobs. A larger <code>--max-work</code> never gives a smaller plan. The Python and npm packages give it as the error&#x27;s <code>best</code>. A stopped search whose plan assigns every job has the answer, which it prints with exit status 0.</p>
 <pre><code class="language-sh">echo &#x27;{&quot;capacities&quot;: [3, 3], &quot;jobs&quot;: [[[2, 0], [0, 2]], [[2, 0], [0, 2]], [[2, 0], [0, 2]]]}&#x27; | ergodis assign --max-work 0
 echo &#x27;{&quot;capacities&quot;: [3, 3], &quot;jobs&quot;: [[[2, 0], [0, 2]], [[2, 0], [0, 2]], [[2, 0], [0, 2]]]}&#x27; | ergodis assign --max-work 1000</code></pre>
 <h3 id="threads"><code>threads</code></h3>
@@ -345,7 +345,7 @@ echo &#x27;{&quot;budget&quot;: 2000, &quot;groups&quot;: [[{&quot;cost&quot;: 1
 <pre><code class="language-sh">echo &#x27;(push 99999999)&#x27; | ergodis smt
 echo &#x27;(push 1)&#x27; | ergodis smt</code></pre>
 <h3 id="formula-size"><code>formula-size</code></h3>
-<p>A check, or the marked expression, is too large for the solver. The formulas of a check have at most 16,777,216 parts. <code>distinct</code> compares each pair of its arguments, and may compare at most as many pairs. A script may also have at most 16,777,216 terms: each constant and each different use of a function is one, also after <code>pop</code>.</p>
+<p>A check, or the marked expression, is too large for the solver. The formulas of a check have at most 16,777,216 parts. <code>distinct</code> compares each pair of its arguments, and may compare at most as many pairs. The search has less room than this: a much smaller <code>distinct</code> can already answer <a href="/ergodis/docs/smt#when-a-check-answers-unknown"><code>unknown</code></a>. A script may also have at most 16,777,216 terms: each constant and each different use of a function is one, also after <code>pop</code>.</p>
 <h3 id="arguments"><code>arguments</code></h3>
 <p>A formula uses a function with more than 16 arguments. Such a function may be declared, but not used. In rules, a relation has more than 3 arguments.</p>
 <pre><code class="language-sh">echo &#x27;(declare-fun f (Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int) Int) (assert (= 0 (f 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)))&#x27; | ergodis smt
@@ -353,7 +353,7 @@ echo &#x27;(declare-fun f (Int Int Int Int Int Int Int Int Int Int Int Int Int I
 <h3 id="expansion"><code>expansion</code></h3>
 <p>The functions made with <code>define-fun</code> use each other so often that replacing each use by its definition takes too many steps. The steps allowed grow with the length of the script. A script read from a file, or with <code>--format json</code> or <code>--dense-out</code>, has the allowance of all its text from the start; a script sent through a pipe has only that of the text received up to each command, so it may be refused earlier than the same script read from a file.</p>
 <h3 id="labels"><code>labels</code></h3>
-<p>The facts and rules of one program can use at most 32 different labels.</p>
+<p>The facts and rules of one program can use at most 32 different labels. When the rules allow fewer, the help says how many fit.</p>
 <h3 id="relations"><code>relations</code></h3>
 <p>A program can have at most 32 relations.</p>
 <h3 id="rules"><code>rules</code></h3>

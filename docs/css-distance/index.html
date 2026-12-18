@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>docs/css-distance.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
+    <span>Source: <code>docs/css-distance.md</code> (snapshot of release v0.3.0, built 2026-12-18)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/css-distance.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -26,7 +26,19 @@
 <pre><code class="language-sh">cargo build --profile campaign --features large-css,parallel --bin ergodis</code></pre>
 <p>Ordinary application and benchmark builds use <code>release</code>; campaign evidence should record which profile produced the executable.</p>
 <h2 id="exact-css-distance-css-distance">Exact CSS distance (<code>css-distance</code>)</h2>
-<p><code>ergodis css-distance</code> consumes sparse physical checks, logical observations, verified coordinate-orbit anchors, and an optional incumbent support. It independently replays the incumbent and exhaustively closes every smaller connected-support class to prove a lower bound. This connected-support approach follows the irreducible-cluster verification lineage of Dumer, Kovalev, and Pryadko (<a href="https://arxiv.org/abs/1611.07164v1" target="_blank" rel="noopener">arXiv:1611.07164v1</a>).</p>
+<pre><code class="language-sh">ergodis css-distance --input - &lt;&lt;&#x27;EOF&#x27;
+{
+  &quot;label&quot;: &quot;five coordinates&quot;,
+  &quot;coordinate_count&quot;: 5,
+  &quot;physical_checks&quot;: [[0, 1, 2]],
+  &quot;logical_observations&quot;: [[3]],
+  &quot;maximum_weight&quot;: 4,
+  &quot;anchors&quot;: [0, 1, 2, 3, 4]
+}
+EOF</code></pre>
+<p>Each check and each observation lists the coordinates it contains, counted from 0. The distance is the least number of coordinates that meet every check evenly and at least one observation oddly: here it is 1, by coordinate 3 alone. <code>maximum_weight</code> is the largest weight to search, and is required also when <code>--maximum-weight</code> is given.</p>
+<p><strong>The answer is only as complete as <code>anchors</code>.</strong> The search looks at supports that contain an anchor and does not check that the anchors suffice. The output says so with <code>&quot;anchor_verification&quot;: &quot;trusted-input&quot;</code>, and its <code>&quot;complete&quot;</code> and <code>&quot;global&quot;</code> take the anchors as given. With <code>&quot;anchors&quot;: []</code> or <code>[0]</code>, the example above reports <code>&quot;distance&quot;: null</code>, which is wrong. A list of every coordinate is always right. A shorter list is right when the code has symmetries and the list holds one coordinate of each orbit; <a href="#automorphisms-css-automorphism"><code>css-automorphism</code></a> finds such a list and checks it.</p>
+<p><code>ergodis css-distance</code> consumes sparse physical checks, logical observations, coordinate-orbit anchors, and an optional incumbent support. It independently replays the incumbent and exhaustively closes every smaller connected-support class to prove a lower bound. This connected-support approach follows the irreducible-cluster verification lineage of Dumer, Kovalev, and Pryadko (<a href="https://arxiv.org/abs/1611.07164v1" target="_blank" rel="noopener">arXiv:1611.07164v1</a>).</p>
 <p>Key flags and behavior:</p>
 <ul><li><code>--rounds</code> reuses the compiled residual-syndrome filters.</li><li><code>--evidence</code> writes one create-only JSONL record.</li><li><code>--compiled-out</code> creates a versioned, checksummed filter artifact, and <code>--compiled-in</code> reloads it only when its cryptographic source fingerprint matches the supplied matrices. Artifact and evidence output never overwrite. Compatible older payloads remain readable across internal layout-width changes (including large-CSS version-1 migration).</li><li>Evidence schema v7 records both the raw input-file BLAKE3 and a canonical semantic BLAKE3 of the coordinate order, physical row space, and physical-plus-logical observable row space, distinguishing harmless row reordering from a changed search predicate. The shard ledger still reads v6 evidence.</li><li>With <code>parallel</code>, <code>--threads N</code> statically partitions anchors across workers with disjoint depth-first search (DFS) workspaces and deterministic post-join reduction. On Linux, <code>--worker-cpus</code> pins the Rayon pool in worker-index order and verifies affinity startup before search.</li><li>Direct optimization uses parity-aware iterative deepening and anchor-level Young-Brothers-Wait with cache-line-separated worker mailboxes controlled by <code>--pulse-interval</code>.</li></ul>
 <h3 id="check-presentation-seeding-and-probing">Check presentation seeding and probing</h3>
