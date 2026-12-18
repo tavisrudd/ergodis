@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>wasm/README.md</code> (snapshot of release v0.2.0-docs2, built 2026-12-14)</span>
+    <span>Source: <code>wasm/README.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/wasm/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -31,6 +31,7 @@ nix run path:./nix#serve</code></pre>
 <p><code>nix run path:./nix#wasm-build</code> also builds <code>crates/datalog-module</code> for <code>wasm32-unknown-unknown</code> and packages it under <code>www/datalog-module/</code> as <code>manifest.json</code>, <code>LEGAL-NOTICE.txt</code> and the content-named <code>SHA256.wasm</code>, the layout <code>module-host.js</code> checks before compiling the module. Like <code>www/pkg/</code>, that directory is generated and not tracked.</p>
 <p><code>executeReductionJson</code> is a second bounded export for the core schema-1 reduction-language document. It calls the core-owned cold parser, finite checker, and existing composition solver; a serialized receipt remains untrusted and requires independent replay. It does not make the browser an extension loader or expose the Unix control plane.</p>
 <p><code>checkUfidlJson</code>, <code>verifyUfidlJson</code>, and <code>runSmtLib</code> expose <code>ergodis-ufidl</code> (<code>QF_UFLIA</code> refinement-type checking, independent solver-free proof/model verification, and incremental SMT-LIB2 <code>push</code>/<code>pop</code> solving via CDCL(T)) inside browser Web Workers.</p>
+<p>The <a href="/ergodis/docs/npm-package"><code>ergodis</code> npm package</a> is built separately from <code>npm/</code>, with one small module. It exports the functions <code>assign</code>, <code>select</code>, <code>smt</code>, <code>reachable</code> and <code>leastCosts</code>, the result classes <code>Reachable</code> and <code>LeastCosts</code>, and the error classes; <code>ergodis/worker</code> adds <code>ErgodisWorker</code>, which runs the same functions in a Web Worker or a Node worker thread. Install it with <code>npm install ergodis</code>. <code>nix run path:./nix#npm-pack -- OUTPUT</code> writes the packed package, and <code>nix run path:./nix#npm-test</code> installs it in an empty project, compares it with the native command and compiles its types. The browser check also needs <code>ERGODIS_BROWSER_DRIVER</code>, described in <code>npm/test/browser.test.mjs</code>.</p>
 <p>Native adapter tests use the same Rust library call as the browser:</p>
 <pre><code class="language-text">nix run path:./nix#wasm-test</code></pre>
 <p>After building, the smoke driver starts a local static server, launches headless Chromium, waits for the Web Worker result through the browser debugging protocol, and checks the exact cost and witness-label count:</p>

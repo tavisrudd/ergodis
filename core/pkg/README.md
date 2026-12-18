@@ -71,6 +71,16 @@ extension loader or expose the Unix control plane.
 verification, and incremental SMT-LIB2 `push`/`pop` solving via CDCL(T)) inside
 browser Web Workers.
 
+The [`ergodis` npm package](npm/package/README.md) is built separately from
+`npm/`, with one small module. It exports the functions `assign`, `select`,
+`smt`, `reachable` and `leastCosts`, the result classes `Reachable` and
+`LeastCosts`, and the error classes; `ergodis/worker` adds `ErgodisWorker`, which
+runs the same functions in a Web Worker or a Node worker thread. Install it with `npm install ergodis`.
+`nix run path:./nix#npm-pack -- OUTPUT` writes the packed package, and
+`nix run path:./nix#npm-test` installs it in an empty project, compares it with
+the native command and compiles its types. The browser check also needs
+`ERGODIS_BROWSER_DRIVER`, described in `npm/test/browser.test.mjs`.
+
 Native adapter tests use the same Rust library call as the browser:
 
 ```text

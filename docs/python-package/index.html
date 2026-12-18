@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Python Package · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>python/PYPI.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/python/PYPI.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="ergodis">ergodis</h1>
+<p>Ergodis finds exact answers to small and medium problems: which jobs fit on your machines, what to pick within a budget, whether a logical statement can be true, and what follows from a set of rules.</p>
+<pre><code class="language-sh">pip install ergodis</code></pre>
+<pre><code class="language-python">import ergodis
+
+best = ergodis.select(8, {
+    &quot;site&quot;: {&quot;small&quot;: (3, 5), &quot;large&quot;: (4, 6)},  # (cost, value)
+    &quot;app&quot;: {&quot;small&quot;: (4, 7), &quot;large&quot;: (6, 9)},
+})
+print(best.value, best.choices)  # 13 {&#x27;site&#x27;: &#x27;large&#x27;, &#x27;app&#x27;: &#x27;small&#x27;}</code></pre>
+<p>With a budget of 8, the large site and the small app are worth 13, and no other choice is worth more.</p>
+<p>The wheel contains the solver, so there is nothing else to install. Wheels need Python 3.10 or newer, on Linux (x86-64 or ARM64, glibc 2.17 or newer) or macOS 13 or newer. The macOS wheels have not been tested on a Mac yet. There are no Windows or Alpine wheels.</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Function</th><th style="text-align:left">Answers</th></tr></thead><tbody><tr><td style="text-align:left"><a href="#assign-jobs"><code>assign</code></a></td><td style="text-align:left">Which option each job gets, so that as many jobs as possible fit</td></tr><tr><td style="text-align:left"><a href="#select-within-a-budget"><code>select</code></a></td><td style="text-align:left">Which options are worth most within a budget</td></tr><tr><td style="text-align:left"><a href="#check-statements-with-smt-lib"><code>smt</code></a></td><td style="text-align:left">Whether statements about integers can all be true</td></tr><tr><td style="text-align:left"><a href="#find-what-follows-from-rules"><code>reachable</code></a></td><td style="text-align:left">Every fact that follows from rules</td></tr><tr><td style="text-align:left"><a href="#find-least-costs"><code>least_costs</code></a></td><td style="text-align:left">The least cost of each fact</td></tr></tbody></table></div>
+<h2 id="assign-jobs">Assign jobs</h2>
+<p>Each job runs in one of several ways, and each way puts a load on the resources it uses. A resource that an option leaves out has load 0. <code>assign</code> fits as many jobs as possible:</p>
+<pre><code class="language-python">plan = ergodis.assign(
+    {&quot;gpu&quot;: 5, &quot;cpu&quot;: 4},
+    {
+        &quot;train&quot;: {&quot;on gpu&quot;: {&quot;gpu&quot;: 4}},
+        &quot;build&quot;: {&quot;on gpu&quot;: {&quot;gpu&quot;: 3}, &quot;on cpu&quot;: {&quot;cpu&quot;: 3}},
+        &quot;backup&quot;: {&quot;on cpu&quot;: {&quot;cpu&quot;: 6}},
+    },
+)
+print(plan.choices)  # {&#x27;train&#x27;: &#x27;on gpu&#x27;, &#x27;build&#x27;: &#x27;on cpu&#x27;, &#x27;backup&#x27;: None}
+print(plan.assigned, plan.all_assigned)  # 2 False
+print(plan.total_loads)  # {&#x27;gpu&#x27;: 4, &#x27;cpu&#x27;: 3}</code></pre>
+<p>A job that does not fit has <code>None</code>. Choices come back in the order of your jobs, and loads in the order of your capacities. When several plans fit the same number of jobs, you get one of them.</p>
+<p>Data without names can be lists. A job is then a list of options, and an option gives its load on each capacity. A choice is the position of the option:</p>
+<pre><code class="language-python">plan = ergodis.assign([5, 4], [[[4, 0]], [[3, 0], [0, 3]], [[0, 6]]])
+print(plan.choices)  # (0, 1, None)</code></pre>
+<p>The first option has position 0, so test a choice with <code>is None</code>, not with <code>if</code>.</p>
+<p>The search can take very long even for a small problem, when many jobs can each run on any of several resources. With twenty jobs that could each run on any of five machines, it did not finish in 60 seconds. The best plan by then had 17 jobs, and 18 fit. Pass <code>timeout</code> or <code>max_work</code> for such a problem, and take the plan in the error&#x27;s <code>best</code> if the search stops. Google&#x27;s CP-SAT solver, in the package <code>ortools</code>, is the better tool there: it solved the same problem at once.</p>
+<p><code>positive_grading</code> can make the search faster when options put different loads on different resources. It gives each capacity a weight, in the same form as <code>capacities</code>, such that weight times load adds up to the same positive total for every option that fits, and at least one option must fit. With <code>positive_grading={&quot;gpu&quot;: 1, &quot;cpu&quot;: 2}</code>, an option with <code>{&quot;gpu&quot;: 2}</code> and one with <code>{&quot;cpu&quot;: 1}</code> both total 2. Weights that do this leave the number of jobs assigned unchanged; others raise <code>ErgodisInputError</code> with the code <code>grading</code>.</p>
+<h2 id="select-within-a-budget">Select within a budget</h2>
+<p>Each option is a <code>(cost, value)</code> pair, and each group gives at most one option. For items to take or leave, give each a group of its own, such as <code>{&quot;tent&quot;: {&quot;take&quot;: (3, 5)}}</code> or <code>[[(3, 5)]]</code>. Several budgets are alternatives, and each gets its own answer:</p>
+<pre><code class="language-python">for best in ergodis.select([5, 8], [[(3, 5), (4, 6)], [(4, 7), (6, 9)]]):
+    print(best.budget, best.value, best.cost, best.choices)
+# 5 7 4 (None, 0)
+# 8 13 8 (1, 0)</code></pre>
+<p>Answers come in the order of the budgets, and choices in the order of the groups. Equal values prefer the smaller cost.</p>
+<p>A value can hold up to four numbers, the most important first. The later ones break ties:</p>
+<pre><code class="language-python">best = ergodis.select(5, [[(3, (5, 1)), (3, (5, 2))]])
+print(best.choices, best.values)  # (1,) (5, 2)</code></pre>
+<p>A separate checker confirms a proof that each answer is the best. On large problems the proofs take most of the time and memory; <code>check=False</code> skips them.</p>
+<h2 id="check-statements-with-smt-lib">Check statements with SMT-LIB</h2>
+<p><code>smt</code> runs a script in the SMT-LIB 2 language over integers, Booleans and functions. It takes the text of the script; for a file, pass <code>Path(&quot;problem.smt2&quot;).read_text()</code>. Each <code>(check-sat)</code> asks whether all the assertions can be true together:</p>
+<pre><code class="language-python">result = ergodis.smt(&quot;&quot;&quot;
+(declare-const x Int)
+(assert (= (* 2 x) 14))
+(check-sat)
+(assert (&lt; x 5))
+(check-sat)
+&quot;&quot;&quot;)
+print(result.answers)  # (&#x27;sat&#x27;, &#x27;unsat&#x27;)
+print(result.checks[0].model)  # {&#x27;x&#x27;: 7}</code></pre>
+<p><code>checks</code> has one entry for each <code>(check-sat)</code>, in the order of the script:</p>
+<ul><li><code>Sat</code> has a <code>model</code>, a value for each constant, ordered by name.</li><li><code>Unsat</code> means that the assertions contradict each other.</li><li><code>Unknown</code> means undecided. It is not <code>Unsat</code>.</li></ul>
+<p>Integers beyond 64 bits are exact, in the script and in <code>model</code>. The search computes with integers below 2^1024 in magnitude, about 1.8 × 10^308; a check that passes that is <code>Unknown</code> with the reason <code>&quot;capacity&quot;</code>. In <code>model</code>, a constant of a type made with <code>declare-sort</code> has an integer such as 0 as its value. It is a label, not a quantity: two such constants are equal exactly when their labels are.</p>
+<p>A separate checker confirms each <code>Sat</code> and <code>Unsat</code>. To show that something always holds, assert its opposite: <code>Unsat</code> then means that there is no counterexample.</p>
+<p><code>race=True</code> decides each check with two searches on two threads, each checking function applications at a different time, and takes the first answer. It may answer sooner, but each search has half the memory. It needs <code>threads</code> left out or 2 or more, and does not support a script with very large integers.</p>
+<p>The <code>reason</code> of an <code>Unknown</code> says what to do:</p>
+<ul><li><code>&quot;timeout&quot;</code>: the <code>timeout</code> ran out. Give more time, or none.</li><li><code>&quot;memory&quot;</code>: the search reached its limit of three quarters of the memory available, or 1 GiB where the system does not report available memory, as on macOS. Free memory, or narrow the problem with bounds or smaller checks.</li><li><code>&quot;integer-range&quot;</code>: the search needed to split an integer beyond the 64-bit range, from -2^63 to 2^63 - 1. Assert bounds within that range, if the problem allows them; they cannot help where the statements force a larger value. Later checks of the script still run.</li><li><code>&quot;capacity&quot;</code>: a fixed capacity of the search stopped it: the number of branches or simplex pivots, the room for learned clauses or in the simplex tableau, the size of an exact fraction, or the number of splits of a value whose parts go beyond 64 bits. Please <a href="https://github.com/tavisrudd/ergodis/issues" target="_blank" rel="noopener">report the script</a>.</li><li><code>&quot;not-recorded&quot;</code>: a check ran two searches and they stopped for different reasons. If one ran out of time, more time can help. Otherwise, please <a href="https://github.com/tavisrudd/ergodis/issues" target="_blank" rel="noopener">report the script</a>.</li></ul>
+<p><a href="https://github.com/tavisrudd/ergodis/blob/main/docs/smt.md" target="_blank" rel="noopener">SMT-LIB scripts</a> lists the commands and terms that <code>smt</code> accepts, what to write instead of others such as <code>get-value</code>, <code>xor</code> and <code>mod</code>, and how it treats integers beyond 64 bits.</p>
+<h2 id="find-what-follows-from-rules">Find what follows from rules</h2>
+<p>A label is a value in a fact, such as <code>&quot;Bern&quot;</code> in the example below. <strong>A program can have at most 32 different labels, and rules that join two relations often allow fewer.</strong> The <code>path</code> rules below work with at most 24. The error for a larger program can say how many labels fit.</p>
+<pre><code class="language-python">trains = [(&quot;Bern&quot;, &quot;Paris&quot;), (&quot;Paris&quot;, &quot;London&quot;)]
+found = ergodis.reachable(
+    &quot;&quot;&quot;
+    path(x, y) :- train(x, y).
+    path(x, z) :- path(x, y), train(y, z).
+    &quot;&quot;&quot;,
+    {&quot;train&quot;: trains},
+)
+print(sorted(found.relation(&quot;path&quot;)))
+# [(&#x27;Bern&#x27;, &#x27;London&#x27;), (&#x27;Bern&#x27;, &#x27;Paris&#x27;), (&#x27;Paris&#x27;, &#x27;London&#x27;)]</code></pre>
+<p>The second rule says that <code>path(x, z)</code> holds if <code>path(x, y)</code> and <code>train(y, z)</code> hold for some <code>y</code>. A rule ends with a period, has one or two conditions, and uses at most three variables. Every name in brackets is a variable, so write a label into the facts and not into a rule. Labels are all text or all integers.</p>
+<p>Give each fact once, for example as a <code>set</code> of tuples. Repeats in a list count towards a limit on the size of the program, which allows at most 28332 facts, and fewer with more arguments or longer relation names. Different facts never reach it.</p>
+<p><code>relation</code> gives a set of tuples, which has no order. Every answer is complete: a separate checker confirms that a fact that is missing does not follow.</p>
+<h3 id="find-least-costs">Find least costs</h3>
+<p><code>least_costs</code> takes a cost for each fact. A rule adds the costs of its conditions, and each fact gets the least total over all the ways to derive it:</p>
+<pre><code class="language-python">found = ergodis.least_costs(
+    &quot;dist(y) :- dist(x), road(x, y).&quot;,
+    {
+        &quot;road&quot;: {(&quot;home&quot;, &quot;mall&quot;): 4, (&quot;home&quot;, &quot;park&quot;): 1, (&quot;park&quot;, &quot;mall&quot;): 2},
+        &quot;dist&quot;: {(&quot;home&quot;,): 0},
+    },
+)
+print(found.relation(&quot;dist&quot;))  # {(&#x27;home&#x27;,): 0, (&#x27;mall&#x27;,): 3, (&#x27;park&#x27;,): 1}
+print(found.labels)  # (&#x27;home&#x27;, &#x27;mall&#x27;, &#x27;park&#x27;)</code></pre>
+<p>The dictionary is ordered by label. A tuple that cannot be derived is not in it. Both results also hold the numeric <code>program</code> that was solved and its <code>certificate</code>. They refer to labels by number, and <code>labels</code> lists what each number stands for. With <code>support=True</code> the certificate names a rule for each derived fact. <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/rules.md" target="_blank" rel="noopener">Rules over facts</a> has the full language and its limits.</p>
+<h2 id="errors">Errors</h2>
+<p>An error names the place in your own terms, and helps where it can:</p>
+<pre><code class="language-python">try:
+    ergodis.assign({&quot;gpu&quot;: 5}, {&quot;build&quot;: {&quot;fast&quot;: {&quot;gpuu&quot;: 3}}})
+except ergodis.ErgodisInputError as error:
+    print(error)
+    print(error.code, error.path)
+# [unknown-resource] jobs[&quot;build&quot;][&quot;fast&quot;] uses &quot;gpuu&quot;, which is not a capacity
+#   = expected: &quot;gpu&quot;
+#   = guess: did you mean &quot;gpu&quot;?
+# unknown-resource (&#x27;jobs&#x27;, &#x27;build&#x27;, &#x27;fast&#x27;)</code></pre>
+<p>Catch <code>ErgodisError</code> for all of these:</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Class</th><th style="text-align:left">Meaning</th></tr></thead><tbody><tr><td style="text-align:left"><code>ErgodisTypeError</code></td><td style="text-align:left">A value has the wrong type, such as <code>3.0</code> or <code>True</code> for an integer. Also a <code>TypeError</code></td></tr><tr><td style="text-align:left"><code>ErgodisInputError</code></td><td style="text-align:left">The input is malformed or contradicts itself. Also a <code>ValueError</code></td></tr><tr><td style="text-align:left"><code>ErgodisUnsupportedError</code></td><td style="text-align:left">The input is valid, but the solver does not handle it</td></tr><tr><td style="text-align:left"><code>ErgodisLimitError</code></td><td style="text-align:left">The run reached a limit; <code>limit</code> names it, <code>value</code> is its number, and from <code>assign</code>, <code>best</code> is the best plan found so far</td></tr><tr><td style="text-align:left"><code>ErgodisError</code> itself</td><td style="text-align:left">The solver failed, or a subcommand called with <code>run</code> did</td></tr></tbody></table></div>
+<p>An installation without the solver&#x27;s executable raises <code>ErgodisNotFoundError</code>, a <code>FileNotFoundError</code>.</p>
+<p><code>code</code> is a stable name from the <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/errors.md" target="_blank" rel="noopener">list of codes</a>, and <code>diagnostics</code> holds the mistakes as data, at most five different ones, and <code>omitted</code> counts the rest. Wrong types are reported first, then unknown names, and then what the solver checks, such as numbers out of range. Correcting the mistakes of one step can therefore bring up those of the next, which <code>omitted</code> does not count. A script stops at its first mistake. In a script or a rule, <code>line</code> and <code>column</code> give the place. <code>output</code> holds what a script printed before its mistake.</p>
+<p>Nothing is converted silently. Integers are <code>int</code> or NumPy integers, and lists are lists, tuples, ranges or NumPy arrays. A generator is refused; wrap it in <code>list(...)</code>.</p>
+<h2 id="limits">Limits</h2>
+<ul><li><code>timeout</code> in <code>assign</code> and <code>smt</code> counts seconds. <code>assign</code> then raises <code>ErgodisLimitError</code>. <code>smt</code> answers <code>Unknown</code> for each check that is left, and raises the error only when the time ends before the script&#x27;s first command.</li><li><code>max_work</code> limits the work of <code>assign</code>: a count of the search steps it takes and the comparisons it makes to drop plans that another plan beats. <code>work</code> of a finished plan shows how much a similar problem takes. The count repeats exactly for the same input and options and grows with time, but the time for one unit differs between problems, so use <code>timeout</code> to limit the time. A stop can pass the limit by one block of work.</li><li>When <code>assign</code> stops at <code>max_work</code> or <code>timeout</code>, the error&#x27;s <code>best</code> holds the best plan found so far, in the form <code>assign</code> returns, and another plan may assign more jobs. A stopped search whose plan assigns every job returns that plan as the answer instead.</li><li><code>threads</code> in <code>assign</code> and <code>smt</code> sets how many threads may be used; one by default.</li><li>Capacities, loads, budgets and the costs of <code>select</code> go from 0 to 4294967295, weights from 1 to 4294967295, and the costs of <code>least_costs</code> to 4294967294. Values have 64 bits. Scale fractions to integers first.</li><li><code>select</code> takes at most 4096 groups, with at most 255 options each. It fills a table with one entry for each unit of the budget in each group: at most 2,000,000 entries for each group and 32,000,000 for all groups. With one value, it makes at most 2147483648 table updates, at most the entries for one group times the options, and the proofs that <code>check</code> confirms allow the groups plus 1, times the entries for each group, to reach about 13 million. A factor that all costs share is divided out first.</li><li>Past these, <code>select</code> raises <code>ErgodisLimitError</code> with the limit <code>memory</code>, <code>work</code> or <code>certificate-memory</code>. Use a coarser unit for the costs and the budget, such as whole dollars instead of cents: round each cost up and the budget down. Every answer then stays within the real budget, though it may not be the best for the exact costs. For <code>certificate-memory</code> alone, <code>check=False</code> also works.</li></ul>
+<p>Ergodis has no continuous variables and no general side constraints. Gurobi, HiGHS, CP-SAT or Z3 suit those problems better.</p>
+<h2 id="command-line">Command line</h2>
+<p>The package also installs the <code>ergodis</code> command:</p>
+<pre><code class="language-sh">ergodis --help
+ergodis smt problem.smt2</code></pre>
+<p><code>ergodis.run([&quot;compose&quot;], document)</code> sends a JSON document to a subcommand and returns its JSON answer. With <code>--version</code> or <code>--help</code> among the arguments, or <code>help</code> as the subcommand, it needs no document and returns the text the command prints, as in <code>ergodis.run([&quot;smt&quot;, &quot;--help&quot;])</code>. Any other call without a document raises <code>ErgodisTypeError</code> with the code <code>no-document</code>. <code>ergodis.__version__</code> holds the version of the package. For exact character sums over finite fields, see <a href="https://github.com/tavisrudd/ergodis/blob/main/python/README.md" target="_blank" rel="noopener">the Python guide</a>.</p>
+<p>Ergodis is licensed under AGPL-3.0, with commercial licences available from Tavis Rudd at &lt;tavis@damnsimple.com&gt;. Report bugs and request features in the <a href="https://github.com/tavisrudd/ergodis/issues" target="_blank" rel="noopener">issue tracker</a>.</p>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/lean">← Lean 4 Backend</a>
+    <a class="doc-pager-next" href="/ergodis/docs/npm-package">npm Package →</a>
+  </nav>
+</main>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rules as Text · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>docs/rules.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/rules.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="rules-over-facts">Rules over facts</h1>
+<p><code>ergodis reachable</code> finds every fact that follows from rules, and <code>ergodis least-costs</code> finds the least cost of each. An independent checker accepts a certificate of the whole answer before it is printed, so a fact that is missing from the answer does not follow.</p>
+<h2 id="limits">Limits</h2>
+<p>The solver holds every possible tuple in memory, so it suits small sets of labels. The limits a program meets first are:</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Limit</th><th style="text-align:left">Value</th></tr></thead><tbody><tr><td style="text-align:left">Different labels in the facts and rules</td><td style="text-align:left">32</td></tr><tr><td style="text-align:left">Possible tuples of all relations together</td><td style="text-align:left">4095</td></tr><tr><td style="text-align:left">Arguments of a relation</td><td style="text-align:left">3</td></tr><tr><td style="text-align:left">Conditions of a rule</td><td style="text-align:left">2</td></tr><tr><td style="text-align:left">Variables of a rule</td><td style="text-align:left">3</td></tr><tr><td style="text-align:left">Rules</td><td style="text-align:left">128</td></tr><tr><td style="text-align:left">Relations</td><td style="text-align:left">32</td></tr><tr><td style="text-align:left">Numeric document of the program</td><td style="text-align:left">1048576 bytes</td></tr></tbody></table></div>
+<p>Every relation can hold each combination of labels: with L labels, a relation with n arguments has L^n possible tuples. The sum over all relations, those in the facts and those the rules derive, must be at most 4095. One relation with 3 arguments therefore allows at most 15 labels (15^3 = 3375), and so does one with 3 arguments beside one with 2. Two relations with 3 arguments, as when one is derived from the other, allow at most 12 (2 × 12^3 = 3456).</p>
+<p>The numeric document is the <code>program</code> in the answer, described <a href="#check-the-answer-yourself">below</a>. It holds every fact as often as it was given, and only repeats can make it too long: a program within the other limits has at most 4095 different facts, which always fit. A fact takes at least 37 bytes, so at most 28332 facts fit, and fewer with arguments or longer relation names. Above 65536 facts, the error gives their number instead of the bytes. Give each fact once, with its least cost. In Python, pass a <code>set</code> of tuples.</p>
+<p>The work is limited too. Each rule tries L^v choices of labels, where v is its number of variables; all rules together may try at most 65536, and these choices times the possible tuples plus 2 must stay within 16777216. This allows the two <code>path</code> rules below at most 24 labels. The error of a program beyond a limit says how many labels fit its rules. For larger Boolean programs, use the <a href="/ergodis/docs/datalog-and-ide-analysis">Datalog evaluator</a>.</p>
+<h2 id="find-what-follows">Find what follows</h2>
+<pre><code class="language-sh">echo &#x27;{&quot;rules&quot;: &quot;path(x, y) :- edge(x, y). path(x, z) :- path(x, y), edge(y, z).&quot;, &quot;facts&quot;: {&quot;edge&quot;: [[&quot;a&quot;, &quot;b&quot;], [&quot;b&quot;, &quot;c&quot;]]}}&#x27; | ergodis reachable</code></pre>
+<p><code>relations</code> in the answer holds the facts of each relation, the given ones included, ordered by label:</p>
+<pre><code class="language-json">{&quot;path&quot;: [[&quot;a&quot;, &quot;b&quot;], [&quot;a&quot;, &quot;c&quot;], [&quot;b&quot;, &quot;c&quot;]], &quot;edge&quot;: [[&quot;a&quot;, &quot;b&quot;], [&quot;b&quot;, &quot;c&quot;]]}</code></pre>
+<h2 id="find-least-costs">Find least costs</h2>
+<pre><code class="language-sh">echo &#x27;{&quot;rules&quot;: &quot;dist(y) :- dist(x), road(x, y).&quot;, &quot;facts&quot;: {&quot;dist&quot;: [{&quot;tuple&quot;: [&quot;home&quot;], &quot;cost&quot;: 0}], &quot;road&quot;: [{&quot;tuple&quot;: [&quot;home&quot;, &quot;mall&quot;], &quot;cost&quot;: 4}, {&quot;tuple&quot;: [&quot;home&quot;, &quot;park&quot;], &quot;cost&quot;: 1}, {&quot;tuple&quot;: [&quot;park&quot;, &quot;mall&quot;], &quot;cost&quot;: 2}]}}&#x27; | ergodis least-costs</code></pre>
+<p>A rule adds the costs of its conditions, and each fact gets the least cost over all the ways to derive it. <code>relations</code> is then:</p>
+<pre><code class="language-json">{&quot;dist&quot;: [{&quot;tuple&quot;: [&quot;home&quot;], &quot;cost&quot;: 0}, {&quot;tuple&quot;: [&quot;mall&quot;], &quot;cost&quot;: 3}, {&quot;tuple&quot;: [&quot;park&quot;], &quot;cost&quot;: 1}], &quot;road&quot;: [{&quot;tuple&quot;: [&quot;home&quot;, &quot;mall&quot;], &quot;cost&quot;: 4}, {&quot;tuple&quot;: [&quot;home&quot;, &quot;park&quot;], &quot;cost&quot;: 1}, {&quot;tuple&quot;: [&quot;park&quot;, &quot;mall&quot;], &quot;cost&quot;: 2}]}</code></pre>
+<p>Costs are integers from 0 to 4294967294. When a fact is given twice, the smaller cost counts. A least cost above that range is an error, never a missing fact.</p>
+<h2 id="write-rules">Write rules</h2>
+<p><code>dist(y) :- dist(x), road(x, y).</code> says that <code>dist(y)</code> holds if <code>dist(x)</code> and <code>road(x, y)</code> hold for some <code>x</code>. Each rule ends with a period.</p>
+<ul><li><strong>Every name inside brackets is a variable.</strong> In <code>road(home, y)</code>, <code>home</code> is a variable that matches any label, not the label <code>&quot;home&quot;</code>. Text labels cannot be written in a rule. To start from one label, give it a relation of its own in the facts, as <code>dist</code> does above.</li><li>Capital letters have no special meaning. Names start with a letter and hold up to 64 letters, digits and <code>_</code>.</li><li>Labels are all text or all 64-bit integers. A rule can name an integer label from 0 to 4294967295, as in <code>near(y) :- road(7, y).</code> The answer prints integer labels as plain numbers. A reader that stores numbers as 64-bit floating point, as JavaScript does, rounds those beyond 2^53.</li><li>A relation can have no arguments: <code>found() :- path(x, x).</code> derives the fact <code>[]</code> if there is a cycle.</li><li>Each variable on the left must also appear on the right.</li><li>Each relation on the right needs facts, possibly an empty list, or a rule that derives it. Each relation in the facts must be used by a rule. A misspelled name is therefore an error and not a smaller answer.</li><li>Comments, negation, comparisons and arithmetic are not supported. The error marks the part at fault and says what to write instead, where that keeps the meaning.</li></ul>
+<h2 id="check-the-answer-yourself">Check the answer yourself</h2>
+<p><code>program</code> is the numeric document that was solved, in the form that <code>ergodis rules-cert</code> reads, and <code>certificate</code> is the certificate for it. <code>program</code> is printed without spaces, because that command reads at most 1048576 bytes. Each label number in them, counted from 0, is a position in <code>labels</code>. With <code>--support</code>, the certificate names a rule for each derived fact. <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/rule-contract.md" target="_blank" rel="noopener">Finite weighted rule contracts</a> describes both documents.</p>
+<p>Mistakes in the input are listed on standard error with a stable <a href="/ergodis/docs/errors">code</a>, as text or with <code>--error-format json</code>. The places of mistakes in a rule count lines and columns in the rule text.</p>
+<p>In Rust, <code>ergodis::rule_io::reachable</code> and <code>least_costs</code> take the bytes of the document. They need the <code>rules</code> feature, which <code>cli</code> includes.</p>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/smt">← SMT-LIB Scripts</a>
+    <a class="doc-pager-next" href="/ergodis/docs/errors">Error Codes →</a>
+  </nav>
+</main>
+</body>
+</html>

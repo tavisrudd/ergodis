@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>npm Package · Ergodis Docs</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body>
+<main class="doc-page">
+  <div class="doc-meta">
+    <span>Source: <code>wasm/npm/package/README.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/wasm/npm/package/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
+  <article class="doc-article">
+<h1 id="ergodis">ergodis</h1>
+<p>Ergodis finds exact answers to four kinds of problem: which jobs fit limited resources, which options are worth most within a budget, whether logical statements about integers can all hold, and which facts follow from rules. It runs in Node and in the browser. It has no dependencies and includes TypeScript types.</p>
+<pre><code class="language-sh">npm init -y
+npm install ergodis</code></pre>
+<p>Three jobs share a GPU that is free for five hours and a CPU that is free for five. Each job lists the ways to run it. Save this as <code>first.mjs</code>:</p>
+<pre><code class="language-js">import { assign } from &quot;ergodis&quot;;
+
+const plan = assign({ gpu: 5, cpu: 5 }, {
+  build: { &quot;on gpu&quot;: { gpu: 3 }, &quot;on cpu&quot;: { cpu: 3 } },
+  train: { &quot;on gpu&quot;: { gpu: 5 } },
+  test: { &quot;on cpu&quot;: { cpu: 2 } },
+});
+console.log(plan.assigned, plan.choices); // 3 { build: &#x27;on cpu&#x27;, train: &#x27;on gpu&#x27;, test: &#x27;on cpu&#x27; }</code></pre>
+<p>Then run it:</p>
+<pre><code class="language-sh">node first.mjs</code></pre>
+<p>There is nothing to initialise and no <code>.wasm</code> file to serve. The functions are:</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Function</th><th style="text-align:left">Answers</th></tr></thead><tbody><tr><td style="text-align:left"><code>assign</code></td><td style="text-align:left">Which jobs fit the capacities, as many as possible</td></tr><tr><td style="text-align:left"><code>select</code></td><td style="text-align:left">Which options have the greatest value within a budget</td></tr><tr><td style="text-align:left"><code>smt</code></td><td style="text-align:left">Whether the assertions of an SMT-LIB script can all hold</td></tr><tr><td style="text-align:left"><code>reachable</code></td><td style="text-align:left">Every fact that follows from rules</td></tr><tr><td style="text-align:left"><code>leastCosts</code></td><td style="text-align:left">The least cost of every such fact</td></tr></tbody></table></div>
+<h2 id="assign-jobs-to-resources">Assign jobs to resources</h2>
+<p><code>assign(capacities, jobs, options)</code> takes each job&#x27;s options and gives each job at most one of them. No assignment has more jobs. It does not choose start times.</p>
+<p>With names, as above, a resource that an option leaves out has load 0. Lists work too, with one load for each capacity. In TypeScript, a wrapper around <code>assign</code> should take plain types such as <code>Record&lt;string, number&gt;</code> for the capacities, or cast to them, because <code>assign</code> cannot check names against a type parameter.</p>
+<pre><code class="language-js">import { assign } from &quot;ergodis&quot;;
+
+const plan = assign([5, 4], [
+  [[6, 0], [3, 0]], // job 0: option 0 or option 1
+  [[0, 5]],         // job 1: one option, which never fits
+]);
+console.log(plan.choices, plan.totalLoads); // [ 1, null ] [ 3, 0 ]
+console.log(plan.allAssigned); // false</code></pre>
+<p>A choice is then the position of an option. Compare it with <code>null</code>, because position 0 counts as false. When several assignments are equally large, you get one of them.</p>
+<p>The option <code>maxWork</code> stops a long search with an <code>ErgodisLimitError</code>. It counts the search&#x27;s work: the steps it takes and the comparisons it makes to drop plans that another plan beats. The count repeats exactly for the same input and grows with time, but the time for each unit differs between problems. The result&#x27;s <code>work</code> shows how much a similar problem takes. A stop can pass the limit by one block of work, so <code>work</code> can be larger than <code>maxWork</code>. The error&#x27;s <code>best</code> holds the best plan found before the stop, in the form <code>assign</code> returns; another plan may assign more jobs. A stopped search whose plan assigns every job returns that plan as the answer instead.</p>
+<p>The option <code>positiveGrading</code> can make the search faster when options put different loads on different resources. It gives each capacity a weight, in the same form as the capacities, such that weight times load adds up to the same positive total for every option that fits, and at least one option must fit. With <code>{ positiveGrading: { gpu: 1, cpu: 2 } }</code>, an option with <code>{ gpu: 2 }</code> and one with <code>{ cpu: 1 }</code> both total 2. Weights that do this leave the number of jobs assigned unchanged; others throw an <code>ErgodisInputError</code> with the code <code>grading</code>.</p>
+<h2 id="select-within-a-budget">Select within a budget</h2>
+<p><code>select(budget, groups, options)</code> chooses at most one option from each group for the greatest total value, then for the smallest cost.</p>
+<pre><code class="language-js">import { select } from &quot;ergodis&quot;;
+
+const projects = {
+  site: { small: { cost: 3, value: 5 }, large: { cost: 4, value: 6 } },
+  app: { small: { cost: 4, value: 7 }, large: { cost: 6, value: 9 } },
+};
+const best = select(8, projects);
+console.log(best.value, best.cost, best.choices); // 13 8 { site: &#x27;large&#x27;, app: &#x27;small&#x27; }
+
+for (const { budget, value } of select([5, 8], projects)) console.log(budget, value);
+// 5 7
+// 8 13</code></pre>
+<p>A list of budgets asks for alternatives, each answered separately. It is faster than one call for each. Groups and options may be lists, as in <code>assign</code>.</p>
+<p>For items to take or leave, make each item a group with one option:</p>
+<pre><code class="language-js">import { select } from &quot;ergodis&quot;;
+
+const packed = select(5, {
+  tent: { take: { cost: 3, value: 5 } },
+  stove: { take: { cost: 2, value: 4 } },
+  books: { take: { cost: 4, value: 6 } },
+});
+console.log(packed.choices); // { tent: &#x27;take&#x27;, stove: &#x27;take&#x27;, books: null }</code></pre>
+<p>A value may be a list of up to four numbers, the most important first. A later number only breaks ties. <code>values</code> in the result has every total, and <code>value</code> the first.</p>
+<p>Each answer is proved, and a separate checker accepts the proof before you see the answer. <code>{ check: false }</code> skips this. The answer is the same and needs less time and memory, and <code>certificateChecked</code> is then false.</p>
+<h2 id="check-statements-with-smt-lib">Check statements with SMT-LIB</h2>
+<p><code>smt(script, options)</code> runs an SMT-LIB 2 script over integers, Booleans and uninterpreted functions. It takes the text of the script, not the name of a file. Each <code>check-sat</code> gives one entry in <code>checks</code>:</p>
+<pre><code class="language-js">import { smt } from &quot;ergodis&quot;;
+
+const { checks } = smt(`
+  (declare-const x Int)
+  (declare-const y Int)
+  (assert (= (+ x y) 10))
+  (assert (= (- x y) 4))
+  (check-sat)
+  (assert (&gt; x 7))
+  (check-sat)
+`);
+for (const check of checks) {
+  console.log(check.answer, check.answer === &quot;sat&quot; ? check.model : &quot;without a model&quot;);
+}
+// sat { x: 7, y: 3 }
+// unsat without a model</code></pre>
+<ul><li><code>sat</code>: all assertions hold for the values in <code>model</code>.</li><li><code>unsat</code>: no values make them all hold.</li><li><code>unknown</code>: the solver stopped without deciding, so either may be true. <code>reason</code> says why:</li><li><code>&quot;memory&quot;</code>: the search reached its limit of 1 GiB. Narrow the problem with bounds on the integers, or split it into smaller checks.</li><li><code>&quot;integer-range&quot;</code>: the search needed to split an integer beyond the 64-bit range, from -2^63 to 2^63 - 1. Assert bounds within that range, if the problem allows them; they cannot help where the statements force a larger value. Later checks of the script still run.</li><li><code>&quot;capacity&quot;</code>: a fixed capacity of the search stopped it: the number of branches or simplex pivots, the room for learned clauses or in the simplex tableau, the size of an exact fraction, or the number of splits of a value whose parts go beyond 64 bits. Please <a href="https://github.com/tavisrudd/ergodis/issues" target="_blank" rel="noopener">report the script</a>.</li></ul>
+<p>Every <code>sat</code> and <code>unsat</code> answer is checked before you see it. Integers beyond 64 bits are exact. The search computes with integers below 2^1024 in magnitude, about 1.8 × 10^308; a check that passes that is <code>unknown</code> with the reason <code>&quot;capacity&quot;</code>. In <code>model</code>, a constant of a type declared with <code>declare-sort</code> has an integer such as 0 as its value. It is a label: two such constants are equal exactly when their labels are. A model integer beyond 2^53 - 1 needs <code>{ bigint: true }</code>; without it the call throws <code>bigint-needed</code>. <code>output</code> has the text that the script printed. In a script, <code>(get-model)</code> prints the values:</p>
+<pre><code class="language-js">import { smt } from &quot;ergodis&quot;;
+
+const { output } = smt(&quot;(declare-const on Bool) (assert on) (check-sat) (get-model)&quot;);
+console.log(output.startsWith(&quot;sat\n(model&quot;), output.includes(&quot;true&quot;)); // true true</code></pre>
+<p><a href="https://github.com/tavisrudd/ergodis/blob/main/docs/smt.md" target="_blank" rel="noopener">SMT-LIB scripts</a> lists the commands and terms that <code>smt</code> accepts, what to write instead of others such as <code>get-value</code>, <code>xor</code> and <code>mod</code>, and how it treats integers beyond 64 bits. The command&#x27;s <code>--race</code>, which decides each check with two searches on two threads, has no option here, because the package&#x27;s WebAssembly build runs on one thread.</p>
+<h2 id="derive-facts-from-rules">Derive facts from rules</h2>
+<p><code>reachable(rules, facts, options)</code> derives every fact that follows from rules and given facts. A fact such as <code>edge(&quot;a&quot;, &quot;b&quot;)</code> relates labels. A label is a string or a number that names one thing, here a node of a graph:</p>
+<pre><code class="language-js">import { reachable } from &quot;ergodis&quot;;
+
+const result = reachable(`
+  path(x, y) :- edge(x, y).
+  path(x, z) :- path(x, y), edge(y, z).
+`, { edge: [[&quot;a&quot;, &quot;b&quot;], [&quot;b&quot;, &quot;c&quot;]] });
+console.log(result.relation(&quot;path&quot;)); // [ [ &#x27;a&#x27;, &#x27;b&#x27; ], [ &#x27;a&#x27;, &#x27;c&#x27; ], [ &#x27;b&#x27;, &#x27;c&#x27; ] ]</code></pre>
+<p>The second rule says that <code>path(x, z)</code> holds if <code>path(x, y)</code> and <code>edge(y, z)</code> hold for some <code>y</code>. Every name inside brackets is a variable, never a label.</p>
+<p>A program can have at most 32 different labels, and often fewer: the rules above allow at most 24. The error of a program beyond a limit says how many labels fit its rules. For a larger program without costs, use the <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/datalog-and-ide-analysis.md" target="_blank" rel="noopener">Datalog evaluator</a> of the Rust crates.</p>
+<p><code>leastCosts</code> takes a cost with each fact. A rule adds the costs of its conditions:</p>
+<pre><code class="language-js">import { leastCosts } from &quot;ergodis&quot;;
+
+const result = leastCosts(&quot;dist(y) :- dist(x), road(x, y).&quot;, {
+  dist: [{ tuple: [&quot;home&quot;], cost: 0 }],
+  road: [
+    { tuple: [&quot;home&quot;, &quot;mall&quot;], cost: 4 },
+    { tuple: [&quot;home&quot;, &quot;park&quot;], cost: 1 },
+    { tuple: [&quot;park&quot;, &quot;mall&quot;], cost: 2 },
+  ],
+});
+for (const { tuple, cost } of result.relation(&quot;dist&quot;)) console.log(tuple[0], cost);
+// home 0
+// mall 3
+// park 1</code></pre>
+<p><code>relation(name)</code> is the way to the facts, the given ones included; printing the result does not show them. A tuple that is missing cannot be derived. Labels are all strings or all numbers. The <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/rules.md" target="_blank" rel="noopener">description of rules</a> has the whole grammar and every limit.</p>
+<p><code>certificate</code> is a checked proof of the answer to <code>program</code>, the form in which the solver reads the rules. Both refer to labels by number, and <code>labels</code> lists what each number stands for. With <code>{ support: true }</code> it names a rule for each fact.</p>
+<h2 id="handle-errors">Handle errors</h2>
+<p>An error says what is wrong and where, in your own names:</p>
+<pre><code class="language-js">import { assign, ErgodisInputError } from &quot;ergodis&quot;;
+
+const jobs = JSON.parse(&#x27;{ &quot;build&quot;: { &quot;fast&quot;: { &quot;gpuu&quot;: 3 } } }&#x27;);
+try {
+  assign({ gpu: 5, cpu: 4 }, jobs);
+} catch (error) {
+  if (!(error instanceof ErgodisInputError)) throw error;
+  console.log(error.message);
+  console.log(error.code, error.path);
+}
+// [unknown-resource] jobs[&quot;build&quot;][&quot;fast&quot;] uses &quot;gpuu&quot;, which is not a capacity
+//   = expected: &quot;gpu&quot; or &quot;cpu&quot;
+//   = guess: did you mean &quot;gpu&quot;?
+// unknown-resource [ &#x27;jobs&#x27;, &#x27;build&#x27;, &#x27;fast&#x27; ]</code></pre>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Class</th><th style="text-align:left">Meaning</th></tr></thead><tbody><tr><td style="text-align:left"><code>ErgodisTypeError</code></td><td style="text-align:left">A value has the wrong type, such as <code>&quot;3&quot;</code> or 1.5 for an integer</td></tr><tr><td style="text-align:left"><code>ErgodisInputError</code></td><td style="text-align:left">The input is malformed or contradicts itself</td></tr><tr><td style="text-align:left"><code>ErgodisUnsupportedError</code></td><td style="text-align:left">The input is valid, but this solver does not handle it</td></tr><tr><td style="text-align:left"><code>ErgodisLimitError</code></td><td style="text-align:left">A limit stopped the run; <code>limit</code> names it, <code>value</code> is its number, and after <code>maxWork</code> stops <code>assign</code>, <code>best</code> is the best plan found so far</td></tr><tr><td style="text-align:left"><code>ErgodisError</code></td><td style="text-align:left">The parent of the others; on its own, a failure of the solver</td></tr></tbody></table></div>
+<p><code>code</code> keeps its meaning between versions, while the wording may change. Errors in a script or in rules have a <code>line</code> and a <code>column</code>. <code>diagnostics</code> lists each mistake as data, and <code>output</code> keeps what a script printed before it stopped. The <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/errors.md" target="_blank" rel="noopener">list of codes</a> explains each one.</p>
+<h2 id="solve-without-blocking">Solve without blocking</h2>
+<p>The functions block until they have an answer. <code>ErgodisWorker</code> runs them in a Web Worker in a browser, and in a worker thread in Node. It has the same functions, and each returns a promise:</p>
+<pre><code class="language-js">import { ErgodisWorker } from &quot;ergodis/worker&quot;;
+
+const solver = new ErgodisWorker();
+const plan = await solver.assign([1], [[[1]], [[1]]]);
+console.log(plan.assigned); // 1
+solver.terminate();</code></pre>
+<p>In a browser and in Node, <code>terminate()</code> stops a long solve at once. Unfinished calls reject with an <code>ErgodisError</code> whose code is <code>terminated</code>. In Node, the thread keeps the process running only while a call waits for its answer.</p>
+<p>There is no option for a time limit, because the solver has no clock in WebAssembly. To limit the time, call <code>terminate()</code> from a timer, and clear the timer when the call ends, so that it does not keep Node running:</p>
+<pre><code class="language-js">import { ErgodisWorker } from &quot;ergodis/worker&quot;;
+
+const solver = new ErgodisWorker();
+const timer = setTimeout(() =&gt; solver.terminate(), 10_000);
+const { answers } = await solver.smt(&quot;(declare-const x Int) (assert (&gt; x 2)) (check-sat)&quot;)
+  .finally(() =&gt; {
+    clearTimeout(timer);
+    solver.terminate();
+  });
+console.log(answers); // [ &#x27;sat&#x27; ]</code></pre>
+<h2 id="limits">Limits</h2>
+<ul><li><strong>Large integers.</strong> Capacities, loads, weights, budgets, costs, values and <code>maxWork</code> may be numbers or bigints. A number beyond 2^53 - 1 is refused, because JavaScript may have rounded it. A label in the facts of rules is text or a number, never a bigint, so write a larger label as text. If a result is that large, the call throws unless you pass <code>{ bigint: true }</code> to <code>select</code> or <code>smt</code>.</li><li><strong>Ranges.</strong> Capacities, loads, budgets and the costs of <code>select</code> go from 0 to 4294967295, weights from 1 to 4294967295, and the costs of <code>leastCosts</code> to</li></ul>
+<ol><li>Values have 64 bits.</li></ol>
+<ul><li><strong>Selection tables.</strong> <code>select</code> takes at most 4096 groups, with at most 255 options each. It fills a table with one entry for each unit of the budget in each group: at most 2,000,000 entries for each group and 32,000,000 for all groups. With one value, it makes at most 2147483648 table updates, at most the entries for one group times the options, and the proofs allow the groups plus 1, times the entries for each group, to reach about 13 million. A factor that all costs share is divided out first. Past these, <code>select</code> throws an <code>ErgodisLimitError</code> with the limit <code>memory</code>, <code>work</code> or <code>certificate-memory</code>. Use a coarser unit for the costs and the budget, such as whole dollars instead of cents: round each cost up and the budget down. Every answer then stays within the real budget, though it may not be the best for the exact costs. For <code>certificate-memory</code> alone, <code>{ check: false }</code> also works.</li><li><strong>Names like numbers.</strong> JavaScript puts keys such as <code>&quot;7&quot;</code> before all others, in increasing order. Results by name follow that order too.</li><li><strong>Node.</strong> The package needs Node 20.19 or later in the 20 series, or Node 22.12 or later. It is an ES module, and <code>require(&quot;ergodis&quot;)</code> loads it too. A TypeScript project that compiles to CommonJS needs <code>&quot;module&quot;: &quot;node20&quot;</code> or <code>&quot;nodenext&quot;</code>.</li><li><strong>Browsers.</strong> It needs Chrome 115 or later, or a current Firefox or Safari. A content security policy must allow <code>&#x27;wasm-unsafe-eval&#x27;</code> in <code>script-src</code>, and <code>blob:</code> in <code>worker-src</code> for <code>ErgodisWorker</code>.</li><li><strong>Deno and Bun.</strong> <code>terminate()</code> rejects the unfinished calls of an <code>ErgodisWorker</code>, but cannot stop a solve that is already running, and Bun&#x27;s process waits for that solve to finish.</li></ul>
+<p>Ergodis has no continuous variables and no general side constraints. Gurobi, HiGHS, CP-SAT or Z3 suit those problems better. The native <code>ergodis</code> command can use several threads and has a time limit.</p>
+<p>Ergodis is licensed under AGPL-3.0, with commercial licences available from Tavis Rudd at &lt;tavis@damnsimple.com&gt;. Report bugs and request features in the <a href="https://github.com/tavisrudd/ergodis/issues" target="_blank" rel="noopener">issue tracker</a>.</p>
+  </article>
+  <nav class="doc-pager" aria-label="Documentation navigation">
+    <a class="doc-pager-prev" href="/ergodis/docs/python-package">← Python Package</a>
+    <a class="doc-pager-next" href="/ergodis/docs/smt">SMT-LIB Scripts →</a>
+  </nav>
+</main>
+</body>
+</html>

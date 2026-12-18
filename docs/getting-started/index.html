@@ -12,12 +12,15 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>docs/getting-started.md</code> (snapshot of release v0.2.0-docs2, built 2026-12-14)</span>
+    <span>Source: <code>docs/getting-started.md</code> (snapshot of the development tree after release v0.2.0-docs2, 2026-12-18)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/getting-started.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
 <h1 id="getting-started-and-testing-guide">Getting started and testing guide</h1>
 <p>This guide is for first-time users and testers evaluating Ergodis locally. If you want to explore what Ergodis does before installing anything, start with the <a href="https://tavisrudd.github.io/ergodis/" target="_blank" rel="noopener">live interactive web demo</a>.</p>
+<h2 id="install-a-package">Install a package</h2>
+<p><code>pip install ergodis</code> installs the Python functions and the <code>ergodis</code> command (<a href="/ergodis/docs/python-package">examples</a>), and <code>npm install ergodis</code> installs the JavaScript and TypeScript functions (<a href="/ergodis/docs/npm-package">examples</a>). Neither needs Rust. With Rust 1.95.0, <code>cargo +1.95.0 install --locked --features parallel ergodis</code> compiles the command from source. With the command installed, write <code>ergodis</code> for <code>./target/release/ergodis</code> in the examples below.</p>
+<p>The two options below build Ergodis from a checkout.</p>
 <h2 id="option-1-build-and-test-with-cargo-no-nix-required">Option 1: Build and test with Cargo (no Nix required)</h2>
 <p>Ergodis declares <strong>Rust 1.95.0</strong> in <code>Cargo.toml</code> and <code>rust-toolchain.toml</code>. If you use <code>rustup</code>, it selects the pinned toolchain automatically when you run <code>cargo</code> inside the repository.</p>
 <h3 id="build-the-cli-and-run-bundled-examples">Build the CLI and run bundled examples</h3>
@@ -27,15 +30,40 @@ cd ergodis
 # Build the CLI with Rayon parallelism enabled
 cargo build --release --features parallel --bin ergodis
 
-# Run a bundled capacitated scheduling example
-./target/release/ergodis schedule --input examples/data/schedule.json
+# Assign jobs to machines with limited capacity
+./target/release/ergodis assign --input examples/data/assign.json
 
 # Run a GF(4) transfer example showing scalar-vs-labelled separation
 ./target/release/ergodis transfer --input examples/data/f4-scalar-separation.json
 
 # Run a bundled domain demo example
 ./target/release/ergodis demo-app --input examples/data/repair-dag.json</code></pre>
-<p>All bundled JSON inputs live under <code>examples/data/</code>. Every subcommand also accepts <code>--input -</code> to read JSON from standard input and writes structured JSON to standard output.</p>
+<h3 id="check-an-smt-lib-script">Check an SMT-LIB script</h3>
+<p><code>ergodis smt</code> runs scripts over integers and uninterpreted functions (<code>QF_UFLIA</code>), including <code>push</code> and <code>pop</code>:</p>
+<pre><code class="language-sh">./target/release/ergodis smt &lt;&lt;&#x27;EOF&#x27;
+(declare-const x Int)
+(assert (&gt; x 3))
+(check-sat)
+(get-model)
+(push 1)
+(assert (&lt; x 2))
+(check-sat)
+(pop 1)
+EOF</code></pre>
+<p>It prints <code>sat</code> with a model, then <code>unsat</code>. Each certificate is checked before its answer is printed. Each command runs as soon as it has arrived, so a program can also write one command at a time to the command&#x27;s input and read each answer before it sends the next. <a href="/ergodis/docs/smt">SMT-LIB scripts</a> lists the commands and terms that <code>smt</code> accepts, what to write instead of the others, and how it treats integers beyond 64 bits. Read a file with <code>ergodis smt problem.smt2</code> or <code>--input problem.smt2</code>.</p>
+<p><code>--timeout SECONDS</code> bounds the time of the whole run. A check that is still running when the time ends answers <code>unknown</code>, and so does every later check of the text received; a file is received whole. If the rest of the text is still to come from a pipe when the time ends, or the first command has not yet run, the run stops with the error <code>timeout</code> and exit status 1 (<a href="/ergodis/docs/smt#time-limits">details</a>).</p>
+<p><code>--format json</code> reads the whole script, then prints one JSON document instead, with the value of every constant for each <code>sat</code>, whether or not the script asks for a model:</p>
+<pre><code class="language-json">{
+  &quot;output&quot;: &quot;sat\n(model\n  (define-fun x () Int 4)\n)\nunsat\n&quot;,
+  &quot;checks&quot;: [
+    { &quot;answer&quot;: &quot;sat&quot;, &quot;model&quot;: { &quot;x&quot;: 4 }, &quot;certificate_checked&quot;: true },
+    { &quot;answer&quot;: &quot;unsat&quot;, &quot;certificate_checked&quot;: true }
+  ]
+}</code></pre>
+<p><code>output</code> is the text printed without the option, here with the model that <code>(get-model)</code> asks for. An <code>unknown</code> check has a <code>reason</code>: <code>timeout</code>, <code>memory</code>, <code>integer-range</code>, <code>capacity</code> or <code>not-recorded</code>. <a href="/ergodis/docs/smt#when-a-check-answers-unknown">When a check answers <code>unknown</code></a> says what each means and what to do about it.</p>
+<p>A script that stops at a mistake still prints the document with the checks before it, and exits with status 1. <code>--error-format json</code> sets the form of the error separately.</p>
+<p>Names in a model have no bars, and functions have no entry. Integers are plain numbers, so values beyond 2^53 need a JSON reader that keeps them exact; Python&#x27;s does, and JavaScript&#x27;s <code>JSON.parse</code> rounds them. The values of declared types are numbered across all types, so equal numbers mean equal values.</p>
+<p>All bundled JSON inputs live under <code>examples/data/</code> in a checkout and <a href="https://github.com/tavisrudd/ergodis/tree/main/examples/data" target="_blank" rel="noopener">on GitHub</a>; the installed packages do not contain them. Each subcommand with an <code>--input</code> option also accepts <code>--input -</code> to read from standard input, and writes JSON to standard output. <code>assign</code>, <code>select</code>, <code>reachable</code>, <code>least-costs</code> and <code>smt</code> take the file without the option too, as in <code>ergodis assign jobs.json</code>.</p>
 <h3 id="run-a-rust-library-example">Run a Rust library example</h3>
 <pre><code class="language-sh">cargo run --release --example library_composition</code></pre>
 <h3 id="cargo-feature-flags">Cargo feature flags</h3>
@@ -48,7 +76,7 @@ cargo test --locked
 cargo test --locked --all-features</code></pre>
 <h2 id="option-2-use-the-pinned-nix-flake">Option 2: Use the pinned Nix flake</h2>
 <p>If you have Nix with flakes enabled (<code>experimental-features = nix-command flakes</code>), the <code>nix/</code> flake pins Rust 1.95.0, Python 3.14, Node.js, and WebAssembly tools without modifying your global environment. Run all commands from the repository root:</p>
-<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Command</th><th style="text-align:left">Purpose</th></tr></thead><tbody><tr><td style="text-align:left"><code>nix run path:./nix#build</code></td><td style="text-align:left">Build the workspace with the pinned toolchain</td></tr><tr><td style="text-align:left"><code>nix run path:./nix -- --help</code></td><td style="text-align:left">Run the <code>ergodis</code> CLI directly</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#check</code></td><td style="text-align:left">Full validation: fixtures, <code>SHA256SUMS</code>, <code>cargo fmt</code>, strict Clippy, and all-feature tests</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#python</code></td><td style="text-align:left">Start Python 3.14 with the <code>ergodis</code> package and <code>ergodis-rpc</code> worker configured</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#wasm-build</code></td><td style="text-align:left">Build the browser WebAssembly package and Datalog provider module</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#serve</code></td><td style="text-align:left">Start the local workspace web server at <code>http://127.0.0.1:8765/</code></td></tr><tr><td style="text-align:left"><code>nix develop path:./nix</code></td><td style="text-align:left">Interactive native development shell</td></tr><tr><td style="text-align:left"><code>nix develop path:./nix#wasm</code></td><td style="text-align:left">Interactive browser / WebAssembly development shell</td></tr></tbody></table></div>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th style="text-align:left">Command</th><th style="text-align:left">Purpose</th></tr></thead><tbody><tr><td style="text-align:left"><code>nix run path:./nix#build</code></td><td style="text-align:left">Build the workspace with the pinned toolchain</td></tr><tr><td style="text-align:left"><code>nix run path:./nix -- --help</code></td><td style="text-align:left">Run the <code>ergodis</code> CLI directly</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#check</code></td><td style="text-align:left">Full validation: fixtures, <code>SHA256SUMS</code>, <code>cargo fmt</code>, strict Clippy, and all-feature tests</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#python</code></td><td style="text-align:left">Start Python 3.14 with the <code>ergodis</code> package and its executables configured</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#wasm-build</code></td><td style="text-align:left">Build the browser WebAssembly package and Datalog provider module</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#npm-pack -- OUTPUT</code></td><td style="text-align:left">Pack the <code>ergodis</code> npm package into a directory</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#npm-test</code></td><td style="text-align:left">Test the packed npm package against the native command</td></tr><tr><td style="text-align:left"><code>nix run path:./nix#serve</code></td><td style="text-align:left">Start the local workspace web server at <code>http://127.0.0.1:8765/</code></td></tr><tr><td style="text-align:left"><code>nix develop path:./nix</code></td><td style="text-align:left">Interactive native development shell</td></tr><tr><td style="text-align:left"><code>nix develop path:./nix#wasm</code></td><td style="text-align:left">Interactive browser / WebAssembly development shell</td></tr></tbody></table></div>
 <p>With <code>direnv</code> installed, run <code>direnv allow</code> once in the checkout root to load the pinned environment automatically.</p>
 <h2 id="common-tester-gotchas">Common tester gotchas</h2>
 <ul><li><strong>Toolchain version mismatch:</strong> <code>tests/toolchain_pin.rs</code> checks that the active Rust compiler matches <code>rust-toolchain.toml</code> (<code>1.95.0</code>). Use <code>rustup</code> or <code>nix develop path:./nix</code> so formatting and pin checks agree.</li><li><strong>Modified files and <code>SHA256SUMS</code>:</strong> <code>tests/evidence_manifest.rs</code> verifies that <code>SHA256SUMS</code> matches the tracked source, fixture, script, and document trees. If you edit tracked files locally and run <code>cargo test</code>, refresh the manifest with <code>python3 python/generate_evidence.py --write</code>.</li><li><strong>Platform support:</strong> Builds and tests are validated on Linux x86-64. Native Unix-socket control (<code>ergodis-plan/native</code>), the native repository, and <code>ergodis-serve</code> are Unix-only; see <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/dev/platform-support.md" target="_blank" rel="noopener">platform support</a> for the full matrix.</li><li><strong>Large CSS instances:</strong> Pass <code>--features large-css,parallel</code> when building <code>ergodis</code> for quantum LDPC codes with more than 384 coordinates or physical rank 192.</li></ul>

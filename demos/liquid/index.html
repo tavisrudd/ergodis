@@ -45,6 +45,8 @@
     .model-table td.num { font-family: var(--c-mono); text-align: right; }
     .liq-snippet { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .9rem; margin: .4rem 0 .8rem; color: var(--c-text); white-space: pre-wrap; }
     .err-msg { color: var(--c-bad); font-size: var(--c-fs-small); margin-top: .5rem; }
+    /* A report marks columns of the script, so its spacing must stay. */
+    .err-report { font-family: var(--c-mono, monospace); white-space: pre; overflow-x: auto; }
 
     .try-list { margin: .3rem 0 .8rem; padding-left: 1.25rem; }
     .try-list li { margin: .25rem 0; }
@@ -304,7 +306,7 @@
           <button id="smt-run-btn" class="primary" type="button">Run script</button>
           <button id="smt-reset" class="secondary" type="button">Reset example</button>
         </div>
-        <p class="err-msg" id="smt-err" hidden></p>
+        <pre class="err-msg err-report" id="smt-err" hidden></pre>
       </section>
 
       <section class="liq-card" aria-labelledby="smt-res-heading">
@@ -1522,10 +1524,10 @@
           (res.loadMs > 0 ? ` · WASM init ${res.loadMs.toFixed(0)} ms` : '');
       } catch (err) {
         smtBadgesEl.innerHTML = '<span class="badge bad">Script error</span>';
-        smtErrEl.textContent = String(err);
+        smtErrEl.textContent = err.message ?? String(err);
         smtErrEl.hidden = false;
         smtStepsEl.innerHTML = '';
-        smtRawEl.textContent = String(err);
+        smtRawEl.textContent = err.message ?? String(err);
       }
     }
 
