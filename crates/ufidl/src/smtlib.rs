@@ -729,6 +729,9 @@ impl SmtSession {
                         return Err(low.at(Refusal::Malformed("attribute"), id));
                     };
                     let global = low.symbol_text(value)? == "true";
+                    if self.syms.has_started() {
+                        return Err(low.at(Refusal::LateGlobalDeclarations, id));
+                    }
                     self.syms.set_global(global);
                     self.census.set_global(global);
                 }
@@ -828,6 +831,7 @@ impl SmtSession {
                 };
                 let value = low.lower(self, *f)?;
                 low.expect_sort(&self.syms, &value, Sort::Bool, "assert", *f)?;
+                self.syms.start();
                 let f = value.formula();
                 let pending = low.take_pending();
                 self.definitions.extend(pending);

@@ -1,4 +1,21 @@
 use super::*;
+use std::cell::Cell;
+
+thread_local! {
+    static RECORD_LIMIT: Cell<usize> = const { Cell::new(usize::MAX) };
+}
+
+pub(super) fn record_limit() -> usize {
+    RECORD_LIMIT.get()
+}
+
+/// Runs `solve` with room for at most `limit` deletion records.
+pub(crate) fn with_record_limit<T>(limit: usize, solve: impl FnOnce() -> T) -> T {
+    RECORD_LIMIT.set(limit);
+    let result = solve();
+    RECORD_LIMIT.set(usize::MAX);
+    result
+}
 
 fn layout() -> DominanceLayout {
     DominanceLayout::new(&[7, 7, 7]).unwrap()

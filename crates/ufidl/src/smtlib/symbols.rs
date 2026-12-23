@@ -6,7 +6,9 @@
 //! trail, and `pop` restores the trail to the scope's mark, so declarations,
 //! definitions and sorts leave scope together with the assertions made in it.
 //! Under `:global-declarations` declarations are not recorded and outlive
-//! `pop`.
+//! `pop`. The option holds for a whole session: were it switched in between, a
+//! definition could outlive a name that it uses, and take the meaning of a
+//! later declaration of that name.
 //!
 //! A `define-fun` with parameters is kept as a [`Template`]: a copy of its
 //! body's nodes, with symbols translated to session ids, in a pool that does
@@ -91,6 +93,8 @@ pub(super) struct Symbols {
     trail: Vec<(u32, Replaced)>,
     scopes: Vec<Scope>,
     global: bool,
+    /// Whether anything has been declared, defined, asserted or pushed.
+    started: bool,
     /// The number of scripts begun, so an offset is given only to the script
     /// it belongs to.
     script: u32,
@@ -108,6 +112,7 @@ impl Symbols {
             trail: Vec::new(),
             scopes: Vec::new(),
             global: false,
+            started: false,
             script: 0,
         }
     }
@@ -222,6 +227,7 @@ impl Symbols {
         }
         let replaced = std::mem::replace(&mut self.entries[sym as usize].meaning, meaning);
         self.record(sym, Replaced::Meaning(replaced));
+        self.start();
         self.declared[sym as usize] = Some(Declared {
             script: self.script,
             offset,
@@ -238,6 +244,7 @@ impl Symbols {
         let sort = Some(self.sorts.len() as u32);
         let replaced = std::mem::replace(&mut self.entries[sym as usize].sort, sort);
         self.record(sym, Replaced::Sort(replaced));
+        self.start();
         let script = self.script;
         self.sorts.push((sym, Declared { script, offset }));
         Ok(())
@@ -253,6 +260,15 @@ impl Symbols {
         self.global = global;
     }
 
+    /// Note that something was declared, defined, asserted or pushed.
+    pub(super) fn start(&mut self) {
+        self.started = true;
+    }
+
+    pub(super) fn has_started(&self) -> bool {
+        self.started
+    }
+
     /// The number of open scopes.
     pub(super) fn levels(&self) -> usize {
         self.scopes.len()
@@ -263,6 +279,7 @@ impl Symbols {
         if count > (MAX_SCOPES - self.scopes.len()) as u64 {
             return Err(Refusal::ScopeCapacity);
         }
+        self.started |= count > 0;
         for _ in 0..count {
             self.scopes.push(Scope {
                 trail: self.trail.len(),

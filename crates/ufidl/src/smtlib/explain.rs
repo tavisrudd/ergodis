@@ -342,6 +342,12 @@ impl Part<'_> {
                 };
                 input("nothing-to-pop", "`pop` has no matching `push`".to_owned()).label(open)
             }
+            Refusal::LateGlobalDeclarations => input(
+                "late-option",
+                "`:global-declarations` is set too late".to_owned(),
+            )
+            .label("only allowed before the first declaration, definition, assertion or `push`")
+            .help("move this command to the top of the script"),
             Refusal::RecursiveDefinition(name) => {
                 let name = symbol(name);
                 match self.in_body {

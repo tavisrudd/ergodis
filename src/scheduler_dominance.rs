@@ -478,6 +478,13 @@ impl DominanceStorage {
         self.counters
     }
 
+    /// Whether a pass of this solve may have kept a state that another
+    /// dominates, for want of room to record it or of comparisons.
+    #[inline]
+    pub(crate) fn kept_dominated(&self) -> bool {
+        self.counters.witness_capacity_exhausted | self.counters.budget_exhausted != 0
+    }
+
     /// The layout, when the certified path is active.
     #[inline]
     pub fn layout(&self) -> Option<&DominanceLayout> {
@@ -672,6 +679,8 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
     });
 
     let witness_limit = witnesses.capacity().min(DOMINANCE_WITNESS_CAPACITY);
+    #[cfg(test)]
+    let witness_limit = witness_limit.min(tests::record_limit());
     // Comparisons are charged in blocks: the counter is compared with the
     // next block's end, and only a passed end calls `charge`.
     let mut charged = counters.comparisons;
@@ -732,4 +741,4 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

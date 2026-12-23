@@ -158,7 +158,7 @@ fn a_value_of_the_wrong_type_is_named_with_what_fixed_the_type() {
             "declared here",
         ),
         (
-            "(push 1) (set-option :global-declarations true) (declare-fun f (~Int) Bool) (pop 1) (assert (f true))",
+            "(set-option :global-declarations true) (push 1) (declare-fun f (~Int) Bool) (pop 1) (assert (f true))",
             "true",
             "`f` needs Int, but `true` is Bool",
             "declared here",
@@ -279,116 +279,22 @@ fn a_declaration_in_an_earlier_script_is_not_marked() {
     }
 }
 
-/// A name in the body of a function can change its type or its number of
-/// arguments after the definition. The part of the body and the new
-/// declaration are marked, unless another script holds the body.
-#[test]
-fn a_mistake_inside_the_body_of_a_function_marks_the_part_and_the_declaration() {
-    for (before, after, message, earlier, part, why, declared) in [
-        (
-            "(declare-fun c (Int) Int)",
-            "(declare-fun c (Int Int) Int)",
-            "`c` takes 2 arguments, but 1 is given",
-            "`c` takes 2 arguments, but 1 is given",
-            "(c v)",
-            "1 argument",
-            "c",
-        ),
-        (
-            "(declare-fun c (Int) Int)",
-            "(declare-fun c (Bool) Int)",
-            "`c` needs Bool, but `v` is Int",
-            "`c` needs Bool, but one argument is Int",
-            "v",
-            "this is Int",
-            "Bool",
-        ),
-        // Without a place for the name, it is written as a symbol.
-        (
-            "(declare-fun as (Int) Int)",
-            "(declare-fun as (Int Int) Int)",
-            "`as` takes 2 arguments, but 1 is given",
-            "`|as|` takes 2 arguments, but 1 is given",
-            "(as v)",
-            "1 argument",
-            "as",
-        ),
-        (
-            "(declare-fun as (Int) Int)",
-            "(declare-fun as (Bool) Int)",
-            "`as` needs Bool, but `v` is Int",
-            "`|as|` needs Bool, but one argument is Int",
-            "v",
-            "this is Int",
-            "Bool",
-        ),
-    ] {
-        let name = if before.contains(" as ") { "as" } else { "c" };
-        let define =
-            format!("(push 1) {before} {GLOBAL} (define-fun g ((v Int)) Int ({name} v)) (pop 1)");
-        let script = format!("{define} {after} (assert (= (g 1) 1))");
-        let error = refuse(&script);
-        let (said, second) = told(&script, &error);
-        assert_eq!(said, message, "{script}");
-        let second: Vec<_> = second.iter().map(|&(_, text, why)| (text, why)).collect();
-        assert_eq!(
-            second,
-            [(part, why), (declared, "declared here")],
-            "{script}"
-        );
-        let mut session = SmtSession::default();
-        session.run_script(&define).unwrap();
-        let script = format!("{after} (assert (= (g 1) 1))");
-        let error = session.run_script(&script).unwrap_err();
-        assert_eq!(told(&script, &error), (earlier, vec![]), "{script}");
-    }
-}
-
-/// The same or the same shown part of a name never stands for two types
+/// Two long names whose shown parts are the same never stand for two types
 /// without a word that tells them apart.
 #[test]
-fn two_types_of_one_name_are_told_apart() {
-    let again = |name: &str, use_it: &str| {
-        format!(
-            "(push 1) (declare-sort {name} 0) {GLOBAL} (declare-const a {name}) \
-             (declare-fun f ({name}) Bool) (pop 1) (declare-sort {name} 0) (declare-const b {name}) {use_it}"
-        )
-    };
+fn two_types_of_one_shown_name_are_told_apart() {
     let long = "N".repeat(70);
-    let [c, d] = ["c", "d"].map(|end| format!("{long}{end}"));
     let cut = format!("{}...", "N".repeat(60));
-    for (script, message, label) in [
-        (
-            again("S", "(assert (= a b))"),
-            "`=` compares values of one type, but `a` is S and `b` is another type named S".to_owned(),
-            "another type named S",
-        ),
-        (
-            again("|S T|", "(assert (f b))"),
-            "`f` needs |S T|, but `b` is another type named |S T|".into(),
-            "another type named |S T|",
-        ),
-        (
-            again("S", "(assert (= a (ite true a b)))"),
-            "the two results of `ite` have different types: S and another type named S".into(),
-            "another type named S",
-        ),
-        (
-            again("S", "(define-fun g () S a)"),
-            "`g` is declared to return S, but its body is another type named S".into(),
-            "another type named S",
-        ),
-        (
-            format!("(declare-sort {c} 0) (declare-sort {d} 0) (declare-const a {c}) (declare-const b {d}) (assert (= a b))"),
-            format!("`=` compares values of one type, but is given {cut} and another type named {cut}"),
-            "another type named NNN",
-        ),
-    ] {
-        let error = refuse(&script);
-        assert_eq!(told(&script, &error).0, message, "{script}");
-        let told = error.report.diagnostics[0].label.clone().unwrap();
-        assert!(told.starts_with(&format!("this is {label}")), "{script}");
-    }
+    let script = format!(
+        "(declare-sort {long}c 0) (declare-sort {long}d 0) (declare-const a {long}c) \
+         (declare-const b {long}d) (assert (= a b))"
+    );
+    let message =
+        format!("`=` compares values of one type, but is given {cut} and another type named {cut}");
+    let error = refuse(&script);
+    assert_eq!(told(&script, &error).0, message);
+    let told = error.report.diagnostics[0].label.clone().unwrap();
+    assert!(told.starts_with("this is another type named NNN"));
 }
 
 /// A first line is one line, whatever the script has in the part.
@@ -973,10 +879,7 @@ impl Writer {
         match self.rng.below(16) {
             0 => "( push 1 )".into(),
             1 if !self.world.levels.is_empty() => "( pop 1 )".into(),
-            2 => format!(
-                "( set-option :global-declarations {} )",
-                self.one(&["true", "false"])
-            ),
+            2 => "( set-info :a 1 )".into(),
             3 | 4 if !self.world.types.contains_key("S") => "( declare-sort S 0 )".into(),
             5..8 if free => format!("( declare-const {name} {a} )"),
             8 | 9 if free => format!("( declare-fun {name} ( {a} {b} ) {c} )"),
@@ -991,17 +894,6 @@ impl Writer {
         }
     }
 }
-
-const TWINS: [&str; 8] = [
-    "( push 1 )",
-    "( declare-sort S 0 )",
-    "( set-option :global-declarations true )",
-    "( declare-const x S )",
-    "( declare-fun f ( S ) Bool )",
-    "( pop 1 )",
-    "( declare-sort S 0 )",
-    "( declare-const y S )",
-];
 
 /// Sessions of several scripts in which names come, go and change their types.
 /// Each report is compared with the whole verdict of the test's own reading.
@@ -1019,15 +911,12 @@ fn what_is_said_of_a_type_or_a_count_is_so() {
             world.script = number;
             writer.world = world.clone();
             let mut commands = Vec::new();
-            // Some sessions start with constants of two types named S.
-            let twins = match (round % 4, number) {
-                (0, 0) => &TWINS[..],
-                _ => &[],
-            };
             for i in 0..12 {
-                let command = twins
-                    .get(i)
-                    .map_or_else(|| writer.command(), |c| c.to_string());
+                // Some sessions keep every declaration.
+                let command = match (round % 4, number, i) {
+                    (0, 0, 0) => GLOBAL.replace('(', "( ").replace(')', " )"),
+                    _ => writer.command(),
+                };
                 writer.world.run(&items(&command, &mut 0)[0]);
                 commands.push(command);
             }
@@ -1082,12 +971,7 @@ fn what_is_said_of_a_type_or_a_count_is_so() {
             ] {
                 *said.entry(kind).or_default() += 1;
             }
-            for word in [
-                "as argument 2",
-                "another type named",
-                "is given",
-                "this one is",
-            ] {
+            for word in ["as argument 2", "is given", "this one is"] {
                 *said.entry(word.into()).or_default() += usize::from(message.contains(word));
             }
         }
@@ -1103,7 +987,6 @@ fn what_is_said_of_a_type_or_a_count_is_so() {
         "thecondition",
         "thetwo",
         "as argument 2",
-        "another type named",
         "is given",
         "this one is",
     ] {

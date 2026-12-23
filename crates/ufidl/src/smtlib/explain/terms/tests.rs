@@ -21,7 +21,6 @@ fn refuse_last(scripts: &[&str]) -> SmtError {
 }
 
 const GLOBAL: &str = "(set-option :global-declarations true)";
-const LOCAL: &str = "(set-option :global-declarations false)";
 
 #[test]
 fn a_name_is_called_what_it_is_where_it_stands() {
@@ -188,7 +187,7 @@ fn a_name_is_called_popped_only_when_pop_removed_it() {
         ],
         vec!["(declare-sort x 1)".into(), used.into()],
         vec![
-            format!("(push 1) {GLOBAL} (declare-const x Foo)"),
+            format!("{GLOBAL} (push 1) (declare-const x Foo)"),
             format!("(pop 1) {used}"),
         ],
         // A name that a formula uses is known, but not declared.
@@ -202,9 +201,6 @@ fn a_name_is_called_popped_only_when_pop_removed_it() {
     for script in [
         format!("(push 1) {declare} (pop 1) {used}"),
         format!("(push 1) (define-fun x () Int 1) (pop 1) {used}"),
-        // The option is read when the name is declared, not at `pop`.
-        format!("(push 1) {declare} {GLOBAL} (pop 1) {used}"),
-        format!("{GLOBAL} (push 1) {LOCAL} {declare} {GLOBAL} (pop 1) {used}"),
         format!("(push 1) {declare} (pop 1) (push 1) {declare} (pop 1) {used}"),
     ] {
         let error = refuse(&script);
@@ -222,8 +218,7 @@ fn a_name_is_called_popped_only_when_pop_removed_it() {
     assert_eq!(said(&error), gone);
     assert_eq!(related(used, &error), None);
     for script in [
-        format!("(push 1) {GLOBAL} {declare} (pop 1) {used}"),
-        format!("{GLOBAL} (push 1) {declare} {LOCAL} (pop 1) {used}"),
+        format!("{GLOBAL} (push 1) {declare} (pop 1) {used}"),
         format!("{declare} (push 1) (pop 1) {used}"),
         format!("(push 1) {declare} (pop 1) {declare} {used}"),
     ] {
@@ -1558,7 +1553,7 @@ fn what_is_said_of_a_name_that_is_also_a_form_is_so() {
 /// Formulas damaged word by word, after declarations that come and go.
 #[test]
 fn what_is_said_about_a_damaged_formula_is_so() {
-    const COMMANDS: [&str; 21] = [
+    const COMMANDS: [&str; 19] = [
         "( declare-const x Int )",
         "( declare-const |x| Bool )",
         "( declare-const count Int )",
@@ -1572,8 +1567,6 @@ fn what_is_said_about_a_damaged_formula_is_so() {
         "( define-fun h ( ( v Int ) ) Int ( + v 1 ) )",
         "( push 1 )",
         "( pop 1 )",
-        "( set-option :global-declarations true )",
-        "( set-option :global-declarations false )",
         "( assert ( = ( f x ) ( + count 1 ) ) )",
         "( assert ( let ( ( y x ) ( f 2 ) ) ( and b ( > y f ) ( g y b ) ) ) )",
         "( assert ( ! ( => b ( ite b ( < x 3 ) ( not b ) ) ) :named n ) )",
@@ -1623,6 +1616,9 @@ fn what_is_said_about_a_damaged_formula_is_so() {
         let mut script: Vec<&str> = Vec::new();
         // Most scripts declare every name first, so that a formula is reached.
         let declared = rng.below(4) > 0;
+        if rng.below(4) == 0 {
+            script.extend("( set-option :global-declarations true )".split(' '));
+        }
         if declared {
             script.extend(
                 [0, 2, 3, 7, 8, 10]
@@ -1632,9 +1628,9 @@ fn what_is_said_about_a_damaged_formula_is_so() {
         }
         for _ in 0..3 + rng.below(7) {
             let start = if declared { 11 } else { 0 };
-            let index = (start + rng.below(21 - start)) as usize;
+            let index = (start + rng.below(19 - start)) as usize;
             let mut command: Vec<&str> = COMMANDS[index].split(' ').collect();
-            if index > 14 && rng.below(3) > 0 {
+            if index > 12 && rng.below(3) > 0 {
                 // Only inside the formula.
                 let formula = command.len() as u64 - 4;
                 let i = 2 + rng.below(formula) as usize;

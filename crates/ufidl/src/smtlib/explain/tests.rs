@@ -81,7 +81,8 @@ fn what_it_says_is_so(script: &str, error: &SmtError) {
             if !message.starts_with("an expression") {
                 named();
             }
-            let before = script[..error.offset.unwrap() as usize].trim_end_matches(['|', ' ']);
+            let before = &script[..error.offset.unwrap() as usize];
+            let before = before.trim_end_matches(['|', '"', ' ']);
             let first = diagnostic.code != "missing-arguments";
             assert_eq!(before.ends_with('('), first, "{script}: {text}");
         }
@@ -305,22 +306,10 @@ fn each_refusal_marks_its_part_and_quotes_names_as_the_script_does() {
     }
 }
 
-#[test]
-fn a_type_declared_again_after_pop_is_called_another_type() {
-    let script = "(push 1) (declare-sort S 0) (set-option :global-declarations true) \
-                  (declare-const a S) (pop 1) (declare-sort S 0) (declare-const b S) \
-                  (assert (= a b))";
-    let message = "`=` compares values of one type, but `a` is S and `b` is another type named S";
-    assert_eq!(refuse(script).report.diagnostics[0].message, message);
-}
-
 /// Mistakes that show only where a defined function is used: the use is marked
 /// first, and the part of the body beside it when the script holds it.
 #[test]
 fn a_mistake_inside_a_defined_function_marks_the_use_and_the_part() {
-    let again = "(declare-const x Int) (push 1) (declare-fun c (Int) Int) \
-                 (set-option :global-declarations true) (define-fun g ((v Int)) Int (c v)) (pop 1)";
-    let later = format!("{again} (define-fun c ((v Int)) Int v)");
     let mul = "(declare-const x Int) (define-fun g ((v Int)) Int (* v v))";
     let half = "(declare-const x Int) (define-fun g ((v Int)) Int (div v 2))";
     for (start, code, message, body) in [
@@ -330,18 +319,6 @@ fn a_mistake_inside_a_defined_function_marks_the_use_and_the_part() {
             "unsupported-operator",
             "`div` is not supported",
             "div",
-        ),
-        (
-            again,
-            "unknown-symbol",
-            "`c` no longer means what it did in a function's definition",
-            "c",
-        ),
-        (
-            &later,
-            "recursive-definition",
-            "`c` was defined again after a function that uses it",
-            "(c v)",
         ),
     ] {
         let script = format!("{start} (assert (= (g x) 1))");
@@ -614,10 +591,10 @@ fn damaged_scripts_are_refused_without_a_panic() {
         ( define-fun d ( ) Bool ( or |p q| ( < x 3 ) ) ) ( check-sat ) ( get-model ) ( push 1 ) \
         ( declare-const b S ) ( assert ( ! ( distinct a b ) :named n ) ) \
         ( assert ( let ( ( y ( m 1 a ) ) ( x d ) ) ( and x ( = y ( m 2 b ) ( - y ) ) ) ) ) \
-        ( check-sat ) ( get-model ) ( set-option :global-declarations true ) ( push 2 ) \
+        ( check-sat ) ( get-model ) ( push 2 ) \
         ( declare-const c Int ) ( assert ( => ( g a ) ( >= ( * 2 c ) ( f c b ) ) false ) ) \
         ( check-sat ) ( get-model ) ( pop 1 ) ( assert ( = c 4611686018427387904 ) ) \
-        ( check-sat ) ( pop 2 ) ( get-model ) ( set-option :global-declarations false ) \
+        ( check-sat ) ( pop 2 ) ( get-model ) \
         ( assert ( = ( f 1 a ) ( m 1 a ) ) ) ( check-sat ) ( get-model )";
     const ODD: [&str; 14] = [
         "( )",
@@ -645,6 +622,10 @@ fn damaged_scripts_are_refused_without_a_panic() {
         });
         for _ in 0..4 {
             let mut script = tokens.clone();
+            if session_index % 4 < 2 {
+                let option = "( set-option :global-declarations true )";
+                script.splice(0..0, option.split(' '));
+            }
             for _ in 0..1 + rng.below(3) {
                 let i = rng.below(script.len() as u64) as usize;
                 let j = rng.below(script.len() as u64) as usize;
@@ -898,34 +879,6 @@ fn only_a_use_of_the_function_itself_is_called_recursion() {
     ] {
         let error = refuse(script);
         assert_eq!(error.report.diagnostics[0].code, code, "{script}");
-    }
-}
-
-#[test]
-fn a_function_in_a_body_keeps_its_name_after_another_declaration() {
-    let script = "(push) (declare-fun f (Int) Int) (set-option :global-declarations true) \
-                  (define-fun g ((v Int)) Int (f v)) (pop) (declare-fun f (Int Int) Int) \
-                  (assert (= (g 1) 2))";
-    let message = "`f` takes 2 arguments, but 1 is given";
-    assert_eq!(refuse(script).report.diagnostics[0].message, message);
-}
-
-#[test]
-fn a_changed_result_type_marks_the_use_and_not_the_body_around_it() {
-    let start = "(push 1) (declare-const c Int) (set-option :global-declarations true)
-                 (define-fun g ((v Int)) Int c) (pop 1) (declare-const c Bool)
-                 (declare-const y Bool)";
-    for used in ["(define-fun k () Bool (= (g 1) y))", "(assert (= (g 1) y))"] {
-        let mut session = SmtSession::default();
-        session.run_script(start).unwrap();
-        let error = session.run_script(used).unwrap_err();
-        let diagnostic = &error.report.diagnostics[0];
-        let message = "a function is declared to return Int, but its body is Bool";
-        assert_eq!(diagnostic.message, message);
-        let label = "in the body of `g`, which this uses";
-        assert_eq!(diagnostic.label.as_deref(), Some(label));
-        assert_eq!(marked(used, &error), "(g 1)");
-        assert!(diagnostic.related.is_empty(), "{used}");
     }
 }
 

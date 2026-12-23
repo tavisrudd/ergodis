@@ -3,8 +3,24 @@
 `ergodis smt`, `ergodis.smt` in Python and `smt` in JavaScript run the same part
 of SMT-LIB 2: statements about integers, Booleans, declared types and
 uninterpreted functions, without quantifiers (the logic `QF_UFLIA`). An
-independent checker accepts a certificate of each `sat` and `unsat` answer
-before it is given.
+[independent checker](verification.md) accepts a certificate of each `sat` and `unsat`
+answer before it is given.
+
+```sh
+ergodis smt <<'EOF'
+(declare-const x Int)
+(assert (> x 3))
+(check-sat)
+(get-model)
+EOF
+```
+
+```text
+sat
+(model
+  (define-fun x () Int 4)
+)
+```
 
 The command reads the script from a file named as `ergodis smt problem.smt2` or
 `ergodis smt --input problem.smt2`, or from standard input without either; giving
@@ -46,7 +62,7 @@ names the script by a hash of all its text.
 | `check-sat` | Answers `sat`, `unsat` or `unknown` |
 | `get-model` | After `sat`, prints the value of each constant; functions get no entry |
 | `exit` | Ends the script; the rest is not read |
-| `set-logic`, `set-info`, `set-option` | Accepted and ignored, except `(set-option :global-declarations true)`, which keeps declarations after `pop` |
+| `set-logic`, `set-info`, `set-option` | Accepted and ignored, except `(set-option :global-declarations true)`, which keeps declarations after `pop` and is refused after the first declaration, definition, assertion or `push` |
 
 `set-logic` takes one logic, any name, and does not change what a script may use.
 `set-info` and `set-option` take one keyword and at most one value, any value. Any

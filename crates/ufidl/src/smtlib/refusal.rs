@@ -33,6 +33,9 @@ pub enum Refusal {
     /// A name that one `let` binds twice, or one `define-fun` gives to two
     /// parameters.
     Repeated(Box<str>),
+    /// `:global-declarations` set after a declaration, a definition, an
+    /// assertion or a `push`.
+    LateGlobalDeclarations,
     /// An arithmetic operator this frontend does not lower, such as `div`.
     UnsupportedOperator(Box<str>),
     /// Multiplication of two non-constant terms.

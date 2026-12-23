@@ -3,6 +3,42 @@
 Releases that change only documentation are left out. Each release's full notes
 are in the message of its Git tag's commit.
 
+## 0.3.1 (2026-12-23)
+
+**Version 0.3.0 can give wrong answers in two rare cases.** Both are corrected. Check
+results from 0.3.0 that could fall under one of them:
+
+- **`assign` and `schedule` could give a wrong plan**, in the command, in Python and npm
+  and in the Rust scheduler. The plan could load a resource beyond its capacity, or have
+  the wrong number of jobs. This takes a long search that rules out more than about a
+  million partial plans, or that runs short of memory. The one input of the command known to
+  show it has more than 4,000 jobs and runs for ten seconds. To check a plan, compare
+  `total_loads` (`totalLoads` in npm) with the capacities. A plan that fits can still have
+  too few jobs, so solve a problem with a long search again. Version 0.2.0 has the same code
+  in its scheduler.
+- **`smt` could answer `unsat` for a script that is `sat`**, with a certificate that the
+  checker accepted. Only scripts with `(set-option :global-declarations true)` after a
+  `push` are affected, if they then define something that uses a name from that level,
+  `pop` the level and declare the name again. The definition was taken to use the new name.
+
+### Changes that can break existing use
+
+- `smt` refuses `(set-option :global-declarations ...)` after the first declaration,
+  definition, assertion or `push`, with the code
+  [`late-option`](docs/errors.md#late-option). SMT-LIB allows it only before them. Move the
+  option to the top of the script.
+
+### Documentation
+
+- The commands in the README that run Ergodis from a checkout started the web server
+  program and failed. They now name the program `ergodis`.
+- The README said that `ergodis-verify` checks a certificate of every answer. `assign` and
+  `schedule` give none, and `smt` has a checker of its own.
+  [Independent verification](docs/verification.md) now says what is checked for each
+  command.
+- The README says that Z3 decides 606 of the 659 files of the SMT-LIB comparison, against
+  580 for Ergodis, and how to add the Rust library from crates.io.
+
 ## 0.3.0 (2026-12-18)
 
 **Version 0.2.0 gives misleading answers in four cases.** Each is now refused

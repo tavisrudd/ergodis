@@ -1,7 +1,8 @@
 # Documentation guide
 
-Start with the [Ergodis README](../README.md) for an overview, tool comparison
-checklist, and 60-second quickstart, or try the
+Start with the [Ergodis README](../README.md) for a
+[first solve](../README.md#first-solve) and a
+[comparison with other tools](../README.md#how-ergodis-compares-to-other-tools), or try the
 [live interactive web demo](https://tavisrudd.github.io/ergodis/).
 New users and testers building locally should read the
 [getting started and testing guide](getting-started.md). AI agents and

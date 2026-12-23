@@ -1,5 +1,37 @@
 # Independent verification and its trust boundary
 
+What stands behind an answer depends on the command. The Python and npm functions of
+the same names check the same things.
+
+| Command | Checked before you see the answer | Checker | What you still trust |
+| :--- | :--- | :--- | :--- |
+| `select` | The choice fits the budget, and no other choice is better | `capacity_selection` in `ergodis-verify` | The reading of your document |
+| `reachable`, `least-costs` | Each fact follows from the rules, none is missing, and each cost is the least | `grounded` in `ergodis-verify` | The translation of your rules and labels into the numeric `program`, which is part of the answer, and of the checked values back into facts. The checker shares with the solver the reading of `program` and the code that expands its rules |
+| `smt` | `sat`: the values satisfy every assertion, as the solver read it. `unsat`: a refutation shows that no values do. `unknown` claims nothing | `verify_result` in `ergodis-ufidl` | The reading of the script, and the [code that the checker shares with the solver](refinement-checking.md#certificates-and-how-they-are-checked) |
+| `assign`, `schedule` | Nothing; the answer has no certificate | None in the command. In Rust, `scheduler_bound::solve_certified` gives a certificate where it can, which `verify_certificate` checks | The solver. To check that a plan fits, add up the loads of its options |
+| `css-distance` | The distance: nothing, and the answer has no certificate. The `anchors`: only when you also give `coordinate_generators` | None for the distance | The search and, without generators, the [`anchors`](css-distance.md#exact-css-distance-css-distance) that you give |
+
+`rules-cert` checks its certificate before it prints it. `hall` does not check its answer,
+but writes a certificate with `--certificate`, which `verify-hall` checks.
+`css-distance-random` checks that its witness is valid, which proves only an upper bound on
+the distance. For any other command, do not assume that the answer was checked.
+
+**The certificate of `smt` is about the problem after the script has been read.** A
+mistake in reading the script or in translating its terms would pass the check, for
+`sat` as for `unsat`.
+
+The commands `select` and `smt` skip the check with `--no-check`, and `select` in the
+packages with `check=False` or `check: false`. `reachable` and `least-costs` always check.
+
+`reachable` and `least-costs` print their certificate with the answer. `smt` writes its
+certificates to files with `--dense-out`, and `select` only says that it checked one. To
+check a stored certificate again, call its checker from Rust.
+
+Every answer also rests on the code of its checker, the compiler and the machine. The
+rest of this page describes the checkers for programs that call them.
+
+## What the checkers are
+
 `ergodis-verify` contains bounded checkers independent of the solver. Its
 `binary_composition` module checks one bounded necessary-coordinate restriction
 for a complete GF(2) composition problem. Core `admission` adapts native data to
@@ -19,10 +51,13 @@ Shared terms are defined in [the glossary](glossary.md).
 
 ## Checker coverage
 
-This matrix covers the public families exported by `ergodis-verify`, plus the
-scheduling, subset and composition witness checkers used by these dense
-formats. It does not assign verification authority to every solver output. Each source
-link names the checking entry point, rather than a producer or decoder.
+This matrix covers the checkers of `ergodis-verify` and, from the solver crate, those
+that prove a scheduling, subset or composition result. Among the checkers it leaves out
+are the one for `smt`, [described with its certificates](refinement-checking.md#certificates-and-how-they-are-checked),
+the one behind `ergodis verify-hall`, and the replays of
+[dominance traces](scheduling-dominance-dense.md) and of count bounds, which prove no
+optimum. Many solver outputs have no checker. Each source link names the checking entry
+point, rather than a producer or decoder.
 
 All rows trust the implementation of their parsing/admission, input binding,
 canonicalization and arithmetic, the dependencies, compiler and runtime, and
@@ -38,6 +73,8 @@ family obligations within that common boundary.
 | [Grounded rules: `verify`, `verify_support`](../crates/verify/src/grounded.rs) | Least solution over the declared Boolean or bounded min-plus carrier, by replay or support checking, with declared symmetry invariance; an infinite cost means that the fact cannot be derived. | Re-grounds the supplied `Program`; checks carrier-specific schema, source identity and scalar count. | Schema, binding, grounding, invariance, support, cost-limit or replay errors; an inadequate round claim can refuse. | Shared contract grounding, carrier arithmetic and interpretation of the source program. |
 | [Datalog derivation: `check`](../crates/verify/src/derivation.rs) | Least model of the supplied positive Boolean program: trace support and closure under every rule. | Re-admits caller-supplied wire or prepared source; checks schema, source identity and fact count. | A refused source admission keeps its structured reason; bad binding, premises, ranks, unification, heads, coverage, duplicates or incomplete closure rejects. | Shared source admission and relation stores; trace and closure implementations. |
 | [Datalog ranked: `check`, `check_runs`, `check_round_blocks`](../crates/verify/src/ranked.rs) | Same least-model claim, using lower-rank support search and a closure pass; compact encodings retain that claim. | Re-admits wire or prepared source and checks its identity and encoding-specific schema/structure. `_admitted` entries use the caller's admitted object and issue no record. | A refused source admission keeps its structured reason; unsupported rows, incomplete closure, binding or encoding errors reject; compact row/rank storage limits can refuse. | Shared admission, stores and support helpers; ranked support search and closure. |
+| [Boolean support families: `check`](../crates/verify/src/family.rs) | For each tuple of the least model, the listed sets of facts are exactly the minimal sets that derive it ([format](boolean-support-families.md)). | Re-admits the caller's source, checks its model certificate, and compares the schema and source identity. | Admission, binding, size-limit, proof, repeated or non-minimal set, and missing-set errors. A source that lists a fact twice is refused. | Shared source admission and relation stores; the enumeration of rule matches and of their combined sets. |
+| [Layered Datalog: `check`](../crates/verify/src/layered.rs) | Each layer's relations are the least model of its rules, over inputs taken from the caller's rows, the dictionary or layers already checked; the last layer is returned. | Caller supplies the whole statement: dictionary, rows, and the layers with the origin of each input. The certificate holds proofs only. Each must name the identity of its layer, which the checker computes from the statement. The statement as a whole has no identity, and of the dictionary only the number of values is bound. | The index of the layer and the cause: shape, row or value errors, a proof refusal, or the byte limit. | Ranked checker of each layer, and the caller's layers, rows and dictionary: that they mean what the original program means is not checked. |
 | [Detached weighted rules: `verify`](../crates/verify/src/weighted.rs) | Every claimed weighted row has finite source-rooted support, and every source fact and final rule match is covered at no greater claimed cost. | Decodes canonical source and result bytes; recomputes both identities and compares the supplied envelope. | Contract/binding, structural rows, unsupported rows, missing or more expensive heads, overflow or checker budget errors. | Shared weighted admission, typed cost expressions and support/closure arithmetic. |
 | [Finite lowering: `verify`, `verify_obstruction`](../crates/verify/src/finite_lowering.rs) | Exhaustive square `G(F(x,e)) = H(G(x),e)` on the supplied finite model; separately, an obstruction checks two equal summaries that diverge after one event. | Validated `Model` is supplied by the caller; certificate/obstruction schema and model identity must agree. | `Error::Mismatch` carries a checked counterexample refuting the supplied candidate square; model, binding, candidate-shape and obstruction errors are separate refusals. | Completeness and domain meaning of the caller's finite transition tables. |
 | [Min-plus tree: `verify_snapshot`, `TransitionVerifier`](../crates/verify/src/min_plus_transition.rs) | Snapshot root matches composed leaf summaries; deltas authenticate a transition from the held root and sequence. | Snapshot artifact identity describes the fixed format and tree shape, not a domain source. `verify_delta_for_leaf` additionally compares caller-admitted replacement costs; plain `verify_delta` does not. | Wire/shape, padding, allocation, artifact, path, root, sequence or replacement mismatch errors; failed deltas do not advance state. | Hash authentication and min-plus composition; caller checks initial leaf meaning and admits domain events. |

@@ -327,6 +327,17 @@ echo '(declare-const x)' | ergodis smt
 echo '(declare-const x Int)' | ergodis smt
 ```
 
+### `late-option`
+
+`:global-declarations` is set after a declaration, a definition, an assertion or a
+`push`. As SMT-LIB requires, it holds for a whole script. `set-logic`, `set-info` and
+other options can come before it.
+
+```sh
+echo '(push 1) (set-option :global-declarations true)' | ergodis smt
+echo '(set-option :global-declarations true) (push 1)' | ergodis smt
+```
+
 ### `unknown-command`
 
 A command has a name that SMT-LIB 2.7 does not have. Commands of only one
@@ -474,8 +485,7 @@ echo '(declare-fun f (Int) Int) (assert (= (f 1) 3))' | ergodis smt
 
 ### `recursive-definition`
 
-A function made with `define-fun` is used in its own definition, or a function
-that it uses was removed by `pop` and defined again later.
+A function made with `define-fun` is used in its own definition.
 
 ```sh
 echo '(define-fun g ((z Int)) Int (g z))' | ergodis smt

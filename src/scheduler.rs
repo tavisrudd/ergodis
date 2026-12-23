@@ -2310,18 +2310,7 @@ impl WeightedRepairProblem {
                 std::mem::swap(&mut storage.loads, &mut storage.compact_loads);
             }
 
-            let mut next_witness = layer_witness_start;
-            for state in &mut storage.states {
-                let witness = state.witness as usize;
-                if state.witness == NONE || witness < layer_witness_start {
-                    continue;
-                }
-                storage.witnesses[next_witness] = storage.witnesses[witness];
-                state.witness =
-                    u32::try_from(next_witness).map_err(|_| SchedulerError::TooLarge)?;
-                next_witness += 1;
-            }
-            storage.witnesses.truncate(next_witness);
+            keep_live_witnesses(storage, layer_witness_start);
             peak_pareto_states = peak_pareto_states
                 .max(u32::try_from(storage.states.len()).map_err(|_| SchedulerError::TooLarge)?);
         }
@@ -4199,6 +4188,64 @@ fn compare_graded_witnesses(
     ordering
 }
 
+/// Moves the plan nodes that a state holds, of those from `layer_start` on, to
+/// the front of the layer without a gap.
+///
+/// The nodes move in place, so none may land on a node that a state still
+/// waiting holds. In the order of the states that is safe unless a state of the
+/// layer before was improved. Each new state came with a node of its own, in
+/// the order of the states, and a later improvement only gives it a later node.
+/// The states done are then no more than the nodes made before the next state's
+/// own, and every state after it holds a node made later still.
+///
+/// An old state stands before all the new ones, wherever in the layer its node
+/// was made. Only a state that dominates it can improve it, or an option without
+/// a load, which is then its job's only option and improves all the states in
+/// their order. So where dominated states were kept, for want of room to record
+/// their deletion or of comparisons, the nodes move in their own order: a node
+/// then moves to its place or forward, over nodes that are done or that nothing
+/// holds.
+#[inline(never)]
+fn keep_live_witnesses(storage: &mut SparseRepairStorage, layer_start: usize) {
+    let dominated = storage.dominance.kept_dominated();
+    let SparseRepairStorage {
+        states,
+        witnesses,
+        compact_loads,
+        ..
+    } = storage;
+    let in_layer =
+        |state: &ScheduleState| state.witness != NONE && state.witness as usize >= layer_start;
+    let mut next = layer_start;
+    // A node's new index is no larger than its old one, which fits 32 bits.
+    let mut keep = |state: &mut ScheduleState| {
+        witnesses[next] = witnesses[state.witness as usize];
+        state.witness = next as u32;
+        next += 1;
+    };
+    if dominated {
+        // The loads before compaction are not needed any more, and there was at
+        // least one for each state, so their buffer has room to sort in.
+        compact_loads.clear();
+        for (index, state) in states.iter().enumerate() {
+            if in_layer(state) {
+                compact_loads.push(index as u32);
+            }
+        }
+        compact_loads.sort_unstable_by_key(|&index| states[index as usize].witness);
+        for &index in compact_loads.iter() {
+            keep(&mut states[index as usize]);
+        }
+    } else {
+        for state in states.iter_mut() {
+            if in_layer(state) {
+                keep(state);
+            }
+        }
+    }
+    witnesses.truncate(next);
+}
+
 fn collect_witness_options(
     witness: u32,
     witnesses: &[ScheduleWitnessNode],
@@ -4373,6 +4420,9 @@ mod limits_tests;
 
 #[cfg(test)]
 mod count_bound_tests;
+
+#[cfg(test)]
+mod frontier_tests;
 
 #[cfg(test)]
 mod backend_tests;

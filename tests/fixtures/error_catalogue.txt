@@ -1016,6 +1016,22 @@ error[command-shape]: `:global-declarations` takes `true` or `false`, not `1`
 --- json
 {"kind":"input","diagnostics":[{"code":"command-shape","message":"`:global-declarations` takes `true` or `false`, not `1`","place":{"source":"script","line":1,"column":34,"end_line":1,"end_column":35},"label":null,"found":null,"expected":"(set-option :global-declarations true)","related":[],"help":null,"text":"error[command-shape]: `:global-declarations` takes `true` or `false`, not `1`\n  --> script, line 1, column 34\n  |\n1 | (set-option :global-declarations 1)\n  |                                  ^\n  = expected: (set-option :global-declarations true)"}],"omitted":0,"value":null,"output":""}
 === smt
+(declare-const x Int)
+(push 1)
+(set-option :global-declarations true)
+(declare-const y Int)
+(pop 1)
+(assert (< x y))
+--- text
+error[late-option]: `:global-declarations` is set too late
+  --> script, line 3, column 1
+  |
+3 | (set-option :global-declarations true)
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only allowed before the first declaration, definition, assertion or `push`
+  = help: move this command to the top of the script
+--- json
+{"kind":"input","diagnostics":[{"code":"late-option","message":"`:global-declarations` is set too late","place":{"source":"script","line":3,"column":1,"end_line":3,"end_column":39},"label":"only allowed before the first declaration, definition, assertion or `push`","found":null,"expected":null,"related":[],"help":{"text":"move this command to the top of the script","certain":true,"replacement":null},"text":"error[late-option]: `:global-declarations` is set too late\n  --> script, line 3, column 1\n  |\n3 | (set-option :global-declarations true)\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only allowed before the first declaration, definition, assertion or `push`\n  = help: move this command to the top of the script"}],"omitted":0,"value":null,"output":""}
+=== smt
 (assert (let ((z 1))))
 --- text
 error[term-shape]: `let` needs a list of bindings and one body
@@ -1725,26 +1741,6 @@ error[not-a-function]: `g` is a value here, not a function
 --- json
 {"kind":"input","diagnostics":[{"code":"not-a-function","message":"`g` is a value here, not a function","place":{"source":"script","line":1,"column":30,"end_line":1,"end_column":31},"label":"applied to 1 argument here","found":null,"expected":null,"related":[],"help":null,"text":"error[not-a-function]: `g` is a value here, not a function\n  --> script, line 1, column 30\n  |\n1 | (define-fun g ((g Int)) Int (g 1))\n  |                              ^ applied to 1 argument here"}],"omitted":0,"value":null,"output":""}
 === smt
-(push 1)
-(declare-const c Int)
-(set-option :global-declarations true)
-(define-fun g ((v Int)) Int c)
-(pop 1)
-(declare-const c Bool)
-(define-fun k () Bool (= (g 1) c))
---- text
-error[type-mismatch]: `g` is declared to return Int, but its body is Bool
-  --> script, line 7, column 26
-  |
-4 | (define-fun g ((v Int)) Int c)
-  |                         --- declared here
-  |                             - this is Bool
- ...
-7 | (define-fun k () Bool (= (g 1) c))
-  |                          ^^^^^ in the body of `g`, which this uses
---- json
-{"kind":"input","diagnostics":[{"code":"type-mismatch","message":"`g` is declared to return Int, but its body is Bool","place":{"source":"script","line":7,"column":26,"end_line":7,"end_column":31},"label":"in the body of `g`, which this uses","found":null,"expected":null,"related":[{"place":{"source":"script","line":4,"column":29,"end_line":4,"end_column":30},"message":"this is Bool"},{"place":{"source":"script","line":4,"column":25,"end_line":4,"end_column":28},"message":"declared here"}],"help":null,"text":"error[type-mismatch]: `g` is declared to return Int, but its body is Bool\n  --> script, line 7, column 26\n  |\n4 | (define-fun g ((v Int)) Int c)\n  |                         --- declared here\n  |                             - this is Bool\n ...\n7 | (define-fun k () Bool (= (g 1) c))\n  |                          ^^^^^ in the body of `g`, which this uses"}],"omitted":0,"value":null,"output":""}
-=== smt
 (define-fun f
 ((a Int))
 Int
@@ -2345,24 +2341,6 @@ error[type-mismatch]: `and` needs Bool, but `x` is Int
 --- json
 {"kind":"input","diagnostics":[{"code":"type-mismatch","message":"`and` needs Bool, but `x` is Int","place":{"source":"script","line":2,"column":27,"end_line":2,"end_column":28},"label":"this is Int","found":null,"expected":null,"related":[],"help":null,"text":"error[type-mismatch]: `and` needs Bool, but `x` is Int\n  --> script, line 2, column 27\n  |\n2 | (assert (let ((x 1)) (and x true)))\n  |                           ^ this is Int"}],"omitted":0,"value":null,"output":""}
 === smt
-(push 1)
-(declare-sort S 0)
-(set-option :global-declarations true)
-(declare-const a S)
-(pop 1)
-(declare-sort S 0)
-(declare-const b S)
-(assert (distinct a b))
---- text
-error[type-mismatch]: `distinct` compares values of one type, but `a` is S and `b` is another type named S
-  --> script, line 8, column 21
-  |
-8 | (assert (distinct a b))
-  |                   - this is S
-  |                     ^ this is another type named S
---- json
-{"kind":"input","diagnostics":[{"code":"type-mismatch","message":"`distinct` compares values of one type, but `a` is S and `b` is another type named S","place":{"source":"script","line":8,"column":21,"end_line":8,"end_column":22},"label":"this is another type named S","found":null,"expected":null,"related":[{"place":{"source":"script","line":8,"column":19,"end_line":8,"end_column":20},"message":"this is S"}],"help":null,"text":"error[type-mismatch]: `distinct` compares values of one type, but `a` is S and `b` is another type named S\n  --> script, line 8, column 21\n  |\n8 | (assert (distinct a b))\n  |                   - this is S\n  |                     ^ this is another type named S"}],"omitted":0,"value":null,"output":""}
-=== smt
 (declare-const first_count Int)
 (declare-const second_count Int)
 (assert (= (< first_count second_count) (+ first_count second_count 1)))
@@ -2431,85 +2409,6 @@ error[unsupported-operator]: `mod` is not supported
   |                  ^^^^^^^^ in the body of `even`, which this uses
 --- json
 {"kind":"unsupported","diagnostics":[{"code":"unsupported-operator","message":"`mod` is not supported","place":{"source":"script","line":3,"column":18,"end_line":3,"end_column":26},"label":"in the body of `even`, which this uses","found":null,"expected":null,"related":[{"place":{"source":"script","line":1,"column":37,"end_line":1,"end_column":40},"message":"this part of the body"}],"help":null,"text":"error[unsupported-operator]: `mod` is not supported\n  --> script, line 3, column 18\n  |\n1 | (define-fun even ((v Int)) Bool (= (mod v 2) 0))\n  |                                     --- this part of the body\n ...\n3 | (assert (let ((e (even x))) (not e)))\n  |                  ^^^^^^^^ in the body of `even`, which this uses"}],"omitted":0,"value":null,"output":""}
-=== smt
-(push 1)
-(declare-fun rate (Int) Int)
-(set-option :global-declarations true)
-(define-fun cost ((v Int)) Int (+ (rate v) 1))
-(pop 1)
-(declare-fun rate (Int Bool) Int)
-(assert (> (cost 5) 0))
---- text
-error[argument-count]: `rate` takes 2 arguments, but 1 is given
-  --> script, line 7, column 12
-  |
-4 | (define-fun cost ((v Int)) Int (+ (rate v) 1))
-  |                                   -------- 1 argument
- ...
-6 | (declare-fun rate (Int Bool) Int)
-  |              ---- declared here
-7 | (assert (> (cost 5) 0))
-  |            ^^^^^^^^ in the body of `cost`, which this uses
---- json
-{"kind":"input","diagnostics":[{"code":"argument-count","message":"`rate` takes 2 arguments, but 1 is given","place":{"source":"script","line":7,"column":12,"end_line":7,"end_column":20},"label":"in the body of `cost`, which this uses","found":null,"expected":null,"related":[{"place":{"source":"script","line":4,"column":35,"end_line":4,"end_column":43},"message":"1 argument"},{"place":{"source":"script","line":6,"column":14,"end_line":6,"end_column":18},"message":"declared here"}],"help":null,"text":"error[argument-count]: `rate` takes 2 arguments, but 1 is given\n  --> script, line 7, column 12\n  |\n4 | (define-fun cost ((v Int)) Int (+ (rate v) 1))\n  |                                   -------- 1 argument\n ...\n6 | (declare-fun rate (Int Bool) Int)\n  |              ---- declared here\n7 | (assert (> (cost 5) 0))\n  |            ^^^^^^^^ in the body of `cost`, which this uses"}],"omitted":0,"value":null,"output":""}
-=== smt
-(push 1)
-(declare-const limit Int)
-(set-option :global-declarations true)
-(define-fun below ((v Int)) Bool (< v limit))
-(pop 1)
-(assert (below 5))
---- text
-error[unknown-symbol]: `limit` no longer means what it did in a function's definition
-  --> script, line 6, column 9
-  |
-4 | (define-fun below ((v Int)) Bool (< v limit))
-  |                                       ----- this part of the body
- ...
-6 | (assert (below 5))
-  |         ^^^^^^^^^ in the body of `below`, which this uses
---- json
-{"kind":"input","diagnostics":[{"code":"unknown-symbol","message":"`limit` no longer means what it did in a function's definition","place":{"source":"script","line":6,"column":9,"end_line":6,"end_column":18},"label":"in the body of `below`, which this uses","found":null,"expected":null,"related":[{"place":{"source":"script","line":4,"column":39,"end_line":4,"end_column":44},"message":"this part of the body"}],"help":null,"text":"error[unknown-symbol]: `limit` no longer means what it did in a function's definition\n  --> script, line 6, column 9\n  |\n4 | (define-fun below ((v Int)) Bool (< v limit))\n  |                                       ----- this part of the body\n ...\n6 | (assert (below 5))\n  |         ^^^^^^^^^ in the body of `below`, which this uses"}],"omitted":0,"value":null,"output":""}
-=== smt
-(push 1)
-(declare-const limit Int)
-(set-option :global-declarations true)
-(define-fun below ((v Int)) Bool (< v limit))
-(pop 1)
-(declare-const limit Bool)
-(assert (below 5))
---- text
-error[type-mismatch]: `<` needs Int, but `limit` is Bool
-  --> script, line 7, column 9
-  |
-4 | (define-fun below ((v Int)) Bool (< v limit))
-  |                                       ----- this is Bool
- ...
-6 | (declare-const limit Bool)
-  |                ----- declared here
-7 | (assert (below 5))
-  |         ^^^^^^^^^ in the body of `below`, which this uses
---- json
-{"kind":"input","diagnostics":[{"code":"type-mismatch","message":"`<` needs Int, but `limit` is Bool","place":{"source":"script","line":7,"column":9,"end_line":7,"end_column":18},"label":"in the body of `below`, which this uses","found":null,"expected":null,"related":[{"place":{"source":"script","line":4,"column":39,"end_line":4,"end_column":44},"message":"this is Bool"},{"place":{"source":"script","line":6,"column":16,"end_line":6,"end_column":21},"message":"declared here"}],"help":null,"text":"error[type-mismatch]: `<` needs Int, but `limit` is Bool\n  --> script, line 7, column 9\n  |\n4 | (define-fun below ((v Int)) Bool (< v limit))\n  |                                       ----- this is Bool\n ...\n6 | (declare-const limit Bool)\n  |                ----- declared here\n7 | (assert (below 5))\n  |         ^^^^^^^^^ in the body of `below`, which this uses"}],"omitted":0,"value":null,"output":""}
-=== smt
-(push 1)
-(declare-fun f (Int) Int)
-(set-option :global-declarations true)
-(define-fun g ((v Int)) Int (f v))
-(pop 1)
-(define-fun f ((v Int)) Int (g v))
-(assert (= (f 1) 1))
---- text
-error[recursive-definition]: `f` was defined again after a function that uses it
-  --> script, line 7, column 12
-  |
-4 | (define-fun g ((v Int)) Int (f v))
-  |                             ----- this part of the body
- ...
-7 | (assert (= (f 1) 1))
-  |            ^^^^^ in the body of `g`, which this uses
---- json
-{"kind":"input","diagnostics":[{"code":"recursive-definition","message":"`f` was defined again after a function that uses it","place":{"source":"script","line":7,"column":12,"end_line":7,"end_column":17},"label":"in the body of `g`, which this uses","found":null,"expected":null,"related":[{"place":{"source":"script","line":4,"column":29,"end_line":4,"end_column":34},"message":"this part of the body"}],"help":null,"text":"error[recursive-definition]: `f` was defined again after a function that uses it\n  --> script, line 7, column 12\n  |\n4 | (define-fun g ((v Int)) Int (f v))\n  |                             ----- this part of the body\n ...\n7 | (assert (= (f 1) 1))\n  |            ^^^^^ in the body of `g`, which this uses"}],"omitted":0,"value":null,"output":""}
 === reachable
 {"rules": "path(x, y) :- edge(x, y)\npath(x, z) :- path(x, y), edge(y, z).", "facts": {}}
 --- text

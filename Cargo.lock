@@ -406,7 +406,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "ergodis"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-certificate-codec"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
  "thiserror",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-contract"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-test-alloc",
  "serde",
@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-modular"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-test-alloc",
  "num-bigint",
@@ -566,7 +566,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-report"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-residual-hitting"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-test-alloc",
  "proptest",
@@ -603,7 +603,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-rules"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-contract",
  "ergodis-test-alloc",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-sat"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-test-alloc",
  "multiversion",
@@ -691,7 +691,7 @@ version = "0.1.0"
 
 [[package]]
 name = "ergodis-ufidl"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-report",
  "ergodis-test-alloc",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-verify"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ergodis-contract",
  "ergodis-test-alloc",

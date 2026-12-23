@@ -13,11 +13,11 @@ Kissat) to compile structure and fail closed on the unstructured residual.
 
 | Problem shape | Entry point | What you get back | When to hand off instead |
 | :--- | :--- | :--- | :--- |
-| Discrete choices under resource capacities / multi-budget grids | `ergodis assign`, `ergodis schedule` or `ergodis` scheduler API | Exact assignment, aggregate loads, work counters, optimality certificates | Continuous variables or arbitrary side constraints → Gurobi / HiGHS / CP-SAT |
+| Discrete choices under resource capacities / multi-budget grids | `ergodis assign`, `ergodis schedule` or `ergodis` scheduler API | From a finished run, a plan with the most jobs possible, its loads and work count. The commands give no certificate; the Rust scheduler API has checkers ([verification.md](verification.md#checker-coverage)) | Continuous variables or arbitrary side constraints → Gurobi / HiGHS / CP-SAT |
 | Weighted selection under one capacity (multiple-choice knapsack), lexicographic scores, many budgets | `ergodis select`, or Rust API `ergodis::allocation_surface::ScoreSurface` | Optimal score vector, load and smallest optimal choice vector for each budget; suffix-bound certificate checked by `ergodis_verify::capacity_selection::check`, reported per answer as `certificate_checked` | More than one capacity, or a table refused as `memory` (`WorkspaceLimit` in Rust), where capacity ÷ common load divisor + 1 exceeds 2 million or that times families exceeds 32 million, or one refused as `work` (`WorkLimit`), where its updates times (scores + 1) exceed 2^32 → CBC / CP-SAT |
 | Precedence DAG scheduling under shared budgets | `ergodis demo-app` (`"kind": "repair-dag"`) or `PrecedenceSurfaceKernel` | Minimum-round schedule + replayed plan across budget grids | Single tightly contended schedule with no reusable structure → CP-SAT |
 | Recursive graph reachability, policy audits, min-plus rules | `ergodis reachable` or `ergodis least-costs` for up to 32 labels ([guide](rules.md)); `ergodis-rules`, `ergodis-rel-driver`, or WASM Datalog module | Exact derived tuples + soundness-and-completeness certificate (proves omitted rows are unreachable) | Ad-hoc SQL analytics without recursion or proofs → DuckDB |
-| Structured SAT / CNF parsing and algebraic checks | `ergodis-sat` (public CNF/SAT types) | Shared parsed CNF, typed refusals on unsupported shapes | General unstructured CDCL SAT (in progress) → Kissat / CryptoMiniSat / Z3 |
+| Structured SAT / CNF parsing and algebraic checks | `ergodis-sat` (public CNF/SAT types) | Shared parsed CNF, typed refusals on unsupported shapes | Any other SAT formula → Kissat / CaDiCaL / CryptoMiniSat |
 | Exact quantum CSS or binary linear code distance | `ergodis css-distance`, `ergodis binary-linear-distance` | Exact bounded distance, logical-operator witness, sharded ledger | — |
 | Finite-field composition, coding theory, character sums | `ergodis compose`, `ergodis transfer*`, Python `Client` (`ergodis-rpc`) | Exact costs, coefficient witnesses, finite-field sums | Symbolic algebra outside finite fields → SymPy / Sage |
 | Testing an agent-proposed shortcut, symmetry, or rewrite | `ergodis-verify` / `CampaignSession` / `ergodis css-automorphism` | In-memory admission proof, or a **concrete counterexample** refuting the proposal | Never trust an unchecked heuristic in an exact solve |
@@ -225,9 +225,10 @@ Use `Client.call()` for newly registered RPC methods; one persistent
 
 ## 6. Critical rules and common agent pitfalls
 
-- **Never trust a serialized receipt or hash as proof.** A JSON status field or
-  saved file carries zero mathematical authority by itself; always invoke the
-  matching verifier in `ergodis-verify` (or `ergodis verify-*`).
+- **Do not take a stored result as proof.** A status field, hash or saved file proves
+  nothing by itself. Check its certificate again with [its checker](verification.md), or
+  with `ergodis verify-hall` for a Hall certificate. If it has no certificate, solve the
+  problem again.
 - **Always check completion / budget status.** An optimum, a feasible witness,
   and a budget-exhausted search are distinct results. Never report an
   incomplete run as proved optimal.

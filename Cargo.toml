@@ -6,19 +6,19 @@ resolver = "2"
 
 # The published crates share this version and require each other exactly.
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 repository = "https://github.com/tavisrudd/ergodis"
 
 [workspace.dependencies]
-ergodis-certificate-codec = { path = "crates/certificate-codec", version = "=0.3.0" }
-ergodis-contract = { path = "crates/contract", version = "=0.3.0" }
-ergodis-modular = { path = "crates/modular", version = "=0.3.0" }
-ergodis-report = { path = "crates/report", version = "=0.3.0" }
-ergodis-residual-hitting = { path = "crates/residual-hitting", version = "=0.3.0" }
-ergodis-rules = { path = "crates/rules", version = "=0.3.0" }
-ergodis-sat = { path = "crates/sat", version = "=0.3.0" }
-ergodis-ufidl = { path = "crates/ufidl", version = "=0.3.0" }
-ergodis-verify = { path = "crates/verify", version = "=0.3.0" }
+ergodis-certificate-codec = { path = "crates/certificate-codec", version = "=0.3.1" }
+ergodis-contract = { path = "crates/contract", version = "=0.3.1" }
+ergodis-modular = { path = "crates/modular", version = "=0.3.1" }
+ergodis-report = { path = "crates/report", version = "=0.3.1" }
+ergodis-residual-hitting = { path = "crates/residual-hitting", version = "=0.3.1" }
+ergodis-rules = { path = "crates/rules", version = "=0.3.1" }
+ergodis-sat = { path = "crates/sat", version = "=0.3.1" }
+ergodis-ufidl = { path = "crates/ufidl", version = "=0.3.1" }
+ergodis-verify = { path = "crates/verify", version = "=0.3.1" }
 
 [package]
 autotests = false

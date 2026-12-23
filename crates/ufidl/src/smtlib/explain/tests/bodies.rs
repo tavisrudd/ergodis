@@ -86,17 +86,13 @@ struct Found<'a> {
     inside: Option<(&'static str, Range<usize>)>,
 }
 
-/// The names that stand for a value that was removed, and for parameters and
-/// `let` names that hide it.
-const GONE: [&str; 2] = ["gone", "|gone|"];
-const LOCALS: [&str; 8] = ["v", "w", "let", "!", "gone", "|gone|", "mod", "ite"];
+const LOCALS: [&str; 8] = ["v", "w", "let", "!", "n", "|n|", "mod", "ite"];
 const FUNCTIONS: [&str; 5] = ["f", "g", "|h|", "as", "|two words|"];
 
 /// Find the first mistake as a person would who replaces each use by the body:
 /// arguments come first, from the left, and then what they are given to.
 fn first_mistake<'a>(
     term: &'a Term,
-    locals: &[&str],
     functions: &'a HashMap<&str, Defined>,
     inside: Option<(&'static str, Range<usize>)>,
 ) -> Option<Found<'a>> {
@@ -106,22 +102,17 @@ fn first_mistake<'a>(
             inside: inside.clone(),
         })
     };
-    let name = term.name();
-    let Some((head, args)) = term.items.split_first() else {
-        let gone = name == "gone" && !locals.contains(&"gone");
-        return gone.then(|| found(term)).flatten();
-    };
-    let go = |term, locals: &[&str]| first_mistake(term, locals, functions, inside.clone());
+    let (head, args) = term.items.split_first()?;
+    let go = |term| first_mistake(term, functions, inside.clone());
     match head.name() {
         "let" => {
             let pairs = &args[0].items;
-            let values = pairs.iter().find_map(|pair| go(&pair.items[1], locals));
-            let bound: Vec<_> = pairs.iter().map(|pair| pair.items[0].name()).collect();
-            values.or_else(|| go(&args[1], &[locals, &bound].concat()))
+            let values = pairs.iter().find_map(|pair| go(&pair.items[1]));
+            values.or_else(|| go(&args[1]))
         }
-        "!" => go(&args[0], locals),
+        "!" => go(&args[0]),
         head_name => {
-            if let Some(found) = args.iter().find_map(|arg| go(arg, locals)) {
+            if let Some(found) = args.iter().find_map(go) {
                 return Some(found);
             }
             if head_name == "mod" {
@@ -131,14 +122,14 @@ fn first_mistake<'a>(
             // The use in the formula stays the one to mark.
             let used = inside.clone().map_or(term.range.clone(), |(_, used)| used);
             let inside = Some((head_name, used));
-            first_mistake(&function.body, &function.parameters, functions, inside)
+            first_mistake(&function.body, functions, inside)
         }
     }
 }
 
 struct Writer {
     rng: XorShift,
-    /// One place in this many has a mistake.
+    /// One list in this many has a mistake.
     mistakes: u64,
 }
 
@@ -154,10 +145,8 @@ impl Writer {
         locals: &[&'static str],
         functions: &[(&'static str, usize)],
     ) -> Term {
-        let wrong = self.rng.below(self.mistakes) == 0;
         if depth == 0 {
             return Term::word(match self.rng.below(3) {
-                _ if wrong => self.one(&GONE),
                 0 => self.one(&["0", "17", "x", "|x|"]),
                 _ if locals.is_empty() => "x",
                 _ => self.one(locals),
@@ -170,7 +159,7 @@ impl Writer {
         };
         let here = locals(&[]);
         let depth = depth - 1;
-        if wrong {
+        if self.rng.below(self.mistakes) == 0 {
             return list(
                 &["mod"],
                 vec![self.term(depth, &here, functions), Term::word("2")],
@@ -200,7 +189,7 @@ impl Writer {
                     2 => items.extend([":a", "#b01", ":b", "#xF"].map(Term::word)),
                     _ => {
                         items.extend([":named", "|a (note|", ":pattern"].map(Term::word));
-                        items.push(list(&["mod", "gone"], vec![Term::list(Vec::new())]));
+                        items.push(list(&["mod", "missing"], vec![Term::list(Vec::new())]));
                     }
                 }
                 list(&["!"], items)
@@ -229,8 +218,7 @@ fn session(seed: u64, mistakes: u64) -> (Vec<String>, HashMap<&'static str, Defi
         rng: XorShift(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1),
         mistakes,
     };
-    let mut scripts =
-        vec!["(declare-const x Int) (push 1) (declare-const gone Int) (push 1)".to_owned()];
+    let mut scripts = vec!["(declare-const x Int) (push 1)".to_owned()];
     let mut functions: HashMap<&'static str, Defined> = HashMap::new();
     // The first round is removed, and its names are defined again.
     for round in 0..2 {
@@ -271,9 +259,6 @@ fn session(seed: u64, mistakes: u64) -> (Vec<String>, HashMap<&'static str, Defi
             functions.insert(name.trim_matches('|'), defined);
         }
         if round == 0 {
-            let text = scripts.last_mut().unwrap();
-            text.push_str(" (pop 1) (set-option :global-declarations true)");
-        } else {
             scripts.last_mut().unwrap().push_str(" (pop 1)");
         }
     }
@@ -310,7 +295,7 @@ fn the_first_mistake_that_expanding_meets_is_marked_in_its_body() {
             session.run_script(script).expect(script);
         }
         let result = session.run_script(last);
-        let Some(found) = first_mistake(&formula, &[], &functions, None) else {
+        let Some(found) = first_mistake(&formula, &functions, None) else {
             result.expect(last);
             *met.entry("no mistake").or_default() += 1;
             continue;
@@ -336,11 +321,7 @@ fn the_first_mistake_that_expanding_meets_is_marked_in_its_body() {
             "{last}"
         );
         assert_eq!(error.offset, Some(used.start as u32), "{last}");
-        let code = match found.part.name() {
-            "gone" => "unknown-symbol",
-            _ => "unsupported-operator",
-        };
-        assert_eq!(diagnostic.code, code, "{last}");
+        assert_eq!(diagnostic.code, "unsupported-operator", "{last}");
         let here = functions[function].script == scripts.len() - 1;
         let places: Vec<_> = diagnostic
             .related
@@ -358,9 +339,8 @@ fn the_first_mistake_that_expanding_meets_is_marked_in_its_body() {
             .or_default() += 1;
         *met.entry(if direct { "direct" } else { "through another" })
             .or_default() += 1;
-        *met.entry(code).or_default() += 1;
     }
-    assert!(met.len() == 7 && met.values().all(|&n| n > 25), "{met:?}");
+    assert!(met.len() == 5 && met.values().all(|&n| n > 25), "{met:?}");
 }
 
 /// The place in the script of each node of each body, and not only of those
@@ -411,35 +391,25 @@ fn each_node_of_a_body_is_found_where_the_script_has_it() {
 /// function that is named, and the part of its body.
 #[test]
 fn a_use_is_marked_for_the_mistake_that_it_reaches() {
-    let start = "(push 1) (declare-const c Int) (declare-fun forall (Int Int) Int) \
-                 (set-option :global-declarations true) (define-fun one ((v Int)) Int (+ v 1)) \
-                 (define-fun get ((v Int)) Int c) (define-fun twice ((v Int)) Int (+ (get v) (one v))) \
-                 (define-fun all ((v Int)) Int (forall v 7)) \
-                 (define-fun mul ((v Int) (w Int)) Int (* v w)) \
-                 (pop 1) (declare-const c Bool) (declare-const x Int)";
+    let start = "(define-fun one ((v Int)) Int (+ v 1)) \
+                 (define-fun half ((v Int)) Int (div v 2)) \
+                 (define-fun twice ((v Int)) Int (+ (half v) (one v))) \
+                 (define-fun mul ((v Int) (w Int)) Int (* v w)) (declare-const x Int)";
     for (formula, used, message, function, part) in [
-        // The result of a body, also through another function.
+        // The body of a function, also through another function.
         (
-            "(= (one 1) (get 2))",
-            "(get 2)",
-            "`get` is declared to return Int, but its body is Bool",
-            "get",
-            "c",
+            "(= (one 1) (half 2))",
+            "(half 2)",
+            "`div` is not supported",
+            "half",
+            "div",
         ),
         (
             "(= (one 1) (twice 2))",
             "(twice 2)",
-            "`get` is declared to return Int, but its body is Bool",
-            "get",
-            "c",
-        ),
-        // A name that was a function is no quantifier.
-        (
-            "(= (all x) 1)",
-            "(all x)",
-            "`forall` no longer means what it did in a function's definition",
-            "all",
-            "forall",
+            "`div` is not supported",
+            "half",
+            "div",
         ),
         // The uses that are right come before or inside the one that is not.
         (
@@ -544,31 +514,5 @@ fn the_label_of_a_use_names_the_function_as_the_use_does() {
             assert_eq!(diagnostic.label.as_deref(), Some(&*label), "{script}");
             assert_eq!(marked(script, &error), used);
         }
-    }
-}
-
-/// A name that a body binds is not the constant of the same name outside it.
-#[test]
-fn a_local_name_of_a_body_marks_no_declaration() {
-    for body in [
-        "(let ((x (c v))) (and x true))",
-        "(let ((v (c v))) (and v true))",
-    ] {
-        let script = format!(
-            "(declare-const x Bool) (declare-const v Bool) (push 1) (declare-fun c (Int) Bool) \
-             (set-option :global-declarations true) (define-fun g ((v Int)) Bool {body}) \
-             (pop 1) (declare-fun c (Int) Int) (assert (g 1))"
-        );
-        let diagnostic = &refuse(&script).report.diagnostics[0];
-        let name = &body[7..8];
-        let message = format!("`and` needs Bool, but `{name}` is Int");
-        assert_eq!(diagnostic.message, message);
-        let at = script.find("(and ").unwrap() + "(and ".len();
-        let places: Vec<_> = diagnostic.related.iter().map(|r| &r.place).collect();
-        assert_eq!(
-            places,
-            [&Place::from(place(&script, at..at + 1))],
-            "{script}"
-        );
     }
 }

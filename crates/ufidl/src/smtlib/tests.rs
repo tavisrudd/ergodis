@@ -584,6 +584,104 @@ fn global_declarations_outlive_pop_with_their_definitions() {
     );
 }
 
+/// A definition that outlived a name it uses would take the meaning of a later
+/// declaration of that name, so the option holds for a whole session.
+#[test]
+fn global_declarations_are_refused_once_the_script_has_started() {
+    let option = |value| format!("(set-option :global-declarations {value})");
+    let definition = "(define-fun g ((v Int)) Int (+ v 1))";
+    for start in [
+        "(declare-const x Int)",
+        "(declare-fun f (Int) Int)",
+        "(declare-fun x () Int)",
+        "(declare-sort S 0)",
+        "(define-fun d () Int 1)",
+        definition,
+        "(assert true)",
+        "(push 1)",
+        "(push)",
+        // What `pop` removes was there.
+        "(push 1) (pop 1)",
+        "(push 1) (declare-const x Int) (pop 1)",
+    ] {
+        for value in ["true", "false"] {
+            let late = option(value);
+            let script = format!("{start} {late} (check-sat)");
+            let error = SmtSession::default().run_script(&script).unwrap_err();
+            assert_eq!(error.reason, Refusal::LateGlobalDeclarations, "{script}");
+            assert_eq!(error.offset, Some(start.len() as u32 + 1), "{script}");
+            // The same in a later script of the session, which then goes on.
+            let mut session = SmtSession::default();
+            session.run_script(start).unwrap();
+            let error = session.run_script(&late).unwrap_err();
+            assert_eq!(error.reason, Refusal::LateGlobalDeclarations, "{start}");
+            assert_eq!(session.run_script("(check-sat)").unwrap(), ["sat"]);
+        }
+    }
+    // The option at the top held already.
+    let twice = format!("{0} (push 1) {0}", option("true"));
+    let error = SmtSession::default().run_script(&twice).unwrap_err();
+    assert_eq!(error.reason, Refusal::LateGlobalDeclarations);
+}
+
+#[test]
+fn global_declarations_can_follow_what_declares_nothing() {
+    let used = "(push 1) (declare-const x Int) (pop 1) (assert (= x 1)) (check-sat)";
+    for before in [
+        "",
+        "(set-logic QF_UFLIA) (set-info :status sat) (set-option :produce-models true)",
+        "(set-option :global-declarations false)",
+        "(check-sat)",
+        "(push 0)",
+    ] {
+        let script = format!("{before} (set-option :global-declarations true) {used}");
+        let answers = SmtSession::default().run_script(&script).expect(&script);
+        assert_eq!(answers.last().unwrap(), "sat", "{script}");
+    }
+    // A refused command declares nothing.
+    let mut session = SmtSession::default();
+    session.run_script("(declare-const x Foo)").unwrap_err();
+    session.run_script("(assert 1)").unwrap_err();
+    session
+        .run_script("(set-option :global-declarations true)")
+        .unwrap();
+    assert_eq!(session.run_script(used).unwrap(), ["sat"]);
+}
+
+/// Each script is satisfiable. With the option accepted where it stands, the
+/// local name in a definition would be taken for the later one, and the answer
+/// would be `unsat`.
+#[test]
+fn a_definition_cannot_outlive_a_name_that_it_uses() {
+    for (local, definition, assertion) in [
+        (
+            "(declare-fun f (Int) Int)",
+            "(define-fun c () Int (f 1))",
+            "(not (= c (f 1)))",
+        ),
+        (
+            "(declare-const f Int)",
+            "(define-fun c ((v Int)) Int (+ v f))",
+            "(not (= (c 0) f))",
+        ),
+    ] {
+        let option = "(set-option :global-declarations true)";
+        let rest = format!("(pop 1) {local} (assert {assertion}) (check-sat)");
+        let script = format!("(push 1) {local} {option} {definition} {rest}");
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        assert_eq!(error.reason, Refusal::LateGlobalDeclarations, "{script}");
+        assert_eq!(error.report.diagnostics.len(), 1, "{script}");
+        // With the option at the top, the first name is still declared.
+        let script = format!("{option} (push 1) {local} {definition} {rest}");
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        assert_eq!(error.reason, Refusal::Redeclared("f".into()), "{script}");
+        // Without it, the definition leaves scope with the name.
+        let script = format!("(push 1) {local} {definition} {rest}");
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        assert_eq!(error.reason, Refusal::Undeclared("c".into()), "{script}");
+    }
+}
+
 #[test]
 fn definitions_persist_across_scripts_of_one_session() {
     let mut sess = SmtSession::default();
@@ -1476,7 +1574,7 @@ fn assertion_only_pop_keeps_shared_template_definitions() {
 }
 
 #[test]
-fn symbol_restoring_pop_invalidates_global_template_applications() {
+fn symbol_restoring_pop_invalidates_template_applications() {
     for simplify in [false, true] {
         let mut session = SmtSession::new(SmtOptions {
             simplify,
@@ -1485,17 +1583,17 @@ fn symbol_restoring_pop_invalidates_global_template_applications() {
         session
             .run_script(
                 "(push 1) (declare-const x Int)
-             (set-option :global-declarations true)
              (define-fun f ((v Int)) Int (+ v x))
              (assert (= (f 1) 2)) (pop 1)",
             )
-            .expect("scoped x and global f");
+            .expect("scoped x and f");
         assert!(session.template_values.is_empty());
         let failed = session.run_script("(assert (= (f 1) 2))").unwrap_err();
-        assert_eq!(failed.reason, Refusal::Undeclared("x".into()));
+        assert_eq!(failed.reason, Refusal::Undeclared("f".into()));
         let out = session
             .run_script(
                 "(declare-const x Int) (assert (= x 5))
+             (define-fun f ((v Int)) Int (+ v x))
              (assert (= (f 1) 6)) (check-sat)",
             )
             .expect("new declaration has a fresh term");
@@ -1547,24 +1645,21 @@ fn a_hidden_free_name_cannot_leave_a_cached_failed_application() {
             Refusal::Undeclared("x".into())
         );
         session
-            .run_script(&format!(
-                "(push 1) (declare-const x Int)
-                 (set-option :global-declarations true) {hidden} (pop 1)"
-            ))
-            .expect("f outlives x");
+            .run_script(&format!("(push 1) (declare-const x Int) {hidden} (pop 1)"))
+            .expect("f is defined beside x");
         assert_eq!(
             session
                 .run_script("(assert (= (f 1) 3))")
                 .unwrap_err()
                 .reason,
-            Refusal::Undeclared("x".into())
+            Refusal::Undeclared("f".into())
         );
         assert!(session.template_values.is_empty());
         let out = session
-            .run_script(
-                "(declare-const x Int) (assert (= x 2))
-             (assert (= (f 1) 3)) (check-sat)",
-            )
+            .run_script(&format!(
+                "(declare-const x Int) (assert (= x 2)) {hidden}
+             (assert (= (f 1) 3)) (check-sat)"
+            ))
             .expect("the failed call left no stale result");
         assert_eq!(out, ["sat"]);
         session
@@ -1577,36 +1672,6 @@ fn a_hidden_free_name_cannot_leave_a_cached_failed_application() {
             ["unsat"]
         );
     }
-}
-
-#[test]
-fn cached_templates_do_not_bypass_recursion_or_body_sort_checks() {
-    let mut session = SmtSession::default();
-    // Templates that outlive the names their bodies use can meet later
-    // declarations of those names.
-    session
-        .run_script(
-            "(push 1) (define-fun g ((v Int)) Int v) (declare-const x Bool)
-         (set-option :global-declarations true)
-         (define-fun f ((v Int)) Int (g v)) (define-fun bad ((v Int)) Bool x)
-         (pop 1)
-         (define-fun g ((v Int)) Int v) (declare-const x Int) (assert (= (g 1) 1))",
-        )
-        .expect("f and bad outlive g and x");
-    assert_eq!(session.template_values.len(), 1);
-    assert_eq!(
-        session
-            .run_script("(assert (= (f 1) 2))")
-            .unwrap_err()
-            .reason,
-        Refusal::RecursiveDefinition("g".into())
-    );
-    assert_eq!(session.template_values.len(), 1);
-    assert_eq!(
-        session.run_script("(assert (bad 1))").unwrap_err().reason,
-        mismatch("define-fun body", "Bool", "Int", None)
-    );
-    assert_eq!(session.template_values.len(), 1);
 }
 
 #[test]
@@ -1680,16 +1745,6 @@ fn a_definition_is_checked_when_it_is_made_and_adds_nothing() {
             .unwrap(),
         ["sat"]
     );
-}
-
-#[test]
-fn a_sort_declared_again_after_pop_is_another_sort() {
-    let script = "(push 1) (declare-sort S 0) (set-option :global-declarations true)
-                  (declare-const a S) (pop 1) (declare-sort S 0) (declare-const b S)";
-    let mut session = SmtSession::default();
-    session.run_script(script).unwrap();
-    let reason = session.run_script("(assert (= a b))").unwrap_err().reason;
-    assert_eq!(reason, mismatch("argument", "S", "S", Some(("=", None))));
 }
 
 #[test]
@@ -1813,9 +1868,8 @@ fn a_function_of_too_many_arguments_is_refused_where_it_is_used() {
 /// A name can be both a type and a constant, and each is declared in its own
 /// level.
 #[test]
-fn a_global_declaration_outlives_a_local_one_of_the_same_name() {
-    let global = "(set-option :global-declarations true)";
-    for (local, declare, used) in [
+fn a_type_and_a_constant_of_one_name_leave_scope_apart() {
+    for (outer, declare, used) in [
         (
             "(declare-sort S 0)",
             "(declare-const S Int)",
@@ -1832,12 +1886,12 @@ fn a_global_declaration_outlives_a_local_one_of_the_same_name() {
             "(declare-const a S)",
         ),
     ] {
-        let script = format!("(push 1) {local} {global} {declare} (pop 1) {used} (check-sat)");
+        let script = format!("{outer} (push 1) {declare} {used} (check-sat) (pop 1)");
         let mut session = SmtSession::default();
         assert_eq!(session.run_script(&script).expect(&script), ["sat"]);
-        // The local declaration is gone and the global one is still there.
-        session.run_script(local).expect(local);
-        let again = session.run_script(declare).unwrap_err();
+        // The inner declaration is gone and the outer one is still there.
+        session.run_script(declare).expect(declare);
+        let again = session.run_script(outer).unwrap_err();
         assert_eq!(again.reason, Refusal::Redeclared("S".into()), "{script}");
     }
 }
