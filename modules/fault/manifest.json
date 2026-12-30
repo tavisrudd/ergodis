@@ -3,7 +3,7 @@
   "capability": "private.fault-distance",
   "schema": "sparse-fault-source.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "f483abc3fcaa91a04cb52552050120e3add8808042f2baed1b2b423642e8c0bf.wasm",
-  "sha256": "f483abc3fcaa91a04cb52552050120e3add8808042f2baed1b2b423642e8c0bf",
+  "artifact": "6a37c8aedf24f69d187d1d27706f22a6a3f8f9194da0934f5d67d5fb621775d0.wasm",
+  "sha256": "6a37c8aedf24f69d187d1d27706f22a6a3f8f9194da0934f5d67d5fb621775d0",
   "imports": []
 }

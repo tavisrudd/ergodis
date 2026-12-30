@@ -63,7 +63,7 @@ EOF</code></pre>
 <p>Each run may use three quarters of the memory that is free when it starts, and does not know of the others. Several large checks at once, in threads, processes or containers of one machine, can therefore use more than there is, and the system then ends one of them; the Python package reports that as <code>solver-stopped</code>. Run fewer at a time, or give each its own memory limit in a container or with <code>systemd-run --user --scope -p MemoryMax=4G ergodis smt problem.smt2</code>; a run counts only the memory its limit leaves. A <code>timeout</code> also bounds what a check can use, since its memory grows with its work.</p>
   </article>
   <div class="doc-meta">
-    <span>Source: <code>docs/smt.md</code> (snapshot of the development tree after release v0.3.1, 2026-12-30)</span>
+    <span>Source: <code>docs/smt.md</code> (snapshot of release v0.4.0, built 2026-12-30)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/smt.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <nav class="doc-pager" aria-label="Documentation navigation">

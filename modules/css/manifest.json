@@ -3,7 +3,7 @@
   "capability": "private.css-distance",
   "schema": "css-distance.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "58cdbba6fb2c86d3b619a5070226f37e824abe7fec995e9f17758208b9051613.wasm",
-  "sha256": "58cdbba6fb2c86d3b619a5070226f37e824abe7fec995e9f17758208b9051613",
+  "artifact": "7093923968c8a6d498bab52fb43a757356e7b239169e10913bb8ca45b4580027.wasm",
+  "sha256": "7093923968c8a6d498bab52fb43a757356e7b239169e10913bb8ca45b4580027",
   "imports": []
 }

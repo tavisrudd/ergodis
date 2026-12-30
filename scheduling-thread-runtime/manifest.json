@@ -4,7 +4,7 @@
   "schema": "scheduling.v1",
   "target": "wasm32-unknown-unknown",
   "artifact": "ergodis_scheduling_provider_bg.wasm",
-  "sha256": "f0173d542637e6e4beae74e1ef660a00137766e1e289e05905ffef800b373eff",
+  "sha256": "c9605f26fcc833e6a51de5cf457513713ff2f9bd0d03e3866d4368b8ed077bf5",
   "imports": [
     "wasm-bindgen-rayon-runtime"
   ],
@@ -20,7 +20,7 @@
     },
     {
       "path": "pkg/ergodis_scheduling_provider_bg.wasm",
-      "sha256": "f0173d542637e6e4beae74e1ef660a00137766e1e289e05905ffef800b373eff"
+      "sha256": "c9605f26fcc833e6a51de5cf457513713ff2f9bd0d03e3866d4368b8ed077bf5"
     },
     {
       "path": "pkg/ergodis_scheduling_provider_bg.wasm.d.ts",

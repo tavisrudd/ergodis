@@ -3,7 +3,7 @@
   "capability": "private.qec-matching",
   "schema": "qec-dem.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "d31379b9ac1a2701e86aab9e5386ee2e3f32b6cddab84cf6b5d6cda5623de5f4.wasm",
-  "sha256": "d31379b9ac1a2701e86aab9e5386ee2e3f32b6cddab84cf6b5d6cda5623de5f4",
+  "artifact": "9266b88d606a7d36a4fe7101766756c4caf1b390192db444172d3aa34b3a4a20.wasm",
+  "sha256": "9266b88d606a7d36a4fe7101766756c4caf1b390192db444172d3aa34b3a4a20",
   "imports": []
 }

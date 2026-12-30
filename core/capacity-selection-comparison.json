@@ -32,8 +32,43 @@
    "ergodis_sha256": "3b8ee25c0dc93f7d7a54b6a9cdbce1a6a4aba99c1d5b669693d0312be7a470cb"
   }
  },
+ "later_hosts": [
+  {
+   "date": "2026-12-30",
+   "cpu": 11,
+   "memory": "4G",
+   "limit_s": 60.0,
+   "long_limit_s": 300.0,
+   "host": {
+    "host_id": "f461a508-9aa5-42b4-b445-770aa2f14576",
+    "system": "Linux",
+    "release": "7.2.14",
+    "version": "#1-NixOS SMP PREEMPT_DYNAMIC Fri Oct 30 12:08:34 UTC 2026",
+    "machine": "x86_64",
+    "processor": "",
+    "cpu_model": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
+    "logical_cpus": 24,
+    "physical_cores": 12,
+    "total_memory_bytes": 28871585792,
+    "measured_cpu": {
+     "cpu": 11,
+     "governor": "performance",
+     "max_khz": "3289474",
+     "boost": "1",
+     "no_turbo": null,
+     "thread_siblings": [
+      11,
+      23
+     ]
+    },
+    "perf": "perf version 7.3.4",
+    "python_control": "",
+    "ergodis_sha256": "191cbce8bdd4a91f163be740d544ae59c624bbf303a04ecc530244ea0426a399"
+   }
+  }
+ ],
  "load_1m": [
-  4.6328125,
+  2.8349609375,
   12.3603515625
  ],
  "rows": {
@@ -45,23 +80,23 @@
    "shape": "correlated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 2584031,
-    "query_instructions": 1045.157,
-    "new_ms": 0.049963,
-    "build_ms": 0.175598,
-    "first_query_us": 12.573,
-    "repeat_query_us": 0.13641399999999998,
+    "prepare_instructions": 2088521,
+    "query_instructions": 1172.619,
+    "new_ms": 0.03181,
+    "build_ms": 0.163334,
+    "first_query_us": 1.152,
+    "repeat_query_us": 0.14826599999999998,
     "transitions": 125259,
     "workspace_bytes": 85578,
-    "peak_rss_kib": 2284,
+    "peak_rss_kib": 2528,
     "runs": 3
    },
    "ergodis-certificate": {
-    "prepare_instructions": 2582343,
-    "emit_instructions": 9274617,
-    "emit_ms": 0.812095,
+    "prepare_instructions": 2087788,
+    "emit_instructions": 6212477,
+    "emit_ms": 0.571194,
     "certificate_bytes": 612080,
-    "peak_rss_kib": 3444
+    "peak_rss_kib": 3896
    },
    "cbc": {
     "limit_s": 60.0,
@@ -109,23 +144,23 @@
    "shape": "correlated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 442506658,
-    "query_instructions": 19004.372,
-    "new_ms": 0.180086,
-    "build_ms": 24.765787,
-    "first_query_us": 104.825,
-    "repeat_query_us": 6.624138,
+    "prepare_instructions": 356915192,
+    "query_instructions": 19131.37,
+    "new_ms": 0.162403,
+    "build_ms": 20.29,
+    "first_query_us": 69.669,
+    "repeat_query_us": 6.304695,
     "transitions": 21427562,
     "workspace_bytes": 10380536,
-    "peak_rss_kib": 12300,
+    "peak_rss_kib": 12528,
     "runs": 3
    },
    "ergodis-certificate": {
-    "prepare_instructions": 442544174,
-    "emit_instructions": 2059313846,
-    "emit_ms": 176.224108,
+    "prepare_instructions": 356952879,
+    "emit_instructions": 1374574354,
+    "emit_ms": 104.956174,
     "certificate_bytes": 150702420,
-    "peak_rss_kib": 315516
+    "peak_rss_kib": 315696
    },
    "cbc": {
     "limit_s": 60.0,
@@ -205,15 +240,15 @@
    "shape": "correlated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 498479758,
-    "query_instructions": 19009.807,
-    "new_ms": 0.277256,
-    "build_ms": 37.577153,
-    "first_query_us": 88.736,
-    "repeat_query_us": 7.462823,
+    "prepare_instructions": 391391662,
+    "query_instructions": 19136.47,
+    "new_ms": 0.272097,
+    "build_ms": 22.406343,
+    "first_query_us": 68.818,
+    "repeat_query_us": 6.367132,
     "transitions": 21807209,
     "workspace_bytes": 10558936,
-    "peak_rss_kib": 12544,
+    "peak_rss_kib": 12860,
     "runs": 3
    },
    "ergodis-certificate": {
@@ -277,15 +312,15 @@
    "shape": "correlated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 572217054,
-    "query_instructions": 19007.58,
-    "new_ms": 0.217816,
-    "build_ms": 45.222045,
-    "first_query_us": 122.949,
-    "repeat_query_us": 7.785474,
+    "prepare_instructions": 453320812,
+    "query_instructions": 19134.973,
+    "new_ms": 0.181999,
+    "build_ms": 24.763474,
+    "first_query_us": 59.03,
+    "repeat_query_us": 6.592762,
     "transitions": 21807209,
     "workspace_bytes": 10913912,
-    "peak_rss_kib": 12904,
+    "peak_rss_kib": 13104,
     "runs": 3
    },
    "ergodis-certificate": {
@@ -351,23 +386,23 @@
    "shape": "correlated",
    "unit": 10,
    "ergodis": {
-    "prepare_instructions": 446030811,
-    "query_instructions": 19068.141,
-    "new_ms": 0.182139,
-    "build_ms": 25.188003,
-    "first_query_us": 101.91,
-    "repeat_query_us": 7.189634,
+    "prepare_instructions": 359040784,
+    "query_instructions": 19195.413,
+    "new_ms": 0.240909,
+    "build_ms": 20.066815,
+    "first_query_us": 57.427,
+    "repeat_query_us": 6.742431,
     "transitions": 21777518,
     "workspace_bytes": 10381376,
-    "peak_rss_kib": 12288,
+    "peak_rss_kib": 12732,
     "runs": 3
    },
    "ergodis-certificate": {
-    "prepare_instructions": 446069087,
-    "emit_instructions": 2055028737,
-    "emit_ms": 163.355798,
+    "prepare_instructions": 359078873,
+    "emit_instructions": 1371771577,
+    "emit_ms": 103.563549,
     "certificate_bytes": 150163380,
-    "peak_rss_kib": 315064
+    "peak_rss_kib": 315120
    },
    "cbc": {
     "limit_s": 60.0,
@@ -424,23 +459,23 @@
    "shape": "uncorrelated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 365994892,
-    "query_instructions": 20507.529,
-    "new_ms": 0.165949,
-    "build_ms": 20.596158,
-    "first_query_us": 75.14,
-    "repeat_query_us": 7.1553059999999995,
+    "prepare_instructions": 296823893,
+    "query_instructions": 20634.966,
+    "new_ms": 0.1664,
+    "build_ms": 17.11194,
+    "first_query_us": 58.389,
+    "repeat_query_us": 6.981116,
     "transitions": 17319922,
     "workspace_bytes": 10370648,
-    "peak_rss_kib": 12268,
+    "peak_rss_kib": 12520,
     "runs": 3
    },
    "ergodis-certificate": {
-    "prepare_instructions": 366033544,
-    "emit_instructions": 1899957787,
-    "emit_ms": 149.017704,
+    "prepare_instructions": 296862038,
+    "emit_instructions": 1270340674,
+    "emit_ms": 93.26926,
     "certificate_bytes": 130657820,
-    "peak_rss_kib": 295896
+    "peak_rss_kib": 296244
    },
    "cbc": {
     "limit_s": 60.0,
@@ -497,15 +532,15 @@
    "shape": "uncorrelated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 610934235,
-    "query_instructions": 17907.931,
-    "new_ms": 0.043,
-    "build_ms": 33.794925,
-    "first_query_us": 102.441,
-    "repeat_query_us": 6.87765,
+    "prepare_instructions": 511211860,
+    "query_instructions": 18035.353,
+    "new_ms": 0.042529,
+    "build_ms": 31.969539,
+    "first_query_us": 87.042,
+    "repeat_query_us": 7.004689,
     "transitions": 24948688,
     "workspace_bytes": 25833032,
-    "peak_rss_kib": 27288,
+    "peak_rss_kib": 27512,
     "runs": 3
    },
    "ergodis-certificate": {
@@ -573,15 +608,15 @@
    "shape": "strongly_correlated",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 609606873,
-    "query_instructions": 18731.535,
-    "new_ms": 0.03745,
-    "build_ms": 35.403153,
-    "first_query_us": 101.95,
-    "repeat_query_us": 8.612975,
+    "prepare_instructions": 509875319,
+    "query_instructions": 18858.931,
+    "new_ms": 0.045735,
+    "build_ms": 30.674998,
+    "first_query_us": 98.003,
+    "repeat_query_us": 7.948408000000001,
     "transitions": 24950887,
     "workspace_bytes": 25833032,
-    "peak_rss_kib": 27292,
+    "peak_rss_kib": 27508,
     "runs": 3
    },
    "ergodis-certificate": {
@@ -635,15 +670,15 @@
    "shape": "orders",
    "unit": 1,
    "ergodis": {
-    "prepare_instructions": 717846605,
-    "query_instructions": 18506.107,
-    "new_ms": 0.065362,
-    "build_ms": 42.779175,
-    "first_query_us": 101.689,
-    "repeat_query_us": 8.582018,
+    "prepare_instructions": 568149281,
+    "query_instructions": 18633.087,
+    "new_ms": 0.039794,
+    "build_ms": 35.049767,
+    "first_query_us": 97.692,
+    "repeat_query_us": 7.8586800000000006,
     "transitions": 24948305,
     "workspace_bytes": 26241048,
-    "peak_rss_kib": 27628,
+    "peak_rss_kib": 28012,
     "runs": 3
    },
    "ergodis-certificate": {
@@ -698,15 +733,15 @@
    "shape": "correlated",
    "unit": 20,
    "ergodis": {
-    "prepare_instructions": 548140280,
-    "query_instructions": 75803.886,
-    "new_ms": 0.776747,
-    "build_ms": 42.964816,
-    "first_query_us": 167.532,
-    "repeat_query_us": 21.207375,
+    "prepare_instructions": 452742501,
+    "query_instructions": 75931.122,
+    "new_ms": 0.466539,
+    "build_ms": 24.42825,
+    "first_query_us": 88.886,
+    "repeat_query_us": 17.545617999999997,
     "transitions": 23940561,
     "workspace_bytes": 20791832,
-    "peak_rss_kib": 22704,
+    "peak_rss_kib": 23100,
     "runs": 3
    },
    "ergodis-certificate": {
@@ -769,6 +804,18 @@
    "shape": "correlated",
    "unit": 1,
    "ergodis": {
+    "prepare_instructions": 16509306828,
+    "query_instructions": 915607576.991,
+    "new_ms": 0.593646,
+    "build_ms": 767.15569,
+    "first_query_us": 43552.959,
+    "repeat_query_us": 43692.615716,
+    "transitions": 1030589267,
+    "workspace_bytes": 56280744,
+    "peak_rss_kib": 57456,
+    "runs": 3
+   },
+   "ergodis-certificate": {
     "refused": [
      "WorkspaceLimit"
     ]
@@ -819,8 +866,15 @@
      24684387658.0
     ]
    },
-   "answer": null,
-   "agreeing_arms": []
+   "answer": [
+    [
+     243888
+    ],
+    100000
+   ],
+   "agreeing_arms": [
+    "ergodis"
+   ]
   }
  }
 }

@@ -3,7 +3,7 @@
   "capability": "private.labelled-composition",
   "schema": "composition-source.v2",
   "target": "wasm32-unknown-unknown",
-  "artifact": "66194a732411e50dd9c2cfd556b496b3c3c6b0b2ef4603b80bccad6b42d01077.wasm",
-  "sha256": "66194a732411e50dd9c2cfd556b496b3c3c6b0b2ef4603b80bccad6b42d01077",
+  "artifact": "485382058e669999af8bcd967aff68e88340f288fc4985d1499a152d425cad12.wasm",
+  "sha256": "485382058e669999af8bcd967aff68e88340f288fc4985d1499a152d425cad12",
   "imports": []
 }
