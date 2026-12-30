@@ -4,7 +4,7 @@
   "schema": "hadamard-williamson.v1",
   "target": "wasm32-unknown-unknown",
   "artifact": "ergodis_hadamard_provider_bg.wasm",
-  "sha256": "aa072b3bfbaec6f3a8894f89a3835119e9663dbd44f43ec5eb5dec5455e210af",
+  "sha256": "3aef56171b08fcaa2a2f1b2e345a1337f7cce6b0bb5b5fc3c283bb92a894588d",
   "imports": [
     "wasm-bindgen-rayon-runtime"
   ],
@@ -12,19 +12,19 @@
   "assets": [
     {
       "path": "pkg/ergodis_hadamard_provider.d.ts",
-      "sha256": "102404f73755ec310580a4977fc829a780dcb7401524498611fe847029fdf455"
+      "sha256": "0e17d60be135ad82d2390d465ffce32375cf91bd49643d9c8def7e4cc9610839"
     },
     {
       "path": "pkg/ergodis_hadamard_provider.js",
-      "sha256": "eb23232a9ed6419603987a633fe44ad6ca1612f4009e2885a69c95fd7857bfd2"
+      "sha256": "0034e1689c211b252587914bcdd1f291f8cbdc8e431d0dc850f47764ad09bd53"
     },
     {
       "path": "pkg/ergodis_hadamard_provider_bg.wasm",
-      "sha256": "aa072b3bfbaec6f3a8894f89a3835119e9663dbd44f43ec5eb5dec5455e210af"
+      "sha256": "3aef56171b08fcaa2a2f1b2e345a1337f7cce6b0bb5b5fc3c283bb92a894588d"
     },
     {
       "path": "pkg/ergodis_hadamard_provider_bg.wasm.d.ts",
-      "sha256": "083b1d7bd9ff4fb65c8fd4f5a26d87fc53c38baf41ab19342f271cd2f09c4014"
+      "sha256": "c124eea878b674a8add1921f8994b938724c612ca149fdb6e0fdd58b65382122"
     },
     {
       "path": "pkg/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js",

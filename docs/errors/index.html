@@ -12,7 +12,7 @@
 <body>
 <main class="doc-page">
   <div class="doc-meta">
-    <span>Source: <code>docs/errors.md</code> (snapshot of release v0.3.0, built 2026-12-18)</span>
+    <span>Source: <code>docs/errors.md</code> (snapshot of release v0.3.1, built 2026-12-30)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/errors.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <article class="doc-article">
@@ -135,6 +135,10 @@ echo &#x27;(declare-const x Int) (assert (= x 12))&#x27; | ergodis smt</code></p
 <p>A command has too few or too many parts, or a part of the wrong form, such as a number where a name belongs, or its brackets are empty. The error names the missing part when the others are in their places, and shows the form to write. <code>check-sat</code> takes no assumption: assert it between <code>(push 1)</code> and <code>(pop 1)</code>.</p>
 <pre><code class="language-sh">echo &#x27;(declare-const x)&#x27; | ergodis smt
 echo &#x27;(declare-const x Int)&#x27; | ergodis smt</code></pre>
+<h3 id="late-option"><code>late-option</code></h3>
+<p><code>:global-declarations</code> is set after a declaration, a definition, an assertion or a <code>push</code>. As SMT-LIB requires, it holds for a whole script. <code>set-logic</code>, <code>set-info</code> and other options can come before it.</p>
+<pre><code class="language-sh">echo &#x27;(push 1) (set-option :global-declarations true)&#x27; | ergodis smt
+echo &#x27;(set-option :global-declarations true) (push 1)&#x27; | ergodis smt</code></pre>
 <h3 id="unknown-command"><code>unknown-command</code></h3>
 <p>A command has a name that SMT-LIB 2.7 does not have. Commands of only one solver, such as <code>minimize</code>, have this code too. The error offers the one command whose name is clearly nearest.</p>
 <pre><code class="language-sh">echo &#x27;(chekc-sat)&#x27; | ergodis smt
@@ -188,7 +192,7 @@ echo &#x27;(declare-fun f (Int) Int) (assert (= (f 1) 3))&#x27; | ergodis smt</c
 <pre><code class="language-sh">echo &#x27;(declare-fun f (Int) Int) (assert (= (f 1 2) 3))&#x27; | ergodis smt
 echo &#x27;(declare-fun f (Int) Int) (assert (= (f 1) 3))&#x27; | ergodis smt</code></pre>
 <h3 id="recursive-definition"><code>recursive-definition</code></h3>
-<p>A function made with <code>define-fun</code> is used in its own definition, or a function that it uses was removed by <code>pop</code> and defined again later.</p>
+<p>A function made with <code>define-fun</code> is used in its own definition.</p>
 <pre><code class="language-sh">echo &#x27;(define-fun g ((z Int)) Int (g z))&#x27; | ergodis smt
 echo &#x27;(declare-fun f (Int) Int) (define-fun g ((z Int)) Int (f z))&#x27; | ergodis smt</code></pre>
 <h3 id="nothing-to-pop"><code>nothing-to-pop</code></h3>

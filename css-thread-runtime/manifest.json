@@ -4,7 +4,7 @@
   "schema": "css-distance.v1",
   "target": "wasm32-unknown-unknown",
   "artifact": "ergodis_css_provider_bg.wasm",
-  "sha256": "326f5e1779e98bd8eb312df81e58d69adb411fa8e88a28ab12b089c88929ba86",
+  "sha256": "1ca23a3b707504cc005d0460ed45cbb5d6daae2d9821b9525284379ac97a6c29",
   "imports": [
     "wasm-bindgen-rayon-runtime"
   ],
@@ -12,19 +12,19 @@
   "assets": [
     {
       "path": "pkg/ergodis_css_provider.d.ts",
-      "sha256": "3c11b3a22253bc14d2ff240c2cec20afd65a6b4e1d593dbbc8ea6e817a0119c9"
+      "sha256": "148d9de2b6eb81c2ce229ddb52f63b0f1ee94083e508645c8a62004672b25c83"
     },
     {
       "path": "pkg/ergodis_css_provider.js",
-      "sha256": "cf63e9c64c51fce92d497341f152704b4a2b9b3d067e2a4d3989183af2a9f3d6"
+      "sha256": "f748d975da821f5eaa8b3afc90a2dc46c6c31b0aa0b110bf7fecaee55c7bc1e9"
     },
     {
       "path": "pkg/ergodis_css_provider_bg.wasm",
-      "sha256": "326f5e1779e98bd8eb312df81e58d69adb411fa8e88a28ab12b089c88929ba86"
+      "sha256": "1ca23a3b707504cc005d0460ed45cbb5d6daae2d9821b9525284379ac97a6c29"
     },
     {
       "path": "pkg/ergodis_css_provider_bg.wasm.d.ts",
-      "sha256": "a8ea51538cc3b9a5b5298ba6fb6351e4b9f782155efa3acfaac17b0de095c24e"
+      "sha256": "4fa1eb6a93561c6ca64627d6994202c9eb4c591530346998aea3281217fd39a7"
     },
     {
       "path": "pkg/snippets/ergodis-css-provider-73afb27f2747254c/inline0.js",

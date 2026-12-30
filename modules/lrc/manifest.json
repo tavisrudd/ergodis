@@ -3,7 +3,7 @@
   "capability": "private.lrc-budget",
   "schema": "lrc-budget.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "0d184e16a5f86b222e6455967c630f8a657c7f1c18ddd08bccdf901351a8d4b6.wasm",
-  "sha256": "0d184e16a5f86b222e6455967c630f8a657c7f1c18ddd08bccdf901351a8d4b6",
+  "artifact": "7314feed2f667d2e259caac840c46dc997efa3f3bc488dfb1505581f92fa20c4.wasm",
+  "sha256": "7314feed2f667d2e259caac840c46dc997efa3f3bc488dfb1505581f92fa20c4",
   "imports": []
 }
