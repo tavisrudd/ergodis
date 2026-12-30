@@ -143,7 +143,6 @@
 .slide .fn-step { fill: var(--eg-accent); font-size: 25px; letter-spacing: -.015em; }
 .slide .fn-note { fill: var(--eg-muted); font-size: 17px; }
 
-
 /* The map's box is sized here, so drawing it does not move the page. */
 #budget-map { width: 100%; max-width: none; aspect-ratio: 1.5; grid-template-rows: minmax(0, 1fr) auto auto; }
 #budget-map .bmap-plot { height: 100%; aspect-ratio: auto !important; border-radius: 0; }
@@ -180,10 +179,7 @@
 .compare-legend strong { color: var(--eg-accent); font-weight: 400; }
 .compare-legend a { font-weight: 600; }
 
-/* Three kinds of answer. */
-
 /* Live output. */
-
 
 /* Measured results. */
 .measured-list { list-style: none; margin: 0; padding: 0; }
