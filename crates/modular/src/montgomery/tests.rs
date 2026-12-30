@@ -20,7 +20,7 @@ fn montgomery_matches_plain_arithmetic() {
     for &n in &moduli {
         let f = Montgomery::new(n);
         for _ in 0..2000 {
-            let (a, b) = (rng.next() % n, rng.next() % n);
+            let (a, b) = (rng.next_u64() % n, rng.next_u64() % n);
             let (am, bm) = (f.to_montgomery(a), f.to_montgomery(b));
             assert_eq!(f.from_montgomery(f.mul(am, bm)), plain_mul(a, b, n));
             assert_eq!(
@@ -41,7 +41,16 @@ fn conversion_accepts_unreduced_words() {
     let mut rng = XorShift(0x0bad_cafe_f00d_1234);
     for n in [3u64, 1_000_003, (1 << 61) - 1, u64::MAX - 58] {
         let f = Montgomery::new(n);
-        for a in [0, 1, n - 1, n, n + 1, u64::MAX, rng.next(), rng.next()] {
+        for a in [
+            0,
+            1,
+            n - 1,
+            n,
+            n + 1,
+            u64::MAX,
+            rng.next_u64(),
+            rng.next_u64(),
+        ] {
             assert_eq!(f.from_montgomery(f.to_montgomery(a)), a % n, "n={n} a={a}");
         }
         assert_eq!(f.from_montgomery(f.from_signed(-1)), n - 1);
@@ -67,7 +76,7 @@ fn digits_reduce_like_wide_remainders() {
     for n in [3u64, 1_000_003, (1 << 61) - 1, u64::MAX - 58] {
         let f = Montgomery::new(n);
         for len in 0..5 {
-            let digits: Vec<u64> = (0..len).map(|_| rng.next()).collect();
+            let digits: Vec<u64> = (0..len).map(|_| rng.next_u64()).collect();
             let expected = digits.iter().fold(0u64, |acc, &d| {
                 ((((acc as u128) << 64) | d as u128) % n as u128) as u64
             });
@@ -85,7 +94,7 @@ fn wide_reduction_folds_digits_of_any_size() {
     for n in [3u64, 1_000_003, (1 << 61) - 1, u64::MAX - 58, u64::MAX] {
         let f = Montgomery::new(n);
         for len in 1..6 {
-            let mut digits: Vec<u64> = (0..len).map(|_| rng.next()).collect();
+            let mut digits: Vec<u64> = (0..len).map(|_| rng.next_u64()).collect();
             digits[0] |= u64::MAX << 60;
             let folded = digits.iter().fold(0, |acc, &d| f.reduce_wide(acc, d));
             // `folded` is `x R^(1-w)`; multiplying by `R^w` in Montgomery

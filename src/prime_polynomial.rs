@@ -5,6 +5,7 @@
 //! modular additions only: no multiplication, division, recursion, or
 //! allocation occurs after compilation.
 
+use ergodis_modular::primality::is_prime_u64;
 use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
@@ -149,7 +150,7 @@ fn evaluate_reduced(coefficients: &[u32], x: u32, modulus: u32) -> u32 {
 }
 
 fn validate(modulus: u32, coefficients: &[u32]) -> Result<(), PrimePolynomialError> {
-    if !is_prime(modulus) {
+    if !is_prime_u64(u64::from(modulus)) {
         return Err(PrimePolynomialError::NotPrime);
     }
     if coefficients
@@ -159,23 +160,6 @@ fn validate(modulus: u32, coefficients: &[u32]) -> Result<(), PrimePolynomialErr
         return Err(PrimePolynomialError::UnreducedCoefficient);
     }
     Ok(())
-}
-
-fn is_prime(value: u32) -> bool {
-    if value < 2 {
-        return false;
-    }
-    if value.is_multiple_of(2) {
-        return value == 2;
-    }
-    let mut divisor = 3_u32;
-    while divisor <= value / divisor {
-        if value.is_multiple_of(divisor) {
-            return false;
-        }
-        divisor += 2;
-    }
-    true
 }
 
 #[cfg(test)]

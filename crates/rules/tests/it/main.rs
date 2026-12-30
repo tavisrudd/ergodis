@@ -38,6 +38,8 @@ mod oversized_thread_count;
 mod properties;
 #[path = "../support.rs"]
 mod support;
+#[path = "../unlisted.rs"]
+mod unlisted;
 #[path = "../weighted_reference.rs"]
 mod weighted_reference;
 #[path = "../workspace_commit.rs"]

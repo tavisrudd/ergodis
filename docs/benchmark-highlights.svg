@@ -1,76 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 610" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 616" role="img" aria-labelledby="title desc">
   <title id="title">ergodis exact benchmark highlights</title>
   <desc id="desc">Horizontal logarithmic bars compare ergodis with matched exact controls on distributed repair, cloud repair batching, sparse graph-code search, scheduling, checkpoint recovery, and hierarchical finite-field recovery.</desc>
-  <defs>
-    <linearGradient id="application-bar" x1="0" x2="1">
-      <stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#0ea5e9"/>
-    </linearGradient>
-    <linearGradient id="theorem-bar" x1="0" x2="1">
-      <stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#c026d3"/>
-    </linearGradient>
-    <style>
-      .title { font: 700 28px system-ui, sans-serif; fill: #0f172a; }
-      .subtitle { font: 14px system-ui, sans-serif; fill: #475569; }
-      .axis { stroke: #64748b; stroke-width: 1.5; }
-      .grid { stroke: #cbd5e1; stroke-width: 1; stroke-dasharray: 5 5; }
-      .tick { font: 13px system-ui, sans-serif; fill: #475569; }
-      .profile { font: 600 15px system-ui, sans-serif; fill: #0f172a; }
-      .control { font: 12px system-ui, sans-serif; fill: #64748b; }
-      .value { font: 700 15px system-ui, sans-serif; fill: #0f172a; }
-    </style>
-  </defs>
-  <rect width="1200" height="610" rx="20" fill="#f8fafc"/>
-  <text x="55" y="45" class="title">How much faster ergodis is than matched exact controls</text>
-  <text x="55" y="70" class="subtitle">Corrected cold fresh-process wall time; longer bars mean larger speedups; logarithmic scale</text>
-
-  <line x1="315" y1="530" x2="1135" y2="530" class="axis"/>
-  <g class="grid">
-    <line x1="315" y1="95" x2="315" y2="530"/>
-    <line x1="452" y1="95" x2="452" y2="530"/>
-    <line x1="588" y1="95" x2="588" y2="530"/>
-    <line x1="725" y1="95" x2="725" y2="530"/>
-    <line x1="862" y1="95" x2="862" y2="530"/>
-    <line x1="998" y1="95" x2="998" y2="530"/>
-    <line x1="1135" y1="95" x2="1135" y2="530"/>
-  </g>
-  <g class="tick" text-anchor="middle">
-    <text x="315" y="555">1×</text><text x="452" y="555">10×</text>
-    <text x="588" y="555">100×</text><text x="725" y="555">1,000×</text>
-    <text x="862" y="555">10,000×</text><text x="998" y="555">100,000×</text>
-    <text x="1135" y="555">1,000,000×</text>
-  </g>
-
-  <g>
-    <text x="295" y="126" text-anchor="end" class="profile">Distributed XOR repair</text>
-    <text x="295" y="145" text-anchor="end" class="control">Graphillion decision diagram</text>
-    <rect x="315" y="112" width="209" height="30" rx="7" fill="url(#application-bar)"/>
-    <text x="534" y="133" class="value">33.7×</text>
-
-    <text x="295" y="196" text-anchor="end" class="profile">Published cloud repair code</text>
-    <text x="295" y="215" text-anchor="end" class="control">direct CP-SAT</text>
-    <rect x="315" y="182" width="386" height="30" rx="7" fill="url(#application-bar)"/>
-    <text x="711" y="203" class="value">657.9×</text>
-
-    <text x="295" y="266" text-anchor="end" class="profile">GPU checkpoint recovery</text>
-    <text x="295" y="285" text-anchor="end" class="control">OR-Tools network flow</text>
-    <rect x="315" y="252" width="275" height="30" rx="7" fill="url(#application-bar)"/>
-    <text x="600" y="273" class="value">102.4×</text>
-
-    <text x="295" y="336" text-anchor="end" class="profile">Dependent repair schedule</text>
-    <text x="295" y="355" text-anchor="end" class="control">CP-SAT scheduling model</text>
-    <rect x="315" y="322" width="305" height="30" rx="7" fill="url(#application-bar)"/>
-    <text x="630" y="343" class="value">167.1×</text>
-
-    <text x="295" y="406" text-anchor="end" class="profile">Cloud repair batch</text>
-    <text x="295" y="425" text-anchor="end" class="control">HiGHS integer model</text>
-    <rect x="315" y="392" width="302" height="30" rx="7" fill="url(#application-bar)"/>
-    <text x="627" y="413" class="value">160.5×</text>
-
-    <text x="295" y="476" text-anchor="end" class="profile">Hierarchical finite-field recovery</text>
-    <text x="295" y="495" text-anchor="end" class="control">direct CP-SAT, 4,096 leaves</text>
-    <rect x="315" y="462" width="677" height="30" rx="7" fill="url(#theorem-bar)"/>
-    <text x="1002" y="483" class="value">&gt;87,743×</text>
-  </g>
-
-  <text x="725" y="588" text-anchor="middle" class="subtitle">1,000× means the matched control took 1,000 times as long to return the same exact result.</text>
+  <style>
+    .title { font: 27px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .head { font: 18px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .body { font: 15px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .note { font: 14.5px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .label { font: 14px 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    rect.box, rect.ours, .line { fill: none; stroke-width: 1.25; }
+    .plate { fill: #f2eee3; }
+    text { fill: #282820; }
+    .quiet { fill: #666458; }
+    .box { stroke: #666458; }
+    .rule { stroke: #dad6cc; }
+    .s1 { fill: #2b5597; }
+    .s2 { fill: #ad3d28; }
+    @media (prefers-color-scheme: dark) {
+      .plate { fill: #181819; }
+      text { fill: #eae4d8; }
+      .quiet { fill: #b1afab; }
+      .box { stroke: #b1afab; }
+      .rule { stroke: #313030; }
+      .s1 { fill: #6d97dc; }
+      .s2 { fill: #dd8873; }
+    }
+  </style>
+  <rect width="1200" height="616" class="plate"/>
+  <text x="28" y="46" class="title">How much faster ergodis is than matched exact controls</text>
+  <text x="28" y="74" class="note quiet">Corrected cold fresh-process wall time; longer bars mean larger speedups; logarithmic scale</text>
+  <path d="M340 100 V532" class="line rule"/>
+  <path d="M470 100 V532" class="line rule"/>
+  <path d="M600 100 V532" class="line rule"/>
+  <path d="M730 100 V532" class="line rule"/>
+  <path d="M860 100 V532" class="line rule"/>
+  <path d="M990 100 V532" class="line rule"/>
+  <path d="M1120 100 V532" class="line rule"/>
+  <path d="M340 532 H1120" class="line box"/>
+  <text x="340" y="557" text-anchor="middle" class="label quiet">1×</text>
+  <text x="470" y="557" text-anchor="middle" class="label quiet">10×</text>
+  <text x="600" y="557" text-anchor="middle" class="label quiet">100×</text>
+  <text x="730" y="557" text-anchor="middle" class="label quiet">1,000×</text>
+  <text x="860" y="557" text-anchor="middle" class="label quiet">10,000×</text>
+  <text x="990" y="557" text-anchor="middle" class="label quiet">100,000×</text>
+  <text x="1120" y="557" text-anchor="middle" class="label quiet">1,000,000×</text>
+  <text x="324" y="128" text-anchor="end" class="body">Distributed XOR repair</text>
+  <text x="324" y="148" text-anchor="end" class="note quiet">Graphillion decision diagram</text>
+  <rect x="340" y="118" width="198.6" height="24" class="s1"/>
+  <text x="550.6" y="136" class="head">33.7×</text>
+  <text x="324" y="198" text-anchor="end" class="body">Published cloud repair code</text>
+  <text x="324" y="218" text-anchor="end" class="note quiet">direct CP-SAT</text>
+  <rect x="340" y="188" width="366.4" height="24" class="s1"/>
+  <text x="718.4" y="206" class="head">657.9×</text>
+  <text x="324" y="268" text-anchor="end" class="body">GPU checkpoint recovery</text>
+  <text x="324" y="288" text-anchor="end" class="note quiet">OR-Tools network flow</text>
+  <rect x="340" y="258" width="261.3" height="24" class="s1"/>
+  <text x="613.3" y="276" class="head">102.4×</text>
+  <text x="324" y="338" text-anchor="end" class="body">Dependent repair schedule</text>
+  <text x="324" y="358" text-anchor="end" class="note quiet">CP-SAT scheduling model</text>
+  <rect x="340" y="328" width="289" height="24" class="s1"/>
+  <text x="641" y="346" class="head">167.1×</text>
+  <text x="324" y="408" text-anchor="end" class="body">Cloud repair batch</text>
+  <text x="324" y="428" text-anchor="end" class="note quiet">HiGHS integer model</text>
+  <rect x="340" y="398" width="286.7" height="24" class="s1"/>
+  <text x="638.7" y="416" class="head">160.5×</text>
+  <text x="324" y="478" text-anchor="end" class="body">Hierarchical finite-field recovery</text>
+  <text x="324" y="498" text-anchor="end" class="note quiet">direct CP-SAT, 4,096 leaves</text>
+  <rect x="340" y="468" width="642.6" height="24" class="s2"/>
+  <text x="994.6" y="486" class="head">&gt;87,743×</text>
+  <text x="730" y="592" text-anchor="middle" class="note quiet">1,000× means the matched control took 1,000 times as long to return the same exact result.</text>
 </svg>

@@ -4,12 +4,11 @@
 //! `(u, r)` where `u` is the committed load vector and `r` the repair count. A
 //! state `s` dominates `t` when every completion of `t` is matched by a
 //! completion of `s` at no greater load and no smaller repair count; the
-//! frontier may then delete `t`. The baseline scan decides this by comparing
-//! every state against every other, which costs `states^2 * width` per layer
-//! and is the whole of the negative-control tier's L2 row run time.
+//! frontier may then delete `t`. Comparing every state against every other would
+//! decide this at a cost of `states^2 * width` per layer.
 //!
-//! This module replaces that scan with three exact reductions and certifies
-//! every deletion it makes:
+//! This module needs fewer and cheaper comparisons, by three exact reductions,
+//! and certifies every deletion it makes:
 //!
 //! 1. **Residual packing.** Each load vector is packed into one `u64`, one lane
 //!    per resource, with a guard bit per lane. The componentwise comparison
@@ -26,6 +25,7 @@
 //! solver's SWAR arithmetic, so it is an independent implementation of the
 //! predicate and never re-solves the instance.
 
+use crate::scheduler::{room::Held, SchedulerError};
 use thiserror::Error;
 
 /// Maximum number of kept candidates a single state may be compared against
@@ -37,10 +37,9 @@ use thiserror::Error;
 ///
 /// The cap is set two orders of magnitude above the largest frontier this
 /// crate's kernels reach, so that it is a safety valve rather than a pruning
-/// policy. While it does not bind, the
-/// certified scan decides exactly the same antichain as the all-pairs scan;
-/// once it binds the scan keeps more states than the all-pairs scan would, so
-/// results stay exact but pruning weakens.
+/// policy. While it does not bind, the certified scan keeps exactly the states
+/// that no other dominates; once it binds the scan keeps more, so results stay
+/// exact but pruning weakens.
 pub const DOMINANCE_COMPARISON_BUDGET: usize = 1 << 22;
 
 /// Maximum number of witness records retained for one solve.
@@ -56,8 +55,9 @@ pub(crate) const DOMINANCE_CHARGE_BLOCK: u64 = 1 << 14;
 /// Which dominance relation the sparse frontier decides.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DominanceMode {
-    /// The exact relation of the baseline scan, decided by the certified fast
-    /// path. Optimum, repair count, and witness assignment are unchanged.
+    /// The exact relation, decided by the certified scan, which records each
+    /// deletion. Optimum, repair count, and witness assignment are those of
+    /// [`Self::Legacy`].
     #[default]
     Exact,
     /// Exact dominance relaxed by clamping each residual at the maximum load the
@@ -65,8 +65,10 @@ pub enum DominanceMode {
     /// much and preserves the optimal repair count, but may return a different
     /// optimal assignment. See the module documentation of the trade.
     ClampedSuffix,
-    /// The unaccelerated all-pairs scan, kept as the in-process comparison arm
-    /// for the certified fast path. Emits no witnesses.
+    /// The exact relation without records: the scan that a solve otherwise uses
+    /// only for a layer that the certified scan declines. The two scans share no
+    /// code, only the step that moves the kept loads together afterwards. Emits no
+    /// witnesses.
     Legacy,
 }
 
@@ -234,6 +236,8 @@ pub enum DominanceReplayError {
     LaneOutOfRange { index: usize, coordinate: usize },
     #[error("dominance witness layer boundaries are not increasing at layer {layer}")]
     LayerBoundsNotMonotone { layer: usize },
+    #[error("dominance witness {index} names a dominator that its own layer deletes")]
+    DominatorDeleted { index: usize },
 }
 
 /// Re-evaluates every recorded comparison from the records alone.
@@ -241,6 +245,9 @@ pub enum DominanceReplayError {
 /// Returns the number of deletions verified. The checker never consults the
 /// problem, the compiled options, or the dynamic program, and it unpacks lanes
 /// with shifts and masks rather than with the solver's packed arithmetic.
+///
+/// A dominator that the same layer deletes is refused, because two equal states
+/// could then delete each other. Records before the first start are a layer.
 pub fn replay_dominance_witnesses(
     layout: &DominanceLayout,
     witnesses: &[DominanceWitness],
@@ -283,6 +290,19 @@ pub fn replay_dominance_witnesses(
             }
         }
     }
+    let mut start = 0;
+    let ends = layer_starts.iter().map(|&end| end as usize);
+    for end in ends.chain([witnesses.len()]) {
+        let layer = &witnesses[start..end];
+        let mut deleted: Vec<u32> = layer.iter().map(|witness| witness.pruned).collect();
+        deleted.sort_unstable();
+        let kept = |witness: &DominanceWitness| deleted.binary_search(&witness.dominator).is_err();
+        if let Some(index) = layer.iter().position(|witness| !kept(witness)) {
+            let index = start + index;
+            return Err(DominanceReplayError::DominatorDeleted { index });
+        }
+        start = end;
+    }
     Ok(witnesses.len() as u64)
 }
 
@@ -307,8 +327,9 @@ pub struct DominanceCounters {
 
 /// Reusable, presized storage for the certified frontier scan.
 ///
-/// Frontier and certificate buffers are reserved by [`Self::prepare`] before
-/// solving. Resource-width and suffix buffers are sized during solve setup.
+/// Frontier and certificate buffers are reserved before each pass, by
+/// [`Self::prepare`] for a whole solve or, inside the crate, for one layer at
+/// a time. Resource-width and suffix buffers are sized during solve setup.
 /// A dominance pass only writes prepared storage; it never grows it.
 #[derive(Debug, Default)]
 pub struct DominanceStorage {
@@ -337,16 +358,51 @@ pub struct DominanceStorage {
     counters: DominanceCounters,
     /// Exact remaining load totals, updated once per demand layer.
     suffix_totals: Vec<u64>,
+    /// Most states of one layer, passes of one solve, and witnesses of one
+    /// solve; see [`Self::limit`].
+    state_limit: usize,
+    layer_limit: usize,
+    witness_limit: usize,
+}
+
+/// Entries that [`grow_within`] first makes room for, so that a small search
+/// reserves once: under 100 KiB in all the buffers of a sparse solve.
+const FIRST_CAPACITY: usize = 1 << 10;
+
+/// Makes room for `needed` entries in all in `buffer`, which is no more than
+/// `limit`. The capacity at least doubles, from [`FIRST_CAPACITY`] up to
+/// `limit`, so that a buffer growing layer by layer is reallocated only a few
+/// times. Returns false when the room cannot be reserved.
+pub(crate) fn grow_within<T>(buffer: &mut Vec<T>, needed: usize, limit: usize) -> bool {
+    if needed <= buffer.capacity() {
+        return true;
+    }
+    #[cfg(test)]
+    if tests::refuses_growth() {
+        return false;
+    }
+    let doubled = buffer.capacity().saturating_mul(2).max(FIRST_CAPACITY);
+    reserve_within(buffer, needed, doubled.min(limit).max(needed))
+}
+
+/// Makes room for `wanted` entries in all in `buffer`, or for the `needed` ones when
+/// that is refused.
+pub(crate) fn reserve_within<T>(buffer: &mut Vec<T>, needed: usize, wanted: usize) -> bool {
+    let length = buffer.len();
+    buffer.try_reserve_exact(wanted - length).is_ok()
+        || buffer.try_reserve_exact(needed - length).is_ok()
 }
 
 impl DominanceStorage {
     /// Resets the storage for a new solve over these capacities.
     ///
-    /// Allocation happens here and in [`Self::prepare`], never inside a dominance
-    /// pass. Exact remaining load totals produce a capped `suffix_maximum`
+    /// Allocation happens here and in the reservations before a pass, never
+    /// inside one. The storage accepts no states until [`Self::prepare`] is
+    /// called again. Exact remaining load totals produce a capped `suffix_maximum`
     /// comparison bound, updated layer by layer by [`Self::advance_layer`].
     pub fn begin_solve(&mut self, capacities: &[u32], mode: DominanceMode) {
         self.mode = mode;
+        self.state_limit = 0;
         self.layout = mode
             .certified()
             .then(|| DominanceLayout::new(capacities))
@@ -361,49 +417,79 @@ impl DominanceStorage {
         self.counters = DominanceCounters::default();
     }
 
-    /// Prepares bounded scratch, output and certificate capacity before solving.
-    ///
-    /// `states` bounds one frontier and `layers` bounds the number of passes.
-    /// Witness storage is capped at [`DOMINANCE_WITNESS_CAPACITY`]. A pass
-    /// declines insufficient scratch without changing its output mask; a full
-    /// witness pool keeps states rather than deleting without a certificate.
-    /// Returns false for an unavailable layout, unrepresentable bounds, or
-    /// failed reservation.
-    pub fn prepare(&mut self, states: usize, layers: usize, keep: &mut Vec<u8>) -> bool {
+    /// Limits every layer of a solve to `states` states, the solve to `layers`
+    /// passes, and its witnesses to [`DOMINANCE_WITNESS_CAPACITY`] or to what
+    /// the two allow. The limits, not the capacity that the buffers happen to
+    /// have, decide what the scan accepts, so a reused storage and a new one
+    /// give the same result. Returns false, and allows no states, for an
+    /// unavailable layout or unrepresentable limits.
+    pub(crate) fn limit(&mut self, states: usize, layers: usize) -> bool {
+        self.state_limit = 0;
         if self.layout.is_none() || u32::try_from(states).is_err() || u32::try_from(layers).is_err()
         {
             return false;
         }
-        for buffer in [&mut self.packed, &mut self.mass, &mut self.kept_packed] {
-            if buffer
-                .try_reserve_exact(states.saturating_sub(buffer.len()))
-                .is_err()
-            {
-                return false;
-            }
-        }
-        for (buffer, bound) in [
-            (&mut self.order, states),
-            (&mut self.kept, states),
-            (&mut self.kept_repairs, states),
-            (&mut self.layer_starts, layers),
-        ] {
-            if buffer
-                .try_reserve_exact(bound.saturating_sub(buffer.len()))
-                .is_err()
-            {
-                return false;
-            }
-        }
-        let witness_bound = states
+        self.state_limit = states;
+        self.layer_limit = layers;
+        self.witness_limit = states
             .saturating_mul(layers)
             .min(DOMINANCE_WITNESS_CAPACITY);
-        self.witnesses
-            .try_reserve_exact(witness_bound.saturating_sub(self.witnesses.len()))
-            .is_ok()
-            && keep
-                .try_reserve_exact(states.saturating_sub(keep.len()))
-                .is_ok()
+        #[cfg(test)]
+        {
+            self.witness_limit = self.witness_limit.min(tests::record_limit());
+        }
+        true
+    }
+
+    /// Reserves the scratch of one pass over `states` states, no more than the limit,
+    /// before the pass, which declines the layer without it. `held` counts the buffers.
+    pub(crate) fn reserve_layer(
+        &mut self,
+        held: &mut Held,
+        states: usize,
+    ) -> Result<(), SchedulerError> {
+        let limit = self.state_limit;
+        for buffer in [&mut self.packed, &mut self.mass, &mut self.kept_packed] {
+            held.grow(buffer, states, limit)?;
+        }
+        for buffer in [&mut self.order, &mut self.kept, &mut self.kept_repairs] {
+            held.grow(buffer, states, limit)?;
+        }
+        held.grow(&mut self.layer_starts, 1, self.layer_limit)
+    }
+
+    /// Reserves a witness for each of `states` states, up to the limit. Without this room
+    /// a pass keeps the states that it cannot delete with a record.
+    pub(crate) fn reserve_witnesses(
+        &mut self,
+        held: &mut Held,
+        states: usize,
+    ) -> Result<(), SchedulerError> {
+        let left = self.witness_limit.saturating_sub(self.witnesses.len());
+        held.grow(&mut self.witnesses, states.min(left), self.witness_limit)
+    }
+
+    /// Prepares bounded scratch, output and certificate capacity before solving.
+    ///
+    /// `states` bounds one frontier and `layers` bounds the number of passes.
+    /// Witness storage is capped at [`DOMINANCE_WITNESS_CAPACITY`]. A pass
+    /// declines a frontier beyond the bounds or insufficient scratch without
+    /// changing its output mask; a full witness pool keeps states rather than
+    /// deleting without a certificate. Returns false for an unavailable
+    /// layout, unrepresentable bounds, or failed reservation.
+    pub fn prepare(&mut self, states: usize, layers: usize, keep: &mut Vec<u8>) -> bool {
+        self.clear_scratch();
+        self.limit(states, layers)
+            && self.reserve_layer(&mut Held::default(), states).is_ok()
+            && grow_within(keep, states, states)
+            && grow_within(&mut self.layer_starts, layers, layers)
+            && grow_within(&mut self.witnesses, self.witness_limit, self.witness_limit)
+    }
+
+    /// The most states that a layer may have.
+    #[inline]
+    pub(crate) fn state_limit(&self) -> usize {
+        self.state_limit
     }
 
     /// Whether the certified path is available for this solve.
@@ -501,6 +587,28 @@ impl DominanceStorage {
     #[inline]
     pub fn layer_starts(&self) -> &[u32] {
         &self.layer_starts
+    }
+
+    /// Adds the buffers of a pass and the witnesses to `held`.
+    pub(crate) fn count_in(&mut self, held: Held) -> Held {
+        held.with(&mut self.packed)
+            .with(&mut self.mass)
+            .with(&mut self.kept_packed)
+            .with(&mut self.order)
+            .with(&mut self.kept)
+            .with(&mut self.kept_repairs)
+            .with(&mut self.witnesses)
+            .with(&mut self.layer_starts)
+    }
+
+    /// Empties the scratch of a pass.
+    pub(crate) fn clear_scratch(&mut self) {
+        self.packed.clear();
+        self.mass.clear();
+        self.kept_packed.clear();
+        self.order.clear();
+        self.kept.clear();
+        self.kept_repairs.clear();
     }
 
     /// Releases excess retained capacity after a workload-size change.
@@ -603,12 +711,15 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
         layer_starts,
         counters,
         suffix_totals: _,
+        state_limit,
+        layer_limit,
+        witness_limit,
     } = storage;
     let Some(layout) = layout.as_ref() else {
         return Ok(false);
     };
     let count = states.len();
-    if u32::try_from(count).is_err()
+    if count > *state_limit
         || [
             packed.capacity(),
             mass.capacity(),
@@ -620,7 +731,7 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
         ]
         .into_iter()
         .any(|capacity| capacity < count)
-        || layer_starts.len() == layer_starts.capacity()
+        || layer_starts.len() >= layer_starts.capacity().min(*layer_limit)
     {
         return Ok(false);
     }
@@ -678,9 +789,13 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
         )
     });
 
-    let witness_limit = witnesses.capacity().min(DOMINANCE_WITNESS_CAPACITY);
+    // The capacity is below the limit only when memory was refused. The list
+    // is longer than the limit when `prepare` lowered it between passes.
+    let witness_limit = witnesses.capacity().min(*witness_limit);
+    #[cfg(not(test))]
+    let budget = DOMINANCE_COMPARISON_BUDGET;
     #[cfg(test)]
-    let witness_limit = witness_limit.min(tests::record_limit());
+    let budget = tests::comparison_budget();
     // Comparisons are charged in blocks: the counter is compared with the
     // next block's end, and only a passed end calls `charge`.
     let mut charged = counters.comparisons;
@@ -689,7 +804,7 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
         let index = visited as usize;
         let candidate = packed[index];
         let repairs = states[index].repairs;
-        let limit = kept.len().min(DOMINANCE_COMPARISON_BUDGET);
+        let limit = kept.len().min(budget);
         let mut dominator = usize::MAX;
         let mut comparisons = 0usize;
         {
@@ -715,8 +830,8 @@ fn certified_pareto_keep_impl<const CLAMP: bool, E>(
 
         // Keeping a state is always sound, so both exhaustion paths fall back to
         // it: an unpruned frontier can only add work, never change the optimum.
-        let exhausted_budget = dominator == usize::MAX && kept.len() > DOMINANCE_COMPARISON_BUDGET;
-        let exhausted_witnesses = dominator != usize::MAX && witnesses.len() == witness_limit;
+        let exhausted_budget = dominator == usize::MAX && kept.len() > budget;
+        let exhausted_witnesses = dominator != usize::MAX && witnesses.len() >= witness_limit;
         if dominator == usize::MAX || exhausted_witnesses {
             counters.budget_exhausted += u64::from(exhausted_budget);
             counters.witness_capacity_exhausted += u64::from(exhausted_witnesses);

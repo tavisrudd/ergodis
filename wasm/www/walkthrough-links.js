@@ -3,7 +3,7 @@
 let walkthrough;
 async function walkthroughRoute() {
   if (!walkthrough) walkthrough = fetch('/api/nav').then(response => response.ok ? response.json() : null).then(nav => {
-    const page = nav?.sections?.flatMap(section => section.pages || []).find(page => page.route === '/how-it-solves');
+    const page = nav?.sections?.flatMap(section => section.pages || []).find(page => page.route === '/demos/how-it-works');
     return page && /^\/(?!\/)[^?#]*$/.test(page.route) ? page.route : null;
   }).catch(() => null);
   return walkthrough;

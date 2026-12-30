@@ -16,16 +16,20 @@ pub enum Resource {
     /// Wall time; the limit is in milliseconds.
     WallTime,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Shape {
+    #[error("the clauses do not have the encoding this method needs")]
     Encoding,
+    #[error("some clauses are not covered")]
     Coverage,
+    #[error("a clause or word is too wide")]
     Width,
+    #[error("no witness was found")]
     NoWitness,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
-    #[error("not applicable: {0:?}")]
+    #[error("not applicable: {0}")]
     NotApplicable(Shape),
     #[error("{resource:?} capacity {limit}")]
     Capacity { resource: Resource, limit: u64 },
@@ -33,17 +37,6 @@ pub enum Refusal {
 impl Refusal {
     pub const fn capacity(resource: Resource, limit: u64) -> Self {
         Self::Capacity { resource, limit }
-    }
-    /// A clause wider than a fixed-width reader admits: a source shape rather than a workspace
-    /// capacity.
-    pub const fn is_clause_width(self) -> bool {
-        matches!(
-            self,
-            Self::Capacity {
-                resource: Resource::ClauseWidth,
-                ..
-            }
-        )
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

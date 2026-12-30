@@ -1,10 +1,12 @@
 import { LADDER, LAYERS, PACKAGES, chain, density, dependents, layerOf, packageId, packageName, reach, readCertificate, waves } from './blast-model.js';
 import { DatalogClient, sourceForm } from './datalog-client.js';
 import { renderEngines } from './engines.js';
+import { highlightAll } from './highlight.js';
 import { ladder } from './ladder.js';
 import { DEFAULT_SERVICES, DEFAULT_TEAMS, MAXIMA, RolloutClient, SEARCH_TASKS, SERVICE_STEPS, STATE_CAPACITY, TEAM_STEPS, budgets, direct, forward, lowerBound, longestChain, readySchedule, replay, rollouts, surfaceInput, teams } from './rollout-model.js';
 
 const $ = id => document.getElementById(id);
+highlightAll();
 const ms = value => value < 10 ? `${value.toFixed(1)} ms` : `${Math.round(value).toLocaleString('en-US')} ms`;
 const count = n => n.toLocaleString('en-US');
 const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
@@ -338,7 +340,6 @@ $('check').addEventListener('click', () => serial(check).catch(error => { $('ver
 const runLadder = ladder({
   module: './blast-model.js', generate: 'ecosystem', source: 'ladderSource', sizes: LADDER, unit: 'packages',
   measure: result => ({ x: result.certificate.fact_count, derived: result.certificate.tuples.length }),
-  note: rows => `The largest registry's prepared source is ${size(rows.at(-1).sourceBytes)}, close to the 8 MiB the module admits.`,
 });
 
 try {

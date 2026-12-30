@@ -6,19 +6,19 @@ resolver = "2"
 
 # The published crates share this version and require each other exactly.
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 repository = "https://github.com/tavisrudd/ergodis"
 
 [workspace.dependencies]
-ergodis-certificate-codec = { path = "crates/certificate-codec", version = "=0.3.1" }
-ergodis-contract = { path = "crates/contract", version = "=0.3.1" }
-ergodis-modular = { path = "crates/modular", version = "=0.3.1" }
-ergodis-report = { path = "crates/report", version = "=0.3.1" }
-ergodis-residual-hitting = { path = "crates/residual-hitting", version = "=0.3.1" }
-ergodis-rules = { path = "crates/rules", version = "=0.3.1" }
-ergodis-sat = { path = "crates/sat", version = "=0.3.1" }
-ergodis-ufidl = { path = "crates/ufidl", version = "=0.3.1" }
-ergodis-verify = { path = "crates/verify", version = "=0.3.1" }
+ergodis-certificate-codec = { path = "crates/certificate-codec", version = "=0.4.0" }
+ergodis-contract = { path = "crates/contract", version = "=0.4.0" }
+ergodis-modular = { path = "crates/modular", version = "=0.4.0" }
+ergodis-report = { path = "crates/report", version = "=0.4.0" }
+ergodis-residual-hitting = { path = "crates/residual-hitting", version = "=0.4.0" }
+ergodis-rules = { path = "crates/rules", version = "=0.4.0" }
+ergodis-sat = { path = "crates/sat", version = "=0.4.0" }
+ergodis-ufidl = { path = "crates/ufidl", version = "=0.4.0" }
+ergodis-verify = { path = "crates/verify", version = "=0.4.0" }
 
 [package]
 autotests = false
@@ -39,7 +39,7 @@ include = ["/src/**", "/examples/driver_support/rng.rs", "/examples/driver_suppo
 
 [features]
 default = ["cli"]
-cli = ["dep:clap", "dep:ergodis-ufidl", "rules"]
+cli = ["dep:clap", "dep:libc", "dep:ergodis-ufidl", "rules"]
 rules = ["dep:ergodis-rules"]
 parallel = ["dep:libc", "dep:rayon"]
 large-css = []
@@ -72,6 +72,7 @@ thiserror = "2"
 num-integer = "0.1"
 
 [dev-dependencies]
+ergodis-sat-test-support = { path = "crates/sat-test-support" }
 ergodis-test-alloc = { path = "crates/test-alloc" }
 ergodis-datalog-module = { path = "crates/datalog-module" }
 criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
@@ -92,7 +93,11 @@ name = "ergodis-rpc"
 path = "src/bin/ergodis_rpc.rs"
 test = false
 
-# The parity example's option parsing has unit tests that `cargo test --tests` runs.
+# These examples have unit tests that `cargo test --tests` runs.
+[[example]]
+name = "vlsat_clique_certificate"
+test = true
+
 [[example]]
 name = "xor_certificate"
 test = true

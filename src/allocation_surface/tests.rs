@@ -127,3 +127,61 @@ fn generated_oracle_and_parallel_witnesses() {
         }
     });
 }
+
+#[test]
+fn a_table_that_the_system_refuses_is_an_error() {
+    use crate::scheduler_dominance::tests::with_refusals;
+    let source = || AllocationSource::new(&vec![vec![vec![2, 0], vec![0, 1]]; 5], 2).unwrap();
+    // The two layers and the choices of each surface.
+    for table in 0..3 {
+        let (refused, count) = with_refusals(1 << table, || source().surface(&[6, 6]).err());
+        assert_eq!((refused, count), (Some(SurfaceError::MemoryRefused), 1));
+        let (refused, count) = with_refusals(1 << table, || source().count_surface(&[6, 6]).err());
+        assert_eq!((refused, count), (Some(SurfaceError::MemoryRefused), 1));
+    }
+    let (built, count) = with_refusals(1 << 3, || source().surface(&[6, 6]).is_ok());
+    assert_eq!((built, count), (true, 0));
+}
+
+#[test]
+fn zeros_are_zero_and_a_size_past_the_address_space_is_refused() {
+    assert_eq!(zeros::<u8>(0), Ok([].into()));
+    assert_eq!(zeros::<u16>(3), Ok([0; 3].into()));
+    // Large enough to come from new pages, and then from memory used before.
+    for _ in 0..2 {
+        let mut table = zeros::<i64>(1 << 16).unwrap();
+        assert!(table.iter().all(|&x| x == 0));
+        table.fill(-1);
+        let mut small = zeros::<i64>(8).unwrap();
+        assert_eq!(small[..], [0; 8]);
+        small.fill(-1);
+    }
+    for cells in [usize::MAX, 1 << 59] {
+        assert_eq!(zeros::<i64>(cells), Err(SurfaceError::MemoryRefused));
+    }
+}
+#[test]
+fn as_many_families_as_the_counts_hold() {
+    // Every load is 0 but the last family's, which is 1, so at capacity 1 the
+    // count is the largest that fits `u16`.
+    let most = 65_535;
+    let mut families = vec![vec![vec![0]]; most];
+    families[most - 1] = vec![vec![1]];
+    let mut surface = AllocationSource::new(&families, 1)
+        .unwrap()
+        .surface(&[1])
+        .unwrap();
+    surface.build();
+    let mut choices = vec![0; most];
+    assert_eq!(surface.query(&[1], &mut choices), Ok(65_535));
+    assert!(choices.iter().all(|&choice| choice == 0));
+    assert_eq!(surface.query(&[0], &mut choices), Ok(65_534));
+    assert_eq!(choices[most - 1], u32::MAX);
+    families.push(vec![vec![0]]);
+    let refused = AllocationSource::new(&families, 1).err();
+    assert_eq!(refused, Some(SurfaceError::Source));
+    let offsets: Vec<u32> = (0..=65_536).collect();
+    let refused = AllocationSource::from_flat(&offsets, &vec![0; 65_536], 1).err();
+    assert_eq!(refused, Some(SurfaceError::Source));
+    assert!(AllocationSource::from_flat(&offsets[..=most], &vec![0; most], 1).is_ok());
+}

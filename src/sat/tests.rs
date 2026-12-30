@@ -1,5 +1,4 @@
 use super::*;
-use ergodis_sat::cnf::scan_dimacs_clauses;
 use std::fs::File;
 use std::io::Write;
 
@@ -16,14 +15,6 @@ pub(crate) fn assert_refused<T>(
         Some(format!("{expected:?}"))
     );
 }
-fn scan_dimacs(
-    path: &std::path::Path,
-    visit: impl FnMut(&mut [i32]) -> Result<(), StructuredSatError>,
-) -> Result<(u32, u32), StructuredSatError> {
-    let bytes = std::fs::read(path).unwrap();
-    scan_dimacs_clauses(bytes.as_slice(), visit)
-}
-use ergodis_sat::cnf::scan_dimacs_clauses as scan_dimacs_reader;
 
 fn certify_coloring_clique_unsat(
     path: &std::path::Path,
@@ -40,38 +31,6 @@ fn minimum_signed_literal_is_refused_without_panicking() {
     let result = std::panic::catch_unwind(|| certify_coloring_clique_unsat(&path));
     assert!(result.is_ok(), "invalid literal must return an error");
     assert!(matches!(result.unwrap(), Err(StructuredSatError::Format)));
-}
-
-#[test]
-fn literal_magnitude_is_checked_before_consuming_a_clause() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("literal.cnf");
-    for literal in [i32::MIN, -2, 2, i32::MAX] {
-        std::fs::write(&path, format!("p cnf 1 1\n{literal} 0\n")).unwrap();
-        let mut consumed = false;
-        let result = scan_dimacs(&path, |_| {
-            consumed = true;
-            Ok(())
-        });
-        assert!(
-            matches!(result, Err(StructuredSatError::Format)),
-            "{literal}"
-        );
-        assert!(!consumed);
-    }
-    for literal in [-1, 1] {
-        std::fs::write(&path, format!("p cnf 1 1\n{literal} 0\n")).unwrap();
-        let mut observed = Vec::new();
-        assert_eq!(
-            scan_dimacs(&path, |clause| {
-                observed.extend_from_slice(clause);
-                Ok(())
-            })
-            .unwrap(),
-            (1, 1)
-        );
-        assert_eq!(observed, [literal]);
-    }
 }
 
 /// Writable scratch directory for CNF fixtures: `$XDG_CACHE_HOME`, else
@@ -196,16 +155,6 @@ fn certifies_clique_without_multipartite_graph() {
 
 #[test]
 fn coloring_rejects_empty_clause_without_indexing_it() {
-    let mut empty_seen = false;
-    assert_eq!(
-        scan_dimacs_reader::<StructuredSatError>(&b"p cnf 1 1\n0\n"[..], |clause| {
-            empty_seen = clause.is_empty();
-            Ok(())
-        })
-        .unwrap(),
-        (1, 1),
-    );
-    assert!(empty_seen);
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("empty-clause.cnf");
     std::fs::write(&path, b"p cnf 1 2\n1 0\n0\n").unwrap();
@@ -231,19 +180,22 @@ fn shared_refusals_keep_their_resource_and_limit_at_the_sat_boundary() {
         StructuredSatError::from(refusal).to_string(),
         "the structured recognizer exceeded its workspace capacity"
     );
-    for refusal in [
-        Refusal::capacity(Resource::ClauseWidth, 1024),
-        Refusal::NotApplicable(Shape::Width),
+    for (refusal, text) in [
+        (
+            Refusal::capacity(Resource::ClauseWidth, 63),
+            "the structured recognizer exceeded its workspace capacity",
+        ),
+        (
+            Refusal::NotApplicable(Shape::Width),
+            "the structured recognizer exceeded a fixed-width limit",
+        ),
     ] {
         let error = ergodis_sat::outcome::ParseError::Refused {
             refusal,
             dimensions: None,
         };
         let error = StructuredSatError::from(error);
-        assert_eq!(
-            error.to_string(),
-            "the structured recognizer exceeded a fixed-width limit"
-        );
+        assert_eq!(error.to_string(), text);
         assert!(matches!(error, StructuredSatError::Refused(actual) if actual == refusal));
     }
     assert_refused(

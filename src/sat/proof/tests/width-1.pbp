@@ -1,0 +1,18 @@
+pseudo-Boolean proof version 3.0
+f 2 ;
+pbc 1 x1 >= 0 : subproof
+rup >= 1 : 1 3 ;
+qed pbc : 4 ;
+pbc 1 ~x1 >= 1 : subproof
+rup >= 1 : 1 6 ;
+qed pbc : 7 ;
+pbc 1 x1 >= 1 : subproof
+rup >= 1 : 2 9 ;
+qed pbc : 10 ;
+pbc 1 ~x1 >= 0 : subproof
+rup >= 1 : 2 12 ;
+qed pbc : 13 ;
+pol 5 11 + 2 d 8 14 + 2 d + ;
+output NONE ;
+conclusion UNSAT : 15 ;
+end pseudo-Boolean proof ;

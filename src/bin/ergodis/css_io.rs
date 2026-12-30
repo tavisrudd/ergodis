@@ -39,12 +39,14 @@ pub(super) fn blake3_file(path: &Path) -> Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-pub(super) fn write_create_new(path: &Path, value: &impl Serialize) -> Result<()> {
+/// Write one record and a newline to a new file; `step` says in an error what
+/// failed, before the path.
+pub(super) fn write_create_new(path: &Path, step: &str, value: &impl Serialize) -> Result<()> {
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
-        .with_context(|| format!("creating {}", path.display()))?;
+        .with_context(|| format!("{step} {}", path.display()))?;
     let mut writer = BufWriter::new(file);
     serde_json::to_writer(&mut writer, value)?;
     writer.write_all(b"\n")?;

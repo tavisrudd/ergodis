@@ -18,17 +18,21 @@
 //! ceiling.
 
 use super::lattice::{Lattice, MAX_UNKNOWNS};
+use super::wide::{bounded_split, WideUnits};
 use super::{AtomTable, Lit};
-use crate::contract::{
-    canonicalize_linear, gcd_tighten_linear, negate_atom, validate_atom, Atom, FarkasTerm,
-};
+use crate::contract::{canonicalize_linear, gcd_tighten_linear, Atom, FarkasTerm};
 use crate::potentials::{Potentials, Solved};
 use crate::rat::ExactRat;
 use crate::simplex::MAX_RAT_BITS;
+use repair::{RepairLists, Repaired};
+use room::{Room, Sizes};
 use rows::Rows;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod apart;
+mod repair;
+mod room;
 mod rows;
 
 const NONE: u32 = u32::MAX;
@@ -50,6 +54,15 @@ const DEADLINE_ATOMS: usize = 256;
 /// thousands of times as long as a 64-bit one, so counting rows does not bound
 /// the time.
 const DEADLINE_BIG_VALUES: usize = 64;
+/// Values moved with nonbasic columns between reads of the deadline.
+const DEADLINE_MOVES: usize = 1 << 14;
+/// Broken bounds that [`Tableau::round_values`] repairs between reads of the
+/// deadline.
+const DEADLINE_BROKEN: usize = 64;
+
+/// Work on values beyond 64 bits, in 64-bit words, that a search with
+/// [`Tableau::limit_big_work`] may do: some tens of milliseconds.
+const BIG_WORK: u64 = 1 << 15;
 
 /// Whether `deadline` has passed; without one the clock is never read, as
 /// WebAssembly needs.
@@ -57,15 +70,6 @@ const DEADLINE_BIG_VALUES: usize = 64;
 fn past(deadline: Option<std::time::Instant>) -> bool {
     deadline.is_some_and(|deadline| std::time::Instant::now() >= deadline)
 }
-/// Rows that search-time atoms and congruence equalities may add, per
-/// input term and at least.
-const EXTRA_ROWS_PER_TERM: usize = 8;
-const MIN_EXTRA_ROWS: usize = 4096;
-/// Row entries reserved per entry of the input rows, and at least: fill-in
-/// grows rows from their two input entries. The pool is never larger than
-/// the worst case, every nonbasic column in every row.
-const SLOTS_PER_INPUT_ENTRY: usize = 16;
-const MIN_SLOTS: usize = 1 << 20;
 /// Form terms reserved per row a search may add.
 const FORM_TERMS_PER_EXTRA_ROW: usize = 4;
 /// Atoms that integer splits and case splits may add before the literal
@@ -87,6 +91,10 @@ const SORT_ONCE_FORMS: usize = 4096;
 /// spread, pivoting through a path of differences fills at most about half
 /// this squared row entries, well within the tableau's room.
 const SEED_DEEP_SPAN: i64 = 1024;
+/// Most rows out of bounds that a grown tableau repairs one by one before it
+/// solves the whole graph: a chain asserted at once settles in one pass there,
+/// where each repair would lower its whole tail.
+const REPAIR_MOST: usize = 64;
 /// Goldberg-Radzik passes a seed may take before the simplex decides alone.
 const SEED_MAX_PASSES: u32 = 32;
 /// Pivots a cube test may make, per row the tableau can hold.
@@ -164,6 +172,8 @@ pub(super) enum Conflict {
     /// The asserted bounds of a cycle of differences, held by the potential
     /// seed, add up to `0 <= c` with `c < 0`.
     Cycle,
+    /// The same, held by [`Tableau::repair`].
+    RepairCycle,
 }
 
 /// How [`Tableau::round_values`] repairs a broken bound.
@@ -192,34 +202,79 @@ fn form_value(form: impl Iterator<Item = (u32, i128)>, vals: &[ExactRat]) -> Opt
     Some(value)
 }
 
+/// The form of column `c`, given the form of a term's column as `single`.
+#[inline(always)]
+fn column_form<'a>(
+    c: u32,
+    single: &'a [(u32, i64)],
+    n_terms: u32,
+    form_terms: &'a [(u32, i64)],
+    form_start: &[u32],
+) -> &'a [(u32, i64)] {
+    if c < n_terms {
+        return single;
+    }
+    let s = (c - n_terms) as usize;
+    &form_terms[form_start[s] as usize..form_start[s + 1] as usize]
+}
+
+/// Passes over the equations in [`known_terms`]. Definitions come in order,
+/// so one finds a constant and its powers; a later pass finds what an
+/// earlier equation says of them.
+const KNOWN_PASSES: usize = 4;
+
+/// The terms that the equations of the columns `fixed`, whose bounds meet, fix
+/// at an integer: all but one term of an equation is known, and that one has
+/// coefficient 1 or -1. The passes are bounded, so some may be missed. Sets
+/// `known`, which has room for a flag per term.
+#[cold]
+fn known_terms(
+    known: &mut Vec<bool>,
+    fixed: &[u32],
+    n_terms: u32,
+    form_terms: &[(u32, i64)],
+    form_start: &[u32],
+) {
+    known.clear();
+    known.resize(n_terms as usize, false);
+    for _ in 0..KNOWN_PASSES {
+        let mut found = false;
+        for &c in fixed {
+            let single = [(c, 1)];
+            let form = column_form(c, &single, n_terms, form_terms, form_start);
+            let mut open = form.iter().filter(|&&(x, _)| !known[x as usize]);
+            if let (Some(&(x, 1 | -1)), None) = (open.next(), open.next()) {
+                known[x as usize] = true;
+                found = true;
+            }
+        }
+        if !found {
+            break;
+        }
+    }
+}
+
 /// The split on `form` at its fractional `value`, when both of its atoms
-/// are valid over `n_terms` terms.
+/// are valid over `n_terms` terms. A floor beyond the bound of an atom needs
+/// `units`.
 fn split_of(
     form: impl Iterator<Item = (u32, i128)>,
     value: ExactRat,
     n_terms: u32,
+    units: Option<WideUnits<'_>>,
 ) -> Option<Split> {
-    let floor = value.floor_i64()?;
-    let terms: Vec<(u32, i64)> = form.map(|(x, c)| (x, c as i64)).collect();
-    let le = Atom::LinearLe {
-        terms: canonicalize_linear(&terms)?,
-        bound: floor,
-    };
-    if validate_atom(&le, n_terms).is_err() || validate_atom(&negate_atom(&le), n_terms).is_err() {
-        return None;
-    }
-    match le {
-        Atom::LinearLe { terms, bound } => Some((terms, bound)),
-        _ => None,
-    }
+    let small = form.map(|(x, c)| Some((x, i64::try_from(c).ok()?)));
+    let terms = small.collect::<Option<_>>()?;
+    bounded_split(terms, &value.floor(), units, n_terms)
 }
 
 /// Why sync or check stopped.
 #[derive(Debug)]
 pub(super) enum Stop {
     Conflict(Conflict),
-    /// A reserved capacity, the pivot budget or the rational bit width
-    /// was exhausted.
+    /// A reserved capacity, the pivot budget, the deadline or the rational bit
+    /// width was exhausted. [`Tableau::can_grow`] says whether the rows ran out
+    /// of room, which [`Tableau::grow`] can make.
     Exhausted,
     /// An internal invariant failed; the answer cannot be trusted.
     Internal(&'static str),
@@ -257,6 +312,9 @@ pub(super) struct Tableau {
     /// Difference-graph potentials that may seed a check, for an input
     /// that can be seeded; others allocate nothing for them.
     potentials: Option<Potentials>,
+    /// Lists of [`Tableau::repair`], for an input that can be seeded once the
+    /// tableau has grown.
+    repair: RepairLists,
     /// Nodes and edges the potentials need, reserved at the first seed and
     /// counted in [`Tableau::reserved_bytes`] from the start; zero for an
     /// input that cannot be seeded.
@@ -281,6 +339,11 @@ pub(super) struct Tableau {
     /// `lattice` then still holds the unknowns it reached, so the memo
     /// covers only terms of that system.
     lattice_failed: bool,
+    /// Whether the equations fix each term, and the terms of one equation
+    /// that they do not, on the wide route only: [`Tableau::prepare_wide`]
+    /// reserves both.
+    known: Vec<bool>,
+    unknown: Vec<(u32, i64)>,
     /// Fractional parts of the term values and the moves of the parameters
     /// of the system, for [`Tableau::round_values`].
     fracs: Vec<ExactRat>,
@@ -301,6 +364,18 @@ pub(super) struct Tableau {
     deadline: Option<std::time::Instant>,
     /// Values computed since it last read the clock.
     big_values: usize,
+    /// Values [`Tableau::update`] moved since it last read the clock.
+    moved: usize,
+    /// Work on values beyond 64 bits left before the search stops, in
+    /// 64-bit words: see [`Tableau::limit_big_work`].
+    big_room: u64,
+    /// Whether a new form found no room for its row or its terms.
+    no_room: bool,
+    /// The pivoting work of the tableaus before this one.
+    work_before: u64,
+    /// How often the room for rows has doubled. Once it has, pivots enter
+    /// the columns that fill in least.
+    doublings: u32,
 }
 
 /// The normalized form of `atom` and the bounds its positive and negative
@@ -363,41 +438,80 @@ fn too_wide(v: &ExactRat) -> bool {
     v.max_bits() > MAX_RAT_BITS
 }
 
+/// Why a tableau was not built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Unbuilt {
+    /// As [`Stop::Exhausted`].
+    Exhausted,
+    /// The caller or the system refused the bytes to reserve.
+    Memory,
+}
+
+/// Registering the atoms of a new tableau meets no conflict, so it stops only
+/// where something ran out.
+impl From<Stop> for Unbuilt {
+    fn from(_: Stop) -> Self {
+        Self::Exhausted
+    }
+}
+
 impl Tableau {
     /// Build the tableau for every atom of `table`, reserving room for
     /// atoms and rows that search adds later.
     #[cfg(test)]
-    pub(super) fn new(n_terms: usize, table: &AtomTable) -> Result<Self, Stop> {
-        Self::new_until(n_terms, table, None)
+    pub(super) fn new(n_terms: usize, table: &AtomTable) -> Result<Self, Unbuilt> {
+        Self::new_until(n_terms, table, None, |_| true)
     }
 
     /// [`Tableau::new`], whose setup reads the clock every
     /// [`DEADLINE_ATOMS`] atoms and stops as exhausted once `deadline` has
-    /// passed.
+    /// passed, or when `admit` refuses the bytes to reserve, before any table
+    /// is allocated.
     pub(super) fn new_until(
         n_terms: usize,
         table: &AtomTable,
         deadline: Option<std::time::Instant>,
-    ) -> Result<Self, Stop> {
+        admit: impl FnOnce(usize) -> bool,
+    ) -> Result<Self, Unbuilt> {
+        Self::build(n_terms, table, deadline, 0, false, admit)
+    }
+
+    /// [`Tableau::new_until`], with the room for rows doubled `doublings`
+    /// times, prepared for the wide route when `wide`. When `admit` refuses the
+    /// bytes to reserve, nothing is allocated for the tables; the row entries,
+    /// which are most of them, are refused in the same way when the system does
+    /// not give the memory. Inlined, so that a search's setup compiles as it
+    /// would without the copy for growing.
+    #[inline(always)]
+    fn build(
+        n_terms: usize,
+        table: &AtomTable,
+        deadline: Option<std::time::Instant>,
+        doublings: u32,
+        wide: bool,
+        admit: impl FnOnce(usize) -> bool,
+    ) -> Result<Self, Unbuilt> {
         let mut forms = BTreeSet::new();
         for (i, atom) in table.atoms.iter().flatten().enumerate() {
             if i % DEADLINE_ATOMS == DEADLINE_ATOMS - 1 && past(deadline) {
-                return Err(Stop::Exhausted);
+                return Err(Unbuilt::Exhausted);
             }
-            let (form, _) = atom_bounds(atom).ok_or(Stop::Exhausted)?;
+            let (form, _) = atom_bounds(atom).ok_or(Unbuilt::Exhausted)?;
             if form.len() > 1 {
                 forms.insert(form);
             }
         }
-        let extra_rows = MIN_EXTRA_ROWS.max(EXTRA_ROWS_PER_TERM * n_terms);
-        let max_rows = forms.len() + extra_rows;
         let input_terms: usize = forms.iter().map(Vec::len).sum();
-        let slots = (max_rows * n_terms).min(MIN_SLOTS.max(SLOTS_PER_INPUT_ENTRY * input_terms));
+        let Room {
+            extra_rows,
+            rows: max_rows,
+            slots,
+        } = Room::new(n_terms, forms.len(), input_terms, doublings).ok_or(Unbuilt::Exhausted)?;
         let max_form_terms = input_terms + FORM_TERMS_PER_EXTRA_ROW * extra_rows;
         let max_cols = n_terms + max_rows;
         let max_lits = 2 * (table.num_vars() + EXTRA_ATOMS);
         if max_lits >= CONGRUENCE as usize {
-            return Err(Stop::Exhausted);
+            return Err(Unbuilt::Exhausted);
         }
         // Only an input with enough rows, all of them differences `x - y`,
         // can be seeded. Most such inputs never are, so the potentials are
@@ -409,6 +523,21 @@ impl Tableau {
         } else {
             (0, 0)
         };
+        let sizes = Sizes {
+            terms: n_terms,
+            cols: max_cols,
+            rows: max_rows,
+            slots,
+            lits: max_lits,
+            undo: max_lits + 2 * n_terms,
+            form_terms: max_form_terms,
+            seed: seed_room,
+            repair: differences && doublings > 0,
+            wide,
+        };
+        if !admit(sizes.bytes()) {
+            return Err(Unbuilt::Memory);
+        }
         let mut cols = Vec::with_capacity(max_cols);
         let mut vals = Vec::with_capacity(max_cols);
         let mut slot = Vec::with_capacity(max_cols);
@@ -424,13 +553,15 @@ impl Tableau {
             vals.push(ExactRat::ZERO);
             slot.push(NONE);
         }
+        let rows = Rows::with_capacity(max_rows, slots, n_terms as u32, max_cols)
+            .ok_or(Unbuilt::Memory)?;
         let mut tableau = Self {
             n_terms: n_terms as u32,
             cols,
             vals,
-            rows: Rows::with_capacity(max_rows, slots, n_terms as u32, max_cols),
+            rows,
             lit_bounds: Vec::with_capacity(max_lits),
-            undo: Vec::with_capacity(max_lits + 2 * n_terms),
+            undo: Vec::with_capacity(sizes.undo),
             queue: Vec::with_capacity(max_rows),
             queued: Vec::with_capacity(max_rows),
             slot,
@@ -442,6 +573,10 @@ impl Tableau {
             form_order: Vec::with_capacity(max_rows),
             pivot_work: 0,
             potentials: None,
+            repair: match sizes.repair {
+                true => RepairLists::with_capacity(n_terms, max_rows),
+                false => RepairLists::default(),
+            },
             seed_room,
             seed_pending: differences,
             seeded: false,
@@ -450,6 +585,8 @@ impl Tableau {
             lattice: Lattice::new(n_terms),
             lattice_ready: false,
             lattice_failed: false,
+            known: Vec::new(),
+            unknown: Vec::new(),
             fracs: Vec::with_capacity(n_terms),
             shifts: Vec::with_capacity(MAX_UNKNOWNS),
             cube_vals: Vec::new(),
@@ -458,7 +595,15 @@ impl Tableau {
             cube_unclaimed: 0,
             deadline,
             big_values: 0,
+            moved: 0,
+            big_room: u64::MAX,
+            no_room: false,
+            work_before: 0,
+            doublings,
         };
+        if wide {
+            tableau.prepare_wide();
+        }
         tableau.form_start.push(0);
         // Many input forms are found through a map while they are added and
         // ordered once at the end: inserting each into the sorted order would
@@ -471,6 +616,13 @@ impl Tableau {
             tableau.form_order.extend(index.into_values());
         }
         Ok(tableau)
+    }
+
+    /// Reserve the lists that [`Tableau::lattice_direction`] needs on the wide
+    /// route.
+    pub(super) fn prepare_wide(&mut self) {
+        self.known.reserve_exact(self.n_terms as usize);
+        self.unknown.reserve_exact(self.n_terms as usize);
     }
 
     /// Map the literals of atoms interned since the last call to bounds.
@@ -555,6 +707,7 @@ impl Tableau {
             },
         };
         if !self.rows.can_add() || self.form_terms.len() + form.len() > self.form_terms.capacity() {
+            self.no_room = true;
             return Err(Stop::Exhausted);
         }
         let col = self.cols.len() as u32;
@@ -617,23 +770,23 @@ impl Tableau {
 
     /// Bytes reserved for the tableau.
     pub(super) fn reserved_bytes(&self) -> usize {
-        self.rows.reserved_bytes()
-            + self.cols.capacity() * (size_of::<Column>() + size_of::<ExactRat>())
-            + self.slot.capacity() * size_of::<u32>()
-            + self.queue.capacity() * (size_of::<u32>() + size_of::<bool>())
-            + self.scratch_cols.capacity() * (size_of::<u32>() + size_of::<ExactRat>())
-            + self.lit_bounds.capacity() * size_of::<LitBound>()
-            + self.undo.capacity() * size_of::<Undo>()
-            + self.form_terms.capacity() * size_of::<(u32, i64)>()
-            + self.form_start.capacity() * 2 * size_of::<u32>()
-            + match self.seed_room {
-                (0, 0) => 0,
-                (nodes, edges) => Potentials::bytes_for(nodes, edges),
-            }
-            + (self.fixed.capacity() + self.built_from.capacity()) * size_of::<u32>()
-            + Lattice::reserved_bytes(self.n_terms as usize)
-            + (self.fracs.capacity() + self.shifts.capacity()) * size_of::<ExactRat>()
-            + self.cube_bytes()
+        self.sizes().bytes() + self.cube_bytes()
+    }
+
+    /// The tables as they are reserved now.
+    fn sizes(&self) -> Sizes {
+        Sizes {
+            terms: self.n_terms as usize,
+            cols: self.cols.capacity(),
+            rows: self.queue.capacity(),
+            slots: self.rows.slots(),
+            lits: self.lit_bounds.capacity(),
+            undo: self.undo.capacity(),
+            form_terms: self.form_terms.capacity(),
+            seed: self.seed_room,
+            repair: self.seed_room != (0, 0) && self.doublings > 0,
+            wide: self.known.capacity() > 0,
+        }
     }
 
     /// The pivoting work so far: row entries rewritten plus rows scanned.
@@ -868,8 +1021,10 @@ impl Tableau {
     /// and never what it answers. A seed needs at least
     /// [`SEED_MIN_VIOLATED`] rows out of bounds, until one finds potentials
     /// spread over [`SEED_DEEP_SPAN`] or more; then every check with a row
-    /// out of bounds is seeded. `true` when the values
-    /// moved; a cycle of differences whose bounds cannot all hold is a
+    /// out of bounds is seeded. In a tableau that has grown every such check
+    /// is, and few broken bounds are repaired from the values it has
+    /// ([`Tableau::repair`]) instead of solving the whole graph again. `true`
+    /// when the values moved; a cycle of differences whose bounds cannot all hold is a
     /// [`Conflict::Cycle`]. A row that is not a difference, or potentials
     /// that do not fit, end seeding for the input.
     #[cold]
@@ -885,10 +1040,23 @@ impl Tableau {
                     || (c.hi != NO_HI && v.cmp_int(c.hi) == Ordering::Greater)
             })
             .count();
-        if violated == 0 || (violated < SEED_MIN_VIOLATED && !self.seeded) {
+        let few = violated < SEED_MIN_VIOLATED && !self.seeded && self.doublings == 0;
+        if violated == 0 || few {
             return Ok(false);
         }
-        let moved = self.seed_values()?;
+        // A seed passes over every row and can make no pivot, and a search can
+        // seed at every decision, so the clock is read here on its own.
+        if past(self.deadline) {
+            return Err(Stop::Exhausted);
+        }
+        if self.doublings > 0 && violated <= REPAIR_MOST {
+            self.seed_pending = self.repaired()?;
+            return Ok(self.seed_pending);
+        }
+        let mut moved = self.seed_values()?;
+        if !moved && self.doublings > 0 {
+            moved = self.repaired()?;
+        }
         self.seed_pending = moved;
         if moved {
             let d = self.potentials.as_ref().map_or(&[][..], Potentials::dist);
@@ -897,6 +1065,19 @@ impl Tableau {
             self.seeded |= span.is_some_and(|s| s >= SEED_DEEP_SPAN);
         }
         Ok(moved)
+    }
+
+    /// Whether [`Tableau::repair`] made every bound hold; a cycle is a
+    /// [`Conflict::RepairCycle`].
+    fn repaired(&mut self) -> Result<bool, Stop> {
+        if self.seed_room == (0, 0) {
+            return Ok(false);
+        }
+        match self.repair()? {
+            Repaired::Feasible => Ok(true),
+            Repaired::Cycle => Err(Stop::Conflict(Conflict::RepairCycle)),
+            Repaired::NotApplicable => Ok(false),
+        }
     }
 
     /// The potentials of [`Tableau::seed`], written to the values; `false`
@@ -950,9 +1131,11 @@ impl Tableau {
                 return Ok(false);
             }
         }
-        match p.solve(SEED_MAX_PASSES) {
+        let deadline = self.deadline;
+        match p.solve_until(SEED_MAX_PASSES, || past(deadline)) {
             Solved::Feasible => {}
             Solved::Cycle => return Err(Stop::Conflict(Conflict::Cycle)),
+            Solved::GaveUp if past(deadline) => return Err(Stop::Exhausted),
             Solved::GaveUp => return Ok(false),
         }
         let dist = p.dist();
@@ -985,13 +1168,24 @@ impl Tableau {
         Ok(true)
     }
 
-    /// Move nonbasic column `col` to `v`, updating every basic column.
+    /// Move nonbasic column `col` to `v`, updating every basic column. Stops as
+    /// exhausted past the deadline, read every [`DEADLINE_MOVES`] values:
+    /// asserting a trail can move one term again and again, each time with
+    /// every row that holds it, before any check.
     fn update(&mut self, col: u32, v: i64) -> Result<(), Stop> {
         let target = ExactRat::from_i64(v);
         let delta = &target - &self.vals[col as usize];
         self.vals[col as usize] = target;
         // Ascending rows enqueue in the order a scan over all rows would.
-        if let Some(n) = self.rows.listed_entries(col) {
+        let listed = self.rows.listed_entries(col);
+        self.moved += 1 + listed.unwrap_or(self.rows.len());
+        if self.moved >= DEADLINE_MOVES {
+            self.moved = 0;
+            if past(self.deadline) {
+                return Err(Stop::Exhausted);
+            }
+        }
+        if let Some(n) = listed {
             for i in 0..n {
                 let (r, k) = self.rows.entry_of(col, i);
                 self.update_row(r, k, &delta)?;
@@ -1029,6 +1223,11 @@ impl Tableau {
         if bits > MAX_RAT_BITS {
             return Err(Stop::Exhausted);
         }
+        let words = count as u64 * bits.div_ceil(u64::BITS.into());
+        self.big_room = match self.big_room {
+            u64::MAX => u64::MAX,
+            room => room.checked_sub(words).ok_or(Stop::Exhausted)?,
+        };
         self.big_values += count;
         if self.big_values >= DEADLINE_BIG_VALUES {
             self.big_values = 0;
@@ -1037,6 +1236,16 @@ impl Tableau {
             }
         }
         Ok(())
+    }
+
+    /// Stop the search, as exhausted, after a fixed amount of work on values
+    /// beyond 64 bits. For an input that fixes a term at a number too wide
+    /// for the search: it has no model the search can reach, so what is left
+    /// is a refutation that does not need the number, found early or not at
+    /// all, while the pivots on a row with a digit for every 32 bits of
+    /// the number take seconds before one reaches the width.
+    pub(super) fn limit_big_work(&mut self) {
+        self.big_room = BIG_WORK;
     }
 
     /// [`Tableau::check_until`] without a deadline.
@@ -1064,10 +1273,17 @@ impl Tableau {
         }
         let before = *pivots;
         // Without a deadline the pivoting carries no clock reads at all.
-        let checked = if deadline.is_some() {
-            self.pivot_to_bounds::<false, true>(pivots, max_pivots, deadline)
+        let checked = if self.doublings > 0 {
+            // Its rows are many, and a search can make a few pivots at each of
+            // thousands of decisions, too few in any check to read the clock.
+            if past(deadline) {
+                return Err(Stop::Exhausted);
+            }
+            self.pivot_to_bounds::<false, true, true>(pivots, max_pivots, deadline)
+        } else if deadline.is_some() {
+            self.pivot_to_bounds::<false, true, false>(pivots, max_pivots, deadline)
         } else {
-            self.pivot_to_bounds::<false, false>(pivots, max_pivots, None)
+            self.pivot_to_bounds::<false, false, false>(pivots, max_pivots, None)
         };
         // A pivot made a term basic: the potentials no longer apply.
         if *pivots != before {
@@ -1080,16 +1296,30 @@ impl Tableau {
     /// the seed's call does not take registers from its loops.
     /// With `LOG`, each pivot is recorded in `cube_pivots`, whose room
     /// `max_pivots` must not exceed.
+    ///
+    /// The entering column is the first of its row that can move, or with
+    /// `FILL` the one the fewest rows hold, since those are the rows the pivot
+    /// fills in. `FILL` can cycle, as the choice of the leaving column can,
+    /// so both last a bounded number of pivots: [`BLAND_AFTER`], or with
+    /// `FILL` the number of rows when that is more. After them the leaving and
+    /// the entering column are the lowest-numbered that qualify, which is
+    /// Bland's rule: from any basis it repeats none, and there are finitely
+    /// many. So every check ends.
     #[inline(never)]
-    fn pivot_to_bounds<const LOG: bool, const TIMED: bool>(
+    fn pivot_to_bounds<const LOG: bool, const TIMED: bool, const FILL: bool>(
         &mut self,
         pivots: &mut u32,
         max_pivots: u32,
         deadline: Option<std::time::Instant>,
     ) -> Result<(), Stop> {
         let mut local = 0u32;
+        let bland_after = if FILL {
+            BLAND_AFTER.max(self.rows.len() as u32)
+        } else {
+            BLAND_AFTER
+        };
         loop {
-            let bland = local >= BLAND_AFTER;
+            let bland = local >= bland_after;
             let mut best: Option<(u32, bool, f64)> = None;
             let mut i = 0;
             while i < self.queue.len() {
@@ -1120,6 +1350,8 @@ impl Tableau {
             };
             let (row_cols, row_coeffs) = (self.rows.cols(r as usize), self.rows.coeffs(r as usize));
             let mut enter: Option<(usize, u32)> = None;
+            // With `FILL`: the rows that hold the entering column so far.
+            let mut fewest = u32::MAX;
             for (k, &x) in row_cols.iter().enumerate() {
                 let c = self.cols[x as usize];
                 let v = &self.vals[x as usize];
@@ -1128,7 +1360,14 @@ impl Tableau {
                 } else {
                     c.lo == NO_LO || v.cmp_int(c.lo) == Ordering::Greater
                 };
-                if free && enter.is_none_or(|(_, e)| x < e) {
+                if FILL {
+                    let key = if bland { 0 } else { self.rows.holders(x) };
+                    let (_, e) = enter.unwrap_or((0, u32::MAX));
+                    if free && (key, x) < (fewest, e) {
+                        enter = Some((k, x));
+                        fewest = key;
+                    }
+                } else if free && enter.is_none_or(|(_, e)| x < e) {
                     enter = Some((k, x));
                 }
             }
@@ -1452,6 +1691,9 @@ impl Tableau {
         // Undoing each pivot in reverse returns every row to its basic
         // column; a basis fixes the coefficients of its rows.
         for i in (0..made).rev() {
+            if i % DEADLINE_PIVOTS as usize == 0 && past(deadline) {
+                return Err(Stop::Exhausted);
+            }
             let (r, x) = self.cube_pivots[i];
             let k = self
                 .rows
@@ -1483,6 +1725,10 @@ impl Tableau {
         self.cube_set.clear();
         self.cube_set.resize(n, false);
         loop {
+            // Each pass goes over every form, and there can be one per term.
+            if past(self.deadline) {
+                return false;
+            }
             let mut moved = false;
             for c in n..self.cols.len() {
                 let col = self.cols[c];
@@ -1580,8 +1826,8 @@ impl Tableau {
         // pivots after it read it only in `count_big`, and a stop there ends
         // the search like any other.
         let result = match deadline {
-            Some(_) => self.pivot_to_bounds::<true, true>(&mut count, room, deadline),
-            None => self.pivot_to_bounds::<true, false>(&mut count, room, None),
+            Some(_) => self.pivot_to_bounds::<true, true, false>(&mut count, room, deadline),
+            None => self.pivot_to_bounds::<true, false, false>(&mut count, room, None),
         };
         let made = count as usize;
         // Past the deadline a pivot can be half done, so nothing is undone:
@@ -1677,8 +1923,15 @@ impl Tableau {
     /// `false`; when `t` is fractional one of these is. `None` also when `t`
     /// is in no equation, the system does not fit the workspace, or no form
     /// is valid as an atom. A system that fits stays reduced for
-    /// [`Tableau::round_values`].
-    pub(super) fn lattice_direction(&mut self, t: u32, cut: bool) -> Option<(Split, bool)> {
+    /// [`Tableau::round_values`]. On the wide route the system leaves out the
+    /// terms with one possible value ([`known_terms`]), and a split beyond the
+    /// bound of an atom is written with `units`.
+    pub(super) fn lattice_direction(
+        &mut self,
+        t: u32,
+        cut: bool,
+        units: Option<WideUnits<'_>>,
+    ) -> Option<(Split, bool)> {
         let Self {
             n_terms,
             cols,
@@ -1690,6 +1943,9 @@ impl Tableau {
             lattice,
             lattice_ready,
             lattice_failed,
+            known,
+            unknown,
+            deadline,
             ..
         } = self;
         let n_terms = *n_terms;
@@ -1713,20 +1969,30 @@ impl Tableau {
             built_from.clear();
             built_from.extend_from_slice(fixed);
             lattice.clear();
+            // The digits of a wide constant and the powers they multiply
+            // would leave the 128-bit range of the reduction. Only the
+            // coefficients of an equation matter to the forms, so a term the
+            // equations fix at an integer drops out as a constant does.
+            if units.is_some() {
+                known_terms(known, fixed, n_terms, form_terms, form_start);
+            }
             let mut seeded = false;
             // Grow the component of `t` until no equation joins it.
             loop {
+                if past(*deadline) {
+                    return None;
+                }
                 let mut grew = false;
                 let mut i = 0;
                 while i < fixed.len() {
                     let c = fixed[i];
                     let single = [(c, 1)];
-                    let form = if c < n_terms {
-                        &single[..]
-                    } else {
-                        let s = (c - n_terms) as usize;
-                        &form_terms[form_start[s] as usize..form_start[s + 1] as usize]
-                    };
+                    let mut form = column_form(c, &single, n_terms, form_terms, form_start);
+                    if units.is_some() {
+                        unknown.clear();
+                        unknown.extend(form.iter().filter(|&&(x, _)| !known[x as usize]));
+                        form = unknown;
+                    }
                     let joins = form
                         .iter()
                         .any(|&(x, _)| x == t || (seeded && lattice.has(x)));
@@ -1758,7 +2024,7 @@ impl Tableau {
                 if !cut {
                     return None;
                 }
-                return split_of(lattice.form(k), value, n_terms).map(|s| (s, true));
+                return split_of(lattice.form(k), value, n_terms, units).map(|s| (s, true));
             }
         }
         for k in (lattice.rank()..lattice.len()).filter(|&k| lattice.moves(k, t)) {
@@ -1768,7 +2034,7 @@ impl Tableau {
             if value.is_integer() {
                 continue;
             }
-            if let Some(split) = split_of(lattice.form(k), value, n_terms) {
+            if let Some(split) = split_of(lattice.form(k), value, n_terms, units) {
                 return Some((split, false));
             }
         }
@@ -1847,6 +2113,7 @@ impl Tableau {
         // Every bound holds at the rounded values, once terms outside the
         // system have moved to repair the bounds that rounding broke.
         let n = self.n_terms as usize;
+        let mut repairs = 0;
         for pass in 0..=REPAIR_PASSES {
             let mut broken = false;
             for (c, col) in self.cols.iter().enumerate().skip(1) {
@@ -1876,6 +2143,10 @@ impl Tableau {
                 }
                 broken = true;
                 if pass == REPAIR_PASSES {
+                    return false;
+                }
+                repairs += 1;
+                if repairs % DEADLINE_BROKEN == 0 && past(self.deadline) {
                     return false;
                 }
                 // Move the outside term or the free direction of the system
@@ -2023,8 +2294,12 @@ impl Tableau {
                     add(x, upper, v, why, mult);
                 }
             }
-            Conflict::Cycle => {
-                for &side in self.potentials.as_ref().map_or(&[][..], Potentials::cycle) {
+            Conflict::Cycle | Conflict::RepairCycle => {
+                let cycle = match conflict {
+                    Conflict::RepairCycle => &self.repair.cycle[..],
+                    _ => self.potentials.as_ref().map_or(&[][..], Potentials::cycle),
+                };
+                for &side in cycle {
                     let (col, upper) = (side >> 1, side & 1 == 1);
                     let c = self.cols[col as usize];
                     let (v, why) = if upper {

@@ -120,7 +120,7 @@ fn rule(shape: Shape) -> impl Strategy<Value = Rule> {
     })
 }
 
-fn program() -> impl Strategy<Value = Program> {
+pub(crate) fn program() -> impl Strategy<Value = Program> {
     shape().prop_flat_map(|shape| {
         let has_output = shape.relations.iter().any(|r| !r.input);
         let rules = if has_output {
@@ -147,7 +147,7 @@ fn admitted() -> impl Strategy<Value = Program> {
 
 /// The same generated shapes over the Boolean carrier: every fact is present
 /// (`1`) or, occasionally, an explicit absent fact (`0`).
-fn boolean_program() -> impl Strategy<Value = Program> {
+pub(crate) fn boolean_program() -> impl Strategy<Value = Program> {
     program().prop_flat_map(|program| {
         let count = program.facts.len();
         vec(prop_oneof![7 => Just(1u32), 1 => Just(0u32)], count).prop_map(move |values| {

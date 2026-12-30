@@ -212,7 +212,10 @@ elab_rules : term
     let proofStx ← `(SupportedSolution.mk (P := $prog) $vStx $rStx $wStx (by decide))
     elabTerm proofStx none
 
-/-- Tactic `by ergodis`: closes goals of the form `SupportedSolution P` or `IsLeastClosed P (listState vals)`. -/
+/-- Tactic `by ergodis`: closes goals of the form `SupportedSolution P`,
+`IsLeastCost P (listState vals)` or `IsLeastClosed P (listState vals)`. Prefer
+`IsLeastCost`: it says that an infinite value has no derivation. All three forms
+fail for a program in which a derivable fact costs `infinityVal` or more. -/
 syntax "ergodis" : tactic
 
 elab_rules : tactic
@@ -229,7 +232,7 @@ elab_rules : tactic
       let rStx ← natListSyntax ranks
       let wStx ← natListSyntax witnesses
       evalTactic (← `(tactic| exact SupportedSolution.mk $vStx $rStx $wStx (by decide)))
-    else if goal.isAppOfArity ``IsLeastClosed 3 then
+    else if goal.isAppOfArity ``IsLeastClosed 3 || goal.isAppOfArity ``IsLeastCost 3 then
       let progExpr := goal.getArg! 1
       let (n, jsonReq) ← reflectProgramToJson progExpr
       let rawResp ← liftM (runErgodisRulesCert jsonReq)
@@ -239,8 +242,11 @@ elab_rules : tactic
       let rStx ← natListSyntax ranks
       let wStx ← natListSyntax witnesses
       let _ := values
-      evalTactic (← `(tactic| exact checkSupport_sound _ _ $rStx $wStx (by decide)))
+      if goal.isAppOfArity ``IsLeastCost 3 then
+        evalTactic (← `(tactic| exact checkSupport_leastCost _ _ $rStx $wStx (by decide)))
+      else
+        evalTactic (← `(tactic| exact checkSupport_sound _ _ $rStx $wStx (by decide)))
     else
-      throwError "ergodis tactic expects a goal of form `SupportedSolution P` or `IsLeastClosed P (listState vals)`, got {goal}"
+      throwError "ergodis tactic expects a goal of form `SupportedSolution P`, `IsLeastCost P (listState vals)` or `IsLeastClosed P (listState vals)`, got {goal}"
 
 end Ergodis

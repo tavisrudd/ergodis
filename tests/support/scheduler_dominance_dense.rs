@@ -34,6 +34,13 @@ pub fn run() -> u32 {
         dominance_witnesses: vec![].into(),
         count_bound: Default::default(),
     };
+    // The format has no place for the proof of a depth-first answer.
+    let mut searched = result.clone();
+    searched.count_bound.exhausted = 1;
+    assert!(matches!(
+        DominancePayload::new(&source, &searched, DominanceMode::Legacy),
+        Err(Error::Refused(_))
+    ));
     let payload = DominancePayload::new(&source, &result, DominanceMode::Legacy).unwrap();
     let mut original = Vec::new();
     write_dense(&mut original, &payload).unwrap();

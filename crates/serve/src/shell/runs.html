@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Native runs · Ergodis</title>
+<style>
+  /* Wide enough that a run's links stay on one or two lines; narrow screens scroll it. */
+  #runs table { min-width: 48rem; }
+</style>
 </head>
 <body class="eg-page">
 <main class="eg-main">
@@ -27,9 +31,9 @@ async function refresh() {
     }
     const ordered = [...runs].sort((a, b) => Number(b.live) - Number(a.live) || b.id.localeCompare(a.id));
     target.innerHTML = `<table class="eg-table"><thead><tr><th>Run</th><th>Problem</th><th>State</th><th>Ledger</th><th>Views</th></tr></thead><tbody>${ordered.map(r => `
-      <tr><td><a class="eg-mono" href="${views[0] ? views[0].route.replace('{run}', encodeURIComponent(r.id)) : `/runs/${encodeURIComponent(r.id)}`}">${escape(r.id)}</a></td><td>${escape(r.problem)}</td>
+      <tr><td><a class="eg-mono" href="${escape(views[0] ? views[0].route.replace('{run}', encodeURIComponent(r.id)) : `/runs/${encodeURIComponent(r.id)}`)}">${escape(r.id)}</a></td><td>${escape(r.problem)}</td>
       <td><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span></td><td class="eg-num">${kib(r.ledger_bytes)}</td>
-      <td>${[...views.map(v => `<a href="${v.route.replace('{run}', encodeURIComponent(r.id))}">${escape(v.title)}</a>`), `<a href="/runs/${encodeURIComponent(r.id)}">Status and ledger</a>`].join(' · ')}</td></tr>`).join('')}</tbody></table>`;
+      <td>${[...views.map(v => `<a href="${escape(v.route.replace('{run}', encodeURIComponent(r.id)))}">${escape(v.title)}</a>`), `<a href="/runs/${encodeURIComponent(r.id)}">Status and ledger</a>`].join(' · ')}</td></tr>`).join('')}</tbody></table>`;
   } catch (error) {
     target.innerHTML = `<p class="eg-empty">Runs are unavailable: ${escape(error.message)}</p>`;
   }

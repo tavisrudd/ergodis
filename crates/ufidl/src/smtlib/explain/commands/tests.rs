@@ -1,5 +1,5 @@
 use super::super::super::{SmtError, SmtOptions, SmtSession};
-use super::super::tests::{marked, refuse};
+use super::super::tests::{alone, marked, refuse};
 use super::*;
 use crate::test_cnf::XorShift;
 use ergodis_report::Place;
@@ -761,7 +761,8 @@ fn what_is_said_about_a_damaged_command_is_so() {
             if matches!(error.reason, Refusal::Read(_)) {
                 continue;
             }
-            if let Some(code) = what_it_says_is_so(&script, &error) {
+            // The reader here follows a script up to its first mistake.
+            if let Some(code) = what_it_says_is_so(&script, &alone(&error, 0)) {
                 *codes.entry(code).or_default() += 1;
             }
         }

@@ -33,7 +33,15 @@ def chainSol : SupportedSolution chainProgram := ergodis_solve chainProgram
 theorem chainSol_values :
     (chainSol.values.take 6).map Fin.val = [0, 1, 2, 3, 4, 5] := by rfl
 
-/-- Tactic mode: prove `IsLeastClosed` directly with `by ergodis`. -/
+/-- Tactic mode: prove with `by ergodis` that the listed values are the exact least
+costs, and that a coordinate listed as infinite would have no derivation. -/
+theorem chain_leastCost :
+    IsLeastCost chainProgram
+      (listState [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,
+                  ⟨4, by decide⟩, ⟨5, by decide⟩, ⟨1, by decide⟩]) := by
+  ergodis
+
+/-- The same values as the least closed state of the bounded equations. -/
 theorem chain_least :
     IsLeastClosed chainProgram
       (listState [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,

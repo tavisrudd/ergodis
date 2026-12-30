@@ -1,0 +1,485 @@
+=== 1 checks before and between the mistakes (standard output: sat)
+(declare-const n Int)
+(declare-const ok Bool)
+(assert (> n 0))
+(check-sat)
+(assert (> cnt n))
+(check-sat)
+(assert (= (mod n 3) 1))
+(get-value (n))
+--- report
+error[unknown-symbol]: `cnt` is not declared
+  --> script, line 5, column 12
+  |
+5 | (assert (> cnt n))
+  |            ^^^ no constant or function has this name
+  = help: declare it first, for example `(declare-const cnt Int)`
+
+error[unsupported-operator]: `mod` is not supported
+  --> script, line 7, column 13
+  |
+7 | (assert (= (mod n 3) 1))
+  |             ^^^
+  = help: declare integers q and r, then assert `(= n (+ (* 3 q) r))`, `(<= 0 r)` and `(< r 3)`, and use r
+
+error[unsupported-command]: `get-value` is not supported
+  --> script, line 8, column 2
+  |
+8 | (get-value (n))
+  |  ^^^^^^^^^
+  = help: after a `sat` answer, `get-model` gives the value of every declared constant
+=== 2 a misspelt sort, used twice
+(declare-const x Itn)
+(declare-const y Int)
+(assert (> x 0))
+(declare-const z Itn)
+(assert (< z y))
+(assert (> w y))
+--- report
+error[unknown-type]: `Itn` is not a declared type
+  --> script, line 1, column 18
+  |
+1 | (declare-const x Itn)
+  |                  ^^^ no type has this name here
+  = guess: did you mean `Int`?
+
+error[unknown-symbol]: `w` is not declared
+  --> script, line 6, column 12
+  |
+6 | (assert (> w y))
+  |            ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const w Int)`
+=== 3 a missing bracket after a mistake
+(declare-const x Int)
+(assert (> y 0))
+(assert (> x 1)
+(assert (> z 2))
+(check-sat)
+--- report
+error[unknown-symbol]: `y` is not declared
+  --> script, line 2, column 12
+  |
+2 | (assert (> y 0))
+  |            ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const y Int)`
+=== 4 a bracket closed too late, so that commands are inside another
+(declare-const x Int)
+(assert (> x 1)
+(declare-const y Int)
+(assert (> y 2)))
+(assert (< y 9))
+(assert (> q 0))
+--- report
+error[command-shape]: `assert` takes 1 formula, but 3 are given
+  --> script, line 2, column 1
+  |
+2 | (assert (> x 1)
+  | ^^^^^^^^^^^^^^^
+  = expected: (assert FORMULA)
+
+error[unknown-symbol]: `q` is not declared
+  --> script, line 6, column 12
+  |
+6 | (assert (> q 0))
+  |            ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const q Int)`
+=== 5 a define-fun that failed, and one that is right although it uses div
+(declare-const x Int)
+(define-fun twice ((a Int)) Bool (+ a a))
+(assert (twice x))
+(assert (= (twice x) 4))
+(define-fun half ((a Int)) Int (div a 2))
+(assert (xor (> 1 0) (< 2 5)))
+--- report
+error[type-mismatch]: `twice` is declared to return Bool, but its body is Int
+  --> script, line 2, column 34
+  |
+2 | (define-fun twice ((a Int)) Bool (+ a a))
+  |                             ---- declared here
+  |                                  ^^^^^^^ this is Int
+
+error[unsupported-operator]: `xor` is not supported
+  --> script, line 6, column 10
+  |
+6 | (assert (xor (> 1 0) (< 2 5)))
+  |          ^^^
+  = help: write `(not (= (> 1 0) (< 2 5)))` instead
+=== 6 a name declared twice, with uses that fit one declaration each
+(declare-const x Int)
+(declare-const x Bool)
+(assert x)
+(assert (> x 1))
+(assert (> 1 true))
+--- report
+error[name-taken]: `x` is already declared
+  --> script, line 2, column 16
+  |
+1 | (declare-const x Int)
+  |                - declared here
+2 | (declare-const x Bool)
+  |                ^ declared again here
+
+error[type-mismatch]: `>` needs Int, but `true` is Bool
+  --> script, line 5, column 14
+  |
+5 | (assert (> 1 true))
+  |              ^^^^ this is Bool
+=== 7 set-logic twice, which is accepted, around two mistakes
+(set-logic QF_LIA)
+(set-logic QF_UFLIA)
+(set-option)
+(set-logic)
+(set-logic QF_LIA)
+--- report
+error[command-shape]: `set-option` needs a keyword and a value
+  --> script, line 3, column 1
+  |
+3 | (set-option)
+  | ^^^^^^^^^^^^ the keyword and the value are missing
+  = expected: (set-option :KEYWORD VALUE)
+
+error[command-shape]: `set-logic` needs a logic
+  --> script, line 4, column 1
+  |
+4 | (set-logic)
+  | ^^^^^^^^^^^ the logic is missing
+  = expected: (set-logic LOGIC)
+=== 8 a pop that failed: later levels and declarations are uncertain
+(push 1)
+(declare-const a Int)
+(pop 2)
+(pop 1)
+(pop 1)
+(declare-const a Bool)
+(assert (> a 0))
+(assert (> b 0))
+--- report
+error[nothing-to-pop]: `pop` has no matching `push`
+  --> script, line 3, column 1
+  |
+3 | (pop 2)
+  | ^^^^^^^ only 1 level is open
+
+error[unknown-symbol]: `b` is not declared
+  --> script, line 8, column 12
+  |
+8 | (assert (> b 0))
+  |            ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const b Int)`
+=== 9 a misspelt push: the pop and the second b are right once it is fixed
+(declare-const a Int)
+(psuh 1)
+(declare-const b Int)
+(pop 1)
+(declare-const b Int)
+(assert (> b 1))
+(check-sat)
+(assert (or a))
+--- report
+error[unknown-command]: `psuh` is not an SMT-LIB command
+  --> script, line 2, column 2
+  |
+2 | (psuh 1)
+  |  ^^^^
+  = guess: did you mean `push`?
+
+error[type-mismatch]: `or` needs Bool, but `a` is Int
+  --> script, line 8, column 13
+  |
+1 | (declare-const a Int)
+  |                - declared here
+ ...
+8 | (assert (or a))
+  |             ^ this is Int
+=== 10 named labels: one used twice, one given in a command that failed
+(declare-const x Int)
+(assert (! (> x 0) :named pos))
+(assert (=> pos (< x 9)))
+(check-sat)
+(assert (not pos))
+(assert (! (> v 0) :named big))
+(assert big)
+--- report
+error[unsupported-expression]: `pos` is a `:named` label, which is not supported in a formula
+  --> script, line 3, column 13
+  |
+2 | (assert (! (> x 0) :named pos))
+  |                           --- the label is given here
+3 | (assert (=> pos (< x 9)))
+  |             ^^^
+  = help: repeat the expression, or define it first with `(define-fun pos () TYPE ...)`
+
+error[unknown-symbol]: `v` is not declared
+  --> script, line 6, column 15
+  |
+6 | (assert (! (> v 0) :named big))
+  |               ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const v Int)`
+
+error[unsupported-expression]: `big` is a `:named` label, which is not supported in a formula
+  --> script, line 7, column 9
+  |
+6 | (assert (! (> v 0) :named big))
+  |                           --- the label is given here
+7 | (assert big)
+  |         ^^^
+  = help: repeat the expression, or define it first with `(define-fun big () TYPE ...)`
+=== 11 one wrong declaration that shows at every use: one mistake
+(declare-const n Bool)
+(assert (> n 0))
+(assert (< n 10))
+(define-fun next () Int (+ n 1))
+(assert (= next 3))
+--- report
+error[type-mismatch]: `>` needs Int, but `n` is Bool
+  --> script, line 2, column 12
+  |
+1 | (declare-const n Bool)
+  |                - declared here
+2 | (assert (> n 0))
+  |            ^ this is Bool
+=== 12 one pop too many that shows at every use: one mistake
+(push 1)
+(declare-const a Int)
+(declare-const b Int)
+(pop 1)
+(assert (> a 0))
+(assert (> b 0))
+--- report
+error[unknown-symbol]: `a` is no longer declared
+  --> script, line 5, column 12
+  |
+2 | (declare-const a Int)
+  |                - declared here
+ ...
+5 | (assert (> a 0))
+  |            ^ `pop` removed its declaration
+=== 13 seven mistakes: five are shown
+(declare-const x Int)
+(assert (= (mod x 2) 0))
+(assert (= (mod x 3) 0))
+(assert (= (div x 5) 1))
+(assert (= (abs x) 9))
+(echo "a")
+(echo "b")
+(push 0 0)
+--- report
+error[unsupported-operator]: `mod` is not supported
+  --> script, line 2, column 13
+  |
+2 | (assert (= (mod x 2) 0))
+  |             ^^^
+  = help: declare integers q and r, then assert `(= x (+ (* 2 q) r))`, `(<= 0 r)` and `(< r 2)`, and use r
+
+error[unsupported-operator]: `mod` is not supported
+  --> script, line 3, column 13
+  |
+3 | (assert (= (mod x 3) 0))
+  |             ^^^
+  = help: rewrite it as above, with names other than q and r
+
+error[unsupported-operator]: `div` is not supported
+  --> script, line 4, column 13
+  |
+4 | (assert (= (div x 5) 1))
+  |             ^^^
+  = help: rewrite it as above, with names other than q and r
+
+error[unsupported-operator]: `abs` is not supported
+  --> script, line 5, column 13
+  |
+5 | (assert (= (abs x) 9))
+  |             ^^^
+  = help: write `(ite (< x 0) (- x) x)` instead
+
+error[unsupported-command]: `echo` is not supported
+  --> script, line 6, column 2
+  |
+6 | (echo "a")
+  |  ^^^^
+  = help: remove it; the solver prints only the answers of `check-sat` and `get-model`
+
+and 2 more mistakes
+=== 14 an unsupported command that would declare names
+(declare-datatypes ((Color 0)) (((red) (green))))
+(declare-const c Color)
+(assert (= c red))
+(declare-const k Int)
+(assert (> (* k k) 4))
+--- report
+error[unsupported-command]: `declare-datatypes` is not supported
+  --> script, line 1, column 2
+  |
+1 | (declare-datatypes ((Color 0)) (((red) (green))))
+  |  ^^^^^^^^^^^^^^^^^
+
+error[nonlinear]: `*` multiplies two unknowns
+  --> script, line 5, column 12
+  |
+5 | (assert (> (* k k) 4))
+  |            ^^^^^^^ all values but one must be fixed numbers
+  = help: the solver handles `(* 2 x)`, but not `(* x y)`
+=== 15 exit ends the reading
+(assert p)
+(exit)
+(assert (> 1 true))
+--- report
+error[unknown-symbol]: `p` is not declared
+  --> script, line 1, column 9
+  |
+1 | (assert p)
+  |         ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const p Bool)`
+=== 16 a closing bracket one word early, which makes a declaration shorter: one mistake
+(declare-fun m (Int Bool) Bool) Bool
+(check-sat)
+(assert (m 1 true false))
+--- report
+error[command-shape]: a command must be in brackets
+  --> script, line 1, column 33
+  |
+1 | (declare-fun m (Int Bool) Bool) Bool
+  |                                 ^^^^
+  = expected: (COMMAND ...)
+=== 17 the same after another mistake: neither the stray word nor the use is certain
+(assert p)
+(declare-fun m (Int) Bool) Bool
+(check-sat)
+(assert (m 1 true))
+--- report
+error[unknown-symbol]: `p` is not declared
+  --> script, line 1, column 9
+  |
+1 | (assert p)
+  |         ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const p Bool)`
+=== 18 a definition copied without a new name, after the first one failed
+(define-fun lo ((v Int)) Bool (> v zero))
+(define-fun lo ((v Int)) Bool (< v 9))
+(declare-const x Int)
+(assert (hi x))
+(assert (lo x))
+--- report
+error[unknown-symbol]: `zero` is not declared
+  --> script, line 1, column 36
+  |
+1 | (define-fun lo ((v Int)) Bool (> v zero))
+  |                                    ^^^^ no constant or function has this name
+  = help: declare it first, for example `(declare-const zero Int)`
+=== 19 a product that may be of two unknowns, before a wrong type in the same command
+(assert p)
+(declare-const x Int)
+(assert (> (* x (+ x 1)) true))
+--- report
+error[unknown-symbol]: `p` is not declared
+  --> script, line 1, column 9
+  |
+1 | (assert p)
+  |         ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const p Bool)`
+=== 20 an unknown name like one whose definition was not checked: no advice
+(assert (> x 0))
+(define-fun limit () Int (+ x 5))
+(declare-const y Int)
+(assert (> y limt))
+--- report
+error[unknown-symbol]: `x` is not declared
+  --> script, line 1, column 12
+  |
+1 | (assert (> x 0))
+  |            ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const x Int)`
+
+error[unknown-symbol]: `limt` is not declared
+  --> script, line 4, column 14
+  |
+4 | (assert (> y limt))
+  |              ^^^^ no constant or function has this name
+=== 21 a product of a name defined after the first mistake
+(assert p)
+(declare-const x Int)
+(define-fun w () Int (- x 1))
+(assert (* w w))
+--- report
+error[unknown-symbol]: `p` is not declared
+  --> script, line 1, column 9
+  |
+1 | (assert p)
+  |         ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const p Bool)`
+=== 22 a defined function that is refused where it is used, before an unknown operator
+(assert p)
+(define-fun odd ((v Int)) Bool (= (mod v 2) 1))
+(assert (or (odd 3) (AND true true)))
+--- report
+error[unknown-symbol]: `p` is not declared
+  --> script, line 1, column 9
+  |
+1 | (assert p)
+  |         ^ no constant or function has this name
+  = help: declare it first, for example `(declare-const p Bool)`
+=== 23 a type without a name, then a declaration that may use it: what it lacks is not certain
+(declare-sort true 0)
+(declare-fun k (Color))
+--- report
+error[reserved-name]: `true` is built in and cannot be declared
+  --> script, line 1, column 15
+  |
+1 | (declare-sort true 0)
+  |               ^^^^ choose another name
+=== 24 a declaration copied without a new name inside an open level: no `pop` lets it be new
+(declare-const x Int)
+(define-fun odd ((v Int)) Bool (= (mod v 2) 1))
+(push 1)
+(declare-const lo Int)
+(assert (odd x))
+(declare-const lo Int)
+(assert (> hi 0))
+--- report
+error[unsupported-operator]: `mod` is not supported
+  --> script, line 5, column 9
+  |
+2 | (define-fun odd ((v Int)) Bool (= (mod v 2) 1))
+  |                                    --- this part of the body
+ ...
+5 | (assert (odd x))
+  |         ^^^^^^^ in the body of `odd`, which this uses
+=== 25 a type that a `pop` may have removed by mistake, in a command that lacks a part
+(push 1)
+(declare-sort S 0)
+(declare-const w Int)
+(pop 1)
+(assert (> w 0))
+(declare-fun k (S))
+--- report
+error[unknown-symbol]: `w` is no longer declared
+  --> script, line 5, column 12
+  |
+3 | (declare-const w Int)
+  |                - declared here
+ ...
+5 | (assert (> w 0))
+  |            ^ `pop` removed its declaration
+=== 26 a copied declaration that is not judged, because its type is not certain
+(declare-const a Int)
+(delare-sort Color 0)
+(declare-const a Color)
+(assert (= cap cap))
+--- report
+error[unknown-command]: `delare-sort` is not an SMT-LIB command
+  --> script, line 2, column 2
+  |
+2 | (delare-sort Color 0)
+  |  ^^^^^^^^^^^
+  = guess: did you mean `declare-sort`?
+=== 27 a copied declaration that is refused for its type first
+(declare-const lo Int)
+(declare-const lo lim)
+(assert (> hi 0))
+--- report
+error[unknown-type]: `lim` is not a declared type
+  --> script, line 2, column 19
+  |
+2 | (declare-const lo lim)
+  |                   ^^^ no type has this name here
+  = help: declare it first with `(declare-sort lim 0)`

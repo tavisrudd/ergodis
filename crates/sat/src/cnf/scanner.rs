@@ -1,10 +1,9 @@
-use crate::outcome::{ParseError, Refusal, Resource};
+use super::MAX_CLAUSE_WIDTH;
+use crate::outcome::{ParseError, Refusal, Shape};
 
+/// A wider clause than `MAX_CLAUSE_WIDTH` is a shape this reader does not take, not a capacity.
 const WIDTH_REFUSAL: ParseError = ParseError::Refused {
-    refusal: Refusal::Capacity {
-        resource: Resource::ClauseWidth,
-        limit: 1024,
-    },
+    refusal: Refusal::NotApplicable(Shape::Width),
     dimensions: None,
 };
 
@@ -19,8 +18,9 @@ impl<E, F: FnMut(&mut [i32]) -> Result<(), E>> Visitor<E> for F {
     }
 }
 
-/// One bounded tokenizer for immutable in-memory DIMACS.
-pub fn scan_dimacs_clauses<E: From<ParseError>>(
+/// Visit every clause as written, without storing any.
+#[cfg(test)]
+pub(super) fn scan_dimacs_clauses<E: From<ParseError>>(
     mut input: &[u8],
     mut consume: impl FnMut(&mut [i32]) -> Result<(), E>,
 ) -> Result<(u32, u32), E> {
@@ -120,7 +120,7 @@ unsafe fn scan_dimacs_body_kernel<const WIDTH: usize, const BATCH: bool, E: From
 // ahead of the token buffer.
 #[repr(C)]
 pub(super) struct DimacsScanner {
-    clause: [i32; 1024],
+    clause: [i32; MAX_CLAUSE_WIDTH],
     clause_len: usize,
     token_len: usize,
     header_word: usize,
@@ -143,7 +143,7 @@ const _: () = assert!(size_of::<DimacsScanner>() == 4172 && align_of::<DimacsSca
 impl Default for DimacsScanner {
     fn default() -> Self {
         Self {
-            clause: [0; 1024],
+            clause: [0; MAX_CLAUSE_WIDTH],
             clause_len: 0,
             token_len: 0,
             header_word: 0,

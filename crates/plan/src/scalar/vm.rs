@@ -1054,6 +1054,9 @@ fn checked_quadratic_norm(left: i64, right: i64, eisenstein: bool) -> Result<i64
         .ok_or_else(|| ScalarError::Invalid("arithmetic overflow in plan".into()))
 }
 
+// Trial division: a 16-bit modulus needs at most 127 odd divisors, once per
+// Legendre operation when a plan compiles. That does not justify making this
+// crate depend on `ergodis-modular` for its 64-bit test.
 fn is_prime_u16(value: u16) -> bool {
     if value < 2 {
         return false;

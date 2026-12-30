@@ -2,9 +2,9 @@ use super::*;
 use crate::test_cnf::XorShift;
 
 fn random_big(rng: &mut XorShift, digits: u64) -> BigInt {
-    let mut v = BigInt::from(rng.next());
+    let mut v = BigInt::from(rng.next_u64());
     for _ in 1..digits {
-        v = (v << 64u32) + BigInt::from(rng.next());
+        v = (v << 64u32) + BigInt::from(rng.next_u64());
     }
     v
 }
@@ -20,7 +20,7 @@ fn big_cmp_int_agrees_with_the_cross_product_and_does_not_allocate() {
         let b = if rng.below(3) == 0 {
             edges[rng.below(edges.len() as u64) as usize]
         } else {
-            rng.next() as i64 >> rng.below(64)
+            rng.next_u64() as i64 >> rng.below(64)
         };
         // Near `b * den`, where only the low digits decide, or arbitrary.
         let num = if rng.below(2) == 0 {
@@ -129,7 +129,7 @@ fn integer_conversion_and_the_i64_path_agree_with_the_operators() {
     for _ in 0..4000 {
         let pick = |rng: &mut XorShift| match rng.below(5) {
             0 => ExactRat::from_i64(edges[rng.below(edges.len() as u64) as usize]),
-            1 => ExactRat::from_i64(rng.next() as i64),
+            1 => ExactRat::from_i64(rng.next_u64() as i64),
             2 => ExactRat::from_i64(rng.below(41) as i64 - 20),
             3 => ExactRat::from_ratio_i128(rng.below(41) as i128 - 20, 1 + rng.below(6) as i128),
             _ => ExactRat::from_big(random_big(rng, 2), BigInt::one()),

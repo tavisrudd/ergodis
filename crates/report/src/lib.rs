@@ -7,6 +7,8 @@
 //! a script, and [`Report::document`] serializes it. Building one is cold
 //! work, done only after a request has failed.
 
+#[doc(hidden)]
+pub mod memory;
 mod names;
 mod text;
 
@@ -58,12 +60,27 @@ impl From<usize> for Key {
     }
 }
 
+/// The [`Span::source`] of an SMT-LIB script. A line of it ends at a line feed,
+/// a carriage return or both together, and a line of any other text only at a
+/// line feed.
+pub const SCRIPT: &str = "script";
+
+/// Where the lines of `text`, called `source`, start, except the first.
+fn line_starts<'t>(source: &str, text: &'t str) -> impl Iterator<Item = usize> + 't {
+    let returns = source == SCRIPT;
+    let bytes = text.as_bytes();
+    let ends = bytes.iter().enumerate().filter(move |&(at, &byte)| {
+        byte == b'\n' || (returns && byte == b'\r' && bytes.get(at + 1) != Some(&b'\n'))
+    });
+    ends.map(|(at, _)| at + 1)
+}
+
 /// A marked part of a text. Lines and columns count from 1, columns in
 /// characters; the end is one past the last marked character. A span that
 /// ends where it starts is shown as a position, without its source line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Span {
-    /// What the text is called, such as `script` or `rules`.
+    /// What the text is called, such as [`SCRIPT`] or `rules`.
     pub source: &'static str,
     pub line: usize,
     pub column: usize,
@@ -74,10 +91,10 @@ impl Span {
     /// The span of the bytes `range` of `text`.
     pub fn new(source: &'static str, text: &str, range: Range<usize>) -> Self {
         let position = |offset: usize| {
-            let before = &text[..text.floor_char_boundary(offset)];
-            let start = before.rfind('\n').map_or(0, |at| at + 1);
-            let line = before.bytes().filter(|&byte| byte == b'\n').count() + 1;
-            (line, before[start..].chars().count() + 1)
+            let offset = text.floor_char_boundary(offset);
+            let before = line_starts(source, text).take_while(|&start| start <= offset);
+            let (ended, start) = before.fold((0, 0), |(ended, _), start| (ended + 1, start));
+            (ended + 1, text[start..offset].chars().count() + 1)
         };
         let (line, column) = position(range.start);
         let (end_line, end_column) = position(range.end.max(range.start));

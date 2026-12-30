@@ -1,4 +1,5 @@
 use ergodis::sat::coloring::{self, CliqueProof, Limits};
+use ergodis::sat::StructuredSatError;
 use ergodis_certificate_codec::{DenseReader, Registry};
 use ergodis_sat::cnf::Cnf;
 use serde_json::json;
@@ -27,7 +28,7 @@ fn main() -> anyhow::Result<()> {
         }
         let [source, bytes] = inputs;
         if option.as_deref() == Some("--check") {
-            let cnf = Cnf::parse(&source, coloring::MAX_BYTES)?;
+            let cnf = parse(&source, coloring::MAX_BYTES)?;
             coloring::dense::check(&cnf, &bytes, Limits::default())?;
             serde_json::to_writer(
                 std::io::stdout().lock(),
@@ -53,8 +54,7 @@ fn main() -> anyhow::Result<()> {
     if comparison {
         let bytes = std::fs::read(&path)?;
         let start = Instant::now();
-        let result = Cnf::parse(&bytes, ergodis_sat::cnf::SOURCE_CAP)
-            .map_err(ergodis::sat::StructuredSatError::from)
+        let result = parse(&bytes, ergodis_sat::cnf::SOURCE_CAP)
             .and_then(|source| coloring::certify(&source, Limits::default()));
         let elapsed = start.elapsed().as_nanos();
         let candidate = match result {
@@ -68,7 +68,7 @@ fn main() -> anyhow::Result<()> {
     let before_input = include_input_loading.then(Instant::now);
     let bytes = std::fs::read(path)?;
     let start = before_input.unwrap_or_else(Instant::now);
-    let input = Cnf::parse(&bytes, ergodis_sat::cnf::SOURCE_CAP)?;
+    let input = parse(&bytes, ergodis_sat::cnf::SOURCE_CAP)?;
     let proof = coloring::certify(&input, Limits::default())?
         .ok_or_else(|| anyhow::anyhow!("no coloring-clique obstruction found"))?;
     let certificate = match proof {
@@ -104,3 +104,12 @@ fn main() -> anyhow::Result<()> {
     println!();
     Ok(())
 }
+
+/// Parse with the recognizer's error texts, which name a limit in words.
+fn parse(source: &[u8], input_bytes: usize) -> Result<Cnf<'_>, StructuredSatError> {
+    Ok(Cnf::parse(source, input_bytes)?)
+}
+
+#[cfg(test)]
+#[path = "vlsat_clique_certificate/tests.rs"]
+mod tests;

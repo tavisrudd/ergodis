@@ -96,12 +96,12 @@ fn canonical_rejects_bad_geometry_before_compilation() {
     input["target"]["rows"] = serde_json::json!(1);
     assert!(compose_native_json(&input.to_string())
         .unwrap_err()
-        .contains("target shape"));
+        .contains("target is 1 by 2, but it must be 2 by 2"));
     let mut input = rectangular();
     input["outer_blocks"][0]["cols"] = serde_json::json!(2);
     assert!(compose_native_json(&input.to_string())
         .unwrap_err()
-        .contains("outer block shape"));
+        .contains("outer_blocks[0] has 2 columns, but inner has 1 row"));
 }
 
 #[test]

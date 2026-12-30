@@ -12,6 +12,7 @@ import WeightedRules.RoundConvention.DomainFour
 import WeightedRules.RoundConvention.DomainFive
 import WeightedRules.RoundConvention.DomainSix
 import WeightedRules.SupportAxiomAudit
+import WeightedRules.LeastCostChecks
 import WeightedRules.RelationalSupportAxiomAudit
 import WeightedRules.SupportConvention.Raw
 import WeightedRules.SupportConvention.DomainThree
@@ -36,7 +37,9 @@ modules check, by kernel reduction on producer-emitted tables, that the
 external producer's grounding, from-zero round counts and incremental sweep
 counts coincide with the synchronous iterate defined here. The support
 modules check the producer's support certificates, whose acceptance proves
-least fixedness in one pass without replaying the iterate.
+least fixedness in one pass without replaying the iterate. The least-cost module
+proves that values which pass one more scan of the rules are the exact least costs
+over the unbounded natural numbers, and that infinite then means underivable.
 The relational support module separately proves least fixedness from strict
 ranked support and closure over admitted ground instances, and exactness of
 column-restricted complement under explicit binding and layer premises.

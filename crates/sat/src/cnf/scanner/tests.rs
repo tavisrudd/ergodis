@@ -1,4 +1,5 @@
 use super::*;
+use crate::outcome::Resource;
 
 // Scan with a forced kernel; vector widths require detected CPU features.
 pub(super) fn scan_kernel<E: From<ParseError>>(

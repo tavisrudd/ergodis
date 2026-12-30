@@ -6,9 +6,10 @@ the same names check the same things.
 | Command | Checked before you see the answer | Checker | What you still trust |
 | :--- | :--- | :--- | :--- |
 | `select` | The choice fits the budget, and no other choice is better | `capacity_selection` in `ergodis-verify` | The reading of your document |
-| `reachable`, `least-costs` | Each fact follows from the rules, none is missing, and each cost is the least | `grounded` in `ergodis-verify` | The translation of your rules and labels into the numeric `program`, which is part of the answer, and of the checked values back into facts. The checker shares with the solver the reading of `program` and the code that expands its rules |
+| `reachable`, `least-costs` | Each fact follows from the rules, none is missing, and each cost is the least | `grounded` in `ergodis-verify`, or `unlisted` for larger programs | The translation of your rules and labels into the numeric `program`, which is part of the answer, and of the checked values back into facts. The checker shares the reading of `program` with the solver, and for smaller programs also the code that expands its rules |
 | `smt` | `sat`: the values satisfy every assertion, as the solver read it. `unsat`: a refutation shows that no values do. `unknown` claims nothing | `verify_result` in `ergodis-ufidl` | The reading of the script, and the [code that the checker shares with the solver](refinement-checking.md#certificates-and-how-they-are-checked) |
-| `assign`, `schedule` | Nothing; the answer has no certificate | None in the command. In Rust, `scheduler_bound::solve_certified` gives a certificate where it can, which `verify_certificate` checks | The solver. To check that a plan fits, add up the loads of its options |
+| `sat` | `s SATISFIABLE`: the model makes every clause true. `s UNSATISFIABLE`: the cited clauses give parity constraints that contradict each other, or more clauses compete than there are choices for them. `s UNKNOWN` claims nothing | `verify_parity` or `pigeonhole::verify` in `ergodis` | The reading of the formula, which the checker shares with the solver, and the printing of the model. With `--proof`, [another project's verified checker](sat-proofs.md) can confirm the answer instead, but not the printed model |
+| `assign`, `schedule` | The plan fits the capacities, also the best plan of a stopped `assign`. That no plan has more jobs is not checked, and the answer has no certificate | The command adds up the loads from your document. In Rust, `replay_exhaustion` can prove that no plan has more jobs; it has no time limit | The solver, that no plan has more jobs, and for the number `at_most` of a stopped `assign` |
 | `css-distance` | The distance: nothing, and the answer has no certificate. The `anchors`: only when you also give `coordinate_generators` | None for the distance | The search and, without generators, the [`anchors`](css-distance.md#exact-css-distance-css-distance) that you give |
 
 `rules-cert` checks its certificate before it prints it. `hall` does not check its answer,
@@ -21,10 +22,12 @@ mistake in reading the script or in translating its terms would pass the check, 
 `sat` as for `unsat`.
 
 The commands `select` and `smt` skip the check with `--no-check`, and `select` in the
-packages with `check=False` or `check: false`. `reachable` and `least-costs` always check.
+packages with `check=False` or `check: false`. `reachable`, `least-costs` and `sat` always check.
 
 `reachable` and `least-costs` print their certificate with the answer. `smt` writes its
-certificates to files with `--dense-out`, and `select` only says that it checked one. To
+certificates to files with `--dense-out`, `sat` writes a proof with `--proof` that
+[CakePB](sat-proofs.md) checks, and `select` only says that a proof was checked, row by
+row, and keeps none. To
 check a stored certificate again, call its checker from Rust.
 
 Every answer also rests on the code of its checker, the compiler and the machine. The
@@ -54,10 +57,10 @@ Shared terms are defined in [the glossary](glossary.md).
 This matrix covers the checkers of `ergodis-verify` and, from the solver crate, those
 that prove a scheduling, subset or composition result. Among the checkers it leaves out
 are the one for `smt`, [described with its certificates](refinement-checking.md#certificates-and-how-they-are-checked),
-the one behind `ergodis verify-hall`, and the replays of
-[dominance traces](scheduling-dominance-dense.md) and of count bounds, which prove no
-optimum. Many solver outputs have no checker. Each source link names the checking entry
-point, rather than a producer or decoder.
+the one behind `ergodis verify-hall`, and the replay of
+[dominance traces](scheduling-dominance-dense.md), which proves no optimum. Many solver
+outputs have no checker. Each source link names the checking entry point, rather than a
+producer or decoder.
 
 All rows trust the implementation of their parsing/admission, input binding,
 canonicalization and arithmetic, the dependencies, compiler and runtime, and
@@ -71,6 +74,7 @@ family obligations within that common boundary.
 | [Composition graph: `verify`, `replace_input`](../crates/verify/src/composition_graph.rs) | Claimed values equal the least solution of the supplied product equations over the admitted weight type, and a variable at zero has no derivation. | Inputs and rules come from the caller; replacements check sequence and expected old value against held state. There is no external source identity check. | Shape, budget, allocation, stale state, sequence overflow, claim mismatch or a derivable value too large for the weight type returns an error; failed replacements preserve state. | Weight operations/laws and the lowering from domain semantics to those equations. |
 | [Support: `check`](../crates/verify/src/support.rs) | Values absorb every fact and product and have well-founded support, establishing the least solution of the supplied equations; a value at zero has no derivation. | Caller supplies inputs, products, values, ranks and witnesses directly; no source digest or source re-admission. | Coverage, endpoint, fact, product, unsupported-coordinate or too-large-value rejection. | Weight operations/laws and correctness of the caller's grounding and wire decoding. |
 | [Grounded rules: `verify`, `verify_support`](../crates/verify/src/grounded.rs) | Least solution over the declared Boolean or bounded min-plus carrier, by replay or support checking, with declared symmetry invariance; an infinite cost means that the fact cannot be derived. | Re-grounds the supplied `Program`; checks carrier-specific schema, source identity and scalar count. | Schema, binding, grounding, invariance, support, cost-limit or replay errors; an inadequate round claim can refuse. | Shared contract grounding, carrier arithmetic and interpretation of the source program. |
+| [Grounded rules without a list of products: `verify`, `verify_support`](../crates/verify/src/unlisted.rs) | The same claim for programs of up to 1024 labels, by a pass over all products and a derivation of every fact. Programs with declared symmetries are refused. | Re-admits the supplied `Program`; checks carrier-specific schema, source identity and scalar count. | Schema, binding, admission, support, cost-limit or claim errors; an inadequate round claim can refuse. | Shared contract admission of atoms, carrier arithmetic and interpretation of the source program. |
 | [Datalog derivation: `check`](../crates/verify/src/derivation.rs) | Least model of the supplied positive Boolean program: trace support and closure under every rule. | Re-admits caller-supplied wire or prepared source; checks schema, source identity and fact count. | A refused source admission keeps its structured reason; bad binding, premises, ranks, unification, heads, coverage, duplicates or incomplete closure rejects. | Shared source admission and relation stores; trace and closure implementations. |
 | [Datalog ranked: `check`, `check_runs`, `check_round_blocks`](../crates/verify/src/ranked.rs) | Same least-model claim, using lower-rank support search and a closure pass; compact encodings retain that claim. | Re-admits wire or prepared source and checks its identity and encoding-specific schema/structure. `_admitted` entries use the caller's admitted object and issue no record. | A refused source admission keeps its structured reason; unsupported rows, incomplete closure, binding or encoding errors reject; compact row/rank storage limits can refuse. | Shared admission, stores and support helpers; ranked support search and closure. |
 | [Boolean support families: `check`](../crates/verify/src/family.rs) | For each tuple of the least model, the listed sets of facts are exactly the minimal sets that derive it ([format](boolean-support-families.md)). | Re-admits the caller's source, checks its model certificate, and compares the schema and source identity. | Admission, binding, size-limit, proof, repeated or non-minimal set, and missing-set errors. A source that lists a fact twice is refused. | Shared source admission and relation stores; the enumeration of rule matches and of their combined sets. |
@@ -80,9 +84,10 @@ family obligations within that common boundary.
 | [Min-plus tree: `verify_snapshot`, `TransitionVerifier`](../crates/verify/src/min_plus_transition.rs) | Snapshot root matches composed leaf summaries; deltas authenticate a transition from the held root and sequence. | Snapshot artifact identity describes the fixed format and tree shape, not a domain source. `verify_delta_for_leaf` additionally compares caller-admitted replacement costs; plain `verify_delta` does not. | Wire/shape, padding, allocation, artifact, path, root, sequence or replacement mismatch errors; failed deltas do not advance state. | Hash authentication and min-plus composition; caller checks initial leaf meaning and admits domain events. |
 | [Scheduling root: `verify_certificate`](../src/scheduler_bound.rs) | Supplied original assignment is feasible and its size equals the integer floor of the recomputed exact dual bound, proving the maximum selected-demand count. | Caller supplies original capacities/options, multipliers and assignment; checker takes no envelope digest or claimed certification flag. | Malformed source, price/range/width, invalid assignment, capacity or nonclosing bound errors. | Resource-choice model, exact dual arithmetic and correspondence to the original scheduling request. |
 | [Scheduling partition: `verify_partition`](../src/scheduler_partition.rs) | Feasible assignment plus exhaustive include/exclude coverage and closing integer leaf bounds proves the maximum selected-demand count. | Caller supplies admitted original `PartitionSource`; proof fingerprint must match it. | Source/assignment, tree/coverage, leaf or workspace/depth limit errors. An exhausted producer has no complete certificate. | Source admission, branch reconstruction and exact bound arithmetic. |
+| [Scheduling search: `replay_exhaustion`](../src/scheduler_bound.rs) | No plan selects more than the claimed number of demands, by trying every partial plan whose bound allows more. It does not check the plan itself. `WeightedRepairProblem::replay_count_bounds` checks that a result's plan fits and that its loads, unmatched demands and recorded bounds are right. It returns `ProvedOptimal` when that shows that no plan has more demands: by `replay_exhaustion` for an answer of the depth-first search, or by the recomputed bound of the empty plan. It returns `RecordsChecked` for any other result, which does not show that the plan is optimal. | Caller supplies original capacities and options in the certificate's order, the claimed number and the prices. `replay_count_bounds` takes the options from the compiled problem, and the prices, the order and the kind of certificate from the result. | Malformed source or price errors; a larger plan is returned as `LargerPlan` and refutes the claim. No limit on time. | Resource-choice model, its own bound in `i128`; through `replay_count_bounds` also the compilation of the problem. |
 | [Subset count: `BoundedSubsetSumPlan::verify_certificate`](../src/bounded_subset_sum.rs) | Count agrees with re-evaluation; a positive count has a valid original-index witness, and a zero count has a zero mask. | Caller constructs the plan from expected original weights and target; checker compares certificate target and mask shape. | Existing plan/solve refusals, including work or count overflow, and invalid certificate errors. | Count checking reuses `solve_into`; this is re-evaluation with the counting implementation, not an independent counting algorithm. |
 | [Subset positive feasibility: `SubsetSumFeasibilityPlan::verify_witness`](../src/subset_sum_feasibility.rs) | Selected original weights sum to the plan's target. | Caller constructs the plan from expected original weights and target; checker validates mask width and unused bits. | Invalid mask or sum rejects. A negative feasibility payload has no standalone UNSAT proof. | Original item positions and exact sum arithmetic; no count or negative answer is established. |
-| [Capacity selection: `check`](../crates/verify/src/capacity_selection.rs) | The witness is a feasible selection of greatest lexicographic score, then least load, within the budget, and the smallest such choice vector. | Caller supplies a validated `Instance`; the certificate's source identity must equal the instance's identity for the certificate's budget, which `Checked::budget` reports. | Structure, binding, divisor, bound, witness or canonicality refusals. | Lexicographic suffix-bound arithmetic in `i128`; the instance's validation in the contract crate. |
+| [Capacity selection: `check`, `check_bounds`, `CheckedBounds::check_answer`, `RowCheck`](../crates/verify/src/capacity_selection.rs) | `check` and `check_answer`: the witness is a feasible selection of greatest lexicographic score, then least load, within the budget, and the smallest such choice vector. `RowCheck` proves the same of several claims, from layers given one at a time. `check_bounds` alone proves only upper bounds, for every budget up to the certificate's, and says nothing about the certificate's own answer. | Caller supplies a validated `Instance`; the certificate's source identity must equal the instance's identity for the certificate's budget. `check_answer` takes its budget from the caller and uses the instance and certificate that `check_bounds` accepted. `Checked::budget` reports the budget checked. | Structure, binding, divisor, bound, witness or canonicality refusals; `check_answer` refuses a budget above the certificate's as binding. Valid bounds that are loose at a smaller budget refuse the true answer there, which does not refute that answer. | Lexicographic suffix-bound arithmetic in `i128`, or in `i64` where the checker has tested that no sum can overflow; the instance's validation in the contract crate. |
 | [Dense composition witness: `replay_bytes`](../src/composition_dense.rs) | Each selected label belongs to its applicable original inner table; its summed cost and finite-field target reconstruction match the feasible result. Compiled-label cardinality is checked by re-evaluation; no independent optimality or transition-work claim. | Requires the independently retained exact JSON document and its domain-separated source identity. | Bad framing, source, geometry, label or cost refuses; negative results have no standalone witness and are explicitly refused by this positive checker. | Shared finite-field matrix arithmetic and minimum-cost table admission; producer negatives require additional checking. |
 
 A checker rejection does not generally refute the mathematical claim. It may
@@ -131,20 +136,8 @@ this boundary; they do not remove it. An abstract proof of a calculus or of
 WebAssembly language semantics does not establish that this Rust executable,
 its domain encoding or the browser integration implements that proof.
 
-The following guarantees are not provided by this interface:
-
-- A machine-checked end-to-end theorem for the Rust parser, admission,
-  checker executable and external domain encoder.
-- Executable/build attestation or proof that a stored receipt was produced
-  by an actual run.
-- Mathematical authority from dense decoding, an unchecked digest, a
-  certification flag or a serialized record alone.
-- General optimality or infeasibility certificates for arbitrary solver
-  outputs, or standalone UNSAT evidence for negative subset feasibility.
-- Domain-event correctness from min-plus tree authentication alone, or a
-  general rule composing arbitrary resumed proof chunks into one theorem.
-- A wall-time or total process-memory guarantee from a checker's work or
-  codec limits, or correctness inherited merely by running in WebAssembly.
+No general rule joins the proof chunks of a resumed run into one theorem. A checker's
+limits on work and input size do not bound its time or its total memory.
 
 ## Finite GF(2) restriction claim
 
@@ -216,11 +209,6 @@ solver admission checks both its mathematical scope and the core receipt's
 problem/candidate bindings. A plan role, declared origin, package signature or
 user note cannot create either capability.
 
-The new leaf record is a scoped mathematical result. Host-level verification
-history may reference it together with build/environment data, observed times
-and user annotations. Those outer records belong to orchestration/repository,
-not this checker or the solver hot loop.
-
 ## Version and compatibility boundary
 
 Mathematical rule version and checker implementation identity are separate. The
@@ -239,39 +227,8 @@ records can tell a change to the producer-facing contract from a change to the
 checkers. Every later consumer of "which checker accepted this" carries the
 pair.
 
-Problem and candidate identity encodings remain unchanged by extraction. Checker
-identity deliberately changes: previous core-generated receipts cannot pass
-exact replay under this implementation. Retain them for historical display;
-perform a fresh check to obtain current evidence. Do not rewrite the old receipt
-or silently present re-verification as exact historical replay. A campaign replay
-that compares old receipts byte-for-byte can also fail after this transition;
-reconstruction under a changed checker needs an explicit migration/fork or a
-supported old implementation. No legacy-verifier dispatch is implemented here.
+A record made by another version of the checker cannot be replayed. Check the certificate
+again to get a current record.
 
-## Crates and validation
-
-The root workspace includes `ergodis`, `ergodis-contract`, `ergodis-verify`,
-`ergodis-rules`, `ergodis-rules-module`, `ergodis-datalog-module`,
-`ergodis-modules`, `ergodis-runtime`, `ergodis-session` and
-`ergodis-repository-native`. These are default members, so ordinary workspace
-validation exercises them. The browser package remains
-excluded from this workspace and retains its own release profile. The contract
-package's dependencies are serde/serde_json, SHA-256 and error support, and it
-depends on no other package here. The verifier adds only the contract package
-to that same set; neither imports native matrix/optimizer implementations.
-
-The committed `scripts/check-verifier-dependencies.py` gate checks Cargo
-metadata for the approved direct dependencies of both packages, for the
-verifier's workspace closure being itself and the contract, and for the absence
-of solver/host packages in their normal/build dependency closure.
-
-The verifier can compile for wasm32 without the solver. The existing browser
-adapter still exposes its documented composition/reduction functions; this crate
-does not add a JavaScript certificate API. Core proof-generating and heuristic
-runs retain their existing behavior through the admission bridge.
-
-Correctness checks combine standalone verifier tests, opaque-token compile-fail
-tests, independently frozen identities, core-adapter comparisons, independent
-Python semantics and native/browser regressions. These tests are not a formal
-proof of the checker, its input validation or its canonicalization. Sharing a primitive implementation
-with a producer is not by itself independent verification.
+The verifier depends only on `ergodis-contract`, serde, SHA-256 and error support;
+[a script](../scripts/check-verifier-dependencies.py) checks this.

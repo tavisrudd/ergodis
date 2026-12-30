@@ -272,7 +272,7 @@ pub(super) fn run(args: Args) -> Result<()> {
         bail!("isomorphism proposal is incompatible with the CSS inputs");
     }
     if let Some(path) = &args.proposal_out {
-        write_create_new(path, &proposal)?;
+        write_create_new(path, "creating", &proposal)?;
     }
 
     let certificate = verify_css_coordinate_equivalence(
@@ -289,6 +289,7 @@ pub(super) fn run(args: Args) -> Result<()> {
     .context("exactly admitting the coordinate equivalence")?;
     write_create_new(
         &args.output,
+        "creating",
         &AdmissionRecord {
             schema: ADMISSION_SCHEMA,
             backend: proposal.backend,

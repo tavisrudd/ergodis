@@ -2,7 +2,23 @@ use super::*;
 use std::cell::Cell;
 
 thread_local! {
+    /// Which of the next 64 growths of [`grow_within`] are refused, the lowest
+    /// bit first.
+    static REFUSALS: Cell<u64> = const { Cell::new(0) };
     static RECORD_LIMIT: Cell<usize> = const { Cell::new(usize::MAX) };
+    static BUDGET: Cell<usize> = const { Cell::new(DOMINANCE_COMPARISON_BUDGET) };
+}
+
+pub(super) fn comparison_budget() -> usize {
+    BUDGET.get()
+}
+
+/// Runs `solve` with at most `budget` comparisons for each state.
+pub(crate) fn with_comparison_budget<T>(budget: usize, solve: impl FnOnce() -> T) -> T {
+    BUDGET.set(budget);
+    let result = solve();
+    BUDGET.set(DOMINANCE_COMPARISON_BUDGET);
+    result
 }
 
 pub(super) fn record_limit() -> usize {
@@ -15,6 +31,24 @@ pub(crate) fn with_record_limit<T>(limit: usize, solve: impl FnOnce() -> T) -> T
     let result = solve();
     RECORD_LIMIT.set(usize::MAX);
     result
+}
+
+/// Whether the next growth is one that [`with_refusals`] refuses.
+pub(crate) fn refuses_growth() -> bool {
+    let refusals = REFUSALS.get();
+    REFUSALS.set(refusals >> 1);
+    refusals & 1 != 0
+}
+
+/// Runs `solve` with the growths that `refusals` marks refused, and returns
+/// how many of those it came to.
+pub(crate) fn with_refusals<T>(refusals: u64, solve: impl FnOnce() -> T) -> (T, u32) {
+    REFUSALS.set(refusals);
+    let result = solve();
+    (
+        result,
+        refusals.count_ones() - REFUSALS.replace(0).count_ones(),
+    )
 }
 
 fn layout() -> DominanceLayout {
@@ -111,6 +145,38 @@ fn replay_accepts_an_honest_witness_and_rejects_every_forgery() {
         replay_dominance_witnesses(&layout, &[genuine], &[1, 0]),
         Err(DominanceReplayError::LayerBoundsNotMonotone { layer: 1 })
     );
+}
+
+#[test]
+fn replay_refuses_a_dominator_that_its_layer_deletes() {
+    let layout = layout();
+    let equal = layout.pack(&[4, 4, 4]).unwrap();
+    let delete = |dominator, pruned| DominanceWitness {
+        packed_dominator: equal,
+        packed_pruned: equal,
+        dominator,
+        pruned,
+        dominator_repairs: 3,
+        pruned_repairs: 3,
+    };
+    // Two equal states that delete each other, and a chain.
+    let index = 0;
+    let deleted = Err(DominanceReplayError::DominatorDeleted { index });
+    for records in [[delete(0, 1), delete(1, 0)], [delete(1, 2), delete(0, 1)]] {
+        assert_eq!(replay_dominance_witnesses(&layout, &records, &[0]), deleted);
+        assert_eq!(replay_dominance_witnesses(&layout, &records, &[]), deleted);
+        // The indices of another layer name other states.
+        let layers = replay_dominance_witnesses(&layout, &records, &[0, 1]);
+        assert_eq!(layers, Ok(2));
+    }
+    let records = [delete(4, 5), delete(0, 1), delete(1, 0)];
+    let refused = replay_dominance_witnesses(&layout, &records, &[0, 1]);
+    assert_eq!(
+        refused,
+        Err(DominanceReplayError::DominatorDeleted { index: 1 })
+    );
+    let star = [delete(0, 1), delete(0, 2)];
+    assert_eq!(replay_dominance_witnesses(&layout, &star, &[0]), Ok(2));
 }
 
 /// The scan's antichain must equal the baseline all-pairs antichain.
@@ -376,4 +442,82 @@ fn unrepresentable_preparation_and_unpacked_lanes_preserve_the_output() {
     assert_eq!(events, Default::default());
     assert_eq!(keep, [9]);
     assert!(storage.layer_starts().is_empty());
+}
+
+#[test]
+fn the_limits_of_a_solve_decide_whatever_an_earlier_solve_reserved() {
+    let (capacities, loads, states) = nondominating_frontier();
+    let mut storage = DominanceStorage::default();
+    let mut keep = Vec::new();
+    let mut accepts = |storage: &mut DominanceStorage| {
+        certified_pareto_keep_into(storage, &states, &loads, &capacities, &mut keep)
+    };
+    storage.begin_solve(&capacities, DominanceMode::Exact);
+    assert!(storage.prepare(3, 2, &mut Vec::new()));
+    // Too few states, then too few passes, for the frontier of three.
+    storage.begin_solve(&capacities, DominanceMode::Exact);
+    assert!(!accepts(&mut storage));
+    assert!(storage.prepare(2, 2, &mut Vec::new()));
+    assert!(!accepts(&mut storage));
+    storage.begin_solve(&capacities, DominanceMode::Exact);
+    let mut mask = Vec::new();
+    assert!(storage.prepare(3, 1, &mut mask));
+    let mut pass =
+        || certified_pareto_keep_into(&mut storage, &states, &loads, &capacities, &mut mask);
+    assert!(pass());
+    assert!(!pass());
+}
+
+#[test]
+fn growing_a_buffer_stays_within_its_limit_and_reports_a_refusal() {
+    let mut buffer = vec![7_u64; 3];
+    assert!(grow_within(&mut buffer, 4, 10_000));
+    assert!((4..5_000).contains(&buffer.capacity()));
+    assert!(grow_within(&mut buffer, 5_000, 10_000));
+    assert!((5_000..=10_000).contains(&buffer.capacity()));
+    assert!(grow_within(&mut buffer, 10_000, 10_000));
+    assert_eq!(buffer.capacity(), 10_000);
+    // More bytes than an address space has.
+    assert!(!grow_within(&mut buffer, usize::MAX / 2, usize::MAX));
+    assert_eq!((buffer.capacity(), buffer), (10_000, vec![7; 3]));
+}
+
+#[test]
+fn limits_lowered_between_passes_stop_passes_and_records() {
+    // State i has load i, so state 0 dominates all the others.
+    let loads: Vec<u32> = (0..100).collect();
+    let states: Vec<FrontierState> = (loads.iter())
+        .map(|&load_start| FrontierState {
+            load_start,
+            repairs: 0,
+        })
+        .collect();
+    // Then either the one pass allowed is spent, or the 100 records are.
+    for (layers, accepted) in [(1, 0), (5, 3)] {
+        let mut storage = DominanceStorage::default();
+        let mut keep = Vec::new();
+        storage.begin_solve(&[5000], DominanceMode::Exact);
+        assert!(storage.prepare(100, 3, &mut keep));
+        for _ in 0..2 {
+            let pass =
+                certified_pareto_keep_into(&mut storage, &states, &loads, &[5000], &mut keep);
+            assert!(pass);
+        }
+        assert_eq!(storage.witnesses().len(), 198);
+        assert!(storage.prepare(20, layers, &mut keep));
+        let (passes, events) = ergodis_test_alloc::measure_allocations(|| {
+            (0..200)
+                .filter(|_| {
+                    let states = &states[..20];
+                    certified_pareto_keep_into(&mut storage, states, &loads, &[5000], &mut keep)
+                })
+                .count()
+        });
+        assert_eq!(passes, accepted);
+        assert_eq!(storage.witnesses().len(), 198);
+        assert_eq!(events, Default::default());
+        if accepted != 0 {
+            assert_eq!(keep, [1; 20]);
+        }
+    }
 }

@@ -46,6 +46,13 @@ const SHAPES: [(&str, &[&str], &str); 13] = [
     ),
 ];
 
+/// How many parts `command` takes after its name, when it runs; `push`, `pop`
+/// and the settings also take fewer.
+pub(in crate::smtlib) fn parts(command: &str) -> Option<usize> {
+    let shape = SHAPES.iter().find(|(name, ..)| *name == command);
+    shape.map(|(_, parts, _)| parts.len())
+}
+
 const ASSUME: &str = "assert the assumptions and run `check-sat` between `(push 1)` and `(pop 1)`";
 
 /// The types of the SMT-LIB 2.7 theories that the solver does not have.
@@ -106,6 +113,12 @@ pub(super) fn whole(text: &str) -> bool {
     shorten(text) == text && escaped(text) == text
 }
 
+/// Whether `word` ends as the name of an SMT-LIB file does.
+fn is_file_name(word: &str) -> bool {
+    let word = word.trim_matches('|').to_ascii_lowercase();
+    word.ends_with(".smt2") || word.ends_with(".smt")
+}
+
 fn misshapen(message: String) -> Diagnostic {
     Diagnostic::new(Kind::Input, "command-shape", message)
 }
@@ -149,6 +162,12 @@ impl Part<'_> {
         let &(_, parts, form) = shape.unwrap_or(&("", &[], "(COMMAND ...)"));
         let text = || self.quote(self.node.unwrap_or(self.command));
         let message = match what {
+            // Only the first word of the script, since the text after it may not
+            // have arrived yet.
+            "command" if self.command == self.rd.first() && is_file_name(&text()) => {
+                return misshapen("the script is the name of a file, not its text".to_owned())
+                    .help("give the text in the file, or name the file as `ergodis smt FILE`");
+            }
             "command" => "a command must be in brackets".to_owned(),
             "command name" => {
                 return misshapen("a command must start with its name".to_owned())
@@ -364,9 +383,7 @@ impl Part<'_> {
             && !is_reserved(name)
             && syms.find(name).is_none_or(free)
         {
-            unknown.help(format!(
-                "declare it first with `(declare-sort {written} 0)`"
-            ))
+            unknown.help(format!("{DECLARE} with `(declare-sort {written} 0)`"))
         } else {
             unknown
         }

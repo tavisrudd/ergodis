@@ -33,9 +33,9 @@ _VARIABLE = "ERGODIS_BIN"
 
 # Options of the command that Python does not write as their name alone.
 _SPELLINGS = {"check": "check=False", "race": "race=True"}
-# Flags that a message about an option names as the command line writes them.
-# Such a message marks no text, so no line of a script holds these words.
-_FLAGS = re.compile(r"--race\b")
+# Flags that a text about an option names as the command line writes them, and
+# their options. Such a text marks nothing, so no line of a script holds these words.
+_FLAGS = {"--race": "race", "--no-check": "check"}
 
 
 # How the command's text of a refusal starts on a line of standard error.
@@ -121,14 +121,19 @@ def _run(
         if not failed:
             return read(decode(output))
         error = _failure(report, request) if report else None
-        # A limit of `assign` can come with the best plan found so far.
-        if isinstance(error, ErgodisLimitError) and arguments[0] == "assign" and output.strip():
-            error.best = read(json.loads(output))
+        # A limit of `assign` can come with the best plan found so far, and one
+        # of `select` with answers that are not checked.
+        stopped = isinstance(error, ErgodisLimitError) and output.strip()
+        if stopped and arguments[0] in ("assign", "select"):
+            found = json.loads(output)
+            error.best = read(found)
+            if arguments[0] == "assign":
+                error.at_most = found["at_most"]
     except (_UnexpectedReply, AttributeError, LookupError, TypeError, ValueError) as reason:
         found = str(reason) if isinstance(reason, _UnexpectedReply) else "output of another form"
         message = "the ergodis command gave a reply that this package cannot read"
         raise fault(Diagnostic("unexpected-reply", message, found=found, help=_version())) from None
-    raise error or _refused(errors, result.returncode, output)
+    raise error or _refused(errors, result.returncode, output, arguments)
 
 
 def _child(program: str, arguments: list[str], text: bytes) -> subprocess.CompletedProcess[bytes]:
@@ -231,11 +236,33 @@ def _stopped(number: int | None, errors: str) -> ErgodisError:
     return fault(Diagnostic("solver-stopped", message, found=found, help=help))
 
 
-def _refused(errors: str, status: int, output: str) -> ErgodisError:
+def _own_input(reason: str, arguments: Sequence[str]) -> tuple[str, str] | None:
+    """What the caller did, and the help, if the command refuses the `--input -` of `_run`.
+
+    The command's own words would blame an option that the caller never wrote.
+    """
+    if reason.startswith("unexpected argument '--input'"):
+        subcommand = next((word for word in arguments if not word.startswith("-")), None)
+        if subcommand is None:
+            return "the arguments of run name no subcommand", 'name one first, such as ["assign"]'
+        message = f"{subcommand} reads no document, but run sends one"
+        return message, "run this subcommand from a shell, or with the subprocess module"
+    if re.match(r"the argument '.*' cannot be used (with '--input |multiple times)", reason) and (
+        "'--input " in reason
+    ):
+        message = "the arguments name an input, but run sends the document itself"
+        return message, "leave out the file name and --input"
+    return None
+
+
+def _refused(errors: str, status: int, output: str, arguments: Sequence[str]) -> ErgodisError:
     """The error of a subcommand that prints its reason as text only."""
     reason = re.split(r"\n\s*\n(?:Usage|For more information)\b", errors)[0]
     reason = re.sub(r"\s*\n\s*Caused by:\s*", ": ", reason)
     reason = re.sub(r"^(?:Error|error): ", "", " ".join(reason.split()))
+    if own := _own_input(reason, arguments):
+        help = Help(own[1], certain=True, replacement=None)
+        return fault(Diagnostic("command-failed", own[0], help=help), output)
     message = reason or f"ergodis exited with status {status}"
     unknown = re.match("unrecognized subcommand|unexpected argument", reason)
     help = _version() if unknown else None
@@ -285,6 +312,8 @@ def _diagnostic(item: Any, request: Request | None) -> tuple[Diagnostic, str, in
         spelling["{option}"] = _SPELLINGS.get(option, option)
     if help is not None:
         text = _respelled(help["text"], spelling, braces=False)
+        if place is None and option is not None:
+            text = _flags_respelled(text)
         help = Help(text, help["certain"], help["replacement"])
     if isinstance(place, Path):
         places = [place, *(second.place for second in related)]
@@ -318,7 +347,7 @@ def _diagnostic(item: Any, request: Request | None) -> tuple[Diagnostic, str, in
 
 def _flags_respelled(text: str) -> str:
     """`text` with each flag of `_FLAGS` as Python writes the option."""
-    return _FLAGS.sub(lambda match: _SPELLINGS[match[0].removeprefix("--")], text)
+    return re.sub("|".join(_FLAGS), lambda match: _SPELLINGS[_FLAGS[match[0]]], text)
 
 
 def _respelled(text: str, spelling: dict[str, str], *, braces: bool = True) -> str:

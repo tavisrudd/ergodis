@@ -6,7 +6,8 @@ use sha2::{Digest as _, Sha256};
 use std::ops::Range;
 
 pub const MAX_PRIORITY: u32 = 4;
-pub const MAX_FAMILIES: usize = 4096;
+/// The most families, so that a count of chosen families fits `u16`.
+pub const MAX_FAMILIES: usize = 65_535;
 pub const MAX_OPTIONS: u32 = 255;
 pub const VERSION: u32 = 1;
 /// Witness entry of a family that takes no option.
@@ -34,6 +35,11 @@ pub enum Error {
     Witness,
     /// A lower-ranked choice attains the witness's value.
     Canonical,
+    /// The system refused the memory that a check of rows keeps.
+    Memory,
+    /// The caller stopped a check of rows before its end. This says nothing
+    /// about what was checked.
+    Stopped,
 }
 
 /// Families of options as flat arrays: family `j` owns options

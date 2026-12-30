@@ -1,6 +1,7 @@
 use super::backend_tests::{adaptive_counts, one_slot_jobs};
-use super::tests::{brute_force_repairs, split_mix};
+use super::tests::{brute_force_repairs, machine_problem, split_mix, Machines};
 use super::*;
+use crate::scheduler_dominance::tests::with_refusals;
 
 fn random_families(
     state: &mut u64,
@@ -42,6 +43,98 @@ fn bounded_problems() -> impl Iterator<Item = (Vec<u32>, Vec<Vec<Vec<u32>>>, Wei
     })
 }
 
+/// The replay of a certificate whose one record is of the empty plan.
+const PROVED: Result<CountBoundReplay, BoundReplayError> =
+    Ok(CountBoundReplay::ProvedOptimal { checks: 1 });
+
+/// The number that a replay of `answer` counts, whatever it proves.
+fn checks(problem: &WeightedRepairProblem, answer: &WeightedParallelRepairResult) -> u64 {
+    match problem.replay_count_bounds(answer).unwrap() {
+        CountBoundReplay::RecordsChecked { records } => records,
+        CountBoundReplay::ProvedOptimal { checks } => checks,
+    }
+}
+
+#[test]
+fn only_a_record_of_the_empty_plan_proves_a_plan_optimal() {
+    // Two units for three jobs of one unit each. A price of one a unit allows
+    // two jobs, and the plan has two.
+    let problem = WeightedRepairProblem::from_families(&[2], &vec![vec![vec![1]]; 3])
+        .unwrap()
+        .with_count_bound();
+    let answer = solve_within(&problem, u64::MAX).unwrap();
+    let record = answer.count_bound.witnesses[0];
+    assert_eq!(
+        (record.next_demand, record.repairs, record.bound),
+        (0, 0, 2)
+    );
+    assert_eq!(*answer.count_bound.loads, [0]);
+    assert_eq!(problem.replay_count_bounds(&answer), PROVED);
+    let replay = |change: &dyn Fn(&mut BoundWitness, &mut u32, &mut Vec<WeightedRepairChoice>)| {
+        let mut forged = answer.clone();
+        let (mut record, mut load) = (record, 0);
+        let mut plan = forged.assignment.to_vec();
+        change(&mut record, &mut load, &mut plan);
+        forged.count_bound.witnesses = [record].into();
+        forged.count_bound.loads = [load].into();
+        forged.assignment = plan.into();
+        problem.replay_count_bounds(&forged)
+    };
+    // Right records, but of other partial plans.
+    let checked = Ok(CountBoundReplay::RecordsChecked { records: 1 });
+    assert_eq!(replay(&|record, _, _| record.next_demand = 1), checked);
+    assert_eq!(replay(&|_, load, _| *load = 1), checked);
+    // A partial plan of one job and the bound of two is more than the plan has.
+    let larger = |reach, plan| {
+        Err(BoundReplayError::CanBeatPlan {
+            index: 0,
+            reach,
+            plan,
+        })
+    };
+    assert_eq!(replay(&|record, _, _| record.repairs = 1), larger(3, 2));
+    let low = BoundReplayError::BoundUnderstated {
+        index: 0,
+        claimed: 1,
+        replayed: 2,
+    };
+    assert_eq!(replay(&|record, _, _| record.bound = 1), Err(low));
+    assert_eq!(replay(&|_, _, plan| drop(plan.pop())), larger(2, 1));
+}
+
+#[test]
+fn a_replay_refuses_loads_and_unmatched_demands_of_another_plan() {
+    let problem = WeightedRepairProblem::from_families(&[2], &vec![vec![vec![1]]; 3])
+        .unwrap()
+        .with_count_bound();
+    let answer = solve_within(&problem, u64::MAX).unwrap();
+    assert_eq!(
+        (&*answer.total_loads, &*answer.unmatched_demands),
+        (&[2][..], &[2][..])
+    );
+    for loads in [&[1][..], &[3], &[], &[2, 0]] {
+        let mut forged = answer.clone();
+        forged.total_loads = loads.into();
+        let refused = problem.replay_count_bounds(&forged);
+        assert_eq!(refused, Err(BoundReplayError::TotalLoads));
+    }
+    for unmatched in [&[][..], &[1], &[2, 2], &[1, 2]] {
+        let mut forged = answer.clone();
+        forged.unmatched_demands = unmatched.into();
+        let refused = problem.replay_count_bounds(&forged);
+        assert_eq!(refused, Err(BoundReplayError::UnmatchedDemands));
+    }
+}
+
+#[test]
+fn a_result_without_a_certificate_is_not_proved_optimal() {
+    // An empty plan where one job fits.
+    let problem = WeightedRepairProblem::from_families(&[1], &[vec![vec![1]]]).unwrap();
+    let empty = problem.plan_result(&[], 0, 1);
+    let replay = problem.replay_count_bounds(&empty);
+    assert_eq!(replay, Ok(CountBoundReplay::RecordsChecked { records: 0 }));
+}
+
 #[test]
 fn count_bound_pruning_keeps_the_brute_force_optimum() {
     let mut pruned = 0;
@@ -58,7 +151,7 @@ fn count_bound_pruning_keeps_the_brute_force_optimum() {
             .zip(&capacities)
             .all(|(&load, &capacity)| load <= u64::from(capacity)));
         let records = answer.count_bound.witnesses.len() as u64;
-        assert_eq!(problem.replay_count_bounds(&answer), Ok(records));
+        assert_eq!(checks(&problem, &answer), records);
         pruned += records;
     }
     assert!(pruned > 0);
@@ -71,7 +164,8 @@ fn without_the_count_bound_the_sparse_search_is_unchanged() {
         assert!(!plain.count_bound_enabled());
         let answer = plain.solve().unwrap();
         assert_eq!(answer.count_bound, CountBoundCertificate::default());
-        assert_eq!(plain.replay_count_bounds(&answer), Ok(0));
+        let replay = plain.replay_count_bounds(&answer);
+        assert_eq!(replay, Ok(CountBoundReplay::RecordsChecked { records: 0 }));
         assert_eq!(
             bounded.solve().unwrap().repaired_count(),
             answer.repaired_count()
@@ -259,7 +353,8 @@ fn a_result_without_records_checks_beyond_the_bound_limits() {
     assert!(!problem.count_bound_enabled());
     let answer = problem.solve().unwrap();
     assert_eq!(answer.repaired_count(), 1);
-    assert_eq!(problem.replay_count_bounds(&answer), Ok(0));
+    let replay = problem.replay_count_bounds(&answer);
+    assert_eq!(replay, Ok(CountBoundReplay::RecordsChecked { records: 0 }));
 }
 
 #[test]
@@ -279,23 +374,23 @@ fn a_plan_naming_a_job_outside_the_problem_fails_replay() {
     );
 }
 
-/// 120 jobs of two options on six capacities of 150, loads from 1 to 20: the
-/// bound cannot close the gap between the first plans and the optimum soon,
-/// so the search runs for many seconds.
+/// 40 jobs of two options on sixteen capacities of 100, loads from 1 to 20:
+/// the best plan has fewer jobs than the bound, which no prices can lower
+/// further, so the search runs for many seconds.
 fn slow_bounded_problem() -> (Vec<u32>, WeightedRepairProblem) {
     let mut state = 0x5eed_u64;
-    let families = (0..120)
+    let families = (0..40)
         .map(|_| {
             (0..2)
                 .map(|_| {
-                    (0..6)
+                    (0..16)
                         .map(|_| (split_mix(&mut state) % 20) as u32 + 1)
                         .collect()
                 })
                 .collect()
         })
         .collect::<Vec<Vec<Vec<u32>>>>();
-    let capacities = vec![150; 6];
+    let capacities = vec![100; 16];
     let problem = WeightedRepairProblem::from_families(&capacities, &families)
         .unwrap()
         .with_count_bound();
@@ -374,7 +469,10 @@ fn a_first_fit_plan_of_every_job_is_the_answer_without_a_search() {
         assert_eq!((answer.repaired_count(), answer.work()), (jobs, work));
         assert_eq!(
             problem.replay_count_bounds(&answer),
-            Ok(u64::from(fitted)),
+            Ok(match fitted {
+                true => CountBoundReplay::ProvedOptimal { checks: 1 },
+                false => CountBoundReplay::RecordsChecked { records: 0 },
+            }),
             "{people} {jobs}"
         );
     }
@@ -389,7 +487,7 @@ fn a_first_fit_plan_leaves_out_only_jobs_without_a_fitting_option() {
     let answer = solve_within(&problem, u64::MAX).unwrap();
     assert_eq!(*answer.unmatched_demands, [0, 2]);
     assert_eq!(answer.count_bound.witnesses.len(), 1);
-    assert_eq!(problem.replay_count_bounds(&answer), Ok(1));
+    assert_eq!(problem.replay_count_bounds(&answer), PROVED);
 }
 
 #[test]
@@ -401,7 +499,7 @@ fn the_record_of_a_first_fit_answer_rejects_a_smaller_plan() {
     let answer = solve_within(&problem, u64::MAX).unwrap();
     assert_eq!(answer.repaired_count(), 2);
     assert_eq!(answer.count_bound.witnesses.len(), 1);
-    assert_eq!(problem.replay_count_bounds(&answer), Ok(1));
+    assert_eq!(problem.replay_count_bounds(&answer), PROVED);
     let mut forged = answer.clone();
     forged.assignment = forged.assignment[..1].into();
     assert_eq!(
@@ -448,7 +546,7 @@ fn a_problem_without_capacities_or_jobs_is_answered_under_any_limit() {
             .with_adaptive_count_bound();
         let answer = solve_within(&problem, 0).unwrap();
         assert_eq!(answer.repaired_count(), assigned);
-        assert_eq!(problem.replay_count_bounds(&answer), Ok(1));
+        assert_eq!(problem.replay_count_bounds(&answer), PROVED);
     }
 }
 
@@ -490,7 +588,7 @@ fn assert_first_fit(capacities: &[u32], families: &[Vec<Vec<u32>>], assigned: us
         let answer = solve_within(&problem, 0).unwrap();
         assert_eq!(answer.repaired_count(), assigned);
         assert_eq!(answer.count_bound.witnesses.len(), 1);
-        assert_eq!(problem.replay_count_bounds(&answer), Ok(1));
+        assert_eq!(problem.replay_count_bounds(&answer), PROVED);
     }
 }
 
@@ -539,7 +637,7 @@ fn a_tampered_denominator_fails_replay() {
     };
     // At a price of 1/4 a job of 3 units costs less than one, so five jobs
     // leave a quarter each: (9 + 5) / 4 is 3. At 1/2 the units allow 4.
-    assert_eq!(replay(4), Ok(1));
+    assert_eq!(replay(4), PROVED);
     assert_eq!(
         replay(2),
         Err(BoundReplayError::BoundUnderstated {
@@ -590,4 +688,337 @@ fn problems_with_more_jobs_than_room_match_brute_force() {
         }
     }
     assert!(counted > 0 && searched > 0);
+}
+
+/// Small random problems whose options all have the total load 12 at the
+/// weights 1, 2 and 3, with the count bound on.
+fn graded_problems() -> impl Iterator<Item = (Vec<u32>, Vec<Vec<Vec<u32>>>, WeightedRepairProblem)>
+{
+    let loads: Vec<Vec<u32>> = (0..=4_u32)
+        .flat_map(|third| (0..=(12 - 3 * third) / 2).map(move |second| (second, third)))
+        .map(|(second, third)| vec![12 - 2 * second - 3 * third, second, third])
+        .collect();
+    (0..120_u64).map(move |seed| {
+        let mut state = seed;
+        let mut below = |limit: usize| (split_mix(&mut state) % limit as u64) as usize;
+        let capacities = vec![
+            12 + below(12) as u32,
+            6 + below(8) as u32,
+            4 + below(5) as u32,
+        ];
+        let families: Vec<Vec<Vec<u32>>> = (0..7)
+            .map(|_| {
+                let options = 0..1 + below(3);
+                options.map(|_| loads[below(loads.len())].clone()).collect()
+            })
+            .collect();
+        let problem = WeightedRepairProblem::from_families_with_positive_grading(
+            &capacities,
+            &families,
+            &[1, 2, 3],
+        );
+        (capacities, families, problem.unwrap().with_count_bound())
+    })
+}
+
+#[test]
+fn every_stage_of_a_sparse_solve_answers_or_stops_with_a_growing_plan() {
+    // Stages so short that each of them ends some of the solves.
+    let stages = Stages {
+        first: 12,
+        target: 600,
+        share: 40,
+        rest: 60,
+    };
+    for graded in [false, true] {
+        let problems: Vec<_> = match graded {
+            false => bounded_problems().step_by(5).collect(),
+            true => graded_problems().collect(),
+        };
+        let (mut descended, mut searched, mut stops) = (0, 0, 0);
+        // The plan made before the search is seldom improved on, so each
+        // problem is also solved from no plan.
+        for (capacities, families, problem) in &problems {
+            let expected = brute_force_repairs(capacities, families);
+            let mut bare = problem.clone();
+            bare.count_bound.as_mut().unwrap().plan = Box::default();
+            for problem in [problem, &bare] {
+                let mut least = 0;
+                for max_work in (0..200).step_by(28).chain([u64::MAX]) {
+                    let mut governor = Governor::new(ScheduleLimits {
+                        max_work,
+                        timeout: None,
+                    });
+                    let storage = &mut SparseRepairStorage::default();
+                    let answer =
+                        problem.solve_sparse_in_stages::<true>(storage, &mut governor, stages);
+                    match answer {
+                        Ok(answer) => {
+                            assert_eq!(answer.repaired_count(), expected);
+                            assert_eq!(answer.work(), governor.used);
+                            assert!(governor.used <= max_work);
+                            problem.replay_count_bounds(&answer).unwrap();
+                            match answer.count_bound.exhausted {
+                                0 => searched += 1,
+                                _ => descended += 1,
+                            }
+                            break;
+                        }
+                        Err(error) => {
+                            assert!(governor.used > max_work);
+                            problem.record_stop(&mut governor, error, &[], FinishedPlans::NONE);
+                            let plan = governor.best.unwrap();
+                            assert!((least..=expected).contains(&plan.assignment.len()));
+                            assert!(expected <= plan.at_most);
+                            least = plan.assignment.len();
+                            stops += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            descended > 0 && searched > 0 && stops > 0,
+            "{graded} {descended} {searched} {stops}"
+        );
+    }
+}
+
+#[test]
+fn problems_on_machines_match_brute_force_in_short_stages() {
+    // The first stage is too short to end most of the solves.
+    let stages = Stages {
+        first: 1,
+        target: 2_000,
+        share: 100,
+        rest: 60,
+    };
+    for kind in [Machines::Equal, Machines::NearlyEqual, Machines::Unequal] {
+        let (mut tighter, mut larger) = (0, 0);
+        for seed in 0..40 {
+            let (capacities, families) = machine_problem(seed, kind);
+            let expected = brute_force_repairs(&capacities, &families);
+            let mut problem = WeightedRepairProblem::from_families(&capacities, &families)
+                .unwrap()
+                .with_count_bound();
+            // From no plan, which leaves the most for the stages to do.
+            problem.count_bound.as_mut().unwrap().plan = Box::default();
+            for max_work in [20, u64::MAX] {
+                let mut governor = Governor::new(ScheduleLimits {
+                    max_work,
+                    timeout: None,
+                });
+                let storage = &mut SparseRepairStorage::default();
+                let answer = problem.solve_sparse_in_stages::<true>(storage, &mut governor, stages);
+                tighter += u32::from(governor.most.is_some());
+                let Ok(answer) = answer else {
+                    let error = answer.unwrap_err();
+                    let stopped_at = governor.pass;
+                    problem.record_stop(&mut governor, error, &[], FinishedPlans::NONE);
+                    let stop = governor.best.unwrap();
+                    assert!(stop.assignment.len() <= expected && expected <= stop.at_most);
+                    larger += u32::from(stopped_at == WorkPass::Target);
+                    continue;
+                };
+                assert_eq!(answer.repaired_count(), expected, "{seed} {kind:?}");
+                assert_eq!(answer.work(), governor.used);
+                problem.replay_count_bounds(&answer).unwrap();
+                let certificate = &answer.count_bound;
+                let proved = |plan: usize| {
+                    replay_exhaustion(
+                        &capacities,
+                        &families,
+                        plan as u32,
+                        &certificate.multipliers,
+                        certificate.denominator,
+                    )
+                };
+                assert!(proved(expected).is_ok());
+                assert!(expected == 0 || proved(expected - 1).is_err());
+                break;
+            }
+        }
+        assert!(larger > 0, "{kind:?}");
+        assert_eq!(tighter > 0, kind != Machines::Unequal, "{kind:?} {tighter}");
+    }
+}
+
+#[test]
+fn every_search_counts_the_jobs_of_the_plan_that_it_returns() {
+    // The commands refuse a plan of another size, so a wrong count would refuse
+    // a right plan.
+    let plain = |(capacities, families): &(Vec<u32>, Vec<Vec<Vec<u32>>>)| {
+        WeightedRepairProblem::from_families(capacities, families).unwrap()
+    };
+    let machines: Vec<_> = (0..60)
+        .flat_map(|seed| [Machines::Equal, Machines::Unequal].map(|kind| (seed, kind)))
+        .map(|(seed, kind)| machine_problem(seed, kind))
+        .collect();
+    let problems = (machines.iter().map(plain))
+        .chain(bounded_problems().map(|(capacities, families, _)| plain(&(capacities, families))))
+        .chain(graded_problems().map(|(_, _, problem)| problem))
+        // Eight kinds of job, six of each, for the search over kinds.
+        .chain((0..20_u64).map(|seed| {
+            let mut state = seed;
+            let kinds = random_families(&mut state, 2, 8, 2, 7);
+            plain(&(vec![30, 30], vec![kinds; 6].concat()))
+        }));
+    let (mut counted, mut uncounted, mut stops) = (0, 0, 0);
+    let mut workspace = WeightedRepairWorkspace::new();
+    for problem in problems {
+        for problem in [problem.clone(), problem.with_adaptive_count_bound()] {
+            let answer = problem.solve_adaptive_with_workspace(&mut workspace);
+            let answer = answer.unwrap();
+            match workspace.counted_demands() {
+                Some(count) => {
+                    assert_eq!(count as usize, answer.repaired_count());
+                    counted += 1;
+                }
+                None => {
+                    assert!(problem.first_fit_is_optimal());
+                    uncounted += 1;
+                }
+            }
+            for part in 1..4 {
+                let limits = ScheduleLimits {
+                    max_work: answer.work() * part / 4,
+                    timeout: None,
+                };
+                let limited = problem.solve_adaptive_limited_with_workspace(&mut workspace, limits);
+                if limited.is_err() {
+                    let plan = workspace.plan_before_stop().unwrap().assignment.len();
+                    assert!(workspace.counted_demands().unwrap_or(0) as usize <= plan);
+                    stops += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        counted > 300 && uncounted > 50 && stops > 300,
+        "{counted} {uncounted} {stops}"
+    );
+}
+
+#[test]
+fn no_answer_takes_more_work_than_its_limit() {
+    // One layer of the frontier can end its share and pass the limit too.
+    let stages = Stages {
+        first: 1,
+        target: 87,
+        share: 78,
+        rest: 30,
+    };
+    let mut answers = 0;
+    for (seed, kind) in (0..40).flat_map(|seed| {
+        [Machines::Equal, Machines::NearlyEqual, Machines::Unequal].map(|kind| (seed, kind))
+    }) {
+        let (capacities, families) = machine_problem(seed, kind);
+        let mut problem = WeightedRepairProblem::from_families(&capacities, &families)
+            .unwrap()
+            .with_count_bound();
+        problem.count_bound.as_mut().unwrap().plan = Box::default();
+        for max_work in 80..260 {
+            let mut governor = Governor::new(ScheduleLimits {
+                max_work,
+                timeout: None,
+            });
+            let storage = &mut SparseRepairStorage::default();
+            let answer = problem.solve_sparse_in_stages::<true>(storage, &mut governor, stages);
+            if let Ok(answer) = answer {
+                assert!(answer.work() <= max_work, "{seed} {kind:?} {max_work}");
+                answers += 1;
+            }
+        }
+    }
+    assert!(answers > 1_000, "{answers}");
+}
+
+#[test]
+fn a_problem_too_large_for_the_plan_search_has_its_plan_improved() {
+    // Options times resources reach the limit with 512 jobs and pass it with
+    // one more.
+    let stages = Stages {
+        first: 1,
+        target: 1 << 21,
+        share: 1_000,
+        rest: 1,
+    };
+    let mut state = 1;
+    let families = random_families(&mut state, 64, 513, 8, 20);
+    // The pass that the limit `max_work` ends, whether the search for a plan
+    // visited jobs, and the size of the largest plan it found. The smaller
+    // problem starts from its first plan, which leaves one more job to find,
+    // and the larger from none.
+    let stop = |jobs: usize, max_work| {
+        let mut problem = WeightedRepairProblem::from_families(&[2_500; 64], &families[..jobs])
+            .unwrap()
+            .with_count_bound();
+        assert_eq!(problem.option_count as usize, 8 * jobs);
+        if jobs == 513 {
+            problem.count_bound.as_mut().unwrap().plan = Box::default();
+        }
+        let mut governor = Governor::new(ScheduleLimits {
+            max_work,
+            timeout: None,
+        });
+        let storage = &mut SparseRepairStorage::default();
+        let stopped = problem.solve_sparse_in_stages::<true>(storage, &mut governor, stages);
+        assert!(stopped.is_err());
+        assert!(problem.check_plan(&governor.plan).is_ok());
+        (governor.pass, governor.visits > 0, governor.plan.len())
+    };
+    // The search for a plan pays 2^20 for its lists, and then visits jobs.
+    let (pass, searched, _) = stop(512, (1 << 20) + 10_000);
+    assert_eq!((pass, searched), (WorkPass::Target, true));
+    // This limit ends the frontier where its share does, so the plan is the one
+    // that the improvement starts from under the next limit.
+    let (pass, searched, before) = stop(513, 1 + stages.share);
+    assert!(pass != WorkPass::Improve && !searched);
+    let (pass, searched, after) = stop(513, 10_000);
+    assert_eq!((pass, searched), (WorkPass::Improve, false));
+    assert!(after > before, "{after} {before}");
+}
+
+#[test]
+fn deletion_records_take_memory_for_the_states_they_describe() {
+    // The bound deletes the first layer, so a few records are all there are.
+    // 1,000 jobs may keep 1,024 records each, of 16 bytes and two loads.
+    let families = vec![vec![vec![300, 500], vec![500, 300]]; 1_000];
+    let problem = WeightedRepairProblem::from_families(&[60_000, 60_000], &families)
+        .unwrap()
+        .with_count_bound();
+    let (answer, peak) = ergodis_test_alloc::peak_bytes(|| problem.solve().unwrap());
+    assert!(!answer.count_bound.witnesses.is_empty());
+    assert!(answer.count_bound.witnesses.len() < 1_000);
+    assert!(peak < 2 << 20, "{peak} bytes");
+}
+
+#[test]
+fn memory_refused_in_the_middle_of_a_solve_changes_no_optimum() {
+    let (mut refused, mut mixed, mut kept) = (0, 0, 0);
+    for (seed, (capacities, families, bounded)) in bounded_problems().enumerate() {
+        let plain = WeightedRepairProblem::from_families(&capacities, &families).unwrap();
+        let optimum = brute_force_repairs(&capacities, &families);
+        let mut state = seed as u64;
+        for problem in [&plain, &bounded] {
+            // A half, then a quarter, of the growths.
+            let half = split_mix(&mut state);
+            for refusals in [half, half & split_mix(&mut state)] {
+                let (answer, count) = with_refusals(refusals, || problem.solve().unwrap());
+                refused += count;
+                assert_eq!(answer.repaired_count(), optimum);
+                let deletions = answer.dominance_witnesses.len() as u64;
+                assert_eq!(answer.replay_dominance(), Ok(deletions));
+                let records = answer.count_bound.witnesses.len() as u64;
+                assert_eq!(checks(problem, &answer), records);
+                // Some layers certified and others not, and states kept for
+                // want of room for a record.
+                let certified = answer.dominance_layer_starts.len();
+                mixed += u32::from(certified != 0 && certified < families.len());
+                kept += answer.dominance.witness_capacity_exhausted
+                    + answer.count_bound.capacity_exhausted;
+            }
+        }
+    }
+    assert!(refused > 0 && mixed > 0 && kept > 0);
 }

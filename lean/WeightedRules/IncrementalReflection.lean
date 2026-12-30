@@ -64,7 +64,10 @@ theorem checkImprovementCertificate_sound (P Q : Program Cost n)
   rw [checkImprovementCertificate_eq_iterate P Q old rounds values accepted]
   exact boundedMinPlus_iterate_least Q
 
-/-- A checked incremental result carries the exact old proof as a parameter. -/
+/-- A checked incremental result carries the exact old proof as a parameter. An infinite
+value may be a derivable fact whose cost does not fit;
+`s.least.leastCost (by decide +kernel)`, from `WeightedRules.LeastCost`, proves that it
+means "no derivation". -/
 structure CheckedImprovement {P : Program Cost n} (old : CheckedSolution P)
     (Q : Program Cost n) where
   rounds : Nat

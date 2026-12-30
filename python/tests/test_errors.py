@@ -4,6 +4,7 @@ import errno
 import json
 import os
 import pickle
+import random
 import re
 import shutil
 import signal
@@ -46,6 +47,19 @@ def has_executable() -> bool:
     except ergodis.ErgodisNotFoundError:
         return False
     return True
+
+
+@contextlib.contextmanager
+def little_memory() -> Generator[None]:
+    """Give the command 80 MB of address space."""
+    command = executable("ergodis", "ERGODIS_BIN")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "ergodis"
+        limits = "ulimit -c 0; ulimit -v 80000"
+        path.write_text(f"#!/bin/sh\n{limits}\nexec {command} \"$@\"\n", encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        with mock.patch.dict(os.environ, ERGODIS_BIN=str(path)):
+            yield
 
 
 # Texts of the approved catalogue, each with a call that raises it.
@@ -157,6 +171,13 @@ WRONG_INPUT: list[tuple[Any, str]] = [
      '  = expected: "p", "dist" or "road"\n  = guess: did you mean "dist"?'),
     (lambda: ergodis.smt("\ud800"),
      "[not-text] script contains half of a surrogate pair at line 1, column 1"),
+    # A line of a script ends at a line feed, a carriage return or both.
+    (lambda: ergodis.smt("(check-sat)\n\n é\ud800"),
+     "[not-text] script contains half of a surrogate pair at line 3, column 3"),
+    (lambda: ergodis.smt("(check-sat)\r\r é\ud800"),
+     "[not-text] script contains half of a surrogate pair at line 3, column 3"),
+    (lambda: ergodis.smt("(check-sat)\r\n\r\n é\ud800"),
+     "[not-text] script contains half of a surrogate pair at line 3, column 3"),
     (lambda: ergodis.smt("", timeout=-1),
      "[option-range] timeout is -1, but it must be 0 or more seconds"),
     (lambda: ergodis.smt("", threads=0), "[option-range] threads is 0, but it must be 1 or more"),
@@ -198,22 +219,29 @@ LIMITS: list[tuple[Any, str, float]] = [
      "  = help: work on a finished assignment shows how much a similar problem takes", 0),
     (lambda: ergodis.smt("(check-sat)", timeout=0),
      "[timeout] the timeout passed before the end of the script was reached", 0),
+    (lambda: ergodis.select(5, [[(3, 5)]], timeout=0),
+     "[timeout] stopped after the timeout of 0 seconds, before the answer was found\n"
+     "  = help: raise timeout, or leave it out to run until the answer is found", 0),
     (lambda: ergodis.select(5, [[(1, 1)] * 256]),
      "[options-per-group] groups[0] has 256 options, but a group can have at most 255", 255),
-    (lambda: ergodis.select(100000, [[(50000 + i, 1)] for i in range(300)]),
-     "[certificate-memory] the proof of this answer needs more memory than select allows, "
-     "but the answer does not\n"
-     "  = help: pass check=False for the same answer without a checked proof", 2**28),
+    # 17 + 16 * 255 + 1 choices, for 2097152 entries and one budget.
+    (lambda: ergodis.select(2097151, [[(500000, 1)] * 255] * 16 + [[(1, 1)]]),
+     "[certificate-work] the proof of this answer needs up to 8594132994 comparisons, "
+     "but select makes at most 8589934592\n"
+     "  = help: pass check=False for the same answer without a checked proof", 2**33),
     (lambda: ergodis.reachable(
-        "p(x) :- e(x, y).", {"e": [(i % 20, (i + 1) % 20) for i in range(30000)]}),
-     "[program-size] the program document has 1230330 bytes, but the solver reads at most 1048576\n"
-     "  = help: give each fact once, which leaves 20 facts", 2**20),
-    # 24 ** 2 * 25 * (2 * 24 ** 2 + 2) = 16617600 steps, and 25 labels pass 2 ** 24.
+        "p(x) :- e(x, y).", {"e": [(i % 20, (i + 1) % 20) for i in range(262145)]}),
+     "[facts] there are 262145 facts, but a program can have at most 262144\n"
+     "  = help: give each fact once", 2**18),
+    # 644 ** 3 + 644 ** 2 = 267504720 choices of labels, and 645 labels pass 2 ** 28.
     (lambda: ergodis.reachable(
         "path(x, y) :- edge(x, y). path(x, z) :- path(x, y), edge(y, z).",
-        {"edge": [(i, i + 1) for i in range(39)]}),
-     "[labels] there are 40 labels, but a program can have at most 32\n"
-     "  = help: 24 labels fit these rules", 32),
+        {"edge": [(i, i + 1) for i in range(1999)]}),
+     "[labels] there are 2000 labels, but a program can have at most 1024\n"
+     "  = help: 644 labels fit these rules", 1024),
+    (lambda: ergodis.reachable("p(x) :- e(x).", {"e": [("a",)]}, timeout=0),
+     "[timeout] stopped after the timeout of 0 seconds, before the answer was found and checked\n"
+     "  = help: raise timeout, or leave it out to run until the answer is found", 0),
 ]
 
 
@@ -322,6 +350,29 @@ class ErrorTests(unittest.TestCase):
             self.assertEqual(error.path, (option,))
         self.assertIsNone(self.raised(LIMITS[0][0], ergodis.ErgodisLimitError).path)
 
+    def test_a_selection_stopped_in_its_check_gives_unchecked_answers(self):
+        # Without a group there is nothing to build, so the check is all that
+        # the time limit can stop.
+        with self.assertRaises(ergodis.ErgodisLimitError) as caught:
+            ergodis.select(7, [], timeout=0)
+        error = caught.exception
+        self.assertEqual((error.limit, error.value, error.at_most), ("timeout", 0, None))
+        self.assertEqual(error.best, ergodis.Selection(7, 0, (0,), (), False))
+        help = (
+            "raise timeout, leave it out to run until the answer is checked, or pass check=False "
+            "for the same answer without a checked proof"
+        )
+        self.assertEqual(str(error).split("  = help: ")[1], help)
+        self.assertEqual(error.diagnostics[0].help.text, help)
+        with self.assertRaises(ergodis.ErgodisLimitError) as caught:
+            ergodis.select([7, 5], [], timeout=0.0)
+        budgets = [(best.budget, best.certificate_checked) for best in caught.exception.best]
+        self.assertEqual(budgets, [(7, False), (5, False)])
+        with self.assertRaises(ergodis.ErgodisLimitError) as caught:
+            ergodis.select(7, [[(1, 1)]], timeout=0)
+        self.assertIsNone(caught.exception.best)
+        self.assertTrue(ergodis.select(7, [[(1, 1)]], timeout=600).certificate_checked)
+
     def test_a_stopped_assignment_gives_its_best_plan(self):
         # Six units of capacity have room for three jobs of two, so counting
         # units does not show that two jobs are the most. A limit of 0 stops
@@ -330,6 +381,7 @@ class ErrorTests(unittest.TestCase):
         # the first job takes the second capacity and the second the first.
         error = self.raised(LIMITS[0][0], ergodis.ErgodisLimitError)
         self.assertEqual(error.best, ergodis.Assignment((1, 0, None), (2, 2), 2))
+        self.assertEqual(error.at_most, 3)
         named = self.raised(
             lambda: ergodis.assign(
                 {"a": 3, "b": 3},
@@ -339,7 +391,8 @@ class ErrorTests(unittest.TestCase):
             ergodis.ErgodisLimitError,
         )
         self.assertEqual(named.best.choices, {"x": "q", "y": "p", "z": None})
-        self.assertIsNone(self.raised(LIMITS[1][0], ergodis.ErgodisLimitError).best)
+        other = self.raised(LIMITS[1][0], ergodis.ErgodisLimitError)
+        self.assertEqual((other.best, other.at_most), (None, None))
 
     def test_a_stop_whose_plan_assigns_every_job_returns_it_as_the_answer(self):
         # Each job's one option fits beside the other's, so first fit
@@ -584,6 +637,41 @@ class ErrorTests(unittest.TestCase):
         self.assertEqual(error.code, "command-failed")
         self.assertIn("missing field `families`", str(error))
 
+    def test_run_blames_no_option_that_the_caller_did_not_write(self):
+        nameless = (
+            "[command-failed] the arguments of run name no subcommand\n"
+            '  = help: name one first, such as ["assign"]'
+        )
+        two_inputs = (
+            "[command-failed] the arguments name an input, "
+            "but run sends the document itself\n"
+            "  = help: leave out the file name and --input"
+        )
+        no_document = (
+            "[command-failed] bench-kernels reads no document, but run sends one\n"
+            "  = help: run this subcommand from a shell, or with the subprocess module"
+        )
+        cases: list[tuple[list[str], str]] = [
+            ([], nameless),
+            (["smt", "x.smt2"], two_inputs),
+            (["assign", "x.json"], two_inputs),
+            (["assign", "-"], two_inputs),
+            (["smt", "--input", "x.smt2"], two_inputs),
+            (["compose", "--input=x.json"], two_inputs),
+            (["bench-kernels", "scheduler-flat", "1"], no_document),
+        ]
+        for arguments, text in cases:
+            with self.subTest(arguments):
+                with self.assertRaises(ergodis.ErgodisError) as raised:
+                    ergodis.run(arguments, {})
+                self.assertEqual(str(raised.exception), text)
+        # An option that the caller did write is named.
+        error = self.raised(
+            lambda: ergodis.run(["compose", "--threads=2", "--threads=3", "--parallel"], {}),
+            ergodis.ErgodisError,
+        )
+        self.assertIn("'--threads <THREADS>' cannot be used multiple times", str(error))
+
 
 @unittest.skipUnless(os.name == "posix", "SIGCHLD and SIGALRM are signals of POSIX")
 @unittest.skipUnless(has_executable(), "needs a built ergodis executable")
@@ -604,8 +692,7 @@ class HostProgramTests(unittest.TestCase):
             # It prints a document as well as its refusal.
             (lambda: ergodis.run(
                 ["schedule", "--max-work", "0"],
-                {"capacities": [3, 3], "families": [
-                    {"count": 3, "alternatives": [[2, 0], [0, 2]]}]}), "command-failed"),
+                {"capacities": [3, 3], "families": [[[2, 0], [0, 2]]] * 3}), "command-failed"),
         ]
         for handler in (signal.SIG_IGN, _reap):
             with handled(signal.SIGCHLD, handler):
@@ -719,6 +806,41 @@ class FaultyCommandTests(unittest.TestCase):
             "  = guess: did the system run out of memory?",
         )
 
+    @unittest.skipUnless(sys.platform == "linux", "the limit on address space is Linux's")
+    def test_memory_that_the_system_refuses_to_select_is_a_limit(self):
+        with little_memory():
+            groups = [[(1, 1), (950_000, 9)]] * 10
+            with self.assertRaises(ergodis.ErgodisLimitError) as caught:
+                ergodis.select(1_900_000, groups, check=False)
+            self.assertEqual(ergodis.select(5, [[(3, 5)]]).cost, 3)
+        # Two layers of 1,900,001 cells of 16 bytes, ten rows of a byte a cell,
+        # twenty options of 24 bytes and ten groups of 8.
+        needed = 1_900_001 * (2 * 16 + 10) + 20 * 24 + 10 * 8
+        self.assertEqual(caught.exception.limit, "memory")
+        self.assertIsNone(caught.exception.value)
+        self.assertIn(
+            f"[memory] the system refused the memory for the table, which needs {needed} bytes\n",
+            str(caught.exception),
+        )
+
+    @unittest.skipUnless(sys.platform == "linux", "the limit on address space is Linux's")
+    def test_too_little_memory_to_assign_leaves_the_best_plan(self):
+        # The third layer of the search has up to a million states of 65 loads.
+        draw = random.Random(1)
+        jobs = [[[draw.randint(1, 20) for _ in range(65)] for _ in range(100)] for _ in range(10)]
+        with little_memory(), self.assertRaises(ergodis.ErgodisLimitError) as caught:
+            ergodis.assign([60] * 65, jobs)
+        error = caught.exception
+        self.assertEqual(error.limit, "memory")
+        # Three quarters of what is left of the address space.
+        self.assertLess(error.value, 80_000 * 1024 / 4 * 3)
+        loads = [jobs[job][option] for job, option in enumerate(error.best.choices)
+                 if option is not None]
+        self.assertGreaterEqual(len(loads), 2)
+        self.assertLessEqual(len(loads), error.at_most)
+        self.assertEqual(error.best.total_loads, tuple(map(sum, zip(*loads))))
+        self.assertLessEqual(max(error.best.total_loads), 60)
+
     def test_only_a_kill_is_blamed_on_memory(self):
         error = self.fault("os.kill(os.getpid(), 11)")
         self.assertIsNone(error.diagnostics[0].help)
@@ -737,6 +859,52 @@ class FaultyCommandTests(unittest.TestCase):
             for handler, texts in ((signal.SIG_IGN, (lost,)), (_reap, (lost, known))):
                 with handled(signal.SIGCHLD, handler):
                     self.assertIn(str(self.fault(script)), texts)
+
+    @unittest.skipUnless(has_executable(), "needs a built ergodis executable")
+    def test_a_command_killed_between_its_document_and_its_report_is_a_stopped_solver(self):
+        # The real command runs with a standard error that is full, so it waits
+        # there after it has printed its document. It is killed then.
+        script = f"""
+import json, subprocess, time
+unread, full = os.pipe()
+os.set_blocking(full, False)
+try:
+    while True:
+        os.write(full, bytes(4096))
+except BlockingIOError:
+    os.set_blocking(full, True)
+watched = int(sys.argv[1].removeprefix("--parent-pipe="))
+command = [{executable("ergodis", "ERGODIS_BIN")!r}, *sys.argv[1:]]
+child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=full, pass_fds=[watched])
+document = b""
+while True:
+    part = os.read(child.stdout.fileno(), 1 << 16)
+    document += part
+    if not part:
+        sys.exit("the command ended without a whole document")
+    try:
+        json.loads(document)
+        break
+    except ValueError:
+        pass
+time.sleep(0.3)
+child.kill()
+os.write(1, document + child.stdout.read())
+os.kill(os.getpid(), 9)
+"""
+        jobs: Any = [[[2, 0], [0, 2]]] * 3
+        calls: list[Any] = [
+            lambda: ergodis.assign([3, 3], jobs, max_work=0),
+            lambda: ergodis.smt("(check-sat)(assert fals)"),
+            lambda: ergodis.run(
+                ["schedule", "--max-work", "0"], {"capacities": [3, 3], "families": jobs}),
+        ]
+        with handled(signal.SIGCHLD, signal.SIG_IGN):
+            for call in calls:
+                self.assertEqual(
+                    str(self.fault(script, call)),
+                    "[solver-stopped] the solver process ended before it answered",
+                )
 
     def test_an_abort_without_memory_quotes_the_line_that_says_so(self):
         # What Rust prints when an allocation fails.

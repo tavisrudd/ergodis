@@ -11,7 +11,8 @@ use crate::contract::{
     UnsatProof, MAX_BOUND_ABS,
 };
 use crate::late_free::LateFree;
-use crate::solver::{SolveLimits, DEADLINE_STRIDE};
+use crate::simplex::MAX_RAT_BITS;
+use crate::solver::{SolveLimits, DEADLINE_STRIDE, FALLBACK_LEARNED_BYTES};
 use std::collections::BTreeSet;
 
 mod clauses;
@@ -29,7 +30,7 @@ pub(crate) use race::{check_vc_cdcl_portfolio, elapsed_ns, race, NO_THREAD};
 pub use race::{check_vc_cdcl_race, RaceReport};
 use race::{Control, Work};
 use signature::Signatures;
-use tableau::{Conflict, Stop, Tableau};
+use tableau::{Conflict, Stop, Tableau, Unbuilt};
 pub(crate) use wide::WideUnits;
 
 /// Assign the unassigned `lit` at `level` with `reason` and append it to the
@@ -133,26 +134,50 @@ impl CdclState {
     /// bytes left under the memory ceiling: its watch-list entries at twice
     /// their size, as the lists grow by doubling, and the capacity it adds
     /// to the arena and, when `traced`, to the trace, each grown by no more
-    /// than the room left. With `apply` the arena and trace grow by exactly
-    /// that, so storing the clause then allocates nothing.
-    fn clause_bytes(&mut self, len: usize, traced: bool, room: usize, apply: bool) -> usize {
+    /// than the room left.
+    fn clause_bytes(&self, len: usize, traced: bool, room: usize) -> usize {
+        let (watches, arena_room, trace_room) = self.clause_rooms(len, traced, room);
+        let trace = match traced {
+            true => self.rup_trace.growth(len, trace_room),
+            false => 0,
+        };
+        watches + self.clauses.growth(len, arena_room) + trace
+    }
+
+    /// The bytes [`CdclState::clause_bytes`] charges for watch lists, and the
+    /// room it gives the arena and the trace.
+    fn clause_rooms(&self, len: usize, traced: bool, room: usize) -> (usize, usize, usize) {
         let watches = 2 * len * std::mem::size_of::<ClauseRef>();
         let room = room.saturating_sub(watches);
         // The arena keeps room for the trace's least growth.
-        let trace_least = if traced {
-            self.rup_trace.grow(len, 0, false)
-        } else {
-            0
+        let trace_least = match traced {
+            true => self.rup_trace.growth(len, 0),
+            false => 0,
         };
-        let arena = self
-            .clauses
-            .grow(len, room.saturating_sub(trace_least), apply);
-        let trace = if traced {
-            self.rup_trace.grow(len, room.saturating_sub(arena), apply)
-        } else {
-            0
-        };
-        watches + arena + trace
+        let arena_room = room.saturating_sub(trace_least);
+        let arena = self.clauses.growth(len, arena_room);
+        (watches, arena_room, room.saturating_sub(arena))
+    }
+
+    /// Charge a clause of `len` literals and `others` bytes learned with it to
+    /// `governor`, and grow the arena and, when `traced`, the trace by what was
+    /// charged for them, so that storing the clause allocates nothing there.
+    /// The error is why the search stops.
+    fn admit_clause(
+        &mut self,
+        governor: &mut Governor<'_>,
+        others: usize,
+        len: usize,
+        traced: bool,
+    ) -> Result<(), UnknownReason> {
+        let room = governor.room().saturating_sub(others);
+        if governor.charge(others + self.clause_bytes(len, traced, room)) {
+            return Err(governor.cause());
+        }
+        let (_, arena_room, trace_room) = self.clause_rooms(len, traced, room);
+        let reserved = self.clauses.reserve(len, arena_room)
+            && (!traced || self.rup_trace.reserve(len, trace_room));
+        reserved.then_some(()).ok_or(UnknownReason::Memory)
     }
 
     /// Bytes of capacity the watch lists hold.
@@ -498,7 +523,7 @@ impl CdclState {
                 self.rup_trace.push(&[]);
                 Learned::Refuted
             }
-            Added::Full => Learned::Full,
+            Added::Full => Learned::Stopped(UnknownReason::Capacity),
         }
     }
 }
@@ -668,7 +693,7 @@ pub(crate) fn check_vc_cdcl_wide(
     vc: &RefinementVc,
     limits: SolveLimits,
     options: CdclOptions,
-    units: WideUnits,
+    units: WideUnits<'_>,
 ) -> Result<Ended, UfidlError> {
     run(vc, limits, options, None, Some(units))
 }
@@ -692,7 +717,7 @@ fn run(
     limits: SolveLimits,
     options: CdclOptions,
     control: Option<&Control<'_>>,
-    wide: Option<WideUnits>,
+    wide: Option<WideUnits<'_>>,
 ) -> Result<Ended, UfidlError> {
     let (result, unknown) = match search(vc, limits, options, control, wide) {
         Ok(result) => (result, None),
@@ -804,8 +829,14 @@ fn setup(
     drop(clauses);
 
     // Build theory state after initial clauses so their refutation never builds it.
-    let Ok(tableau) = Tableau::new_until(vc.terms.len(), table, limits.deadline) else {
-        return stopped(stats, exhausted(governor));
+    // The search charges the tableau with the clauses once it is built. One
+    // that will not fit is refused here, before it is allocated.
+    let held = cdcl.clauses.capacity_bytes() + cdcl.watch_bytes();
+    let admit = |bytes: usize| bytes.saturating_add(held) <= governor.room();
+    let tableau = match Tableau::new_until(vc.terms.len(), table, limits.deadline, admit) {
+        Ok(tableau) => tableau,
+        Err(Unbuilt::Exhausted) => return stopped(stats, exhausted(governor)),
+        Err(Unbuilt::Memory) => return stopped(stats, UnknownReason::Memory),
     };
     *theory = Some(tableau);
     Ok(store)
@@ -816,7 +847,7 @@ fn search(
     limits: SolveLimits,
     options: CdclOptions,
     control: Option<&Control<'_>>,
-    wide: Option<WideUnits>,
+    wide: Option<WideUnits<'_>>,
 ) -> Result<CheckResult, Halt> {
     vc.validate().map_err(Halt::Failed)?;
     let n_terms = vc.terms.len();
@@ -839,6 +870,13 @@ fn search(
     let mut restarts = 0u32;
     let mut conflicts_to_restart = RESTART_UNIT;
     let theory = theory_slot.as_mut().expect("setup builds the tableau");
+    if wide.is_some() {
+        theory.prepare_wide();
+    }
+    // The powers of 2^32 that a check defines reach its longest constant.
+    if wide.is_some_and(|w| 32 * (w.powers.len() as u64 - 1) >= MAX_RAT_BITS) {
+        theory.limit_big_work();
+    }
     // The congruence mode is chosen here, once for the run.
     let euf = euf_slot.insert(Euf::new(vc, table, options.congruence));
     *order = Vec::with_capacity(if wide.is_some() { n_terms } else { 0 });
@@ -867,11 +905,9 @@ fn search(
                 });
             }
             let bj = cdcl.analyze(confl);
-            let (len, room) = (cdcl.learned.len(), governor.room());
-            if governor.charge(cdcl.clause_bytes(len, true, room, false)) {
-                return Err(Halt::Stopped(stats, governor.cause()));
+            if let Err(why) = cdcl.admit_clause(&mut governor, 0, cdcl.learned.len(), true) {
+                return Err(Halt::Stopped(stats, why));
             }
-            cdcl.clause_bytes(len, true, room, true);
             cdcl.rup_trace.push(&cdcl.learned);
             conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
             cdcl.backjump(bj);
@@ -906,7 +942,10 @@ fn search(
         }
         match outcome {
             Ok(()) => {}
-            Err(Stop::Exhausted) => return Err(Halt::Stopped(stats, exhausted(&governor))),
+            Err(Stop::Exhausted) => match make_room(theory, table, cdcl, &mut governor) {
+                None => continue,
+                Some(why) => return Err(Halt::Stopped(stats, why)),
+            },
             Err(Stop::Internal(why)) => return Err(Halt::internal(why)),
             Err(Stop::Conflict(c)) => {
                 // Bounds asserted from literals need no congruence steps;
@@ -921,8 +960,7 @@ fn search(
                     .map_err(Halt::internal)?;
                 conflicts_to_restart = conflicts_to_restart.saturating_sub(1);
                 match learn_theory_conflict(cdcl, &mut governor, theory_lemmas, clause, lemma) {
-                    Learned::OverBudget => return Err(Halt::Stopped(stats, governor.cause())),
-                    Learned::Full => return Err(Halt::Stopped(stats, UnknownReason::Capacity)),
+                    Learned::Stopped(why) => return Err(Halt::Stopped(stats, why)),
                     Learned::Refuted => {
                         return Ok(CheckResult::Valid {
                             proof: UnsatProof::CdclTheory {
@@ -997,7 +1035,10 @@ fn search(
             }
             TheoryCheck::WideModel(model) => return Ok(CheckResult::Invalid { model, stats }),
             TheoryCheck::Stopped(UnknownReason::Capacity) => {
-                return Err(Halt::Stopped(stats, exhausted(&governor)))
+                match make_room(theory, table, cdcl, &mut governor) {
+                    None => continue,
+                    Some(why) => return Err(Halt::Stopped(stats, why)),
+                }
             }
             TheoryCheck::Stopped(reason) => return Err(Halt::Stopped(stats, reason)),
             TheoryCheck::Internal(why) => return Err(Halt::internal(why)),
@@ -1013,8 +1054,7 @@ fn search(
                     blocking_clause,
                     lemma,
                 ) {
-                    Learned::OverBudget => return Err(Halt::Stopped(stats, governor.cause())),
-                    Learned::Full => return Err(Halt::Stopped(stats, UnknownReason::Capacity)),
+                    Learned::Stopped(why) => return Err(Halt::Stopped(stats, why)),
                     Learned::Refuted => {
                         return Ok(CheckResult::Valid {
                             proof: UnsatProof::CdclTheory {
@@ -1035,10 +1075,15 @@ fn search(
                 // split: valid in the theory, so the search continues here.
                 // Charge the split, its new atoms and any literal tables the
                 // tableau grows for them. New rows come from the tableau's
-                // pool, which was charged at setup.
-                let reserved = theory.reserved_bytes();
+                // pool, which was charged when it was built.
+                let mut reserved = theory.reserved_bytes();
                 if theory.register(table).is_err() {
-                    return Err(Halt::Stopped(stats, UnknownReason::Capacity));
+                    // A larger tableau has the split's atoms already, and is
+                    // charged.
+                    if let Some(why) = make_room(theory, table, cdcl, &mut governor) {
+                        return Err(Halt::Stopped(stats, why));
+                    }
+                    reserved = theory.reserved_bytes();
                 }
                 let mut bytes = split_bytes(&split, table, cdcl.assigns.len())
                     + theory.reserved_bytes().saturating_sub(reserved);
@@ -1046,16 +1091,12 @@ fn search(
                     bytes += kept.track(table);
                 }
                 splits.push(split);
-                let room = governor.room().saturating_sub(bytes);
-                if governor.charge(bytes + cdcl.clause_bytes(clause.len(), false, room, false)) {
-                    return Err(Halt::Stopped(stats, governor.cause()));
+                if let Err(why) = cdcl.admit_clause(&mut governor, bytes, clause.len(), false) {
+                    return Err(Halt::Stopped(stats, why));
                 }
-                cdcl.clause_bytes(clause.len(), false, room, true);
                 match cdcl.add_theory_clause(clause) {
                     Learned::Searching => {}
-                    // Storing a split charges nothing, so only `Full` occurs.
-                    Learned::OverBudget => return Err(Halt::Stopped(stats, governor.cause())),
-                    Learned::Full => return Err(Halt::Stopped(stats, UnknownReason::Capacity)),
+                    Learned::Stopped(why) => return Err(Halt::Stopped(stats, why)),
                     Learned::Refuted => {
                         return Ok(CheckResult::Valid {
                             proof: UnsatProof::CdclTheory {
@@ -1081,6 +1122,45 @@ fn search(
     }
 }
 
+/// Go on after `theory` ran out of something. When that was room for its rows
+/// ([`Tableau::can_grow`]) it gets twice as much ([`Tableau::grow`]), and the
+/// next theory check asserts the whole trail in it; in early mode it also
+/// closes the equalities of the trail again, so that their steps are asserted
+/// too. The trail, the clauses, the lemmas and every count stay as they are.
+///
+/// Otherwise returns why the search stops. The new room is charged to the
+/// memory ceiling before it is reserved, and a caller that set no ceiling gets
+/// a tableau of at most [`FALLBACK_LEARNED_BYTES`], since a reservation past
+/// the memory there is would end the process. One function for every such
+/// stop, kept out of the search loop, whose propagation has no register to
+/// spare.
+#[cold]
+#[inline(never)]
+fn make_room(
+    theory: &mut Tableau,
+    table: &AtomTable,
+    cdcl: &mut CdclState,
+    governor: &mut Governor<'_>,
+) -> Option<UnknownReason> {
+    let held = theory.reserved_bytes();
+    let unbounded = governor.max_bytes == u64::MAX;
+    if !theory.can_grow() || governor.expired() {
+        return Some(exhausted(governor));
+    }
+    let mut bounded = true;
+    let admit = |bytes: usize| {
+        bounded = !unbounded || bytes as u64 <= FALLBACK_LEARNED_BYTES;
+        bounded && !governor.reserve(bytes.saturating_sub(held))
+    };
+    match theory.grow(table, admit) {
+        Ok(()) => {}
+        Err(Unbuilt::Memory) if bounded => return Some(UnknownReason::Memory),
+        Err(_) => return Some(exhausted(governor)),
+    }
+    cdcl.theory_mark = 0;
+    None
+}
+
 /// What storing a clause did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Added {
@@ -1102,10 +1182,10 @@ enum Learned {
     /// The clause is false at level 0: the input is refuted, and the
     /// clause trace ends in the empty clause.
     Refuted,
-    /// [`Governor::charge`] stopped the search; it has the cause.
-    OverBudget,
-    /// The clause arena is full, which is no limit the caller set.
-    Full,
+    /// The clause was not stored, for this reason: a limit was reached, the
+    /// system refused the memory, or the arena is full, which is no limit the
+    /// caller set.
+    Stopped(UnknownReason),
 }
 
 /// Record a theory lemma and learn its clause, which every current
@@ -1125,11 +1205,9 @@ fn learn_theory_conflict(
     lemma: TheoryLemma,
 ) -> Learned {
     let bytes = lemma_bytes(&lemma);
-    let room = governor.room().saturating_sub(bytes);
-    if governor.charge(bytes + cdcl.clause_bytes(clause.len(), false, room, false)) {
-        return Learned::OverBudget;
+    if let Err(why) = cdcl.admit_clause(governor, bytes, clause.len(), false) {
+        return Learned::Stopped(why);
     }
-    cdcl.clause_bytes(clause.len(), false, room, true);
     lemmas.push(lemma);
     let top = clause
         .iter()
@@ -1147,7 +1225,7 @@ fn learn_theory_conflict(
             cdcl.rup_trace.push(&[]);
             Learned::Refuted
         }
-        Added::Full => Learned::Full,
+        Added::Full => Learned::Stopped(UnknownReason::Capacity),
     }
 }
 
@@ -1341,7 +1419,7 @@ enum TheoryCheck {
     },
     /// A clause valid in integer arithmetic: the disjuncts of `split`.
     TautologyClause { clause: Vec<Lit>, split: SplitKind },
-    /// The search cannot go on.
+    /// The search cannot go on, unless the tableau can grow.
     Stopped(UnknownReason),
     /// An internal invariant failed.
     Internal(&'static str),
@@ -1355,7 +1433,7 @@ enum TheoryCheck {
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn check_assignment(
-    wide: Option<WideUnits>,
+    wide: Option<WideUnits<'_>>,
     vc: &RefinementVc,
     assigns: &[i8],
     table: &mut AtomTable,
@@ -1393,7 +1471,7 @@ fn check_theory_conjunction<const WIDE: bool>(
     order: &mut Vec<u32>,
     limits: SolveLimits,
     stats: &mut CheckStats,
-    units: Option<WideUnits>,
+    units: Option<WideUnits<'_>>,
 ) -> TheoryCheck {
     let value = |lit: Lit| lit_val(assigns, lit) > 0;
 
@@ -1402,6 +1480,8 @@ fn check_theory_conjunction<const WIDE: bool>(
         closure,
         vals,
         split_counts,
+        trichotomies,
+        apart_at,
     } = euf;
     let mark = theory.mark();
     // 1. Congruence closure over the true equalities and the pairs with
@@ -1446,15 +1526,16 @@ fn check_theory_conjunction<const WIDE: bool>(
     // A term split repeatedly, or far from zero, in an equality: rounding
     // the parameters of the integer solutions of the equalities around it
     // may give integer values within every bound, which end the check here,
-    // and otherwise a parameter gives a split. A wide search splits as
-    // `wide` says instead.
+    // and otherwise a parameter gives a split. A wide search does so for a
+    // value of big parts too, and splits as `wide` says when no form does.
     let mut lattice = None;
     // A term split repeatedly: the cube test may give integer values within
     // every bound, which end the check here. At four splits of the term and
     // every doubling after, before the lattice path at the same counts.
     // Values that a disequality or a function then splits on count as a
     // split of the term, so that the next check does not repeat the trial.
-    if let (false, Some((t_idx, _, false)), Ok(())) = (WIDE, fractional, &outcome) {
+    // The trial refuses a tableau that holds a value beyond 64 bits.
+    if let (Some((t_idx, _, false)), Ok(())) = (fractional, &outcome) {
         let count = split_counts[t_idx as usize];
         if count >= CUBE_SPLITS && count.is_power_of_two() {
             let room = limits
@@ -1471,16 +1552,33 @@ fn check_theory_conjunction<const WIDE: bool>(
             }
         }
     }
-    if let (false, Some((t_idx, floor, false))) = (WIDE, fractional) {
+    if let Some((t_idx, floor, big)) = fractional.filter(|f| WIDE || !f.2) {
         let count = split_counts[t_idx as usize];
-        let far = floor.is_none_or(|f| f.unsigned_abs() >= LATTICE_FAR);
+        let far = big || floor.is_none_or(|f| f.unsigned_abs() >= LATTICE_FAR);
         // At eight splits of the term and every doubling after, so the
         // work stays logarithmic in the splits of a long search.
         if (count >= LATTICE_SPLITS && count.is_power_of_two()) || far {
-            lattice = theory.lattice_direction(t_idx, count >= CUT_SPLITS);
+            // A wide value is split far from zero, where splits on single
+            // terms rarely end, so a wide search cuts at once.
+            lattice = theory.lattice_direction(t_idx, WIDE || count >= CUT_SPLITS, units);
             if lattice.as_ref().is_some_and(|l| !l.1) && theory.round_values(vals) {
                 fractional = None;
             }
+        }
+    }
+    // Disequalities that have split often: move the terms apart at once, if
+    // their bounds let them. The congruence equalities are still asserted, so
+    // the values keep them too.
+    if !WIDE && fractional.is_none() && outcome.is_ok() && *trichotomies >= *apart_at {
+        let mut pairs = Vec::with_capacity(table.equalities.len());
+        pairs.extend(table.equalities.iter().filter_map(|&var| {
+            let (neq_lit, lhs, rhs) = disequality(table, var)?;
+            value(neq_lit).then_some((lhs, rhs))
+        }));
+        let equal = |&(a, b): &(u32, u32)| vals[a as usize] == vals[b as usize];
+        if pairs.iter().any(equal) {
+            *apart_at = trichotomies.saturating_mul(2);
+            theory.move_apart(vals, &pairs);
         }
     }
     let conflict = match outcome {
@@ -1504,9 +1602,26 @@ fn check_theory_conjunction<const WIDE: bool>(
         return result;
     }
     if let Some((t_idx, floor, big)) = fractional {
+        // A wide search takes a split of the equalities around the term that
+        // refutes them. One on a free form takes turns with the split on the
+        // term, since either alone can go on without end where the other
+        // closes the search; a value beyond 64 bits has only a few splits on
+        // the term, so it takes the form whenever there is one.
+        if WIDE {
+            let turn = split_counts[t_idx as usize].is_multiple_of(2);
+            let split = lattice.take().filter(|l| l.1 || turn || floor.is_none());
+            if let Some(((terms, floor), _)) = split {
+                if let Some(split) = linear_branch(table, vc.terms.len() as u32, terms, floor) {
+                    split_counts[t_idx as usize] += 1;
+                    return split;
+                }
+            }
+        }
         // Both sides of the split, `floor` and `floor + 1`, must be in range.
         if WIDE && !floor.is_some_and(|f| (-MAX_BOUND_ABS..MAX_BOUND_ABS).contains(&f)) {
-            return wide::split(t_idx, floor, units, table, vc.terms.len());
+            split_counts[t_idx as usize] += 1;
+            let splits = split_counts[t_idx as usize];
+            return wide::split(t_idx, splits, theory, units, table, vc.terms.len());
         }
         if big {
             let splits = &mut split_counts[t_idx as usize];
@@ -1572,14 +1687,11 @@ fn check_theory_conjunction<const WIDE: bool>(
 
     // 3. Disequalities: if `vals[lhs] == vals[rhs]`, add lemma `!(lhs != rhs) \/ (lhs < rhs) \/ (rhs < lhs)`.
     let equal_neq = table.equalities.iter().find_map(|&var| {
-        let (neq_lit, lhs, rhs) = match table.atom(var) {
-            Some(&Atom::Neq { lhs, rhs }) => (lit_pos(var), lhs, rhs),
-            Some(&Atom::Eq { lhs, rhs }) => (lit_neg(var), lhs, rhs),
-            _ => return None,
-        };
+        let (neq_lit, lhs, rhs) = disequality(table, var)?;
         (value(neq_lit) && vals[lhs as usize] == vals[rhs as usize]).then_some((neq_lit, lhs, rhs))
     });
     if let Some((neq_lit, lhs, rhs)) = equal_neq {
+        *trichotomies = trichotomies.saturating_add(1);
         let lt = table.intern(Atom::DiffLe {
             lhs,
             rhs,
@@ -1631,6 +1743,17 @@ fn check_theory_conjunction<const WIDE: bool>(
         return TheoryCheck::WideModel(model);
     }
     TheoryCheck::Sat
+}
+
+/// The literal of equality variable `var` that makes its two terms differ,
+/// and the terms.
+#[inline(always)]
+fn disequality(table: &AtomTable, var: u32) -> Option<(Lit, u32, u32)> {
+    match table.atom(var) {
+        Some(&Atom::Neq { lhs, rhs }) => Some((lit_pos(var), lhs, rhs)),
+        Some(&Atom::Eq { lhs, rhs }) => Some((lit_neg(var), lhs, rhs)),
+        _ => None,
+    }
 }
 
 /// The split `sum coeff * term <= floor` or `>= floor + 1`, when both atoms
@@ -1753,6 +1876,10 @@ struct Euf {
     vals: Vec<i64>,
     /// Integer splits on each term so far.
     split_counts: Vec<u32>,
+    /// Splits on disequalities of equal values so far, and the count from
+    /// which the next check tries [`Tableau::move_apart`] first.
+    trichotomies: u32,
+    apart_at: u32,
 }
 
 /// The congruence closure of the run's mode.
@@ -1763,6 +1890,9 @@ enum Congruence {
     Early(Closure<true>),
 }
 
+/// Splits on disequalities before a check tries to move their terms apart,
+/// and again each time the count has doubled, so the tries stay logarithmic.
+const APART_SPLITS: u32 = 64;
 /// Splits on one term before it branches on its row's integer part.
 const PLAIN_SPLITS: u32 = 2;
 /// Splits on one term before its check tries the cube test.
@@ -1795,6 +1925,8 @@ impl Euf {
             closure,
             vals: Vec::with_capacity(n),
             split_counts: vec![0; n],
+            trichotomies: 0,
+            apart_at: APART_SPLITS,
         }
     }
 }

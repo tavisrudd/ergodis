@@ -1,4 +1,5 @@
-//! Test-only allocation instrumentation for solve-loop invariants.
+//! Test-only allocation instrumentation for solve-loop invariants, and the
+//! deterministic generator and the stopping rule shared by unit tests.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::{Cell, RefCell};
@@ -40,6 +41,11 @@ pub fn peak_bytes<T>(run: impl FnOnce() -> T) -> (T, usize) {
     let result = run();
     drop(guard);
     (result, PEAK.with(|p| p.get() as usize))
+}
+
+/// The most live bytes so far in the [`peak_bytes`] that is running.
+pub fn peak_so_far() -> usize {
+    PEAK.with(|peak| peak.get() as usize)
 }
 
 const ALLOCATIONS: usize = 0;
@@ -237,6 +243,37 @@ pub fn end_tracking() -> usize {
             drop(scope);
             (events.allocations + events.reallocations) as usize
         })
+}
+
+/// Deterministic 64-bit xorshift generator (shifts 13, 7, 17) for reproducible
+/// unit-test inputs. The field is the state: start it from any nonzero seed,
+/// which gives the full period of `2^64 - 1`. Zero is a fixed point, so a zero
+/// seed yields only zeros.
+///
+/// Linking this crate installs its counting global allocator, so code that
+/// measures time, instructions or memory must not take the generator from here.
+pub struct XorShift(pub u64);
+
+impl XorShift {
+    /// Advance the state and return it; never zero for a nonzero seed.
+    pub fn next_u64(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    /// A value in `0..n`, by remainder; `n` must be nonzero.
+    pub fn below(&mut self, n: u64) -> u64 {
+        self.next_u64() % n
+    }
+}
+
+/// For work that asks whether to go on, with the size of what comes next: says
+/// yes `questions` times and then no. Asked again, it fails the test.
+pub fn stop_after(questions: usize) -> impl FnMut(u64) -> bool {
+    let mut answers = std::iter::repeat_n(true, questions).chain([false]);
+    move |_| answers.next().expect("asked again after a no")
 }
 
 #[cfg(test)]

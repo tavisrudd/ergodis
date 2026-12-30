@@ -77,29 +77,38 @@ pub(super) struct Rows {
     listed: Vec<bool>,
 }
 
+/// An empty vector with room for `n` elements, or `None` when the system
+/// refuses the memory.
+fn reserved<T>(n: usize) -> Option<Vec<T>> {
+    let mut vec = Vec::new();
+    vec.try_reserve_exact(n).ok()?;
+    Some(vec)
+}
+
 impl Rows {
     /// Room for `max_rows` rows and `slots` entries in all, with at most
-    /// `max_len` entries in a row, over at most `max_cols` columns.
+    /// `max_len` entries in a row, over at most `max_cols` columns; `None`
+    /// when the system refuses the memory for the entries.
     pub(super) fn with_capacity(
         max_rows: usize,
         slots: usize,
         max_len: u32,
         max_cols: usize,
-    ) -> Self {
+    ) -> Option<Self> {
         let entries = RowEntries {
-            cols: Vec::with_capacity(slots),
-            coeffs: Vec::with_capacity(slots),
-            list_at: Vec::with_capacity(slots),
+            cols: reserved(slots)?,
+            coeffs: reserved(slots)?,
+            list_at: reserved(slots)?,
         };
         // Lists hold one entry per row entry; twice the room leaves space
         // for growth between compactions, which trim the lists.
-        let lists = Vec::with_capacity(2 * slots);
-        Self {
+        let lists = reserved(2 * slots)?;
+        Some(Self {
             rows: Pool::new(max_rows, entries, max_len, false),
             basic: Vec::with_capacity(max_rows),
             lists: Pool::new(max_cols, lists, max_rows as u32, true),
             listed: Vec::with_capacity(max_cols),
-        }
+        })
     }
 
     /// Whether `count` entries make a column dense among the current rows.
@@ -108,14 +117,37 @@ impl Rows {
         count as usize > self.rows.len() >> DENSE_SHIFT
     }
 
-    /// Bytes reserved for rows, entries and column lists.
-    pub(super) fn reserved_bytes(&self) -> usize {
-        self.rows.reserved_bytes()
-            + self.lists.reserved_bytes()
-            + self.basic.capacity() * size_of::<u32>()
-            + self.rows.entries.cols.capacity() * (2 * size_of::<u32>() + size_of::<ExactRat>())
-            + self.lists.entries.capacity() * size_of::<ListEntry>()
-            + self.listed.capacity() * size_of::<bool>()
+    /// The rows holding column `col`, or `u32::MAX` for an unlisted column,
+    /// which many rows hold.
+    #[inline(always)]
+    pub(super) fn holders(&self, col: u32) -> u32 {
+        let c = col as usize;
+        if self.listed[c] {
+            self.lists.span(c).len
+        } else {
+            u32::MAX
+        }
+    }
+
+    /// Whether a row, an entry or a column list did not fit.
+    pub(super) fn refused(&self) -> bool {
+        self.rows.refused || self.lists.refused
+    }
+
+    /// Bytes [`Rows::with_capacity`] reserves for rows, entries and column
+    /// lists.
+    pub(super) fn bytes_for(max_rows: usize, slots: usize, max_cols: usize) -> usize {
+        Pool::<RowEntries>::bytes_for(max_rows)
+            + Pool::<Vec<ListEntry>>::bytes_for(max_cols)
+            + max_rows * size_of::<u32>()
+            + slots * (2 * size_of::<u32>() + size_of::<ExactRat>())
+            + 2 * slots * size_of::<ListEntry>()
+            + max_cols * size_of::<bool>()
+    }
+
+    /// Row entries reserved.
+    pub(super) fn slots(&self) -> usize {
+        self.rows.entries.cols.capacity()
     }
 
     pub(super) fn len(&self) -> usize {

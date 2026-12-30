@@ -8,7 +8,7 @@
 use super::{bucket_by_key, within, StructuredSatError};
 use crate::matrix::{MatrixError, PackedBinaryReducer};
 use ergodis_sat::cnf::Cnf;
-use ergodis_sat::outcome::{Dimensions, ParseError, Refusal, Resource, Shape};
+use ergodis_sat::outcome::{Dimensions, Refusal, Resource, Shape};
 use ergodis_sat::plan::{append_fixed, append_literals};
 use serde::{Deserialize, Serialize};
 
@@ -39,32 +39,6 @@ impl Default for ParityLimits {
 }
 
 impl ParityLimits {
-    /// Preserve header admission precedence when the command's one parse fails.
-    /// The dimensions come from that parse, never from another input scan.
-    pub fn classify_parse_error(
-        self,
-        error: ParseError,
-        source_bytes: usize,
-    ) -> StructuredSatError {
-        if let ParseError::Malformed {
-            dimensions: Some(Dimensions { variables, clauses }),
-        }
-        | ParseError::Refused {
-            dimensions: Some(Dimensions { variables, clauses }),
-            ..
-        } = error
-        {
-            if clauses as usize <= source_bytes {
-                if let Err(refusal) = within(Resource::Variables, variables.into(), MAX_VARIABLES)
-                    .and_then(|()| self.records(clauses as usize))
-                {
-                    return refusal;
-                }
-            }
-        }
-        error.into()
-    }
-
     fn input(self, input: &Cnf<'_>) -> Result<(), StructuredSatError> {
         let bytes = input.source().bytes().len() as u128;
         within(Resource::InputBytes, bytes, self.input_bytes as u64)
@@ -118,30 +92,17 @@ pub struct ParityCertificate {
     pub witness: ParityWitness,
 }
 
-/// Whether an UNSAT result must include a replayable contradiction certificate.
-#[derive(Clone, Copy, Debug, Default, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ParityProofMode {
-    #[default]
-    Certified,
-    ProofFree,
-}
-
-/// A checked assignment/certificate, or an explicitly uncertified UNSAT verdict.
-/// Uncertified verdicts contain no refutation and cannot be passed to
-/// [`verify_parity`]. A proof-free SAT result still contains a clause-checked
-/// assignment in `Certified`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub enum ParityDecision {
+/// What the solver found. The unchecked candidate path leaves a contradiction unproved.
+enum Decision {
     Certified(ParityCertificate),
-    UncertifiedUnsat { variables: u32, clauses: u32 },
+    UncertifiedUnsat,
 }
 
-impl ParityDecision {
+impl Decision {
     fn into_certificate(self) -> Result<ParityCertificate, StructuredSatError> {
         match self {
             Self::Certified(certificate) => Ok(certificate),
-            Self::UncertifiedUnsat { .. } => Err(StructuredSatError::Certificate),
+            Self::UncertifiedUnsat => Err(StructuredSatError::Certificate),
         }
     }
 }
@@ -213,8 +174,8 @@ pub fn certify_parity(
     input: &Cnf<'_>,
     limits: ParityLimits,
 ) -> Result<Option<ParityCertificate>, StructuredSatError> {
-    certify_parity_impl::<false, true>(input, limits, &mut ignore_algebra_stage)
-        .and_then(|(decision, _)| decision.map(ParityDecision::into_certificate).transpose())
+    certify_parity_impl::<false>(input, limits)
+        .and_then(|(decision, _)| decision.map(Decision::into_certificate).transpose())
 }
 
 /// The same packed solve, with admission, rank and word-update counters.
@@ -222,82 +183,9 @@ pub fn certify_parity_counted(
     input: &Cnf<'_>,
     limits: ParityLimits,
 ) -> Result<(Option<ParityCertificate>, ParityWork), StructuredSatError> {
-    let (decision, work) =
-        certify_parity_impl::<true, true>(input, limits, &mut ignore_algebra_stage)?;
-    Ok((
-        decision.map(ParityDecision::into_certificate).transpose()?,
-        work,
-    ))
+    let (decision, work) = certify_parity_impl::<true>(input, limits)?;
+    Ok((decision.map(Decision::into_certificate).transpose()?, work))
 }
-
-/// Decide an admitted affine CNF with explicit proof policy. Certified mode
-/// preserves [`certify_parity`] certificates. Proof-free UNSAT is uncertified;
-/// SAT always returns an assignment checked against every original clause.
-pub fn decide_parity(
-    input: &Cnf<'_>,
-    limits: ParityLimits,
-    mode: ParityProofMode,
-) -> Result<Option<ParityDecision>, StructuredSatError> {
-    match mode {
-        ParityProofMode::Certified => {
-            certify_parity_impl::<false, true>(input, limits, &mut ignore_algebra_stage)
-        }
-        ParityProofMode::ProofFree => {
-            certify_parity_impl::<false, false>(input, limits, &mut ignore_algebra_stage)
-        }
-    }
-    .map(|(decision, _)| decision)
-}
-
-/// The same decision with counted coefficient and provenance word updates.
-/// Certified UNSAT counts the reverse decision and labelled proof recovery.
-pub fn decide_parity_counted(
-    input: &Cnf<'_>,
-    limits: ParityLimits,
-    mode: ParityProofMode,
-) -> Result<(Option<ParityDecision>, ParityWork), StructuredSatError> {
-    match mode {
-        ParityProofMode::Certified => {
-            certify_parity_impl::<true, true>(input, limits, &mut ignore_algebra_stage)
-        }
-        ParityProofMode::ProofFree => {
-            certify_parity_impl::<true, false>(input, limits, &mut ignore_algebra_stage)
-        }
-    }
-}
-
-/// Diagnostic entry point with an extra internal clock; use [`decide_parity`]
-/// for ordinary production decisions.
-///
-/// The diagnostic covers matrix construction, elimination and back-substitution
-/// or proof recovery, after recognition. SAT clause checks and certificate
-/// assembly are excluded. The ordinary decision entry point has no clock calls.
-pub fn decide_parity_profiled(
-    input: &Cnf<'_>,
-    limits: ParityLimits,
-    mode: ParityProofMode,
-) -> Result<(Option<ParityDecision>, Option<std::time::Duration>), StructuredSatError> {
-    let mut start = None;
-    let mut elapsed = None;
-    let mut observe = |begin| {
-        if begin {
-            start = Some(std::time::Instant::now());
-        } else if let Some(start) = start.take() {
-            elapsed = Some(start.elapsed());
-        }
-    };
-    let (decision, _) = match mode {
-        ParityProofMode::Certified => {
-            certify_parity_impl::<false, true>(input, limits, &mut observe)
-        }
-        ParityProofMode::ProofFree => {
-            certify_parity_impl::<false, false>(input, limits, &mut observe)
-        }
-    }?;
-    Ok((decision, elapsed))
-}
-
-fn ignore_algebra_stage(_: bool) {}
 
 /// The widest system, in coefficient words, that keeps variable order and
 /// full-width row operations without taking the occurrence census.
@@ -319,12 +207,11 @@ macro_rules! eliminate {
 // Expand the same implementation under distinct names so the checked entry's
 // monomorphizations and symbol identities remain stable.
 macro_rules! parity_implementation {
-    ($name:ident, $check:literal) => {
-        fn $name<const COUNT: bool, const CERTIFY: bool>(
+    ($name:ident, $certify:literal) => {
+        fn $name<const COUNT: bool>(
             input: &Cnf<'_>,
             limits: ParityLimits,
-            algebra: &mut impl FnMut(bool),
-        ) -> Result<(Option<ParityDecision>, ParityWork), StructuredSatError> {
+        ) -> Result<(Option<Decision>, ParityWork), StructuredSatError> {
             limits.input(input)?;
             let Dimensions { variables, clauses } = input.dimensions();
             let n = variables as usize;
@@ -385,7 +272,6 @@ macro_rules! parity_implementation {
             } else {
                 0
             };
-            algebra(true);
             check_elimination_workspace(
                 n,
                 m,
@@ -438,12 +324,8 @@ macro_rules! parity_implementation {
             work.rank = reducer.rank() as u32 - u32::from(contradiction.is_some());
             work.add_elimination(&reducer);
             let witness = if let Some(first) = contradiction {
-                if !CERTIFY {
-                    algebra(false);
-                    return Ok((
-                        Some(ParityDecision::UncertifiedUnsat { variables, clauses }),
-                        work,
-                    ));
+                if !$certify {
+                    return Ok((Some(Decision::UncertifiedUnsat), work));
                 }
                 drop(reducer);
                 // The reverse decision stopped at its first contradiction, so
@@ -483,7 +365,6 @@ macro_rules! parity_implementation {
                 if let Some(order) = order.take() {
                     order.restore(&mut rows);
                 }
-                algebra(false);
                 let mut selected_rows = Vec::with_capacity(used);
                 let mut selected_clauses = Vec::with_capacity(clause_ids.len());
                 select_rows(
@@ -501,10 +382,9 @@ macro_rules! parity_implementation {
                 if let Some(order) = order.take() {
                     order.scatter(&mut assignment);
                 }
-                algebra(false);
-                if $check && records.len() == clauses as usize {
+                if $certify && records.len() == clauses as usize {
                     check_record_assignment(&records, &assignment)?;
-                } else if $check {
+                } else if $certify {
                     check_assignment(input, &assignment)?;
                 }
                 ParityWitness::Sat {
@@ -512,7 +392,7 @@ macro_rules! parity_implementation {
                 }
             };
             Ok((
-                Some(ParityDecision::Certified(ParityCertificate {
+                Some(Decision::Certified(ParityCertificate {
                     variables,
                     clauses,
                     witness,
@@ -533,10 +413,9 @@ pub fn parity_candidate(
     limits: ParityLimits,
 ) -> Result<super::candidate::Candidate, StructuredSatError> {
     use super::candidate::Candidate;
-    let (decision, _) =
-        candidate_parity_impl::<false, false>(input, limits, &mut ignore_algebra_stage)?;
+    let (decision, _) = candidate_parity_impl::<false>(input, limits)?;
     Ok(match decision {
-        Some(ParityDecision::Certified(ParityCertificate {
+        Some(Decision::Certified(ParityCertificate {
             variables,
             witness: ParityWitness::Sat { assignment },
             ..
@@ -545,9 +424,9 @@ pub fn parity_candidate(
                 .map(|i| ((assignment[i / 64] >> (i % 64)) & 1) as u8)
                 .collect(),
         ),
-        Some(ParityDecision::UncertifiedUnsat { .. }) => Candidate::Unsat,
+        Some(Decision::UncertifiedUnsat) => Candidate::Unsat,
         None => Candidate::Miss,
-        Some(ParityDecision::Certified(_)) => return Err(StructuredSatError::Certificate),
+        Some(Decision::Certified(_)) => return Err(StructuredSatError::Certificate),
     })
 }
 
@@ -1061,4 +940,4 @@ pub fn verify_parity(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

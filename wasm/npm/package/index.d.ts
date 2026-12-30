@@ -62,11 +62,16 @@ export class ErgodisLimitError extends ErgodisError {
   /** The limit, or null when no single number states it. */
   readonly value: number | null;
   /**
-   * When `assign` stopped at `maxWork`, the best plan found so far, in the
-   * form `assign` returns; another plan may assign more jobs. Null for every
-   * other limit.
+   * When `assign` stopped at `maxWork`, or because it needed more memory than
+   * there is ("memory"), the best plan found so far, in the form `assign`
+   * returns; another plan may assign more jobs. Null for every other limit.
    */
   readonly best: BestAssignment | null;
+  /**
+   * With `best`, a number of jobs that is proved to be enough: no plan assigns
+   * more. It can be larger than the most that some plan assigns.
+   */
+  readonly atMost: number | null;
 }
 
 /** A place in an argument: its name, then the names or positions inside it. */
@@ -176,8 +181,8 @@ interface Plain {
   readonly [Symbol.toPrimitive]?: never;
 }
 
-/** An object with names. A class instance without methods passes, and is refused when called. */
-type PlainObject = object & Plain;
+/** Internal. An object with names. A class instance without methods passes, and is refused when called. */
+export type PlainObject = object & Plain;
 
 /**
  * Checks that every load is an integer on a named capacity. It leaves out symbols, so that
@@ -267,12 +272,23 @@ export function assign<
 export interface SelectOption {
   readonly cost: Integer;
   /** One value, or up to four with the most important first. */
-  readonly value: Integer | IntegerList;
+  readonly value: Integer | IntegerList & UpToFour;
+}
+
+/**
+ * A list with nothing at position 4. The positions make the type of a list written in
+ * place count its items; any other list passes and is checked when called.
+ */
+interface UpToFour {
+  readonly 0?: Integer;
+  readonly 4?: undefined;
 }
 
 /** Options by group and name. */
 export type NamedGroups<Groups> = {
-  readonly [Group in keyof Groups]: { readonly [Option in keyof Groups[Group]]: SelectOption };
+  readonly [Group in keyof Groups]: PlainObject & {
+    readonly [Option in keyof Groups[Group]]: SelectOption;
+  };
 };
 
 /** `bigint` when the `bigint` option is true, otherwise `number`. */
@@ -420,6 +436,27 @@ export interface CostRow<L extends Label = Label> {
   readonly cost: Integer;
 }
 
+/**
+ * Internal, for the types of `reachable` and `leastCosts`. The labels of one tuple, at most
+ * three. The positions make a row written in place give each label to `L` by itself, so that
+ * text beside a number is an error. Any other list passes and is checked when called.
+ */
+export type Row<L> = readonly (L & Label)[] & { readonly 0?: L; readonly 1?: L; readonly 2?: L };
+
+/**
+ * Internal, for the types of `reachable` and `leastCosts`. The first form takes the type of
+ * a declared interface, and the second one of several types of facts.
+ */
+export type FactsFor<Relation extends string, Fact> =
+  | PlainObject & { readonly [Name in Relation]: readonly Fact[] }
+  | { readonly [relation: string]: readonly Fact[] };
+
+/** Internal, for the type of `leastCosts`. */
+export interface RowWithCost<L> {
+  readonly tuple: Row<L>;
+  readonly cost: Integer;
+}
+
 export interface RuleOptions {
   /** Return the certificate that names a rule for each derived value. */
   readonly support?: boolean | undefined;
@@ -454,16 +491,16 @@ export class LeastCosts<L extends Label = Label> {
  * One signature rather than overloads for text and numbers, so that an error points
  * at the mistaken option or row rather than at a correct label.
  */
-export function reachable<L = string>(
+export function reachable<L = string, Relation extends string = string>(
   rules: string,
-  facts: { readonly [relation: string]: readonly (readonly (L & Label)[])[] },
+  facts: FactsFor<Relation, Row<L>>,
   options?: RuleOptions,
 ): Reachable<L & Label>;
 
 /** Derive the least cost of every fact; a rule adds the costs of its body. */
-export function leastCosts<L = string>(
+export function leastCosts<L = string, Relation extends string = string>(
   rules: string,
-  facts: { readonly [relation: string]: readonly CostRow<L & Label>[] },
+  facts: FactsFor<Relation, RowWithCost<L>>,
   options?: RuleOptions,
 ): LeastCosts<L & Label>;
 

@@ -165,7 +165,7 @@ execution path.
 
 From the ergodis root:
 
-```text
+```sh
 nix develop path:./nix -c python3 python/test_algorithms.py
 nix develop path:./nix -c python3 python/generate_fixtures.py --check
 ```
@@ -176,7 +176,7 @@ small-field exhaustive checks, labelled composition, exact confinement, GF(4)
 transfer witnesses, orbit search, capacitated scheduling, and weighted
 selection under one capacity.
 
-```text
+```sh
 nix develop path:./nix -c python3 python/binary_margin_lift_oracle.py --check
 ```
 
@@ -188,7 +188,7 @@ and by the Gale--Ryser prefix criterion on all of them — and writes
 `tests/binary_margin_lift_python_parity.rs` replays against the Rust kernel,
 including the exact constructed matrix.
 
-```text
+```sh
 nix develop path:./nix -c python3 -I python/phasor_moments_oracle.py --check
 ```
 

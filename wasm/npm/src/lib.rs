@@ -124,16 +124,38 @@ fn encode<T: Serialize>(outcome: Result<T, (Report, &str)>) -> Vec<u8> {
     reply.expect("a reply of texts, numbers and lists serializes")
 }
 
+/// Shortest `assign` request that [`make_room`] acts on, so that small calls
+/// leave the memory small.
+const ROOM_FROM: usize = 1 << 20;
+/// Bytes of room for each byte of an `assign` request. Most long lists need 5
+/// to 13 to be read and planned: the fewer numbers in a job and the shorter
+/// they are, the more. Jobs of one option with loads of one digit need up to
+/// about 30, and the memory then grows further as it is needed.
+const ROOM_FACTOR: usize = 13;
+
+/// Grows the memory once for a request of `length` bytes. The allocator keeps
+/// the room of the block freed here. Without it, reading a long list grows the
+/// memory a page or two at a time, and V8 collects its whole heap again and
+/// again as the growths add up. When the engine refuses the block, or a request
+/// above about 165 MB would need more than one block can have, the memory grows
+/// as it is needed.
+fn make_room(length: usize) {
+    if length >= ROOM_FROM {
+        let mut room = Vec::<u8>::new();
+        let _ = room.try_reserve_exact(length.saturating_mul(ROOM_FACTOR));
+        // An allocation that nothing reads could be left out of the build.
+        drop(std::hint::black_box(room));
+    }
+}
+
 fn answer(request: &[u8]) -> Vec<u8> {
     let request = match serde_json::from_slice(request) {
         Ok(request) => request,
         Err(error) => return encode::<()>(Err((Report::fault(error), ""))),
     };
     match request {
-        Request::Assign {
-            problem,
-            max_work,
-        } => {
+        Request::Assign { problem, max_work } => {
+            make_room(problem.get().len());
             let limits = ScheduleLimits {
                 max_work: max_work.unwrap_or(u64::MAX),
                 timeout: None,

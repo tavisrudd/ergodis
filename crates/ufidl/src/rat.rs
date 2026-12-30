@@ -52,6 +52,9 @@ fn cmp_magnitude_with_product(num: &BigInt, m: u64, den: &BigInt) -> Ordering {
     }
 }
 
+/// Euclid's algorithm rather than `num_integer`'s binary one: the pairs reduced
+/// here typically need two or three divisions, which cost less than the binary
+/// algorithm's shift-and-subtract steps.
 fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
         let t = a % b;
@@ -215,6 +218,14 @@ impl ExactRat {
                 i64::try_from(n.div_euclid(d)).ok()
             }
             Repr::Big { num, den } => num.div_floor(den).to_i64(),
+        }
+    }
+
+    /// The greatest integer at most the value.
+    pub fn floor(&self) -> BigInt {
+        match &self.0 {
+            Repr::Small { num, den } => BigInt::from(i128::from(*num).div_euclid((*den).into())),
+            Repr::Big { num, den } => num.div_floor(den),
         }
     }
 

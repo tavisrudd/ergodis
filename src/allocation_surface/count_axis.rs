@@ -1,7 +1,7 @@
 //! Exact count/resource envelope for independent optional families.
-use super::{choice_cells, AllocationSource, SurfaceError, SurfaceShape};
-// A finite cost is at most 4096 * u32::MAX. Adding one option to INF is
-// representable and remains above INF, so unreachable cells never improve.
+use super::{choice_cells, room, zeros, AllocationSource, SurfaceError, SurfaceShape};
+// A finite cost is at most MAX_FAMILIES * u32::MAX, which is below 2^48. Adding
+// one option to INF is representable and remains above INF, so unreachable cells never improve.
 const INF: u64 = 1 << 63;
 impl AllocationSource {
     fn count_axes(&self, maxima: &[u32]) -> Result<(bool, usize, usize, usize), SurfaceError> {
@@ -60,7 +60,12 @@ impl AllocationSource {
             (first, second)
         };
         let choices = shape.cells * self.jobs();
-        let mut previous = vec![INF; shape.cells].into_boxed_slice();
+        let layer = || -> Result<Box<[u64]>, SurfaceError> {
+            let mut layer = room(shape.cells)?;
+            layer.resize(shape.cells, INF);
+            Ok(layer.into_boxed_slice())
+        };
+        let mut previous = layer()?;
         previous[..a + 1].fill(0);
         Ok(CountSurface {
             source: self,
@@ -72,8 +77,8 @@ impl AllocationSource {
             k,
             width: a + 1,
             previous,
-            next: vec![INF; shape.cells].into_boxed_slice(),
-            choices: vec![0; choices].into_boxed_slice(),
+            next: layer()?,
+            choices: zeros(choices)?,
             completed: 0,
             transitions: 0,
             shape,

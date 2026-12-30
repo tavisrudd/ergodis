@@ -5,7 +5,7 @@ import {
   leastCosts, reachable, select, smt,
 } from "ergodis";
 import type {
-  Assignment, CostRow, Label, LeastCosts, NamedAssignment, NamedSelection, Reachable, Selection, SelectOption,
+  Assignment, AssignOptions, CostRow, Label, LeastCosts, NamedAssignment, NamedSelection, Reachable, Selection, SelectOption,
   SmtCheck,
 } from "ergodis";
 import { ErgodisWorker } from "ergodis/worker";
@@ -159,6 +159,31 @@ async function deriveInWorker<L extends Label>(
 }
 void deriveInWorker;
 
+// Rules: facts with a declared interface, and rows whose length is known.
+interface Edges { edge: [string, string][]; start: string[][] }
+const declaredEdges: Edges = { edge: [["home", "mall"]], start: [["home"]] };
+const fromInterface = reachable("at(y) :- start(x), edge(x, y).", declaredEdges);
+exactly<typeof fromInterface, Reachable<string>>(true);
+interface Roads { readonly road: readonly CostRow<number>[] }
+const declaredRoads: Roads = { road: [{ tuple: [0, 1], cost: 4 }] };
+const costsFromInterface = leastCosts("dist(y) :- road(x, y).", declaredRoads);
+exactly<typeof costsFromInterface, LeastCosts<number>>(true);
+void [fromInterface.relation("at"), costsFromInterface.relation("dist")];
+void [reachable<string>("p(x) :- e(x).", { e: [["a"]] }), reachable("p() :- e().", { e: [[]] })];
+
+// Lists held in variables are checked when called, not here.
+const weights = [1, 2];
+const values = [2, 3];
+const budgets: number[] = [5, 8];
+assign([5, 4], [[[2, 0], [0, 1]]], { positiveGrading: weights });
+assign(capacities, [[[2, 0], [0, 1]]], { positiveGrading: [1, 2] });
+const options: AssignOptions = { positiveGrading: weights };
+assign([5, 4], [[[2, 0], [0, 1]]], options);
+const limits: AssignOptions<{ gpu: number }> = { maxWork: 1000 };
+assign({ gpu: 5 }, { build: { fast: { gpu: 3 } } }, limits);
+select(budgets, [[{ cost: 1, value: values }, { cost: 2, value: [1, 2] }]]);
+select([5, 8], [[{ cost: 1, value: [1, 2, 3, 4] }, { cost: 2, value: Int32Array.of(1, 2, 3, 4) }]]);
+
 // The best plan of a stopped search: by name, by index, or as the type of the call.
 export function bestPlan(error: ErgodisLimitError): void {
   if (!error.best) return;
@@ -169,7 +194,8 @@ export function bestPlan(error: ErgodisLimitError): void {
   const load: number | undefined = error.best.totalLoads.gpu;
   const list = error.best as Assignment;
   const names = error.best as NamedAssignment<{ gpu: number }, { build: { fast: { gpu: number } } }>;
-  console.log(count, byName, dotted, byIndex, load, list.choices.length, names.choices.build);
+  const most: number | null = error.atMost;
+  console.log(count, most, byName, dotted, byIndex, load, list.choices.length, names.choices.build);
 }
 
 // Errors: one class to catch them all, four to tell them apart.

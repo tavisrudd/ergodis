@@ -17,6 +17,7 @@ pub mod certify;
 pub mod demand;
 pub mod fact_text;
 pub mod family;
+pub mod ordered;
 pub mod weighted;
 pub mod weighted_route;
 
@@ -166,18 +167,23 @@ impl WeightedRulePlan {
         const { kernel_laws::<BoundedMinPlus>() };
         const { kernel_laws::<Boolean>() };
         let graph = rule_contract::ground(&source)?;
+        Ok(Self::from_ground(source, graph))
+    }
+
+    /// The plan of a source and its own grounding.
+    pub(crate) fn from_ground(source: Program, graph: Grounded) -> Self {
         let users = Arc::new(Users::new(graph.inputs().len(), graph.products()));
         let kernel = Self::lifted(&graph);
         let outputs = graph.products().iter().map(|rule| rule.output as usize);
         let outputs = outputs.clone().min().unwrap_or(0)..outputs.max().map_or(0, |last| last + 1);
-        Ok(Self {
+        Self {
             large_input: has_large(&kernel),
             outputs,
             source,
             graph,
             kernel,
             users,
-        })
+        }
     }
 
     fn lifted(graph: &Grounded) -> Vec<u32> {

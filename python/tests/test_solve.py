@@ -199,6 +199,19 @@ class SolveTests(unittest.TestCase):
         least = ergodis.least_costs("p(x) :- e(x).", {"e": costs})
         self.assertEqual(list(least.relation("p").items()), sorted(costs.items()))
 
+    def test_a_closure_over_a_few_hundred_labels(self):
+        # Two rings, so a node reaches exactly the nodes of its own ring.
+        rings = [range(200), range(200, 300)]
+        after = {ring[i]: ring[(i + 1) % len(ring)] for ring in rings for i in range(len(ring))}
+        found = ergodis.reachable(CLOSURE, {"edge": list(after.items())}, support=True)
+        pairs = {(a, b) for ring in rings for a in ring for b in ring}
+        self.assertEqual(found.relation("path"), pairs)
+        costs = ergodis.least_costs(CLOSURE, {"edge": {edge: 2 for edge in after.items()}})
+        steps = {
+            (a, b): 2 * ((b - a) % len(ring) or len(ring)) for ring in rings for a in ring for b in ring
+        }
+        self.assertEqual(costs.relation("path"), steps)
+
     def test_labels_that_are_equal_as_integers_are_one_label(self):
         facts: Any = {"e": [(Number(1),), (1,)]}
         self.assertEqual(untyped.reachable("p(x) :- e(x).", facts).relation("p"), {(1,)})
@@ -215,8 +228,11 @@ class SolveTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "needs NumPy")
     def test_numpy(self):
         numpy: Any = importlib.import_module("numpy")
+        # Either option fits alone, so either is a best plan for the one job.
         plan: Any = untyped.assign(numpy.array([5, 4]), numpy.array([[[3, 0], [0, 3]]]))
-        self.assertEqual((plan.choices, type(plan.total_loads[0])), ((0,), int))
+        self.assertEqual((plan.assigned, plan.all_assigned), (1, True))
+        self.assertIn((plan.choices, plan.total_loads), [((0,), (3, 0)), ((1,), (0, 3))])
+        self.assertEqual({type(load) for load in plan.total_loads}, {int})
         best: Any = untyped.select(numpy.int64(4), numpy.array([[[3, 5], [4, 6]]]))
         self.assertEqual((best.value, best.choices), (6, (1,)))
         self.assertEqual(len(untyped.select(numpy.array([4]), [])), 1)
@@ -230,18 +246,18 @@ class SolveTests(unittest.TestCase):
             untyped.assign(numpy.array(3), [])
 
     def test_smt_names_a_fixed_capacity_that_stopped_it(self):
-        # Pivoting this chain of three-term rows fills the simplex tableau.
-        n = 1400
-        script = "".join(f"(declare-const x{i} Int)" for i in range(n)) + "(declare-const y Int)"
-        script += "".join(f"(assert (< (+ x{i} y) x{i + 1}))" for i in range(n - 1))
-        result = ergodis.smt(script + "(check-sat)")
+        # The search holds integers below 2^1024.
+        result = ergodis.smt(f"(declare-const x Int)(assert (= x {2**1024}))(check-sat)")
         self.assertEqual(result.checks, (ergodis.Unknown("capacity"),))
 
     def test_smt_answers_each_check_in_order(self):
         result = ergodis.smt(
             "(declare-const x Int)(declare-const b Bool)(assert (= x 3))(assert b)(check-sat)"
             "(push 1)(assert (< x 2))(check-sat)(pop 1)"
-            "(declare-const y Int)(assert (= (* 2 y) 18446744073709551617))(check-sat)"
+            # y is 2^62 and z is 2^124, so w would be 2^123 + 1/2.
+            "(declare-const w Int)(declare-const y Int)(declare-const z Int)"
+            "(assert (= y 4611686018427387904))(assert (= z (* 4611686018427387904 y)))"
+            "(assert (< z (* 2 w) (+ z 2)))(check-sat)"
         )
         self.assertEqual(
             result.checks,

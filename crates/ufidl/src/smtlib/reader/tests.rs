@@ -206,6 +206,30 @@ fn command_ends_follow_brackets_comments_names_and_strings() {
     assert_eq!(ends.scan(b")"), Some(1));
 }
 
+/// SMT-LIB ends a comment at a line feed or at a carriage return.
+#[test]
+fn a_comment_ends_at_a_line_feed_or_a_carriage_return() {
+    for end in ["\n", "\r", "\r\n"] {
+        let src = format!("(a) ; (b) |{end}(c ;){end}d)");
+        let mut rd = Reader::with_capacity(src.len());
+        rd.read(src.as_bytes()).expect("reads");
+        let names: Vec<&[u8]> = (0..rd.symbol_count() as u32)
+            .map(|id| rd.symbol(src.as_bytes(), id))
+            .collect();
+        assert_eq!(names, [b"a", b"c", b"d"], "{src:?}");
+        assert_eq!(
+            CommandEnds::first(&src.as_bytes()[4..]),
+            Some(src.len() - 4)
+        );
+        // In parts of one byte.
+        let mut ends = CommandEnds::default();
+        let found = src.bytes().enumerate();
+        let found = found.filter(|&(_, b)| ends.scan(&[b]).is_some());
+        let found: Vec<usize> = found.map(|(at, _)| at).collect();
+        assert_eq!(found, [2, src.len() - 1], "{src:?}");
+    }
+}
+
 #[test]
 fn a_symbol_table_that_fills_grows_between_parts() {
     let src: String = (0..2000).map(|k| format!("s{k} ")).collect();

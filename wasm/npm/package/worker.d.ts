@@ -1,6 +1,6 @@
 import type {
-  AssignmentFor, AssignOptions, CapacitiesFor, CostRow, Exact, GroupsFor, Integer, IntegerList, JobsFor,
-  Label, LeastCosts, Reachable, RuleOptions, SelectionFor, SelectOptions, SmtOptions, SmtResult,
+  AssignmentFor, AssignOptions, CapacitiesFor, Exact, FactsFor, GroupsFor, Integer, IntegerList, JobsFor,
+  Label, LeastCosts, Reachable, Row, RowWithCost, RuleOptions, SelectionFor, SelectOptions, SmtOptions, SmtResult,
 } from "./index.js";
 
 export {
@@ -36,14 +36,14 @@ export class ErgodisWorker {
     script: string,
     options?: SmtOptions<Big>,
   ): Promise<SmtResult<Exact<Big>>>;
-  reachable<L = string>(
+  reachable<L = string, Relation extends string = string>(
     rules: string,
-    facts: { readonly [relation: string]: readonly (readonly (L & Label)[])[] },
+    facts: FactsFor<Relation, Row<L>>,
     options?: RuleOptions,
   ): Promise<Reachable<L & Label>>;
-  leastCosts<L = string>(
+  leastCosts<L = string, Relation extends string = string>(
     rules: string,
-    facts: { readonly [relation: string]: readonly CostRow<L & Label>[] },
+    facts: FactsFor<Relation, RowWithCost<L>>,
     options?: RuleOptions,
   ): Promise<LeastCosts<L & Label>>;
   /** Stop the Worker at once; unfinished calls reject with `ErgodisError`. */

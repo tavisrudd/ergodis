@@ -1,11 +1,12 @@
 import { bindChartTooltips } from './chart-tooltip.js';
 // A log–log line chart for scaling results: one y axis in milliseconds, one
-// x axis in input facts, thin lines with markers, a legend, direct labels at
-// each series' last point, a crosshair tooltip and a table view. Series
-// colours are theme tokens assigned in a fixed order; a dashed series is the
-// multi-threaded variant of the solid series of the same hue, a dotted one
-// (`dash: 'dot'`) a secondary measure of it, and a dash-dot one
-// (`dash: 'dashdot'`) a variant run of it.
+// x axis in input facts, thin lines with markers, a legend, direct labels
+// level with each series' last point, a crosshair tooltip and a table view.
+// Series colours are theme tokens assigned in a fixed order, and each colour
+// has its own marker shape, so no series depends on its colour alone. A
+// dashed series is the multi-threaded variant of the solid series of the same
+// hue, a dotted one (`dash: 'dot'`) a secondary measure of it, and a dash-dot
+// one (`dash: 'dashdot'`) a variant run of it; their markers are hollow.
 
 const compact = value => value < 10 ? String(Number(value.toFixed(1))) : Math.round(value).toLocaleString('en-US');
 const ms = value => value < 1 ? `${compact(value * 1000)} µs` : value < 1000 ? `${compact(value)} ms` : `${compact(value / 1000)} s`;
@@ -24,18 +25,37 @@ const powers = (low, high) => {
   for (let e = Math.floor(Math.log10(low)); e <= Math.ceil(Math.log10(high)); e++) out.push(10 ** e);
   return out;
 };
-const swatchClass = s => s.dash === 'dot' ? ' dotted' : s.dash === 'dashdot' ? ' dashdot' : s.dash ? ' dashed' : '';
 // A series is drawn in its categorical slot, or with `muted: true` in the
 // muted text grey, for a reference that should recede behind the others.
 const colour = s => s.muted ? 'var(--c-muted)' : `var(--c-s${s.slot})`;
 const DASHES = { dot: '2 4', dashdot: '8 3 2 3' };
+const dashes = s => s.dash ? ` stroke-dasharray="${DASHES[s.dash] ?? '6 4'}"` : '';
+
+// Marker shapes in slot order. A series may name its own `shape` instead;
+// `ring` is a hollow circle.
+const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'cross', 'plus'];
+const shapeOf = (s, series) => s.shape ?? SHAPES[s.slot - 1] ?? SHAPES[series.indexOf(s) % SHAPES.length];
+const outline = (shape, x, y) => {
+  switch (shape) {
+    case 'square': return `<rect x="${x - 4}" y="${y - 4}" width="8" height="8"/>`;
+    case 'triangle': return `<path d="M${x},${y - 5}L${x + 5},${y + 4}H${x - 5}Z"/>`;
+    case 'diamond': return `<path d="M${x},${y - 5.5}L${x + 5.5},${y}L${x},${y + 5.5}L${x - 5.5},${y}Z"/>`;
+    case 'cross': return `<path class="stroke" d="M${x - 4},${y - 4}l8,8m0,-8l-8,8"/>`;
+    case 'plus': return `<path class="stroke" d="M${x - 5},${y}h10m-5,-5v10"/>`;
+    default: return `<circle r="4.5" cx="${x}" cy="${y}"/>`;
+  }
+};
+const marker = (s, series, x, y, hollow = s.shape ? s.shape === 'ring' : Boolean(s.dash)) =>
+  `<g class="marker${hollow ? ' hollow' : ''}" style="--s:${colour(s)}">${outline(shapeOf(s, series), x, y)}</g>`;
+/** The legend and tooltip key of a series: a piece of its line with its marker. */
+const key = (s, series) => `<svg class="line-key" viewBox="0 0 30 14" width="30" height="14" aria-hidden="true"><line x1="1" x2="29" y1="7" y2="7" style="stroke:${colour(s)}" stroke-width="2"${dashes(s)}/>${marker(s, series, 15, 7)}</svg>`;
 const yTick = v => v >= 1000 ? `${v / 1000} s` : `${v} ms`;
 
 /**
  * Draw `rows` into `root`. Each row has `x` (input facts) and, per series
  * key, a value in milliseconds, `undefined` when not measured, or a string
  * status (such as `timeout`) drawn as an open marker on the top edge.
- * `series` is `[{ key, label, slot, dash }]`; `tooltip(row)` returns extra
+ * `series` is `[{ key, label, slot, dash, shape }]`; `tooltip(row)` returns extra
  * HTML lines for a row. Optional: `yFormat(v)` labels the y ticks and
  * `valueFormat(v, row, s)` the tooltip values (both milliseconds by default),
  * `yLabel` names the y axis at its top, `baseline` draws a stronger
@@ -47,7 +67,8 @@ const yTick = v => v >= 1000 ? `${v / 1000} s` : `${v} ms`;
 export function drawChart(root, { rows, series, label, tooltip = () => '', yFormat = yTick, valueFormat = v => typeof v === 'number' ? ms(v) : String(v), yLabel = '', baseline = null, baselineLabel = '', directLabels = series.length <= 4, ticks = null }) {
   // Drawn at the container's width up to 640 units, so text keeps its size on a phone.
   const W = Math.max(320, Math.min(640, root.clientWidth || 640)), narrow = W < 500;
-  const H = narrow ? 260 : 320, L = 52, R = narrow ? 64 : 118, T = yLabel ? 38 : 14, B = 34;
+  // Below the plot: a row of tick labels, then the axis name on its own row.
+  const H = narrow ? 280 : 340, L = 56, R = narrow ? 64 : 118, T = yLabel ? 38 : 14, B = 54;
   const values = rows.flatMap(row => series.map(s => row[s.key]).filter(v => typeof v === 'number' && v > 0));
   if (!rows.length || !values.length) { root.innerHTML = ''; return; }
   const xs = rows.map(row => row.x);
@@ -63,35 +84,36 @@ export function drawChart(root, { rows, series, label, tooltip = () => '', yForm
   // past four series, unless asked for, the legend alone names them.
   // A series that ends on a status marker leaves its name to the legend.
   const endsInStatus = s => rows.some(row => typeof row[s.key] === 'string' && row.x > (points(s).at(-1)?.x ?? -Infinity));
-  const ends = !directLabels ? [] : series.filter(s => !endsInStatus(s)).map(s => { const last = points(s).at(-1); return last && { s, at: y(last[s.key]), x: x(last.x) }; }).filter(Boolean).sort((a, b) => a.at - b.at);
-  for (let i = 1; i < ends.length; i++) if (ends[i].at - ends[i - 1].at < 13) ends[i].at = ends[i - 1].at + 13;
+  const ends = !directLabels ? [] : series.filter(s => !endsInStatus(s)).map(s => { const last = points(s).at(-1); return last && { s, at: y(last[s.key]) }; }).filter(Boolean).sort((a, b) => a.at - b.at);
+  for (let i = 1; i < ends.length; i++) if (ends[i].at - ends[i - 1].at < 15) ends[i].at = ends[i - 1].at + 15;
   // Status labels on the top edge sit above their markers; one that would
   // touch the label before it moves below its marker instead.
   const below = new Set();
   let lastRight = -Infinity;
   for (const { x: at, key, text } of series.flatMap(s => rows.filter(row => typeof row[s.key] === 'string').map(row => ({ x: x(row.x), key: `${s.key} ${row.x}`, text: row[s.key] }))).sort((a, b) => a.x - b.x)) {
-    const half = text.length * 3.2;
+    const half = text.length * 3.6;
     if (at - half < lastRight + 4) below.add(key); else lastRight = at + half;
   }
-  // Muted reference series are painted first, beneath the others.
+  // Each marker stands on a disc of the ground colour, which clears the lines
+  // that pass behind it. Muted reference series are painted first, beneath the others.
   const drawOrder = [...series.filter(s => s.muted), ...series.filter(s => !s.muted)];
-  root.innerHTML = `<div class="legend">${ergodisFirst(series).map(s => `<span${s.muted ? ' class="reference"' : ''}><span class="swatch${swatchClass(s)}" style="--s:${colour(s)}"></span>${s.label}</span>`).join('')}</div>
+  root.innerHTML = `<div class="legend">${ergodisFirst(series).map(s => `<span${s.muted ? ' class="reference"' : ''}>${key(s, series)}${s.label}</span>`).join('')}</div>
   <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
     <g class="grid">${yTicks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}${xTicks.map(v => `<line y1="${T}" y2="${H - B}" x1="${x(v)}" x2="${x(v)}"/>`).join('')}</g>
     ${baseline === null ? '' : `<line class="baseline" x1="${L}" x2="${W - R}" y1="${y(baseline)}" y2="${y(baseline)}"/>${baselineLabel ? `<text class="baseline-label" x="${L + 6}" y="${y(baseline) - 6}">${baselineLabel}</text>` : ''}`}
     <g class="axis">${yTicks.map(v => `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${yFormat(v)}</text>`).join('')}${yLabel ? `<text x="${L - 8}" y="${T - 26}" text-anchor="start" class="y-label">${yLabel}</text>` : ''}
-      ${xTicks.map(v => `<text x="${x(v)}" y="${H - 12}" text-anchor="middle">${formatCount(v)}</text>`).join('')}
-      <text x="${W - R}" y="${H - 1}" text-anchor="end">input facts, log scale</text></g>
-    ${drawOrder.map(s => { const p = points(s); return p.length > 1 ? `<path class="line${s.muted ? ' muted' : ''}" style="--s:${colour(s)}"${s.dash ? ` stroke-dasharray="${DASHES[s.dash] ?? '6 4'}"` : ''} d="${p.map((row, i) => `${i ? 'L' : 'M'}${x(row.x).toFixed(1)},${y(row[s.key]).toFixed(1)}`).join('')}"/>` : ''; }).join('')}
+      ${xTicks.map(v => `<text x="${x(v)}" y="${H - B + 20}" text-anchor="middle">${formatCount(v)}</text>`).join('')}
+      <text class="axis-name" x="${W - R}" y="${H - 8}" text-anchor="end">input facts, log scale</text></g>
+    ${drawOrder.map(s => { const p = points(s); return p.length > 1 ? `<path class="line${s.muted ? ' muted' : ''}" style="--s:${colour(s)}"${dashes(s)} d="${p.map((row, i) => `${i ? 'L' : 'M'}${x(row.x).toFixed(1)},${y(row[s.key]).toFixed(1)}`).join('')}"/>` : ''; }).join('')}
     ${drawOrder.map(s => rows.map(row => typeof row[s.key] === 'number'
-      ? `<circle class="dot" style="--s:${colour(s)}" r="4.5" cx="${x(row.x).toFixed(1)}" cy="${y(row[s.key]).toFixed(1)}"/>`
-      : typeof row[s.key] === 'string' ? `<g class="status-mark" style="--s:${colour(s)}"><circle r="4.5" cx="${x(row.x).toFixed(1)}" cy="${T}"/><text x="${x(row.x).toFixed(1)}" y="${below.has(`${s.key} ${row.x}`) ? T + 17 : T - 7}" text-anchor="middle">${row[s.key]}</text></g>` : '').join('')).join('')}
-    ${ends.map(({ s, at, x: ex }) => `<text class="direct${s.muted ? ' muted' : ''}" x="${ex + 10}" y="${at + 4}">${s.short ?? s.label}</text>`).join('')}
+      ? `<circle class="dot" r="7" cx="${x(row.x).toFixed(1)}" cy="${y(row[s.key]).toFixed(1)}"/>${marker(s, series, Number(x(row.x).toFixed(1)), Number(y(row[s.key]).toFixed(1)))}`
+      : typeof row[s.key] === 'string' ? `<g class="status-mark">${marker(s, series, Number(x(row.x).toFixed(1)), T, true)}<text x="${x(row.x).toFixed(1)}" y="${below.has(`${s.key} ${row.x}`) ? T + 17 : T - 7}" text-anchor="middle">${row[s.key]}</text></g>` : '').join('')).join('')}
+    ${ends.map(({ s, at }) => `<text class="direct${s.muted ? ' muted' : ''}" x="${W - R + 9}" y="${at + 4}">${s.short ?? s.label}</text>`).join('')}
     <line class="crosshair" y1="${T}" y2="${H - B}" visibility="hidden"/>
     <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>
     ${drawOrder.map(s => rows.map((row, index) => typeof row[s.key] === 'number' || typeof row[s.key] === 'string' ? `<circle class="chart-hit" data-row="${index}" cx="${x(row.x).toFixed(1)}" cy="${(typeof row[s.key] === 'number' ? y(row[s.key]) : T).toFixed(1)}" r="14" fill="transparent" tabindex="0" role="img" aria-label="${row.x.toLocaleString('en-US')} input facts; ${s.label}: ${valueFormat(row[s.key], row, s)}"/>` : '').join('')).join('')}
   </svg><div class="tooltip chart-point-tooltip" role="tooltip" hidden></div></div>`;
-  const svg = root.querySelector('svg'), hair = svg.querySelector('.crosshair'), tip = root.querySelector('.tooltip');
+  const svg = root.querySelector('.chart svg'), hair = svg.querySelector('.crosshair'), tip = root.querySelector('.tooltip');
   bindChartTooltips(root, {
     tooltipFor: () => tip,
     chooseTarget: event => {
@@ -102,25 +124,9 @@ export function drawChart(root, { rows, series, label, tooltip = () => '', yForm
     },
     render: (element, target) => {
       const row = rows[Number(target.dataset.row)];
-      element.innerHTML = `<strong>${row.x.toLocaleString('en-US')} input facts</strong>${ergodisFirst(series).filter(s => row[s.key] !== undefined).map(s => `<div class="chart-tooltip-row"><span><span class="swatch${swatchClass(s)}" style="--s:${colour(s)}"></span>${s.label}</span><b>${valueFormat(row[s.key], row, s)}</b></div>`).join('')}${tooltip(row)}`;
+      element.innerHTML = `<strong>${row.x.toLocaleString('en-US')} input facts</strong>${ergodisFirst(series).filter(s => row[s.key] !== undefined).map(s => `<div class="chart-tooltip-row"><span>${key(s, series)}${s.label}</span><b>${valueFormat(row[s.key], row, s)}</b></div>`).join('')}${tooltip(row)}`;
     },
     onShow: target => { const row = rows[Number(target.dataset.row)]; hair.setAttribute('x1', x(row.x)); hair.setAttribute('x2', x(row.x)); hair.setAttribute('visibility', 'visible'); },
     onHide: () => { hair.setAttribute('visibility', 'hidden'); },
   });
-}
-
-/**
- * The growth exponent of series `key` over the largest three measured rows,
- * fitted by least squares on a log–log scale: 1 means time grows in
- * proportion to the input. Small inputs are left out because fixed costs
- * dominate them.
- */
-export function slope(rows, key) {
-  const p = rows.filter(row => typeof row[key] === 'number' && row[key] > 0).slice(-3);
-  if (p.length < 2) return null;
-  const xs = p.map(row => Math.log(row.x)), ys = p.map(row => Math.log(row[key]));
-  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
-  let num = 0, den = 0;
-  xs.forEach((v, i) => { num += (v - mx) * (ys[i] - my); den += (v - mx) ** 2; });
-  return num / den;
 }

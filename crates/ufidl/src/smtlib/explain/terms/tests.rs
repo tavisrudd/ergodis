@@ -1,6 +1,6 @@
 use super::super::super::{Refusal, SmtError, SmtSession};
 use super::super::commands::tests::{items, related, said, Item};
-use super::super::tests::{marked, refuse, STEPS};
+use super::super::tests::{alone, marked, refuse, STEPS};
 use super::operands;
 use crate::smtlib::symbols::Symbols;
 use crate::test_cnf::XorShift;
@@ -1651,6 +1651,8 @@ fn what_is_said_about_a_damaged_formula_is_so() {
             if matches!(error.reason, Refusal::Read(_)) {
                 continue;
             }
+            // The reader here follows a script up to its first mistake.
+            let error = alone(&error, 0);
             if let Some(code) = what_it_says_is_so(&script, &error) {
                 *codes.entry(code).or_default() += 1;
                 if said(&error)[2].starts_with("did you mean `(") {

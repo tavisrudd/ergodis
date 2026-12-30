@@ -36,6 +36,21 @@ pub(super) fn marked<'a>(script: &'a str, error: &SmtError) -> &'a str {
     &script[byte(span.column)..byte(span.end_column)]
 }
 
+/// `error` with only its mistake `index`, as when a one-line script has no
+/// other.
+pub(super) fn alone(error: &SmtError, index: usize) -> SmtError {
+    let mut alone = error.clone();
+    alone.report.diagnostics = vec![error.report.diagnostics[index].clone()];
+    alone.report.omitted = 0;
+    if index > 0 {
+        let Some(Place::Span(span)) = &alone.report.diagnostics[0].place else {
+            panic!("no place in {error}");
+        };
+        alone.offset = Some(span.column as u32 - 1);
+    }
+    alone
+}
+
 /// Compare what the report of a one-line script says with the script itself.
 /// Its words must stand between spaces.
 fn what_it_says_is_so(script: &str, error: &SmtError) {
@@ -289,6 +304,24 @@ fn each_refusal_marks_its_part_and_quotes_names_as_the_script_does() {
             "the bindings of `let` must be in brackets",
         ),
         (
+            "(assert (let ((|a b| true)) (! |a b| :named n)))",
+            "label-scope",
+            "|a b|",
+            "a `:named` expression cannot use `|a b|`, which a `let` around it binds",
+        ),
+        (
+            "(define-fun g ((v Int)) Bool (let ((w 1)) (! (> v w) :named n)))",
+            "label-scope",
+            "v",
+            "a `:named` expression cannot use `v`, a parameter of the function",
+        ),
+        (
+            "(define-fun g ((v Int)) Bool (let ((v 1)) (! (> v 0) :named n)))",
+            "label-scope",
+            "v",
+            "a `:named` expression cannot use `v`, which a `let` around it binds",
+        ),
+        (
             "(push 1048577)",
             "push-levels",
             "1048577",
@@ -392,13 +425,16 @@ fn the_end_of_an_unclosed_bracket_is_guessed_only_from_a_later_command() {
         ("(assert\n(> x 1))\n(check-sat", None),
         ("(assert (> x 1)\n |(| \"\n(\"", None),
     ] {
-        let error = refuse(script);
-        let diagnostic = &error.report.diagnostics[0];
-        assert_eq!(diagnostic.code, "unclosed-bracket", "{script}");
-        let guess = line.map(|line| format!("is a `)` missing at the end of line {line}?"));
-        let help = diagnostic.help.as_ref();
-        assert!(help.is_none_or(|help| !help.certain));
-        assert_eq!(help.map(|help| help.text.clone()), guess, "{script}");
+        for end in ["\n", "\r\n", "\r"] {
+            let script = script.replace('\n', end);
+            let error = refuse(&script);
+            let diagnostic = &error.report.diagnostics[0];
+            assert_eq!(diagnostic.code, "unclosed-bracket", "{script:?}");
+            let guess = line.map(|line| format!("is a `)` missing at the end of line {line}?"));
+            let help = diagnostic.help.as_ref();
+            assert!(help.is_none_or(|help| !help.certain));
+            assert_eq!(help.map(|help| help.text.clone()), guess, "{script:?}");
+        }
     }
 }
 
@@ -564,6 +600,91 @@ fn a_race_names_its_option_when_the_integers_are_too_large() {
 }
 
 #[test]
+fn a_label_a_file_name_and_a_byte_order_mark_are_named_as_the_cause() {
+    let define = "repeat the expression, or define it first with";
+    for (script, text) in [
+        (
+            "(declare-const x Int)\n(assert (! (> x 0) :named a))\n(assert (not a))",
+            format!(
+                "error[unsupported-expression]: `a` is a `:named` label, which is not supported in a formula
+  --> script, line 3, column 14
+  |
+2 | (assert (! (> x 0) :named a))
+  |                           - the label is given here
+3 | (assert (not a))
+  |              ^
+  = help: {define} `(define-fun a () TYPE ...)`"
+            ),
+        ),
+        (
+            "(assert (! true :named |my a|))\n(assert |my a|)",
+            format!(
+                "error[unsupported-expression]: `|my a|` is a `:named` label, which is not supported in a formula
+  --> script, line 2, column 9
+  |
+1 | (assert (! true :named |my a|))
+  |                        ------ the label is given here
+2 | (assert |my a|)
+  |         ^^^^^^
+  = help: {define} `(define-fun |my a| () TYPE ...)`"
+            ),
+        ),
+        // A label takes no arguments in SMT-LIB either.
+        (
+            "(assert (! true :named a))\n(assert (a 1))",
+            "error[unknown-symbol]: `a` is a `:named` label, not a function
+  --> script, line 2, column 10
+  |
+1 | (assert (! true :named a))
+  |                        - the label is given here
+2 | (assert (a 1))
+  |          ^"
+                .to_owned(),
+        ),
+        (
+            "problem.smt2\n",
+            "error[command-shape]: the script is the name of a file, not its text
+  --> script, line 1, column 1
+  |
+1 | problem.smt2
+  | ^^^^^^^^^^^^
+  = help: give the text in the file, or name the file as `ergodis smt FILE`"
+                .to_owned(),
+        ),
+        (
+            "\u{feff}(check-sat)",
+            "error[unexpected-character]: the script starts with a byte order mark
+  --> script, line 1, column 1
+  |
+1 | U+FEFF(check-sat)
+  | ^^^^^^
+  = help: save the file as UTF-8 without a byte order mark"
+                .to_owned(),
+        ),
+    ] {
+        let shown = refuse(script).report.text(Some(script), false);
+        assert_eq!(shown.trim_end(), text, "{script}");
+    }
+    // The help works: a name defined for the expression can be used.
+    let defined = "(declare-const x Int) (define-fun a () Bool (> x 0)) (assert a)
+                   (assert (not a)) (check-sat)";
+    let answers = SmtSession::default().run_script(defined);
+    assert_eq!(answers.unwrap(), ["unsat"]);
+    // A label given later explains nothing.
+    for (script, message) in [
+        (
+            "(assert a) (assert (! true :named a))",
+            "`a` is not declared",
+        ),
+        ("(check-sat) a.smt2", "a command must be in brackets"),
+        ("(assert \u{feff})", "`U+FEFF` has no meaning in SMT-LIB"),
+    ] {
+        let error = refuse(script);
+        assert!(error.report.to_string().contains(message), "{error}");
+    }
+}
+
+#[test]
 fn a_number_ends_at_a_space_or_bracket_and_a_character_is_whole() {
     for (script, code, part) in [
         ("(assert (= 1 #q1))", "malformed-number", "#q1"),
@@ -640,7 +761,9 @@ fn damaged_scripts_are_refused_without_a_panic() {
             let script = script.join(" ");
             if let Err(e) = session.run_script(&script) {
                 refused += 1;
-                what_it_says_is_so(&script, &e);
+                for index in 0..e.report.diagnostics.len() {
+                    what_it_says_is_so(&script, &alone(&e, index));
+                }
             }
         }
     }
@@ -674,12 +797,13 @@ fn a_check_that_breaks_what_lowering_keeps_is_a_fault() {
         args,
     };
     let refusal = |terms, atom| {
-        super::super::validated_size(&RefinementVc {
+        let vc = RefinementVc {
             terms,
             assumptions: vec![Formula::Atom { atom }],
             goal: Formula::False,
-        })
-        .unwrap_err()
+        };
+        let size = vc.validated_within(MAX_TERMS, MAX_FORMULA_NODES);
+        Refusal::from(size.unwrap_err())
     };
     let equal = |lhs, rhs| Atom::Eq { lhs, rhs };
     let less = |rhs, bound| Atom::DiffLe { lhs: 0, rhs, bound };

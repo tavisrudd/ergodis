@@ -35,6 +35,9 @@ pub const MAX_BYTES: usize = 1_048_576;
 pub const MAX_SCALARS: usize = 4096;
 pub const MAX_PRODUCTS: usize = 65_536;
 pub const MAX_WORK: usize = 16_777_216;
+/// The most relations and rules of a source, however it is admitted.
+pub const MAX_RELATIONS: usize = 32;
+pub const MAX_RULES: usize = 128;
 /// Maximum encoded length of a relation, variable, or identifier name.
 pub const MAX_IDENTIFIER_BYTES: usize = 64;
 
@@ -499,7 +502,7 @@ pub fn decode_certificate(bytes: &[u8]) -> Result<Certificate, Error> {
 
 fn atom_index(
     atom: &Atom,
-    layout: &BTreeMap<&str, (usize, u8, bool)>,
+    layout: &Layout<'_>,
     domain: u32,
     bindings: &BTreeMap<&str, u32>,
 ) -> Result<u32, Error> {
@@ -521,22 +524,46 @@ fn atom_index(
     Ok((offset + tuple) as u32)
 }
 
-pub fn ground(program: &Program) -> Result<Grounded, Error> {
+/// The sizes up to which a source is admitted.
+pub(crate) struct Bounds {
+    pub(crate) domain: u32,
+    pub(crate) scalars: usize,
+    pub(crate) facts: usize,
+    pub(crate) products: usize,
+}
+
+/// The bounds of `ground`, which lists the products.
+const LISTED: Bounds = Bounds {
+    domain: 32,
+    scalars: MAX_SCALARS,
+    facts: MAX_PRODUCTS,
+    products: MAX_PRODUCTS,
+};
+
+/// The first slot of each relation, its arity, and whether it is an input.
+pub(crate) type Layout<'a> = BTreeMap<&'a str, (usize, u8, bool)>;
+
+/// Admit the declarations of a source and place its relations. Returns the
+/// carrier, the layout and the number of slots without the unit.
+pub(crate) fn place_relations<'a>(
+    program: &'a Program,
+    bounds: &Bounds,
+) -> Result<(Carrier, Layout<'a>, usize), Error> {
     let carrier = Carrier::from_declaration(&program.semiring).ok_or(Error::Schema)?;
     if program.schema != SCHEMA || program.stability != 0 {
         return Err(Error::Schema);
     }
     if program.domain == 0
-        || program.domain > 32
+        || program.domain > bounds.domain
         || program.relations.is_empty()
-        || program.relations.len() > 32
-        || program.rules.len() > 128
-        || program.facts.len() > MAX_PRODUCTS
+        || program.relations.len() > MAX_RELATIONS
+        || program.rules.len() > MAX_RULES
+        || program.facts.len() > bounds.facts
         || program.symmetries.len() > 8
     {
         return Err(Error::Budget);
     }
-    let mut layout = BTreeMap::new();
+    let mut layout = Layout::new();
     let mut scalar_count = 0usize;
     for relation in &program.relations {
         if !identifier(&relation.name) || relation.arity > 3 {
@@ -552,14 +579,22 @@ pub fn ground(program: &Program) -> Result<Grounded, Error> {
             return Err(Error::Source);
         }
         scalar_count += (program.domain as usize).pow(relation.arity.into());
-        if scalar_count >= MAX_SCALARS {
+        if scalar_count >= bounds.scalars {
             return Err(Error::Budget);
         }
     }
-    let unit = scalar_count as u32;
-    scalar_count += 1;
-    let mut inputs = vec![carrier.zero(); scalar_count];
-    inputs[unit as usize] = carrier.one();
+    Ok((carrier, layout, scalar_count))
+}
+
+/// The value that the facts give each slot, with the unit in the last one.
+pub(crate) fn base_values(
+    program: &Program,
+    carrier: Carrier,
+    layout: &Layout<'_>,
+    unit: usize,
+) -> Result<Vec<u32>, Error> {
+    let mut inputs = vec![carrier.zero(); unit + 1];
+    inputs[unit] = carrier.one();
     for fact in &program.facts {
         if !carrier.canonical(fact.cost) {
             return Err(Error::Encoding);
@@ -568,46 +603,68 @@ pub fn ground(program: &Program) -> Result<Grounded, Error> {
             relation: fact.relation.clone(),
             terms: fact.tuple.iter().copied().map(Term::Constant).collect(),
         };
-        let index = atom_index(&atom, &layout, program.domain, &BTreeMap::new())? as usize;
+        let index = atom_index(&atom, layout, program.domain, &BTreeMap::new())? as usize;
         inputs[index] = carrier.plus(inputs[index], fact.cost);
     }
-    let mut products = Vec::new();
-    for rule in &program.rules {
-        if rule.body.is_empty() || rule.body.len() > 2 {
-            return Err(Error::Source);
-        }
-        if layout
-            .get(rule.head.relation.as_str())
-            .ok_or(Error::Source)?
-            .2
-        {
-            return Err(Error::Source);
-        }
-        let mut variables = BTreeSet::new();
-        for atom in &rule.body {
-            for term in &atom.terms {
-                if let Term::Variable(v) = term {
-                    if !identifier(v) {
-                        return Err(Error::Source);
-                    }
-                    variables.insert(v.as_str());
-                }
-            }
-        }
-        if variables.len() > 3 {
-            return Err(Error::Budget);
-        }
-        for term in &rule.head.terms {
+    Ok(inputs)
+}
+
+/// The variables of an admitted rule in the order that numbers its products,
+/// and how many products it has. `listed` products come before them.
+pub(crate) fn rule_variables<'a>(
+    rule: &'a Rule,
+    layout: &Layout<'_>,
+    domain: u32,
+    listed: usize,
+    bounds: &Bounds,
+) -> Result<(BTreeSet<&'a str>, usize), Error> {
+    if rule.body.is_empty() || rule.body.len() > 2 {
+        return Err(Error::Source);
+    }
+    if layout
+        .get(rule.head.relation.as_str())
+        .ok_or(Error::Source)?
+        .2
+    {
+        return Err(Error::Source);
+    }
+    let mut variables = BTreeSet::new();
+    for atom in &rule.body {
+        for term in &atom.terms {
             if let Term::Variable(v) = term {
-                if !variables.contains(v.as_str()) {
+                if !identifier(v) {
                     return Err(Error::Source);
                 }
+                variables.insert(v.as_str());
             }
         }
-        let count = (program.domain as usize).pow(variables.len() as u32);
-        if products.len() + count > MAX_PRODUCTS {
-            return Err(Error::Budget);
+    }
+    if variables.len() > 3 {
+        return Err(Error::Budget);
+    }
+    for term in &rule.head.terms {
+        if let Term::Variable(v) = term {
+            if !variables.contains(v.as_str()) {
+                return Err(Error::Source);
+            }
         }
+    }
+    let count = (domain as usize).pow(variables.len() as u32);
+    if listed + count > bounds.products {
+        return Err(Error::Budget);
+    }
+    Ok((variables, count))
+}
+
+pub fn ground(program: &Program) -> Result<Grounded, Error> {
+    let (carrier, layout, slots) = place_relations(program, &LISTED)?;
+    let unit = slots as u32;
+    let scalar_count = slots + 1;
+    let inputs = base_values(program, carrier, &layout, slots)?;
+    let mut products = Vec::new();
+    for rule in &program.rules {
+        let (variables, count) =
+            rule_variables(rule, &layout, program.domain, products.len(), &LISTED)?;
         for valuation in 0..count {
             let mut remainder = valuation;
             let mut bindings = BTreeMap::new();
@@ -741,7 +798,7 @@ pub fn parse_rules(source: &str) -> Result<Vec<Rule>, Error> {
     let mut rules = Vec::new();
     let mut rest = source.trim();
     while !rest.is_empty() {
-        if rules.len() == 128 {
+        if rules.len() == MAX_RULES {
             return Err(Error::Budget);
         }
         let (line, tail) = rest.split_once('.').ok_or(Error::Syntax)?;

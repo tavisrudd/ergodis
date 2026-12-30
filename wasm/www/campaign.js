@@ -1,7 +1,9 @@
 import { CampaignSessionClient } from "./session-client.js";
+import { highlightEditor } from "./highlight.js";
 import { campaignSpec, CHECK_BUDGET, PLANS } from "./shortcut-model.js";
 
 const $ = (id) => document.getElementById(id);
+for (const id of ["campaign-spec", "input"]) highlightEditor($(id), "json");
 const client = new CampaignSessionClient();
 const maxCheckpointBytes = 4 << 20;
 // Default problem: the four-rack stripe, proposing that no rack reads its

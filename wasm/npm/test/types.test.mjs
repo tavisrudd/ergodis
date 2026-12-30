@@ -7,8 +7,12 @@ import test from "node:test";
 const path = (name) => fileURLToPath(new URL(name, import.meta.url));
 const skip = spawnSync("tsc", ["--version"]).error ? "tsc is not installed" : false;
 
-function check(files, module, resolution, lib, flags = ["--exactOptionalPropertyTypes"]) {
-  return spawnSync("tsc", [
+// The suite needs one compiler. ERGODIS_OLDEST_TSC names another, the oldest that
+// the package supports, for the programs that every compiler must accept.
+const compilers = ["tsc", process.env.ERGODIS_OLDEST_TSC].filter(Boolean);
+
+function check(files, module, resolution, lib, flags = ["--exactOptionalPropertyTypes"], compiler = "tsc") {
+  return spawnSync(compiler, [
     "--noEmit", "--strict", ...flags, "--noUncheckedIndexedAccess",
     "--target", "es2022", "--lib", lib, "--module", module, "--moduleResolution", resolution,
     ...files.map(path),
@@ -43,6 +47,13 @@ for (const [module, resolution] of [["node20", "node16"], ["nodenext", "nodenext
     writeFileSync(path("commonjs.cts"),
       'import { assign } from "ergodis";\nexport const assigned: number = assign([1], []).assigned;\n');
     compile(["commonjs.cts"], module, resolution);
+  });
+}
+
+for (const compiler of compilers) {
+  test(`functions around the package compile with ${compiler}`, { skip }, () => {
+    const { status, stdout } = check(["wrappers.mts"], "nodenext", "nodenext", "es2022,dom", undefined, compiler);
+    assert.equal(status, 0, stdout);
   });
 }
 
@@ -89,6 +100,16 @@ const mistakes = [
   "assign({ gpu: 1 }, { ^a: [{ gpu: 1 }] });",
   "assign({ gpu: 1 }, ^misnamed);",
   "await new ErgodisWorker().assign({ gpu: 1 }, ^5);",
+  'reachable("p(x, y) :- e(x, y).", { e: [["a", ^1]] });',
+  'reachable("p(x, y) :- e(x, y).", { e: [["a", "b"], [^1, "b"]] });',
+  'reachable("p(x) :- e(x).", ^() => 1);',
+  'reachable("p(x) :- e(x).", ^new Map([["e", [["a"]]]]));',
+  'leastCosts("p(x, y) :- e(x, y).", { e: [{ tuple: ["a", ^1], cost: 1 }] });',
+  'await new ErgodisWorker().reachable("p(x, y) :- e(x, y).", { e: [["a", ^1]] });',
+  "select(1, [[{ cost: 1, value: [1, 2, 3, 4, ^5] }]]);",
+  "select(1, { g: { o: { cost: 1, value: [1, 2, 3, 4, ^5] } } });",
+  "select(1, { g: ^() => ({ cost: 1, value: 1 }) });",
+  'select(1, { ^g: new Map([["o", { cost: 1, value: 1 }]]) });',
 ];
 
 for (const [name, flags] of [["with", ["--exactOptionalPropertyTypes"]], ["without", []]]) {
@@ -116,5 +137,6 @@ for (const [name, flags] of [["with", ["--exactOptionalPropertyTypes"]], ["witho
     explained("^[[[1]]]", "named capacities need jobs with names");
     explained("^suport", "Did you mean to write 'support'?");
     explained("^{ tuple", "Property 'cost' is missing");
+    explained('"a", ^1]] });', "Type 'number' is not assignable to type 'string'");
   });
 }

@@ -11,6 +11,10 @@ pub use parallel::SurfaceParallelWorkspace;
 pub(crate) use score_axis::score_excess;
 pub use score_axis::{score_shape, ScoreRetention, ScoreSurface};
 
+use crate::scheduler_dominance::grow_within;
+use ergodis_contract::capacity_selection::MAX_FAMILIES;
+use std::alloc::{alloc_zeroed, Layout};
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct Family {
@@ -42,6 +46,10 @@ pub enum SurfaceError {
     ScoreRange,
     /// The predicted work exceeds the axis's work ceiling.
     WorkLimit,
+    /// The system refused the memory for an admitted table or certificate.
+    MemoryRefused,
+    /// The caller stopped the work before its end.
+    Stopped,
 }
 
 /// Admitted table dimensions, reported before any workspace is allocated.
@@ -98,6 +106,49 @@ fn choice_cells(cells: usize, layers: usize) -> Result<usize, Excess> {
     Ok(cells * layers)
 }
 
+/// Integers for which zero bytes are the value zero.
+///
+/// # Safety
+///
+/// Every value whose bytes are all zero must be valid.
+unsafe trait ZeroBytes: Copy {}
+// SAFETY: every bit pattern of an integer is a value.
+unsafe impl ZeroBytes for u8 {}
+// SAFETY: as above.
+unsafe impl ZeroBytes for u16 {}
+// SAFETY: as above.
+unsafe impl ZeroBytes for i64 {}
+
+/// A table of `cells` zeros, when the system gives the memory. It asks for
+/// zeroed memory, as `vec![0; cells]` does, because new pages are zero already:
+/// writing the zeros costs an ordinary selection 0.2 per cent more instructions.
+fn zeros<T: ZeroBytes>(cells: usize) -> Result<Box<[T]>, SurfaceError> {
+    #[cfg(test)]
+    if crate::scheduler_dominance::tests::refuses_growth() {
+        return Err(SurfaceError::MemoryRefused);
+    }
+    let layout = Layout::array::<T>(cells).map_err(|_| SurfaceError::MemoryRefused)?;
+    if layout.size() == 0 {
+        return Ok(Box::default());
+    }
+    // SAFETY: the size of `layout` is not zero.
+    let start = unsafe { alloc_zeroed(layout) }.cast::<T>();
+    if start.is_null() {
+        return Err(SurfaceError::MemoryRefused);
+    }
+    // SAFETY: the global allocator gave `start` for the layout of `cells` values
+    // of `T`, which is the layout that the box frees, nothing else holds it, and
+    // `ZeroBytes` makes the zeroed values valid.
+    Ok(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(start, cells)) })
+}
+
+/// An empty list with room for exactly `length` elements.
+pub(crate) fn room<T>(length: usize) -> Result<Vec<T>, SurfaceError> {
+    let mut list = Vec::new();
+    let given = grow_within(&mut list, length, length);
+    given.then_some(list).ok_or(SurfaceError::MemoryRefused)
+}
+
 /// Immutable source-derived records. No workload-specific constants or answers.
 pub struct AllocationSource {
     families: Box<[Family]>,
@@ -113,7 +164,7 @@ impl AllocationSource {
     pub fn new(families: &[Vec<Vec<u32>>], dimensions: usize) -> Result<Self, SurfaceError> {
         if dimensions == 0
             || dimensions > 16
-            || families.len() > 4096
+            || families.len() > MAX_FAMILIES
             || families
                 .iter()
                 .any(|f| f.is_empty() || f.len() > 255 || f.iter().any(|o| o.len() != dimensions))
@@ -137,7 +188,7 @@ impl AllocationSource {
         if dimensions == 0
             || dimensions > 16
             || offsets.is_empty()
-            || offsets.len() > 4097
+            || offsets.len() > MAX_FAMILIES + 1
             || offsets[0] != 0
             || offsets
                 .last()
@@ -252,9 +303,9 @@ impl AllocationSource {
             a,
             b,
             width,
-            previous: vec![0; cells].into_boxed_slice(),
-            next: vec![0; cells].into_boxed_slice(),
-            choices: vec![0; choices].into_boxed_slice(),
+            previous: zeros(cells)?,
+            next: zeros(cells)?,
+            choices: zeros(choices)?,
             built: false,
             transitions: 0,
             completed_jobs: 0,
@@ -268,6 +319,7 @@ pub struct AllocationSurface {
     a: usize,
     b: usize,
     width: usize,
+    /// Counts of chosen families, at most `MAX_FAMILIES`.
     previous: Box<[u16]>,
     next: Box<[u16]>,
     choices: Box<[u8]>,

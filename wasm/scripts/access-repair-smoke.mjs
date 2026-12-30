@@ -10,7 +10,7 @@ export function assertAccessRepair(document, refused = false) {
     require(!panel.querySelector('.admitted') && !panel.dataset.cost, 'Refused repair retained acceptance');
     // Scan the entire rendered page, including static limits and other panels.
     const page = document.body.innerText;
-    require(!/the separate checked minimum covers all|(?:it|this) proves cost-two optimality|proved minimum over all original facts|the minimum cost is two|zero- and one-deletion repairs are ruled out/i.test(page), 'Refused page still claims a full-universe optimum');
+    require(!/the separate checked minimum covers all|(?:it|this) proves cost-two optimality|the smallest fix of all|no fix deletes fewer than two|the minimum cost is two/i.test(page), 'Refused page still claims a full-universe optimum');
     return;
   }
   require(panel.dataset.cost === '2', 'Repair cost must be two');
@@ -22,9 +22,7 @@ export function assertAccessRepair(document, refused = false) {
   require(labels.length === expected.length && labels.every((label, i) => label === expected[i]), 'Repair fact IDs or named tuples differ');
   require(panel.querySelector('.verdict-line .tag.admitted')?.textContent === 'Accepted', 'Repair certificate acceptance missing');
   const verdict = panel.querySelector('.verdict-line')?.textContent ?? '';
-  for (const statement of ['independent checker accepted the complete support families', 'the reduction, both lower-cost refutations and the repaired access certificate', 'no policy violator reaches the production database', 'all 13,808 required rights are kept']) require(verdict.includes(statement), `Repair check omitted: ${statement}`);
-  const claim = panel.querySelector('.status')?.textContent ?? '';
-  for (const statement of ['With each deletion costing one', 'the minimum cost is two over all 66,094 original in_group, subgroup, role_of, user_role and grants facts of this frozen organisation', 'Zero- and one-deletion repairs are ruled out', 'cost-two optimality only', 'does not prove the least collateral loss, unequal-cost optimality or a result for another organisation', 'policy and required rights are fixed obligations']) require(claim.includes(statement), `Repair claim omitted: ${statement}`);
+  for (const statement of ['No fix deletes fewer than two of the company’s 66,094 facts', 'if each deletion counts as one', 'keeps all 13,808 needed rights']) require(verdict.includes(statement), `Repair claim omitted: ${statement}`);
 }
 
 /** Mutation controls run against the actual page DOM and restore it afterwards. */

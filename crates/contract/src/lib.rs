@@ -24,6 +24,7 @@ pub mod layered;
 pub mod ranked;
 pub mod rule_contract;
 pub mod support;
+pub mod unlisted;
 pub mod weight;
 pub mod weighted;
 
@@ -40,13 +41,13 @@ pub enum SearchMode {
 
 /// Domain separation of the contract identity. It names the hashed list's
 /// composition, so a list that gains or loses a module takes a new tag.
-const IDENTITY_DOMAIN: &str = "ergodis/finite-rule-contract/v4";
+const IDENTITY_DOMAIN: &str = "ergodis/finite-rule-contract/v5";
 
 /// Every source file of this package, with the bytes each contributes to the
 /// implementation identity. `implementation_identity` hashes them in this
 /// order and `sources_are_complete` fails when `src/` holds a module the list
 /// does not name.
-const HASHED_SOURCES: [(&str, &[u8]); 12] = [
+const HASHED_SOURCES: [(&str, &[u8]); 13] = [
     ("lib.rs", include_bytes!("lib.rs")),
     ("weight.rs", include_bytes!("weight.rs")),
     (
@@ -55,6 +56,7 @@ const HASHED_SOURCES: [(&str, &[u8]); 12] = [
     ),
     ("rule_contract.rs", include_bytes!("rule_contract.rs")),
     ("support.rs", include_bytes!("support.rs")),
+    ("unlisted.rs", include_bytes!("unlisted.rs")),
     ("datalog.rs", include_bytes!("datalog.rs")),
     ("derivation.rs", include_bytes!("derivation.rs")),
     ("family.rs", include_bytes!("family.rs")),

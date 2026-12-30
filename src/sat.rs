@@ -1,10 +1,12 @@
 //! Exact theorem certificates for structured CNF instances.
 //!
-//! The current recognizer targets direct graph-coloring CNFs with bounded
-//! clause width. It streams DIMACS clauses through a fixed buffer,
-//! reconstructs the incompatibility graph, and recognizes complete multipartite
-//! graphs. More parts than colors yields a replayable clique/pigeonhole UNSAT
-//! certificate without CDCL search.
+//! - [`xor`] solves parity formulas and checks their certificates.
+//! - [`pigeonhole`] refutes pigeonhole and clique formulas in any numbering.
+//! - [`coloring`] refutes graph colourings whose every clause belongs to the
+//!   encoding, and so does [`certify_coloring_clique_unsat`], which also
+//!   needs the variables numbered vertex by vertex.
+//! - [`proof`] writes certificates as proofs for a checker outside Ergodis.
+//! - [`binary_phase`] and [`candidate`] hold shared parts of SAT methods.
 
 use ergodis_sat::cnf::Cnf;
 use ergodis_sat::outcome::{Dimensions, Refusal, Resource, Shape};
@@ -13,6 +15,8 @@ use thiserror::Error;
 pub mod binary_phase;
 pub mod candidate;
 pub mod coloring;
+pub mod pigeonhole;
+pub mod proof;
 pub mod xor;
 
 /// Group range-bounded integer keys in place without allocating.
@@ -64,7 +68,7 @@ pub enum StructuredSatError {
     Refused(Refusal),
     #[error("the CNF is not a direct block-structured coloring encoding")]
     Encoding,
-    #[error("the parity certificate failed independent replay")]
+    #[error("the certificate failed independent replay")]
     Certificate,
 }
 
@@ -78,7 +82,7 @@ impl From<ergodis_sat::outcome::ParseError> for StructuredSatError {
     }
 }
 fn refusal_text(refusal: &Refusal) -> &'static str {
-    if refusal.is_clause_width() || *refusal == Refusal::NotApplicable(Shape::Width) {
+    if *refusal == Refusal::NotApplicable(Shape::Width) {
         "the structured recognizer exceeded a fixed-width limit"
     } else {
         "the structured recognizer exceeded its workspace capacity"

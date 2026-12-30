@@ -22,14 +22,14 @@ fn json_output_is_flushed_and_existing_files_are_preserved() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("proposal.json");
     let value = serde_json::json!({"images": [1, 0]});
-    write_create_new(&path, &value).unwrap();
+    write_create_new(&path, "creating", &value).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(bytes, b"{\"images\":[1,0]}\n");
     assert_eq!(
         blake3_file(&path).unwrap(),
         blake3::hash(&bytes).to_hex().as_str()
     );
-    assert!(write_create_new(&path, &serde_json::json!({})).is_err());
+    assert!(write_create_new(&path, "creating", &serde_json::json!({})).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
     assert!(blake3_file(&directory.path().join("missing")).is_err());
 }

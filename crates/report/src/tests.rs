@@ -367,6 +367,45 @@ fn marks_reach_the_end_of_text_and_of_a_many_line_span() {
     assert!(shown(10..99).ends_with("2 |   x)\n  |   ^^"));
 }
 
+/// The report of a mistake at `x` in `text`.
+fn at_x(source: &'static str, text: &str) -> Report {
+    let place = span(source, text, "x", 0);
+    Diagnostic::new(Kind::Input, "c", "m").at(place).into()
+}
+
+#[test]
+fn a_line_of_a_script_ends_at_a_line_feed_a_carriage_return_or_both() {
+    for end in ["\n", "\r\n", "\r"] {
+        let text = "(a)\n\n(b\n  é x)\n(c)".replace('\n', end);
+        let shown = at_x("script", &text).text(Some(&text), false);
+        let expected = "error[c]: m\n  --> script, line 4, column 5\n  |\n4 |   é x)\n  |     ^";
+        assert_eq!(shown, expected, "{text:?}");
+    }
+    // Each line of a text that mixes them.
+    let text = "a\r\rb\r\n\rc\n\rd\n\r\ne\r";
+    let line = |part| span("script", text, part, 0).line;
+    assert_eq!(["a", "b", "c", "d", "e"].map(line), [1, 3, 5, 7, 9]);
+    // A place between the two characters of one line end is on the line before.
+    let span = Span::new("script", "a\r\nb", 2..4);
+    assert_eq!((span.line, span.column), (1, 3));
+    assert_eq!((span.end_line, span.end_column), (2, 2));
+}
+
+/// Only a line feed ends a line of a JSON document or of rules, as before.
+#[test]
+fn a_carriage_return_alone_ends_no_line_of_another_text() {
+    for source in ["input", "rules"] {
+        let text = "1,\r2,\r\n3,\r x";
+        let report = at_x(source, text);
+        let json = serde_json::to_string(&report.document(Some(text))).unwrap();
+        let place = format!(
+            r#""place":{{"source":"{source}","line":2,"column":5,"end_line":2,"end_column":6}}"#
+        );
+        assert!(json.contains(&place), "{json}");
+        assert!(json.contains(r"2 | 3,U+000D x\n"), "{json}");
+    }
+}
+
 #[test]
 fn a_name_is_offered_only_when_clearly_nearest() {
     assert_eq!(nearest("cuont", ["count", "x"]), Some("count"));

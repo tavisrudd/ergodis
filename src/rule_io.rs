@@ -3,25 +3,25 @@
 //! Serialization stays outside the solver.
 
 mod explain;
+mod given;
 mod limits;
 mod mistakes;
 mod text;
 
-use crate::document::mistakes::{find, Entries, Reader};
-use crate::document::{limit, over, read, Object};
+use crate::document::mistakes::{find, Reader};
+use crate::document::{limit, over, read, timed_out, Object, UNTIL_FOUND};
 use ergodis_contract::rule_contract::{
     Carrier, Error, Fact, Program, Relation, Rule, Term, SCHEMA,
 };
 use ergodis_report::{Diagnostic, Kind, LimitValue, Report};
-use ergodis_rules::{
-    certify::{certify, CertifyError},
-    WeightedRulePlan,
-};
+use ergodis_rules::certify::{certify, Certified, CertifyError};
+use given::Given;
 use serde::de::DeserializeOwned;
 use serde::ser::{Error as _, SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 use serde_json::{value::RawValue, Value};
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 /// The largest cost of a fact; the solver reads the next number as "none".
 const MAX_COST: u32 = u32::MAX - 1;
@@ -113,7 +113,7 @@ pub struct RuleRefusal {
 struct Input<F> {
     rules: String,
     #[serde(bound = "F: DeserializeOwned")]
-    facts: Entries<Vec<F>>,
+    facts: Given<F>,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +151,15 @@ pub fn least_costs(document: &[u8], support: bool) -> Result<RuleAnswer, RuleRef
     solve::<Object<CostRow>>(document, mistakes::costs, carrier, support)
 }
 
+/// The report of a caller that stopped waiting for either answer.
+pub fn stopped_after(timeout: Duration) -> Report {
+    timed_out(
+        timeout,
+        ", before the answer was found and checked",
+        UNTIL_FOUND,
+    )
+}
+
 type Facts = Vec<(String, Vec<Row>)>;
 
 fn solve<F: DeserializeOwned + Into<Row>>(
@@ -165,7 +174,8 @@ fn solve<F: DeserializeOwned + Into<Row>>(
     };
     let input: Input<F> = read(document, walk).map_err(unread)?;
     let rows = |(name, rows): (String, Vec<F>)| (name, rows.into_iter().map(F::into).collect());
-    let facts: Facts = input.facts.0.into_iter().map(rows).collect();
+    let count = input.facts.count;
+    let facts: Facts = input.facts.relations.into_iter().map(rows).collect();
     let all = || facts.iter().flat_map(|(_, rows)| rows);
     let labels: BTreeSet<&Label> = all().flat_map(|row| &row.tuple).collect();
     let integers = !matches!(labels.last(), Some(Label::Text(_)));
@@ -178,9 +188,11 @@ fn solve<F: DeserializeOwned + Into<Row>>(
     let text = &input.rules;
     let given: Vec<&str> = names.into_iter().collect();
     let answer = text::rules(text, integers, &given).and_then(|(rules, arities)| {
+        limits::facts(count, &facts)?;
         mistakes::unmatched(text, &rules, &arities, &facts)?;
         let (labels, program) = numbered(labels, rules, &arities, &facts, carrier);
-        answer(text, labels, program, carrier, support)
+        limits::admit(text, &program)?;
+        answer(labels, program, carrier, support)
     });
     answer.map_err(|report| RuleRefusal {
         report,
@@ -246,17 +258,16 @@ fn numbered(
 }
 
 fn answer(
-    text: &str,
     labels: Vec<Label>,
     program: Program,
     carrier: Carrier,
     support: bool,
 ) -> Result<RuleAnswer, Report> {
-    limits::admit(text, &program)?;
-    let plan = WeightedRulePlan::new(program).map_err(Report::fault)?;
-    let (values, certificate) =
-        certify(&plan, support).map_err(|failure| unsolved(failure, &labels))?;
-    let program = plan.source().clone();
+    let Certified {
+        program,
+        values,
+        certificate,
+    } = certify(program, support).map_err(|failure| unsolved(failure, &labels))?;
     Ok(RuleAnswer {
         relations: rows(&values, &labels, &program, carrier)?,
         labels,
@@ -290,19 +301,55 @@ fn rows(
         return Err(Report::fault("a certificate with another number of values"));
     }
     let mut start = 0;
-    let relations = program.relations.iter().map(|relation| {
-        let held = values[start..start + size(relation)].iter().enumerate();
-        start += size(relation);
-        let held = held.filter(|&(_, &value)| value != carrier.zero());
-        let rows = held.map(|(position, &value)| Row {
-            tuple: tuple_at(position, relation.arity, program.domain)
+    let held: Vec<Held> = program
+        .relations
+        .iter()
+        .map(|relation| {
+            let first = start;
+            start += size(relation);
+            Held {
+                relation,
+                values: &values[first..start],
+                domain: program.domain,
+                carrier,
+            }
+        })
+        .collect();
+    limits::answer(&held, labels)?;
+    let relations = held.iter().map(|held| {
+        let rows = held.facts().map(|(position, cost)| Row {
+            tuple: held
+                .tuple(position)
                 .map(|label| labels[label].clone())
                 .collect(),
-            cost: (carrier == Carrier::BoundedMinPlus).then_some(value),
+            cost,
         });
-        (relation.name.clone(), rows.collect())
+        (held.relation.name.clone(), rows.collect())
     });
     Ok(relations.collect())
+}
+
+/// The values of all tuples of one relation.
+struct Held<'a> {
+    relation: &'a Relation,
+    values: &'a [u32],
+    domain: u32,
+    carrier: Carrier,
+}
+
+impl Held<'_> {
+    /// The position of each fact that follows, with its cost if it has one.
+    fn facts(&self) -> impl Iterator<Item = (usize, Option<u32>)> + '_ {
+        let priced = self.carrier == Carrier::BoundedMinPlus;
+        let values = self.values.iter().enumerate();
+        let present = values.filter(|&(_, &value)| value != self.carrier.zero());
+        present.map(move |(position, &value)| (position, priced.then_some(value)))
+    }
+
+    /// The label numbers of the tuple at a position.
+    fn tuple(&self, position: usize) -> impl Iterator<Item = usize> {
+        tuple_at(position, self.relation.arity, self.domain)
+    }
 }
 
 /// The label numbers of the tuple at `position` in a relation, whose tuples

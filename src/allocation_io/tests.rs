@@ -1,6 +1,151 @@
 use super::*;
+use ergodis_test_alloc::stop_after;
 use serde_json::json;
+use std::cell::Cell;
 use std::time::Duration;
+
+/// A fault put into the plan that a search returns.
+#[derive(Clone, Copy, Debug)]
+enum Damage {
+    None,
+    /// The first job at its other option.
+    Moved,
+    /// The first job left out.
+    Dropped,
+    /// The first job again in place of the last.
+    Repeated,
+    /// A load that no option has.
+    Foreign,
+    /// The plan as it was, with wrong total loads and unmatched jobs beside it.
+    Summary,
+}
+
+thread_local! {
+    static DAMAGE: Cell<Damage> = const { Cell::new(Damage::None) };
+    static AVAILABLE: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// The memory that the running test makes the system report.
+pub(super) fn available_bytes() -> Option<u64> {
+    AVAILABLE.get()
+}
+
+/// `assignment` with the damage of the running test. Every job of the tests that
+/// ask for one has two options, with the loads of the other in reverse.
+pub(super) fn damaged(assignment: &[WeightedRepairChoice]) -> Vec<WeightedRepairChoice> {
+    let mut plan = assignment.to_vec();
+    match DAMAGE.get() {
+        Damage::None | Damage::Summary => {}
+        Damage::Moved => plan[0].loads.reverse(),
+        Damage::Dropped => drop(plan.remove(0)),
+        Damage::Repeated => *plan.last_mut().unwrap() = plan[0].clone(),
+        Damage::Foreign => plan[0].loads[0] += 1,
+    }
+    plan
+}
+
+pub(super) fn damaged_answer(
+    mut answer: WeightedParallelRepairResult,
+) -> WeightedParallelRepairResult {
+    answer.assignment = damaged(&answer.assignment).into();
+    if let Damage::Summary = DAMAGE.get() {
+        answer.total_loads[0] += 1;
+        answer.unmatched_demands = Box::default();
+    }
+    answer
+}
+
+#[test]
+fn a_compiled_problem_gets_the_same_check() {
+    let input = searched_schedule();
+    let problem = WeightedRepairProblem::from_families(&input.capacities, &input.families);
+    let problem = problem.unwrap();
+    let answer = solve_checked(&problem).unwrap();
+    assert_eq!(answer.repaired_count(), 2);
+    assert_eq!(*answer.total_loads, [2, 2]);
+    // The two jobs of the plan take one resource each, so either of them moved
+    // to its other option loads that one with 4 of 3 units.
+    for (damage, reason) in [
+        (Damage::Moved, "a plan with a load of 4 where capacity"),
+        (
+            Damage::Dropped,
+            "a plan with 1 assigned where the search counted 2",
+        ),
+        (Damage::Repeated, "twice"),
+        (Damage::Foreign, "a plan with loads that no option of job"),
+    ] {
+        DAMAGE.set(damage);
+        let answer = solve_checked(&problem);
+        DAMAGE.set(Damage::None);
+        let report = answer.unwrap_err().downcast::<Report>().unwrap();
+        assert_eq!(report.diagnostics[0].code, "internal", "{damage:?}");
+        assert!(report.to_string().contains(reason), "{damage:?}: {report}");
+    }
+}
+
+#[test]
+fn a_search_stops_before_it_takes_most_of_the_available_memory() {
+    // More resources than the count bound takes, so that the frontier search runs alone.
+    let option = |job: usize, option: usize| -> Vec<u32> {
+        let load = |k: usize| 1 + ((job * 7 + option * 13 + k * (option + 3)) % 11) as u32;
+        (0..70).map(load).collect()
+    };
+    let families: Vec<Vec<_>> = (0..12)
+        .map(|job| (0..6).map(|k| option(job, k)).collect())
+        .collect();
+    let input = ScheduleInput {
+        capacities: vec![24; 70],
+        families,
+        positive_grading: None,
+    };
+    let document = json!({"capacities": input.capacities, "jobs": input.families}).to_string();
+    let solve = || assign_or_best(document.as_bytes(), false, ScheduleLimits::UNLIMITED);
+    let whole = solve().unwrap();
+    AVAILABLE.set(Some(100_000));
+    let stop = solve().unwrap_err();
+    let refusal = schedule(&input, false, ScheduleLimits::UNLIMITED);
+    AVAILABLE.set(None);
+    let best = stop.best.unwrap();
+    let (assigned, most) = (best.assigned, best.at_most.unwrap());
+    assert!(assigned > 0 && assigned <= whole.assigned && whole.assigned <= most);
+    // Three quarters of 100,000 bytes.
+    assert_eq!(stop.report.value, Some(LimitValue::Count(75_000)));
+    let [diagnostic] = &stop.report.diagnostics[..] else {
+        panic!("a limit is reported alone: {}", stop.report);
+    };
+    assert_eq!(diagnostic.code, "memory");
+    let most = match most < 12 {
+        true => format!(", and no plan assigns more than {most}"),
+        false => String::new(),
+    };
+    assert_eq!(
+        diagnostic.headline(),
+        format!(
+            "stopped before the search would use more than 75000 bytes of memory, three \
+             quarters of what was available; the best plan found assigns {assigned} of 12 \
+             jobs{most}"
+        )
+    );
+    assert_eq!(
+        serde_json::to_value(refusal.unwrap().unwrap_err()).unwrap(),
+        json!({"refused": "memory", "limit": 75_000})
+    );
+}
+
+#[test]
+fn schedule_prints_the_loads_and_jobs_that_the_check_adds_up() {
+    DAMAGE.set(Damage::Summary);
+    let output = schedule(&searched_schedule(), false, ScheduleLimits::UNLIMITED);
+    DAMAGE.set(Damage::None);
+    let output = output.unwrap().unwrap();
+    // Two of three jobs, each with two units on one resource of its own.
+    assert_eq!(output.total_loads, [2, 2]);
+    let mut jobs: Vec<u32> = output.assignment.iter().map(|job| job.demand).collect();
+    jobs.extend(&output.unmatched_demands);
+    jobs.sort_unstable();
+    assert_eq!(jobs, [0, 1, 2]);
+    assert!(!output.complete);
+}
 
 #[test]
 fn scheduler_returns_complete_assignment_and_loads() {
@@ -219,8 +364,8 @@ fn selection_refuses_each_limit_just_past_its_boundary() {
             json!(vec![json!([]); MAX_FAMILIES + 1]),
             json!([
                 "groups",
-                4096,
-                "there are 4097 groups, but select takes at most 4096"
+                65535,
+                "there are 65536 groups, but select takes at most 65535"
             ]),
         ),
         (
@@ -287,62 +432,163 @@ fn selection_limits_state_what_the_table_needs() {
         groups
     };
     let code = |found: &serde_json::Value| found[0].as_str().unwrap().to_owned();
-    // The answer fits the workspace, but its certificate does not.
-    let request = json!({"budget": 1_900_000, "groups": groups(1_900_000, 7)});
-    assert_eq!(code(&selected(request.clone(), true)), "certificate-memory");
-    let answers = &selected(request, false)["answers"];
-    assert_eq!(answers[0]["values"], json!([1]));
-    assert_eq!(answers[0]["certificate_checked"], false);
     for check in [true, false] {
-        for (budget, groups, message) in [
-            (
-                2_000_000,
-                groups(2_000_000, 0),
-                "the table needs 2000001 entries for each group, but select uses at most 2000000",
-            ),
-            (
-                1_900_000,
-                groups(1_900_000, 18),
-                "the table needs 38000020 entries, but select uses at most 32000000",
-            ),
-        ] {
-            let found = selected(json!({"budget": budget, "groups": groups}), check);
-            assert_eq!(
-                (code(&found), &found[2]),
-                ("memory".into(), &json!(message))
-            );
-        }
+        // 20 groups keep every choice: a byte of each group and two layers of
+        // two words, 52 bytes, at 6000001 capacities, with two options of 24
+        // bytes and 20 groups of 8.
+        let request = json!({"budget": 6_000_000, "groups": groups(6_000_000, 18)});
+        let message = "the table needs 312000260 bytes, but select uses at most 268435456";
+        let found = selected(request, check);
+        assert_eq!(found, json!(["memory", 1 << 28, message]));
         let mut busy = groups(1_999_999, 0);
         let options: Vec<_> = (1..=MAX_OPTIONS)
             .map(|cost| json!({"cost": cost, "value": cost}))
             .collect();
-        busy.resize(7, json!(options));
+        busy.resize(19, json!(options));
         let found = selected(json!({"budget": 1_999_999, "groups": busy}), check);
         assert_eq!(
             (code(&found), &found[1]),
-            ("work".into(), &json!(1u64 << 31))
+            ("work".into(), &json!(1u64 << 33))
         );
     }
 }
 
 #[test]
+fn selection_answers_tables_past_the_entry_limits() {
+    let groups = |cost: u32, empty: usize| {
+        let mut groups = vec![
+            json!([{"cost": 1, "value": 1}]),
+            json!([{"cost": cost, "value": 3}]),
+        ];
+        groups.resize(2 + empty, json!([]));
+        groups
+    };
+    // More than 2,000,000 entries for one group, and more than 32,000,000 in
+    // all, where 120 groups are kept only at checkpoints.
+    for (cost, empty) in [(2_000_000, 0), (270_000, 118)] {
+        let budgets = [cost, cost + 1, cost - 1];
+        let found = selected(
+            json!({"budget": budgets, "groups": groups(cost, empty)}),
+            false,
+        );
+        let choices = |first, second| {
+            let mut choices = vec![first, second];
+            choices.resize(2 + empty, None);
+            choices
+        };
+        assert_eq!(
+            found["answers"],
+            json!([
+                answer(cost, &[3], cost, &choices(None, Some(0)), false),
+                answer(cost + 1, &[4], cost + 1, &choices(Some(0), Some(0)), false),
+                answer(cost - 1, &[1], 1, &choices(Some(0), None), false),
+            ])
+        );
+    }
+}
+
+#[test]
+fn an_answer_is_marked_checked_only_when_the_checker_accepts_it() {
+    // Costs 3 and 2 with values 5 and 3: at budget 4 the first alone is best,
+    // and at budget 5 both fit.
+    let (offsets, loads, scores) = ([0, 1, 2], [3, 2], [5, 3]);
+    let instance = Instance::new(1, &offsets, &loads, &scores).unwrap();
+    let mut surface = ScoreSurface::new(&instance, 7, ScoreRetention::Witness).unwrap();
+    let claim = |budget, score, load, witness| Claim {
+        budget,
+        score,
+        load,
+        witness,
+    };
+    let claims = [
+        claim(7, &[8], 5, &[0, 0]),
+        claim(4, &[5], 3, &[0, NO_OPTION]),
+    ];
+    let checked = surface.prove(&instance, &claims, |_| true).unwrap();
+    for (budget, place, value, cost, second) in [
+        (7, 0, 8, 5, Some(0)),
+        (5, 0, 8, 5, Some(0)),
+        (4, 1, 5, 3, None),
+        (3, 1, 5, 3, None),
+    ] {
+        let found = SelectAnswer::proved(budget, checked.get(place)).unwrap();
+        assert_eq!((found.budget, found.cost), (budget, cost));
+        assert_eq!(found.values, [value]);
+        assert_eq!(found.choices, [Some(0), second]);
+        assert!(found.certificate_checked);
+    }
+    // Above the budget of its proof, below its cost, and without a proof.
+    for (budget, place) in [(8, 0), (4, 0), (5, 1), (2, 1), (4, 2)] {
+        let found = SelectAnswer::proved(budget, checked.get(place)).err();
+        assert_eq!(found, Some(Unanswered::Proof(SelectionError::Binding)));
+    }
+    let unproved = SelectAnswer::unproved(4, &[5], 3, &[0, NO_OPTION]).unwrap();
+    assert!(!unproved.certificate_checked);
+}
+
+#[test]
+fn an_answer_that_the_checker_rejects_is_a_fault() {
+    let report = unproved(SelectionError::Canonical);
+    assert_eq!(report.kind(), Kind::Fault);
+    assert_eq!(report.diagnostics[0].code, "answer-rejected");
+}
+
+#[test]
+fn a_table_past_its_limits_is_refused_before_its_proof() {
+    // The same 4098 choices as in the test below, at more capacities, or with
+    // options that all have to be built. Without the check the request is
+    // refused too, so advice to leave the check out would be wrong.
+    let groups = |step: i64| {
+        let wide: Vec<_> = (0..255)
+            .map(|i| json!({"cost": 500_000 + step * i, "value": 1 + step * i}))
+            .collect();
+        let mut groups = vec![json!(wide); 16];
+        groups.push(json!([{"cost": 1, "value": 1}]));
+        groups
+    };
+    for (budget, step, code) in [(8_000_000u32, 0, "memory"), (3_000_000, 1, "work")] {
+        let request = json!({"budget": budget, "groups": groups(step)});
+        assert!(4098 * u64::from(budget) > MAX_COMPARISONS);
+        for check in [true, false] {
+            assert_eq!(selected(request.clone(), check)[0], code);
+        }
+    }
+}
+
+#[test]
+fn a_proof_with_too_many_comparisons_is_refused_before_the_build() {
+    // Sixteen groups of 255 equal options and one of a single option: 17 + 16
+    // * 255 + 1 choices at 2097152 capacities and for one budget.
+    let mut groups = vec![json!(vec![json!({"cost": 500_000, "value": 1}); 255]); 16];
+    groups.push(json!([{"cost": 1, "value": 1}]));
+    let request = json!({"budget": 2_097_151, "groups": groups});
+    let needed = 4098 * 2_097_153u64;
+    assert!(needed > 1 << 33);
+    let message = format!(
+        "the proof of this answer needs up to {needed} comparisons, but select makes at most 8589934592"
+    );
+    let expected = json!(["certificate-work", 1u64 << 33, message]);
+    assert_eq!(selected(request, true), expected);
+    assert!(within_comparisons(1 << 33).is_ok());
+    let report = within_comparisons((1 << 33) + 1).unwrap_err();
+    assert_eq!(report.kind(), Kind::Limit);
+    let help = report.diagnostics[0].help.as_ref().unwrap();
+    assert_eq!(
+        help.text,
+        "pass {option} for the same answer without a checked proof"
+    );
+}
+
+#[test]
 fn a_proved_answer_covers_budgets_down_to_its_load() {
-    let mut solved = Vec::new();
-    let answers = answer_budgets(&[3, 9, 6, 9, 5, 0], |budget| {
-        solved.push(budget);
-        Ok(SelectAnswer {
-            budget,
-            values: vec![budget.into()],
-            cost: budget - budget % 6,
-            choices: vec![],
-            certificate_checked: true,
-        })
-    })
-    .unwrap();
+    let budgets = [3, 9, 6, 9, 5, 0];
+    let (solved, places) = budgets_to_solve(&budgets, |budget| Ok(budget - budget % 6)).unwrap();
     // Cost 6 at budget 9 covers 9 and 6; cost 0 at budget 5 covers the rest.
     assert_eq!(solved, [9, 5]);
-    let rows: Vec<_> = answers.iter().map(|a| (a.budget, a.values[0])).collect();
-    assert_eq!(rows, [(3, 5), (9, 9), (6, 9), (9, 9), (5, 5), (0, 5)]);
+    assert_eq!(places, [1, 0, 0, 0, 1, 1]);
+    // An optimum that costs all of its budget covers no smaller one.
+    let (solved, places) = budgets_to_solve(&[1, 2], Ok).unwrap();
+    assert_eq!((solved, places), (vec![2, 1], vec![1, 0]));
 }
 
 #[test]
@@ -353,7 +599,7 @@ fn selection_bounds_the_choices_it_prints() {
     assert_eq!(inside["answers"].as_array().unwrap().len(), budgets);
     assert_eq!(
         selected(request(budgets + 1, MAX_FAMILIES), true)[2],
-        "257 budgets times 4096 groups make 1052672 choices, but one call returns at most 1048576"
+        "17 budgets times 65535 groups make 1114095 choices, but one call returns at most 1048576"
     );
     let many = MAX_OUTPUT_CHOICES as usize + 1;
     assert_eq!(
@@ -385,9 +631,88 @@ fn an_assignment_stopped_by_a_limit_gives_its_best_plan() {
         serde_json::to_value(stop.best.unwrap()).unwrap(),
         json!({
             "assigned": 2, "all_assigned": false, "choices": [1, 0, null],
-            "total_loads": [2, 2], "work": 2,
+            "total_loads": [2, 2], "work": 2, "at_most": 3,
         })
     );
+}
+
+#[test]
+fn a_stopped_assignment_says_how_many_jobs_are_possible_at_most() {
+    // Six units of capacity pay for three jobs of two units, whatever the
+    // plan, although each capacity has room for only one.
+    let job = json!([[2, 0], [0, 2]]);
+    let document = json!({"capacities": [3, 3], "jobs": vec![job; 5]});
+    let limits = |max_work| ScheduleLimits {
+        max_work,
+        timeout: None,
+    };
+    let text = document.to_string();
+    let stop = assign_or_best(text.as_bytes(), false, limits(0)).unwrap_err();
+    assert_eq!(
+        stop.report.diagnostics[0].message,
+        "stopped at {option}, 0; the best plan found assigns 2 of 5 jobs, \
+         and no plan assigns more than 3"
+    );
+    assert_eq!(stop.best.unwrap().at_most, Some(3));
+    // An answer has no such number, because no plan has more jobs.
+    let answer = assign_or_best(text.as_bytes(), false, limits(u64::MAX)).unwrap();
+    assert_eq!((answer.assigned, answer.at_most), (2, None));
+    let answer = serde_json::to_value(answer).unwrap();
+    assert_eq!(answer.get("at_most"), None);
+}
+
+#[test]
+fn a_stopped_plan_that_meets_the_bound_is_the_answer() {
+    // Two slots for three jobs, of which only the first can take the first
+    // slot. Options are tried in ascending order of their loads, so the plans
+    // made before the search give it the second slot, and leave both others
+    // out; the search finds the plan of two jobs, the most that
+    // two slots allow. With 65 capacities no prices are fitted, which would
+    // answer without a search.
+    let mut capacities = vec![0; 65];
+    capacities[..2].fill(1);
+    let slot = |slot: usize| {
+        let mut loads = vec![0; 65];
+        loads[slot] = 1;
+        loads
+    };
+    let jobs = vec![vec![slot(0), slot(1)], vec![slot(1)], vec![slot(1)]];
+    let document = json!({"capacities": capacities, "jobs": jobs}).to_string();
+    let input = ScheduleInput {
+        capacities,
+        families: jobs,
+        positive_grading: None,
+    };
+    let problem = compile(&input).unwrap();
+    let (mut answered, mut refused) = (0, 0);
+    for max_work in 0..100 {
+        let limits = ScheduleLimits {
+            max_work,
+            timeout: None,
+        };
+        let mut workspace = WeightedRepairWorkspace::new();
+        if search(&problem, false, limits, &mut workspace).is_ok() {
+            break;
+        }
+        let stopped = workspace.plan_before_stop().unwrap();
+        assert_eq!(stopped.at_most, 2);
+        match assign_or_best(document.as_bytes(), false, limits) {
+            Ok(answer) => {
+                assert_eq!(stopped.assignment.len(), 2);
+                assert_eq!((answer.assigned, answer.at_most), (2, None));
+                assert!(!answer.all_assigned);
+                assert_eq!(answer.choices[0], Some(0));
+                assert_eq!(answer.total_loads[..2], [1, 1]);
+                answered += 1;
+            }
+            Err(stop) => {
+                let best = stop.best.unwrap();
+                assert_eq!((best.assigned, best.at_most), (1, Some(2)));
+                refused += 1;
+            }
+        }
+    }
+    assert!(answered > 0 && refused > 0, "{answered} {refused}");
 }
 
 #[test]
@@ -439,8 +764,293 @@ fn assign_answers_a_problem_where_few_jobs_fit_with_its_optimum() {
     let answer = problem.solve().unwrap();
     assert_eq!(answer.repaired_count(), 14);
     assert!(!answer.count_bound.witnesses.is_empty());
+    let records = answer.count_bound.witnesses.len() as u64;
+    let replay = problem.replay_count_bounds(&answer);
     assert_eq!(
-        problem.replay_count_bounds(&answer),
-        Ok(answer.count_bound.witnesses.len() as u64)
+        replay,
+        Ok(crate::CountBoundReplay::RecordsChecked { records })
     );
+}
+
+/// The reasons of a fault for each damage to a plan of two of the three jobs
+/// of [`searched_schedule`]. Each capacity of 3 holds one job of 2.
+const FAULTS: [(Damage, &str); 4] = [
+    (Damage::Moved, "a plan with a load of 4 where capacity"),
+    (
+        Damage::Dropped,
+        "a plan with 1 assigned where the search counted 2",
+    ),
+    (Damage::Repeated, "a plan with job 0 twice"),
+    (
+        Damage::Foreign,
+        "a plan with loads that no option of job 0 has",
+    ),
+];
+
+/// Runs `solve` with `damage` to the plan, and checks that its report is one
+/// fault of the solver for `reason`.
+fn assert_fault(damage: Damage, reason: &str, solve: impl FnOnce() -> Report) {
+    DAMAGE.set(damage);
+    let report = solve();
+    DAMAGE.set(Damage::None);
+    let [diagnostic] = &report.diagnostics[..] else {
+        panic!("{damage:?}: {report}");
+    };
+    assert_eq!((report.kind(), diagnostic.code), (Kind::Fault, "internal"));
+    assert!(report.to_string().contains(reason), "{damage:?}: {report}");
+}
+
+#[test]
+fn a_plan_that_is_wrong_is_reported_and_not_returned() {
+    let input = searched_schedule();
+    let document = json!({"capacities": input.capacities, "jobs": input.families}).to_string();
+    let none = ScheduleLimits::UNLIMITED;
+    assert_eq!(
+        assign(document.as_bytes(), false, none).unwrap().assigned,
+        2
+    );
+    for (damage, reason) in FAULTS {
+        assert_fault(damage, reason, || {
+            let stop = assign_or_best(document.as_bytes(), false, none).unwrap_err();
+            assert!(stop.best.is_none());
+            stop.report
+        });
+        assert_fault(damage, reason, || {
+            let error = schedule(&input, false, none).unwrap_err();
+            error.downcast::<Report>().unwrap()
+        });
+    }
+}
+
+#[test]
+fn a_wrong_best_plan_of_a_stopped_search_is_not_returned() {
+    // The third job fills a capacity, so two is the most again, and the options
+    // do not all have one total, which the search that notes no counts needs.
+    let mut input = searched_schedule();
+    input.families[2] = vec![vec![3, 0], vec![0, 3]];
+    let document = json!({"capacities": input.capacities, "jobs": input.families}).to_string();
+    let stop = |max_work| {
+        let limits = ScheduleLimits {
+            max_work,
+            timeout: None,
+        };
+        assign_or_best(document.as_bytes(), false, limits).err()
+    };
+    let (mut stops, mut counted) = (0, 0);
+    for max_work in 0.. {
+        let Some(whole) = stop(max_work) else {
+            break;
+        };
+        stops += 1;
+        assert_eq!(whole.report.kind(), Kind::Limit);
+        assert_eq!(whole.best.unwrap().assigned, 2);
+        for (damage, reason) in FAULTS {
+            let found = || {
+                let stop = stop(max_work).unwrap();
+                assert!(stop.best.is_none());
+                stop.report
+            };
+            if !matches!(damage, Damage::Dropped) {
+                assert_fault(damage, reason, found);
+                continue;
+            }
+            // Until the search has counted two jobs in a partial plan, a plan of
+            // one is not known to be wrong.
+            DAMAGE.set(damage);
+            let known = stop(max_work).unwrap().best.is_none();
+            DAMAGE.set(Damage::None);
+            if known {
+                counted += 1;
+                let reason = "a plan with 1 assigned where the search counted 2 to 3";
+                assert_fault(damage, reason, found);
+            }
+        }
+    }
+    assert!(0 < counted && counted < stops, "{counted} of {stops}");
+}
+
+#[test]
+fn memory_that_the_system_refuses_is_a_limit() {
+    use crate::scheduler_dominance::tests::with_refusals;
+    // Two groups at budget 5: two layers of six cells of two words.
+    let input =
+        json!({"budget": 5, "groups": [[{"cost": 3, "value": 5}], [{"cost": 2, "value": 3}]]});
+    let found = |refusals, check| {
+        with_refusals(refusals, || {
+            let answer = select(input.to_string().as_bytes(), check);
+            answer.map(|_| ()).map_err(|report| {
+                assert!(report.value.is_none());
+                let [diagnostic] = &report.diagnostics[..] else {
+                    panic!("{report:?}");
+                };
+                assert_eq!(diagnostic.kind, Kind::Limit);
+                let help = diagnostic.help.as_ref().unwrap();
+                (
+                    diagnostic.code,
+                    diagnostic.message.clone(),
+                    help.text.clone(),
+                )
+            })
+        })
+    };
+    // Two options of 24 bytes, two groups of 8, and a byte a cell of a group.
+    let table = |bytes: u64, help: &str| {
+        let message =
+            format!("the system refused the memory for the table, which needs {bytes} bytes");
+        Err(("memory", message, help.to_owned()))
+    };
+    let proof = Err((
+        "certificate-memory",
+        "the system refused the memory for the proof of this answer".to_owned(),
+        "pass {option} for the same answer without a checked proof".to_owned(),
+    ));
+    let coarser = format!("{COARSER}; outside a browser, more memory for the process helps too");
+    for values_or_choices in [1, 2] {
+        for check in [true, false] {
+            let refused = (table(268, &coarser), 1);
+            assert_eq!(found(values_or_choices, check), refused);
+        }
+    }
+    let answers = (
+        Err((
+            "memory",
+            "the system refused the memory for the answers, which have 2 choices".to_owned(),
+            "ask for fewer budgets at once; outside a browser, more memory for the process helps too".to_owned(),
+        )),
+        1,
+    );
+    // Three lists find the budgets to solve, three hold what the walk reads and
+    // one the claims. The proof has two. Then come the order of the requests,
+    // the answers, and the choices and values of the only one.
+    let proof = (proof, 1);
+    let kinds = |check| match check {
+        true => vec![(7, &answers), (2, &proof), (4, &answers)],
+        false => vec![(6, &answers), (4, &answers)],
+    };
+    for check in [true, false] {
+        let mut list = 2;
+        for (count, expected) in kinds(check) {
+            for _ in 0..count {
+                assert_eq!(&found(1 << list, check), expected, "{check}: list {list}");
+                list += 1;
+            }
+        }
+        assert_eq!(found(1 << list, check), (Ok(()), 0));
+    }
+}
+
+#[test]
+fn more_than_4096_groups_are_answered_and_checked() {
+    // Every group has one option of cost 1, and only the last is worth 5, so a
+    // budget of 20 takes it and 19 others. Of equal choices the first in order
+    // leaves out the earliest groups.
+    let mut groups = vec![json!([{"cost": 1, "value": 1}]); 5000];
+    groups[4999] = json!([{"cost": 1, "value": 5}]);
+    let choices: Vec<_> = (0..5000).map(|j| (j >= 4980).then_some(0)).collect();
+    assert_eq!(
+        selected(json!({"budget": 20, "groups": groups}), true)["answers"],
+        json!([answer(20, &[24], 20, &choices, true)])
+    );
+}
+
+#[test]
+fn a_stopped_selection_gives_all_answers_unchecked_or_none() {
+    let groups = json!([
+        [{"cost": 3, "value": 5}, {"cost": 4, "value": 6}],
+        [{"cost": 4, "value": 7}],
+        [{"cost": 2, "value": 3}]
+    ]);
+    let answers = |checked| {
+        json!([
+            answer(5, &[8], 5, &[Some(0), None, Some(0)], checked),
+            answer(7, &[12], 7, &[Some(0), Some(0), None], checked),
+        ])
+    };
+    let run = |budget: serde_json::Value, check, questions| {
+        let document = json!({"budget": budget, "groups": groups}).to_string();
+        let found = select_while(document.as_bytes(), check, stop_after(questions));
+        found
+            .unwrap()
+            .map_err(|halt| halt.at(Duration::from_millis(1500)))
+    };
+    let headline = |stop: &SelectStop| {
+        assert_eq!(stop.report.kind(), Kind::Limit);
+        assert_eq!(stop.report.diagnostics[0].code, "timeout");
+        stop.report.diagnostics[0].headline()
+    };
+    // The build asks once for each of the four options, all of which it keeps,
+    // and reading the answers of this small table asks nothing.
+    for questions in 0..4 {
+        for check in [false, true] {
+            let stop = run(json!([5, 7]), check, questions).unwrap_err();
+            assert!(stop.best.is_none());
+            let text = "stopped after the timeout of 1.5 seconds, before the answers were found";
+            assert_eq!(headline(&stop), text);
+        }
+    }
+    let output = run(json!([5, 7]), false, 4).unwrap();
+    assert_eq!(json!(output.answers), answers(false));
+    let transitions = output.transitions_examined;
+    let mut stops = 0;
+    let output = loop {
+        let stop = match run(json!([5, 7]), true, 4 + stops) {
+            Ok(output) => break output,
+            Err(stop) => stop,
+        };
+        let text = "stopped after the timeout of 1.5 seconds, before the answers were checked, \
+                    so they are given unchecked";
+        assert_eq!(headline(&stop), text);
+        let unchecked = stop.best.unwrap();
+        assert_eq!(json!(unchecked.answers), answers(false));
+        assert_eq!(unchecked.transitions_examined, transitions);
+        stops += 1;
+    };
+    assert_eq!(json!(output.answers), answers(true));
+    assert_eq!(output.transitions_examined, transitions);
+    // The second build asks once for each of the four options, and the proof
+    // before it reads each of the four layers. The check asks for each of the
+    // seven choices, no option included, and for the two options in each of the
+    // two answers. No question follows the last comparison.
+    assert_eq!(stops, 4 + 4 + 7 + 4);
+    for (questions, text) in [
+        (
+            0,
+            "stopped after the timeout of 1.5 seconds, before the answer was found",
+        ),
+        (
+            4,
+            "stopped after the timeout of 1.5 seconds, before the answer was checked, \
+             so it is given unchecked",
+        ),
+    ] {
+        assert_eq!(headline(&run(json!(7), true, questions).unwrap_err()), text);
+    }
+}
+
+#[test]
+fn a_wrong_proof_is_never_reported_as_a_stop() {
+    // The table is that of another instance, whose second option is worth less
+    // than the first at budget 3. Here it is worth more, so the answer is wrong,
+    // and the bounds are too low for the second option. A stop before the checker finds that out marks
+    // nothing as checked; from then on the proof is refused, and no question
+    // that could turn the refusal into a stop follows.
+    let (offsets, loads) = ([0, 1, 2], [3, 2]);
+    let made = Instance::new(1, &offsets, &loads, &[5, 3]).unwrap();
+    let asked = Instance::new(1, &offsets, &loads, &[5, 6]).unwrap();
+    let mut refused = 0;
+    for questions in 0..40 {
+        let mut surface = ScoreSurface::new(&made, 3, ScoreRetention::Witness).unwrap();
+        surface.build();
+        match answers(&mut surface, &asked, &[3], true, stop_after(questions)) {
+            Ok((answers, stopped)) => {
+                assert!(stopped && refused == 0);
+                assert!(!answers[0].certificate_checked);
+            }
+            Err(error) => {
+                assert_eq!(error, Unanswered::Proof(SelectionError::Bound));
+                refused += 1;
+            }
+        }
+    }
+    assert!((1..40).contains(&refused));
 }

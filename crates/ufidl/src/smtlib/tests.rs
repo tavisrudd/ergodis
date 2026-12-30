@@ -83,6 +83,18 @@ fn wide_refutations_have_checked_certificates() {
         // so the search splits beyond 10^12.
         "(assert (= (* 2 x) 2000000000001))".to_owned(),
         "(assert (= (+ y y) (- 4000000000001)))".to_owned(),
+        // The divisor of the coefficients, 2 or 3, does not divide the
+        // constant, on both sides of 10^12, of 64 bits and of 2^128.
+        "(assert (= (+ (* 2 x) (* 2 y)) 1000000000001))".to_owned(),
+        "(assert (= (+ (* 2 x) (* 2 y)) 2000000000001))".to_owned(),
+        "(assert (= (- (* 6 x) (* 9 y)) (- 1000000000000)))".to_owned(),
+        "(assert (= (+ (* 4000000000000 x) (* 6000000000000 y)) 3000000000001))".to_owned(),
+        "(assert (= (+ (* 6 x) (* 10 y) (* (- 14) (f x))) 2000000000001))".to_owned(),
+        format!("(assert (= (* 2 x) {}))", wide + 1),
+        format!("(assert (= (+ (* 6 x) (* 9 y) (* 15 (f x))) {}))", wide),
+        format!("(assert (= (- (* 6 x) (* 9 y)) (- {sparse_digits}1)))"),
+        // Neither equation alone is at fault: their sum is 2 (x + y) = odd.
+        format!("(assert (= (+ x (f x)) {wide})) (assert (= (+ x (* 2 y)) (+ (f x) {wide} 1)))"),
     ] {
         let script = format!(
             "(declare-const x Int) (declare-const y Int) (declare-fun f (Int) Int)
@@ -227,15 +239,29 @@ fn a_wide_search_splits_values_of_parts_beyond_64_bits() {
 }
 
 #[test]
-fn a_wide_fractional_value_is_unknown() {
-    let script = format!(
-        "(declare-const x Int) (assert (= (* 2 x) {})) (check-sat)",
-        WIDE_TEST_VALUE + 1,
-    );
-    assert_eq!(
-        SmtSession::default().run_script(&script).unwrap(),
-        ["unknown"]
-    );
+fn equations_between_huge_numbers_have_checked_models() {
+    // The divisor of the coefficients, 3, divides 3 * 2^70 and 10^39 - 1.
+    for constant in [
+        format!("{}", 3 * WIDE_TEST_VALUE),
+        "9".repeat(39),
+        format!("(- {})", "9".repeat(39)),
+    ] {
+        let script = format!(
+            "(declare-const x Int) (declare-const y Int) (declare-const z Int)
+             (assert (= (+ (* 6 x) (* 9 y) (* 15 z)) {constant})) (check-sat)"
+        );
+        let mut verified = false;
+        let out = SmtSession::default()
+            .run_script_with(&script, &mut |check| {
+                let result = check.result.expect("a model");
+                assert!(matches!(result, CheckResult::Invalid { .. }));
+                crate::verify_result(check.vc, result).expect("model verifies");
+                verified = true;
+            })
+            .unwrap();
+        assert!(verified);
+        assert_eq!(out, ["sat"], "{constant}");
+    }
 }
 
 #[test]
@@ -683,6 +709,233 @@ fn a_definition_cannot_outlive_a_name_that_it_uses() {
 }
 
 #[test]
+fn a_script_reads_alike_with_every_kind_of_line_end() {
+    let script =
+        "(declare-const x Int) ; a constant\n(assert (= x 1)) ; |\n(assert (= x 2))\n(check-sat)";
+    let mistake = "(declare-const x Int) ; a constant\n\n(assert (= y 1))";
+    for end in ["\n", "\r\n", "\r"] {
+        let script = script.replace('\n', end);
+        let answers = SmtSession::default().run_script(&script).unwrap();
+        assert_eq!(answers, ["unsat"], "{script:?}");
+        let script = mistake.replace('\n', end);
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        let ergodis_report::Place::Span(span) = error.report.diagnostics[0].place.clone().unwrap()
+        else {
+            panic!("{script:?}: not a place in the script");
+        };
+        assert_eq!((span.line, span.column), (3, 12), "{script:?}");
+    }
+}
+
+/// A label is a second declaration of its name, whatever has the name already.
+#[test]
+fn a_named_label_needs_a_name_of_its_own() {
+    let start = "(declare-const a Bool) (declare-const p Bool) (declare-fun f (Int) Int)
+                 (define-fun d () Int 1) (define-fun m ((v Int)) Int v)";
+    let twice = |name: &str| Refusal::Redeclared(name.into());
+    for (rest, name) in [
+        ("(assert (! p :named a))", "a"),
+        ("(assert (! p :named p))", "p"),
+        ("(assert (! p :named f))", "f"),
+        ("(assert (! p :named d))", "d"),
+        ("(assert (! p :named m))", "m"),
+        ("(assert (! p :named |a|))", "a"),
+        ("(assert (! p :named and))", "and"),
+        ("(assert (! p :named n :other :named a))", "a"),
+        ("(assert (! p :named n)) (assert (! a :named n))", "n"),
+        ("(assert (and (! p :named n) (! a :named n)))", "n"),
+        ("(assert (! p :named n)) (declare-const n Int)", "n"),
+        ("(assert (! p :named n)) (define-fun n () Int 1)", "n"),
+        ("(define-fun g () Bool (! p :named a))", "a"),
+        ("(define-fun g ((v Int)) Bool (! p :named a))", "a"),
+        ("(define-fun g () Bool (! p :named g))", "g"),
+        ("(define-fun g ((v Int)) Bool (! p :named g))", "g"),
+        (
+            "(push 1) (assert (! p :named n)) (push 1) (assert (! p :named n))",
+            "n",
+        ),
+    ] {
+        let script = format!("{start} {rest}");
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        assert_eq!(error.reason, twice(name), "{rest}");
+        let report = &error.report.diagnostics;
+        assert_eq!(report.len(), 1, "{rest}");
+        let reserved = name == "and";
+        let code = ["name-taken", "reserved-name"][usize::from(reserved)];
+        assert_eq!(report[0].code, code, "{rest}");
+        let beside = usize::from(!reserved && name != "g");
+        assert_eq!(report[0].related.len(), beside, "{rest}");
+    }
+    for rest in [
+        // A type has names of its own, and `pop` removes a label.
+        "(declare-sort S 0) (assert (! p :named S))",
+        "(assert (! p :named S)) (declare-sort S 0)",
+        "(push 1) (assert (! p :named n)) (pop 1) (assert (! p :named n))",
+        "(push 1) (assert (! p :named n)) (pop 1) (declare-const n Int)",
+        // Each use of a function repeats no label.
+        "(define-fun g ((v Int)) Bool (or (! p :named n) (> v 1))) (assert (g 2)) (assert (g 3))",
+        "(assert (! p :other a :named n :more))",
+    ] {
+        let script = format!("{start} {rest} (check-sat)");
+        let answers = SmtSession::default().run_script(&script).expect(rest);
+        assert_eq!(answers, ["sat"], "{rest}");
+    }
+}
+
+/// SMT-LIB gives a label only to a term in which each name has a meaning
+/// without the `let`s and parameters around it.
+#[test]
+fn a_label_stands_only_on_an_expression_without_names_bound_around_it() {
+    let start = "(declare-const p Bool) (declare-const y Int) (declare-fun x (Int) Int)
+                 (define-fun m ((v Int)) Bool (> v 0))";
+    // The name, and which place of it in the text after `start` is marked.
+    for (rest, name, place) in [
+        ("(assert (let ((x 1)) (! (= x 1) :named n)))", "x", 1),
+        ("(assert (let ((x 1)) (! (= y 1 x) :named n)))", "x", 1),
+        ("(assert (let ((x true)) (! x :named n)))", "x", 1),
+        ("(assert (let ((|a b| true)) (! |a b| :named n)))", "a b", 1),
+        // It hides a declared name.
+        ("(assert (let ((y 1)) (! (= y 1) :named n)))", "y", 1),
+        ("(assert (let ((x 1)) (! (m x) :named n)))", "x", 1),
+        // Through other brackets, other labels and another `let`.
+        (
+            "(assert (let ((x 1)) (! (or p (not (= x 1))) :named n)))",
+            "x",
+            1,
+        ),
+        (
+            "(assert (let ((x 1)) (! (! (= x 1) :other) :named n)))",
+            "x",
+            1,
+        ),
+        (
+            "(assert (let ((x 1)) (! (or (! p :named k) (= x 1)) :named n)))",
+            "x",
+            1,
+        ),
+        (
+            "(assert (let ((x 1)) (! (let ((z 2)) (= x z)) :named n)))",
+            "x",
+            1,
+        ),
+        (
+            "(assert (let ((x 1)) (! (let ((x x)) (= x 2)) :named n)))",
+            "x",
+            2,
+        ),
+        (
+            "(assert (let ((x 1)) (let ((z 2)) (! (= x 2) :named n))))",
+            "x",
+            1,
+        ),
+        // Only the inner label is on such an expression.
+        (
+            "(assert (! (let ((x 1)) (! (= x 1) :named k)) :named n))",
+            "x",
+            1,
+        ),
+        // In the value of a `let` name.
+        (
+            "(assert (let ((x p)) (let ((z (! x :named n))) z)))",
+            "x",
+            1,
+        ),
+        ("(define-fun g ((v Int)) Bool (! (> v 1) :named n))", "v", 1),
+        (
+            "(define-fun g ((v Int)) Bool (let ((z v)) (! (> z 1) :named n)))",
+            "z",
+            1,
+        ),
+        (
+            "(define-fun g ((v Int)) Bool (let ((v 2)) (! (> v 1) :named n)))",
+            "v",
+            2,
+        ),
+        (
+            "(define-fun g () Bool (let ((x 1)) (! (= x 1) :named n)))",
+            "x",
+            1,
+        ),
+    ] {
+        let script = format!("{start} {rest}");
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        let reason = Refusal::LabelledLocal(name.into());
+        assert_eq!(error.reason, reason, "{rest}");
+        let words = |at: &(usize, &str)| {
+            let around = |c: Option<char>| c.is_none_or(|c| " ()|".contains(c));
+            let (before, after) = (&rest[..at.0], &rest[at.0 + name.len()..]);
+            around(before.chars().last()) && around(after.chars().next())
+        };
+        let mut places = rest.match_indices(name).filter(words);
+        let at = start.len() + 1 + places.nth(place).unwrap().0;
+        assert_eq!(error.offset, Some(at as u32), "{rest}");
+        assert_eq!(error.report.diagnostics.len(), 1, "{rest}");
+        assert_eq!(error.report.diagnostics[0].code, "label-scope", "{rest}");
+    }
+    for rest in [
+        "(assert (let ((x 1)) (! p :named n)))",
+        "(assert (let ((x 1)) (! (let ((x 2)) (= x 2)) :named n)))",
+        "(assert (! (let ((x 1)) (= x 1)) :named n))",
+        "(assert (let ((x (! p :named n))) x))",
+        // After the labelled expression, the names can be used again.
+        "(assert (let ((x 1)) (and (! p :named n) (= x 1))))",
+        "(assert (let ((x 1)) (and (! (! p :named n) :named k) (= x 1))))",
+        // The parameter `v` of `m` has its value inside the expression.
+        "(assert (let ((x 1)) (and (! (m 1) :named n) (m x))))",
+        // Only the expression counts, and not what else the `!` holds.
+        "(assert (let ((x 1)) (! p :named n :other x)))",
+        // Without a label an annotation may stand on any expression.
+        "(assert (let ((x 1)) (! (= x 1) :other n)))",
+        "(define-fun g ((v Int)) Bool (or (! p :named n) (> v 1))) (assert (g 2))",
+        "(define-fun g ((v Int)) Bool (! (> v 1) :other n)) (assert (g 2))",
+    ] {
+        let script = format!("{start} {rest} (check-sat)");
+        let answers = SmtSession::default().run_script(&script).expect(rest);
+        assert_eq!(answers, ["sat"], "{rest}");
+    }
+}
+
+/// The outer label of two nested ones stands later in the text.
+#[test]
+fn a_repeated_label_is_marked_at_its_second_place() {
+    for formula in [
+        "(! (! p :named n) :named n)",
+        "(and (! p :named n) (! p :named n))",
+        "(! (! p :named m) :named n :named n)",
+    ] {
+        let script = format!("(declare-const p Bool) (assert {formula})");
+        let error = SmtSession::default().run_script(&script).unwrap_err();
+        let places: Vec<u32> = script
+            .match_indices("named n")
+            .map(|(at, _)| at as u32 + 6)
+            .collect();
+        assert_eq!(error.offset, Some(places[1]), "{script}");
+        let [first] = &error.report.diagnostics[0].related[..] else {
+            panic!("{script}: the first place is not shown");
+        };
+        let ergodis_report::Place::Span(span) = &first.place else {
+            panic!("{script}: not a place in the script");
+        };
+        assert_eq!(span.column as u32, places[0] + 1, "{script}");
+    }
+}
+
+#[test]
+fn a_refused_command_declares_none_of_its_labels() {
+    let mut session = SmtSession::default();
+    session.run_script("(declare-const p Bool)").unwrap();
+    for refused in [
+        "(assert (and (! p :named n) missing))",
+        "(assert (and (! p :named n) (! p :named p)))",
+        "(define-fun p () Bool (! p :named n))",
+        "(define-fun g () Int (! p :named n))",
+    ] {
+        session.run_script(refused).unwrap_err();
+    }
+    session.run_script("(declare-const n Int)").unwrap();
+}
+
+#[test]
 fn definitions_persist_across_scripts_of_one_session() {
     let mut sess = SmtSession::default();
     sess.run_script(
@@ -839,7 +1092,7 @@ fn recursive_and_exponential_templates_are_refused() {
         SmtSession::default()
             .run_script(
                 "(declare-const y Int) (define-fun f ((v Int)) Bool \
-                 (! (let ((w (+ v 1))) (> w y)) :named fy)) (assert (f y)) (check-sat)"
+                 (! (let ((w (+ v 1))) (> w y)) :note fy)) (assert (f y)) (check-sat)"
             )
             .expect("well formed"),
         ["sat"]
@@ -1062,6 +1315,33 @@ fn formula_memory_is_charged_to_the_budget() {
         assert!(seen);
         assert!(matches!(err.reason, Refusal::Memory(_)));
     }
+}
+
+#[test]
+fn formulas_over_the_budget_are_refused_before_they_are_copied() {
+    let mut script = String::from("(declare-const x Int) (declare-const y Int)");
+    for i in 0..1000 {
+        std::fmt::Write::write_fmt(
+            &mut script,
+            format_args!("(assert (<= (+ (* 2 x) (* 3 y)) {i}))"),
+        )
+        .unwrap();
+    }
+    let copied = |budget| {
+        let mut session = SmtSession::new(SmtOptions::new(crate::SolveLimits {
+            max_learned_bytes: budget,
+            ..crate::SolveLimits::default()
+        }));
+        session.run_script(&script).expect("no check yet");
+        ergodis_test_alloc::peak_bytes(|| session.check_sat(&mut |_| {}))
+    };
+    let (answer, solving) = copied(u64::MAX);
+    assert_eq!(answer, Ok(SmtAnswer::Sat));
+    let (answer, refusing) = copied(1 << 12);
+    assert!(matches!(answer, Err(Refusal::Memory(_))));
+    // A copy holds at least two pairs of 16 bytes for each formula.
+    assert!(solving > 32_000, "{solving} bytes");
+    assert!(refusing < 1000, "{refusing} bytes");
 }
 
 #[test]
@@ -1820,7 +2100,9 @@ fn a_constant_false_assertion_does_not_hide_a_solver_limit() {
         route: plan::Route::Refuted,
         ..plan::route(&plan::CLASSES[0], &SmtOptions::default())
     };
-    let (decided, ..) = SmtSession::default().decide(&vc, routed);
+    let size = vc.validated_within(MAX_TERMS, MAX_FORMULA_NODES);
+    let size = size.map_err(Refusal::from);
+    let (decided, ..) = SmtSession::default().decide(&vc, size, routed);
     assert!(matches!(decided, Err(Refusal::Internal(_))));
 }
 

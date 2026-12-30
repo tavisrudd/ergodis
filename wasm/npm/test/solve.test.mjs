@@ -207,6 +207,28 @@ test("a rule result carries its program, its labels, and its rule for each fact 
   assert.ok(Array.isArray(supported.certificate.witnesses));
 });
 
+test("a closure over a few hundred labels", () => {
+  const rules = "path(x, y) :- edge(x, y). path(x, z) :- path(x, y), edge(y, z).";
+  // Two rings, so a node reaches exactly the nodes of its own ring.
+  const sizes = [200, 100];
+  const edges = [];
+  const expected = [];
+  for (const [ring, size] of sizes.entries()) {
+    const start = ring * sizes[0];
+    for (let from = 0; from < size; from++) {
+      edges.push([start + from, start + (from + 1) % size]);
+      for (let to = 0; to < size; to++) {
+        const steps = (to - from + size) % size || size;
+        expected.push({ tuple: [start + from, start + to], cost: 2 * steps });
+      }
+    }
+  }
+  const closure = reachable(rules, { edge: edges }, { support: true });
+  assert.deepEqual(closure.relation("path"), expected.map(({ tuple }) => tuple));
+  const least = leastCosts(rules, { edge: edges.map((tuple) => ({ tuple, cost: 2 })) });
+  assert.deepEqual(least.relation("path"), expected);
+});
+
 test("a later change of the arguments does not change a Worker's answer", () => withWorker(async (solver) => {
   const jobs = { build: { fast: { gpu: 1 } } };
   const capacities = { gpu: 1 };
@@ -383,6 +405,20 @@ test("the solver answers again after a call that ran out of memory", () => {
   assert.equal(printed, "ErgodisError solver-stopped\n[ 'sat' ]\n");
 });
 
+test("memory that the engine refuses to select is a limit", () => {
+  const printed = inNode(`
+    import { select } from "ergodis";
+    const groups = Array(10).fill([{ cost: 1, value: 1 }, { cost: 950_000, value: 9 }]);
+    try { select(1_900_000, groups, { check: false }); }
+    catch (error) { console.log(error.name, error.limit, error.value, error.message.split("\\n")[0]); }
+    console.log(select(5, [[{ cost: 3, value: 5 }]]).cost);`, ["--wasm-max-mem-pages=600"]);
+  // Two layers of 1,900,001 cells of 16 bytes, ten rows of a byte a cell,
+  // twenty options of 24 bytes and ten groups of 8.
+  const needed = 1_900_001 * (2 * 16 + 10) + 20 * 24 + 10 * 8;
+  assert.equal(printed, "ErgodisLimitError memory null " +
+    `[memory] the system refused the memory for the table, which needs ${needed} bytes\n3\n`);
+});
+
 test("an instance is kept between calls, but not after it stopped or grew large", () => {
   const printed = inNode(`
     import { smt } from "ergodis";
@@ -399,6 +435,92 @@ test("an instance is kept between calls, but not after it stopped or grew large"
     ask("(check-sat)");
     ask(";" + " ".repeat(70_000_000)); ask("(check-sat)");`);
   assert.deepEqual(printed.trimEnd().split("\n"), ["1", "1", "1", "2", "2", "3"]);
+});
+
+test("an assignment that needs the longer search keeps its instance", () => {
+  // 40 jobs for three equal hosts, which the first depth-first search does not decide.
+  const loads = [
+    [8, 22], [5, 51], [3, 31], [9, 23], [13, 61], [2, 9], [3, 10], [4, 26], [2, 63], [7, 17],
+    [15, 64], [8, 45], [8, 12], [4, 51], [8, 10], [4, 1], [1, 2], [12, 32], [11, 31], [13, 62],
+    [14, 61], [2, 19], [9, 55], [2, 41], [16, 50], [2, 54], [1, 41], [7, 7], [12, 26], [7, 41],
+    [10, 39], [8, 56], [7, 43], [8, 43], [4, 51], [16, 56], [7, 42], [1, 24], [8, 51], [5, 29],
+  ];
+  const jobs = loads.map(([cpu, ram]) => [0, 2, 4].map((host) => {
+    const load = [0, 0, 0, 0, 0, 0];
+    [load[host], load[host + 1]] = [cpu, ram];
+    return load;
+  }));
+  const printed = inNode(`
+    import { assign } from "ergodis";
+    const { Instance } = WebAssembly;
+    let made = 0;
+    WebAssembly.Instance = function (module) { made += 1; return new Instance(module); };
+    for (let call = 0; call < 2; call += 1) assign([79, 403, 79, 403, 79, 403], ${JSON.stringify(jobs)});
+    console.log(made);`);
+  assert.equal(printed, "1\n");
+});
+
+test("an assignment that is refused memory gives its best plan", () => {
+  // The module's memory section gets a maximum of 40 MiB. The third layer of the search
+  // has up to a million states with 65 loads each.
+  const printed = inNode(`
+    import { assign } from "ergodis";
+    const number = (value) => value < 128 ? [value] : [value % 128 + 128, ...number(value >> 7)];
+    const read = (bytes, at) => {
+      let value = 0, shift = 0;
+      for (;; shift += 7) {
+        const byte = bytes[at++];
+        value += (byte & 127) << shift;
+        if (byte < 128) return [value, at];
+      }
+    };
+    const { Module } = WebAssembly;
+    WebAssembly.Module = function (bytes) {
+      for (let at = 8; at < bytes.length;) {
+        const [size, start] = read(bytes, at + 1);
+        if (bytes[at] === 5) {
+          const [least] = read(bytes, start + 2);
+          const section = [1, 1, ...number(least), ...number(640)];
+          const [before, after] = [bytes.subarray(0, at), bytes.subarray(start + size)];
+          return new Module(Uint8Array.from([...before, 5, section.length, ...section, ...after]));
+        }
+        at = start + size;
+      }
+    };
+    let seed = 1;
+    const load = () => (seed = seed * 48271 % 2147483647) % 20 + 1;
+    const list = (length, make) => Array.from({ length }, make);
+    const jobs = list(10, () => list(100, () => list(65, load)));
+    try {
+      assign(list(65, () => 60), jobs);
+    } catch ({ name, limit, value, best, atMost }) {
+      const totals = list(65, () => 0);
+      let assigned = 0;
+      best.choices.forEach((choice, job) => {
+        if (choice === null) return;
+        assigned += 1;
+        jobs[job][choice].forEach((load, index) => { totals[index] += load; });
+      });
+      const right = String(totals) === String(best.totalLoads) && Math.max(...totals) <= 60
+        && assigned === best.assigned && assigned >= 2 && assigned <= atMost;
+      console.log(name, limit, value, right);
+    }
+    console.log(assign([1], [[[1]]]).assigned);`);
+  assert.equal(printed, "ErgodisLimitError memory null true\n1\n");
+});
+
+test("a long list grows the memory in few steps", () => {
+  // V8 collects its whole heap after a number of growths, so many small steps
+  // show as many full collections: over 50 here, against about 5.
+  const printed = inNode(`
+    import { assign } from "ergodis";
+    const jobs = Array.from({ length: 500_000 }, (_, i) => [[i % 5, 1], [1, i % 5], [2, 2]]);
+    console.log("assigned", assign([1000, 1000], jobs).assigned);`, ["--trace-gc"]);
+  // Every option adds at least 1 to the loads, whose total is at most 2,000, and
+  // the first options [0, 1] and second options [1, 0] of 2,000 jobs reach it.
+  assert.match(printed, /^assigned 2000$/m);
+  const collections = printed.match(/Mark-Compact/g)?.length ?? 0;
+  assert.ok(collections < 25, `${collections} full collections`);
 });
 
 test("each call that waits in the Worker gets its own answer", () => withWorker(async (solver) => {

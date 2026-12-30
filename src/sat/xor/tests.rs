@@ -1,13 +1,10 @@
 use super::*;
 pub(super) mod input;
 use crate::sat::tests::assert_refused;
-use input::{
-    certify_parity, certify_parity_counted, decide_parity, decide_parity_counted,
-    decide_parity_profiled, parity_candidate, verify_parity,
-};
+use input::{certify_parity, certify_parity_counted, parity_candidate, verify_parity};
 use std::fmt::Write;
 
-pub(super) fn cnf(variables: usize, clauses: &[Vec<i32>]) -> Vec<u8> {
+pub(in crate::sat) fn cnf(variables: usize, clauses: &[Vec<i32>]) -> Vec<u8> {
     let mut text = format!("p cnf {variables} {}\n", clauses.len());
     for clause in clauses {
         for literal in clause {
@@ -18,7 +15,7 @@ pub(super) fn cnf(variables: usize, clauses: &[Vec<i32>]) -> Vec<u8> {
     text.into_bytes()
 }
 
-pub(super) fn encode_xor(support: &[u32], rhs: u8, clauses: &mut Vec<Vec<i32>>) {
+pub(in crate::sat) fn encode_xor(support: &[u32], rhs: u8, clauses: &mut Vec<Vec<i32>>) {
     for assignment in 0..1_usize << support.len() {
         if assignment.count_ones() as u8 & 1 == rhs {
             continue;
@@ -43,47 +40,24 @@ fn decide(input: &[u8]) -> ParityCertificate {
         matches!(certificate.witness, ParityWitness::Unsat { .. }),
         reference_refutes(input)
     );
-    for mode in [ParityProofMode::Certified, ParityProofMode::ProofFree] {
-        let result = decide_parity(input, ParityLimits::default(), mode)
-            .unwrap()
-            .unwrap();
-        if matches!(mode, ParityProofMode::ProofFree) {
-            use crate::sat::candidate::Candidate;
-            let candidate: Candidate = parity_candidate(input, ParityLimits::default()).unwrap();
-            match (&certificate.witness, candidate) {
-                (ParityWitness::Sat { assignment }, Candidate::Sat(bits)) => {
-                    assert_eq!(bits.len(), certificate.variables as usize);
-                    for (i, &bit) in bits.iter().enumerate() {
-                        assert_eq!(u64::from(bit), (assignment[i / 64] >> (i % 64)) & 1);
-                    }
-                }
-                (ParityWitness::Unsat { .. }, Candidate::Unsat) => {}
-                (_, candidate) => panic!("unexpected candidate {candidate:?}"),
+    use crate::sat::candidate::Candidate;
+    match (
+        &certificate.witness,
+        parity_candidate(input, ParityLimits::default()).unwrap(),
+    ) {
+        (ParityWitness::Sat { assignment }, Candidate::Sat(bits)) => {
+            assert_eq!(bits.len(), certificate.variables as usize);
+            for (i, &bit) in bits.iter().enumerate() {
+                assert_eq!(u64::from(bit), (assignment[i / 64] >> (i % 64)) & 1);
             }
         }
-        let (counted, work) = decide_parity_counted(input, ParityLimits::default(), mode).unwrap();
-        assert_eq!(counted.as_ref(), Some(&result));
-        let (profiled, algebra) =
-            decide_parity_profiled(input, ParityLimits::default(), mode).unwrap();
-        assert_eq!(profiled.as_ref(), Some(&result));
-        assert!(algebra.is_some());
-        if matches!(mode, ParityProofMode::ProofFree)
-            && matches!(certificate.witness, ParityWitness::Unsat { .. })
-        {
-            assert_eq!(
-                result,
-                ParityDecision::UncertifiedUnsat {
-                    variables: certificate.variables,
-                    clauses: certificate.clauses,
-                }
-            );
-            assert_eq!(work.provenance_word_updates, 0);
-        } else {
-            assert_eq!(result, ParityDecision::Certified(certificate.clone()));
-            if matches!(certificate.witness, ParityWitness::Sat { .. }) {
-                assert_eq!(work.provenance_word_updates, 0);
-            }
-        }
+        (ParityWitness::Unsat { .. }, Candidate::Unsat) => {}
+        (_, candidate) => panic!("unexpected candidate {candidate:?}"),
+    }
+    let (counted, work) = certify_parity_counted(input, ParityLimits::default()).unwrap();
+    assert_eq!(counted.as_ref(), Some(&certificate));
+    if matches!(certificate.witness, ParityWitness::Sat { .. }) {
+        assert_eq!(work.provenance_word_updates, 0);
     }
     certificate
 }
@@ -362,10 +336,7 @@ fn malformed_suffix_is_not_hidden_by_a_miss_and_limits_are_errors() {
     let error = certify_parity(input.as_bytes(), ParityLimits::default()).unwrap_err();
     assert!(matches!(
         error,
-        StructuredSatError::Refused(Refusal::Capacity {
-            resource: Resource::ClauseWidth,
-            ..
-        })
+        StructuredSatError::Refused(Refusal::NotApplicable(Shape::Width))
     ));
     assert_eq!(
         error.to_string(),
@@ -669,8 +640,11 @@ fn replay_rejects_changed_clauses_with_an_identical_header() {
     for (original, changed) in cases {
         let certificate = decide(original);
         assert_eq!(
-            ergodis_sat::cnf::scan_dimacs_clauses::<StructuredSatError>(changed, |_| Ok(()))
-                .unwrap(),
+            ergodis_sat_test_support::scan_dimacs_clauses::<StructuredSatError>(
+                changed,
+                |_| Ok(())
+            )
+            .unwrap(),
             (certificate.variables, certificate.clauses),
         );
         assert!(verify_parity(changed, &certificate, ParityLimits::default()).is_err());
@@ -748,36 +722,27 @@ fn seeded_sparse_systems_match_oracle_verdicts() {
 }
 
 #[test]
-fn proof_free_unsat_is_explicit_and_misses_remain_misses() {
-    let input = b"p cnf 1 2\n1 0\n-1 0\n";
-    let (certified, proof_work) = certify_parity_counted(input, ParityLimits::default()).unwrap();
-    let (_, free_work) =
-        decide_parity_counted(input, ParityLimits::default(), ParityProofMode::ProofFree).unwrap();
+fn a_contradiction_counts_proof_work_and_misses_remain_misses() {
+    use crate::sat::candidate::Candidate;
+    let (certified, work) =
+        certify_parity_counted(b"p cnf 1 2\n1 0\n-1 0\n", ParityLimits::default()).unwrap();
     assert!(matches!(
         certified.unwrap().witness,
         ParityWitness::Unsat { .. }
     ));
-    assert!(proof_work.provenance_word_updates > 0);
-    assert_eq!(free_work.provenance_word_updates, 0);
-    let decision = decide_parity(input, ParityLimits::default(), ParityProofMode::ProofFree)
-        .unwrap()
-        .unwrap();
-    let encoded = serde_json::to_vec(&decision).unwrap();
-    assert!(std::str::from_utf8(&encoded)
-        .unwrap()
-        .contains("UncertifiedUnsat"));
-    assert!(serde_json::from_slice::<ParityCertificate>(&encoded).is_err());
-    for mode in [ParityProofMode::Certified, ParityProofMode::ProofFree] {
-        assert!(
-            decide_parity(b"p cnf 3 1\n1 2 3 0\n", ParityLimits::default(), mode)
-                .unwrap()
-                .is_none()
-        );
-        assert!(matches!(
-            decide_parity(b"p cnf 1 1\n1 0\ninvalid", ParityLimits::default(), mode),
-            Err(StructuredSatError::Format)
-        ));
-    }
+    assert!(work.provenance_word_updates > 0);
+    let (limits, miss) = (ParityLimits::default(), b"p cnf 3 1\n1 2 3 0\n");
+    assert!(certify_parity(miss, limits).unwrap().is_none());
+    assert_eq!(parity_candidate(miss, limits).unwrap(), Candidate::Miss);
+    let malformed = b"p cnf 1 1\n1 0\ninvalid";
+    assert!(matches!(
+        certify_parity(malformed, limits),
+        Err(StructuredSatError::Format)
+    ));
+    assert!(matches!(
+        parity_candidate(malformed, limits),
+        Err(StructuredSatError::Format)
+    ));
 }
 
 #[test]
@@ -815,10 +780,10 @@ fn proof_workspace_is_admitted_only_for_a_contradiction() {
             Resource::WorkspaceBytes,
             limit,
         );
-        assert!(matches!(
-            decide_parity(&unsat, limits, ParityProofMode::ProofFree).unwrap(),
-            Some(ParityDecision::UncertifiedUnsat { .. })
-        ));
+        assert_eq!(
+            parity_candidate(&unsat, limits).unwrap(),
+            crate::sat::candidate::Candidate::Unsat
+        );
         decide(&unsat);
     }
 }
@@ -874,39 +839,33 @@ fn declared_clause_count_bounds_record_storage() {
 }
 
 #[test]
-fn admission_resource_limits_precede_malformed_body_validation() {
+fn a_malformed_body_is_malformed_whatever_its_header_claims() {
     let tight = ParityLimits {
         input_bytes: 100,
         workspace_bytes: 1,
     };
-    for (input, limits, resource, limit) in [
+    for (formula, malformed, limits, resource, limit) in [
         (
-            &b"p cnf 65535 1\nx\n"[..],
-            ParityLimits::default(),
-            Resource::Variables,
-            65_534,
-        ),
-        (
+            &b"p cnf 65535 1\n1 0\n"[..],
             &b"p cnf 65535 1\n"[..],
             ParityLimits::default(),
             Resource::Variables,
             65_534,
         ),
-        // Variables precede the records workspace.
         (
-            &b"p cnf 65535 1\nx\n"[..],
+            b"p cnf 1 1\n1 0\n",
+            b"p cnf 1 1\nx\n",
             tight,
-            Resource::Variables,
-            65_534,
+            Resource::WorkspaceBytes,
+            1,
         ),
-        (&b"p cnf 1 1\nx\n"[..], tight, Resource::WorkspaceBytes, 1),
     ] {
-        assert_refused(certify_parity(input, limits), resource, limit);
+        assert_refused(certify_parity(formula, limits), resource, limit);
+        assert!(matches!(
+            certify_parity(malformed, limits),
+            Err(StructuredSatError::Format)
+        ));
     }
-    assert!(matches!(
-        certify_parity(b"p cnf 1 1\nx\n", ParityLimits::default()),
-        Err(StructuredSatError::Format)
-    ));
 }
 
 /// One tautology and one true empty clause; the coloring visit test uses the same formula.
@@ -1147,11 +1106,9 @@ fn inputs_beyond_record_variables_refuse_only_when_fitting_clauses_are_affine() 
     not_affine.push(vec![1, 2]);
     not_affine.push(vec![-3, 70_000]);
     let not_affine = cnf(70_000, &not_affine);
-    for mode in [ParityProofMode::Certified, ParityProofMode::ProofFree] {
-        assert!(decide_parity(&not_affine, ParityLimits::default(), mode)
-            .unwrap()
-            .is_none());
-    }
+    assert!(certify_parity(&not_affine, ParityLimits::default())
+        .unwrap()
+        .is_none());
     assert!(matches!(
         parity_candidate(&not_affine, ParityLimits::default()),
         Ok(crate::sat::candidate::Candidate::Miss)

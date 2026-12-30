@@ -1,5 +1,6 @@
 use super::tests::{run_dimacs_byte_reference, scan_kernel};
 use super::*;
+use crate::outcome::Resource;
 
 #[derive(Clone, Copy, Debug)]
 enum Backend {

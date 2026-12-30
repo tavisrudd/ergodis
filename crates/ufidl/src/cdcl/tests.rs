@@ -187,7 +187,7 @@ fn a_full_arena_ends_the_search_over_budget() {
     assert_eq!(cdcl.add_clause(vec![lit_neg(1), lit_pos(2)]), Added::Full);
     assert_eq!(
         cdcl.add_theory_clause(vec![lit_neg(0), lit_pos(2)]),
-        Learned::Full
+        Learned::Stopped(UnknownReason::Capacity)
     );
     cdcl.learned.clear();
     cdcl.learned.push(lit_pos(2));
@@ -367,7 +367,8 @@ fn learning_charges_the_capacity_arena_and_trace_add() {
                 }
                 let bj = s.analyze(confl);
                 let len = s.learned.len();
-                charged += s.clause_bytes(len, true, usize::MAX, false);
+                charged += s.clause_bytes(len, true, usize::MAX);
+                assert!(s.clauses.reserve(len, usize::MAX) && s.rup_trace.reserve(len, usize::MAX));
                 s.rup_trace.push(&s.learned);
                 s.backjump(bj);
                 assert!(s.add_learned(), "arena has room");
@@ -406,11 +407,10 @@ fn search_charged(n: u32, clauses: &[Vec<Lit>], governor: &mut Governor<'_>) -> 
                 break;
             }
             let bj = s.analyze(confl);
-            let (len, room) = (s.learned.len(), governor.room());
-            if governor.charge(s.clause_bytes(len, true, room, false)) {
+            let len = s.learned.len();
+            if s.admit_clause(governor, 0, len, true).is_err() {
                 return (0, true);
             }
-            s.clause_bytes(len, true, room, true);
             watches += 2 * len * std::mem::size_of::<ClauseRef>();
             s.rup_trace.push(&s.learned);
             s.backjump(bj);
@@ -425,6 +425,16 @@ fn search_charged(n: u32, clauses: &[Vec<Lit>], governor: &mut Governor<'_>) -> 
     }
     let arena = s.clauses.len_bytes().saturating_sub(arena_start);
     (arena + s.rup_trace.len_bytes() + watches, false)
+}
+
+#[test]
+fn a_clause_the_system_refuses_stops_the_search_for_memory() {
+    let mut s = CdclState::new(2, 0, 0);
+    // No ceiling, and a clause of 2^61 bytes.
+    let mut governor = Governor::new(SolveLimits::default(), None);
+    let refused = s.admit_clause(&mut governor, 0, 1 << 59, true);
+    assert_eq!(refused, Err(UnknownReason::Memory));
+    assert_eq!(s.admit_clause(&mut governor, 0, 2, true), Ok(()));
 }
 
 #[test]
@@ -1061,6 +1071,9 @@ fn split_atoms_reach_the_memory_ceiling_as_budget_exceeded() {
         panic!("expected the ceiling to refuse the setup, got {result:?}");
     };
     assert_eq!(stats.simplex_pivots, 0);
+    // The refusal comes before the tableau is allocated.
+    let (_, peak) = ergodis_test_alloc::peak_bytes(|| ended(ceiling_limits(setup - 8)));
+    assert!((peak as u64) < setup / 8, "{peak} of {setup} bytes");
     // Room for the setup but not for one split atom ends the search.
     let Ended { result, unknown } = ended(ceiling_limits(setup + 256));
     assert_eq!(unknown, Some(UnknownReason::Memory));

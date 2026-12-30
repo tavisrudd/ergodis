@@ -20,7 +20,7 @@ export async function showMinimalRepair(org, element) {
   finally { client.close(); }
   if (checked.schema !== 'datalog-checked-repair.v1' || checked.accepted !== true || hex(checked.source_id) !== SOURCE || checked.fact_count !== 66094 || checked.unit_cost !== 1 || checked.required_count !== policy.required.length || checked.lower_budgets !== 2 || checked.deletions.join(',') !== '64336,66080') throw Error('The full-universe minimum was not checked');
   const heading = document.createElement('h3');
-  heading.className = 'subhead'; heading.textContent = 'Proved minimum over all original facts';
+  heading.className = 'subhead'; heading.textContent = 'The smallest fix of all';
   const edits = document.createElement('ol'); edits.className = 'fix-edits';
   for (const id of checked.deletions) {
     let first = 1;
@@ -37,9 +37,7 @@ export async function showMinimalRepair(org, element) {
   }
   const verdict = document.createElement('p'); verdict.className = 'verdict-line';
   const tag = document.createElement('b'); tag.className = 'tag admitted'; tag.textContent = 'Accepted';
-  verdict.append(tag, 'The independent checker accepted the complete support families, the reduction, both lower-cost refutations and the repaired access certificate. Under the frozen policy allowing operations or on-call accounts, no policy violator reaches the production database, and all 13,808 required rights are kept.');
-  const claim = document.createElement('p'); claim.className = 'status';
-  claim.textContent = 'With each deletion costing one, the minimum cost is two over all 66,094 original in_group, subgroup, role_of, user_role and grants facts of this frozen organisation. Zero- and one-deletion repairs are ruled out. This proves cost-two optimality only; it does not prove the least collateral loss, unequal-cost optimality or a result for another organisation. The policy and required rights are fixed obligations.';
-  element.replaceChildren(heading, edits, verdict, claim);
+  verdict.append(tag, `No fix deletes fewer than two of the company’s ${checked.fact_count.toLocaleString('en-US')} facts, if each deletion counts as one. This one keeps all ${checked.required_count.toLocaleString('en-US')} needed rights.`);
+  element.replaceChildren(heading, edits, verdict);
   element.dataset.cost = String(checked.deletions.length);
 }

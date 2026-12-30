@@ -4,7 +4,7 @@
 browser examples, campaign controls and bundle inspector, a read-only view of native campaign
 runs, a shared navigation bar, and any pages added by site extensions.
 
-```text
+```sh
 nix run path:./nix#wasm-build        # once, and after browser-package changes
 nix run path:./nix#serve             # http://127.0.0.1:8765/
 nix run path:./nix#serve -- --port 9000 --runs ~/campaign-runs --site path/to/site
@@ -105,7 +105,9 @@ directory.
   "preload": {"module": "/preload.mjs"},
   "lan_prelude": {"module": "/network-shim.mjs", "exclude": ["/vendor/"]},
   "setup": "Build the modules with `./build.sh`.",
-  "problems": {"alpha-small": {"title": "Small alpha instance", "summary": "One line shown under the title"}}
+  "problems": {"alpha-small": {"title": "Small alpha instance", "summary": "One line shown under the title"}},
+  "trails": {"/old-alpha": {"section": "demos", "group": "Alpha"}},
+  "redirects": {"/first-alpha": "/app"}
 }
 ```
 
@@ -120,6 +122,8 @@ directory.
 | `lan_prelude` | A module imported at the top of every served script when the server binds beyond loopback, except the module itself and paths under `exclude`. |
 | `setup`       | Text appended to the site's setup warnings, such as how to build missing modules. |
 | `problems`    | Display titles for native run problem identifiers, with an optional summary. The home page shows the title above the run and keeps the identifier as a fact; an untitled problem is shown as a native campaign run. Two sites may not title the same identifier. |
+| `trails`      | The section and group that a page belongs to when no shown section lists it, by route. Its breadcrumbs then lead back to them. |
+| `redirects`   | New addresses of replaced pages, by old route; a new address may end in the `#part` of the page to open. The server answers the old address with a temporary redirect that keeps the query, and leaves it out of the navigation. A site may also redirect a page of the browser package, such as `/core/repair.html`; the package's other files stay served. |
 
 ### Data routes
 

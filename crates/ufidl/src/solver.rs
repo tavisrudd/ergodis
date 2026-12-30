@@ -8,6 +8,7 @@ use crate::contract::{
 };
 use crate::potentials::{Potentials, Solved};
 use crate::simplex::{solve_dual_simplex, LinearRow, SimplexOutcome};
+use ergodis_report::memory;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit execution limits for [`check_vc`] and [`crate::check_vc_cdcl`].
@@ -53,12 +54,13 @@ impl SolveLimits {
     /// Limits derived from the machine rather than fixed counts: no branch,
     /// relaxation or pivot cap (the simplex uses Bland's rule, which
     /// terminates), a learned-memory ceiling of three quarters of the memory
-    /// available now, and an optional deadline; a timeout too large to add
+    /// available now, within the limits of the process's cgroups and of its
+    /// address space, and an optional deadline; a timeout too large to add
     /// to the current time sets none. Nothing is reserved up front,
     /// so small inputs use the memory they need. Where available memory
     /// cannot be read, the ceiling is [`FALLBACK_LEARNED_BYTES`].
     pub fn governed(timeout: Option<std::time::Duration>) -> Self {
-        Self::governed_with(available_memory_bytes(), timeout)
+        Self::governed_with(memory::available_bytes(), timeout)
     }
 
     /// [`SolveLimits::governed`] for a given available memory, `None` when
@@ -71,7 +73,7 @@ impl SolveLimits {
             max_branches: u32::MAX,
             max_idl_runs: u32::MAX,
             max_simplex_pivots: u32::MAX,
-            max_learned_bytes: available.map_or(FALLBACK_LEARNED_BYTES, |a| a / 4 * 3),
+            max_learned_bytes: available.map_or(FALLBACK_LEARNED_BYTES, memory::most_to_take),
             deadline: timeout.and_then(|t| std::time::Instant::now().checked_add(t)),
         }
     }
@@ -80,41 +82,6 @@ impl SolveLimits {
 /// Learned-memory ceiling of governed limits when available memory cannot
 /// be read: 1 GiB.
 pub const FALLBACK_LEARNED_BYTES: u64 = 1 << 30;
-
-/// Memory this process may still use: the smaller of `MemAvailable` and the
-/// headroom under its cgroup v2 `memory.max`, read once outside any search.
-fn available_memory_bytes() -> Option<u64> {
-    let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let kib: u64 = meminfo
-        .lines()
-        .find_map(|l| l.strip_prefix("MemAvailable:"))?
-        .trim()
-        .trim_end_matches("kB")
-        .trim()
-        .parse()
-        .ok()?;
-    let mut available = kib.saturating_mul(1024);
-    if let Some(dir) = std::fs::read_to_string("/proc/self/cgroup")
-        .ok()
-        .and_then(|c| {
-            c.lines()
-                .find_map(|l| l.strip_prefix("0::").map(str::to_owned))
-        })
-    {
-        let base = format!("/sys/fs/cgroup{}", dir.trim());
-        let read = |f: &str| -> Option<u64> {
-            std::fs::read_to_string(format!("{base}/{f}"))
-                .ok()?
-                .trim()
-                .parse()
-                .ok()
-        };
-        if let (Some(max), Some(current)) = (read("memory.max"), read("memory.current")) {
-            available = available.min(max.saturating_sub(current));
-        }
-    }
-    Some(available)
-}
 
 /// A difference edge `lhs - rhs <= weight`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

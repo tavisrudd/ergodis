@@ -1,0 +1,13 @@
+Every font in this directory is a modified version: a subset of the original,
+compressed as WOFF2. All are licensed under the SIL Open Font License 1.1.
+
+Ergodis Mono (ergodis-mono-400, ergodis-mono-600)
+  Renamed subsets of version 2.004 of the monospaced family by IBM Corp.
+  They carry a new name because the original's name is reserved.
+  Copyright and licence: OFL-ErgodisMono.txt
+
+STIX Two Text (stix-two-text-400, -600, -400-italic)
+STIX Two Symbols (stix-two-symbols: arrows, operators and Greek from STIX Two Math)
+  Subsets of version 2.13. The licence reserves only the name "TM Math",
+  which none of these files use.
+  Copyright and licence: OFL-STIXTwo.txt

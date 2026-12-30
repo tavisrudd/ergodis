@@ -1,3 +1,4 @@
+use super::reference_tests::reference;
 use super::tests::{brute_force_repairs, generic_load_instance, split_mix};
 use super::*;
 
@@ -129,13 +130,13 @@ fn a_work_limit_equal_to_the_work_reproduces_the_unlimited_answer() {
 }
 
 #[test]
-fn general_dense_and_flat_kernels_honour_the_work_limit() {
+fn general_dense_kernels_honour_the_work_limit() {
     let problem = generic_load_instance(0x5eed, 3, 6, 3, 4, 9);
+    let right = reference(&problem.capacities, &problem.materialize_families()).answer;
     for solve in [
-        WeightedRepairProblem::solve_impl::<false, false, false>,
-        WeightedRepairProblem::solve_impl::<true, false, false>,
-        WeightedRepairProblem::solve_impl::<true, true, false>,
-        WeightedRepairProblem::solve_impl::<true, true, true>,
+        WeightedRepairProblem::solve_dense::<false, false>,
+        WeightedRepairProblem::solve_dense::<true, false>,
+        WeightedRepairProblem::solve_dense::<true, true>,
     ] {
         let expected = solve(
             &problem,
@@ -143,6 +144,7 @@ fn general_dense_and_flat_kernels_honour_the_work_limit() {
             &mut Governor::new(ScheduleLimits::UNLIMITED),
         )
         .unwrap();
+        assert_eq!(expected, right);
         let work = expected.work();
         let mut governor = Governor::new(limits(work));
         let answer = solve(&problem, false, &mut governor).unwrap();
@@ -256,6 +258,85 @@ fn parallel_limited_solves_match_the_unlimited_answer_and_refuse_tiny_limits() {
     }
 }
 
+/// Problems of one to eight kinds of job, each of which comes up four to nine
+/// times, on one to three resources.
+#[cfg(feature = "parallel")]
+fn problems_of_few_kinds(count: u64) -> impl Iterator<Item = WeightedRepairProblem> {
+    (0..count).map(|seed| {
+        let mut state = 0x4b1d_0000 + seed;
+        let mut below = |limit: u64| (split_mix(&mut state) % limit) as u32;
+        let width = 1 + (seed % 3) as usize;
+        let kinds = 1 + below(8) as usize;
+        let most = [200, 24, 9][width - 1];
+        let capacities = (0..width).map(|_| 6 + below(most)).collect::<Vec<_>>();
+        let largest = capacities.iter().min().unwrap() / (1 + below(4));
+        let kinds = (0..kinds)
+            .map(|_| {
+                (0..1 + below(3))
+                    .map(|_| (0..width).map(|_| below(u64::from(largest) + 1)).collect())
+                    .collect()
+            })
+            .collect::<Vec<Vec<Vec<u32>>>>();
+        let jobs = kinds.len() * (4 + below(6)) as usize;
+        let families = kinds.into_iter().cycle().take(jobs).collect::<Vec<_>>();
+        let problem = WeightedRepairProblem::from_families(&capacities, &families).unwrap();
+        match seed % 2 {
+            0 => problem.with_adaptive_count_bound(),
+            _ => problem,
+        }
+    })
+}
+
+/// Solves with one thread and through the parallel entry with two, three and
+/// four, at limits spread over the work and without one: the answer or the
+/// stop, its plan, and the number of jobs that the search counted are the same.
+#[cfg(feature = "parallel")]
+#[test]
+fn any_number_of_threads_gives_the_same_plan_work_and_stop() {
+    let pools = [2, 3, 4].map(|threads| {
+        (rayon::ThreadPoolBuilder::new().num_threads(threads))
+            .build()
+            .unwrap()
+    });
+    let mut problems = vec![instances().remove(3), declined_counted_type_instance()];
+    problems.extend(pruning_instances().into_iter().map(|(_, problem)| problem));
+    // The legacy mode of the first of them, whose search uses one thread too.
+    problems.remove(3);
+    // Its table has enough places to divide among the threads.
+    problems.push(generic_load_instance(0x0dd, 3, 6, 6, 14, 40));
+    problems.extend(problems_of_few_kinds(30));
+    let (mut answered_by_kinds, mut declined, mut stops) = (0, 0, 0);
+    for (index, problem) in problems.iter().enumerate() {
+        let mut workspace = WeightedRepairWorkspace::new();
+        let work = problem.solve_adaptive().unwrap().work();
+        if work != 0 {
+            match problem.solve_counted_types().unwrap() {
+                Some(_) => answered_by_kinds += 1,
+                None => declined += 1,
+            }
+        }
+        for step in 0..=4 {
+            let limits = limits(work * step / 3);
+            let one = problem.solve_adaptive_limited_with_workspace(&mut workspace, limits);
+            let stopped = workspace.plan_before_stop().cloned();
+            let counted = workspace.counted_demands();
+            stops += usize::from(one.is_err());
+            for pool in &pools {
+                let many = pool.install(|| {
+                    problem.solve_adaptive_parallel_limited_with_workspace(&mut workspace, limits)
+                });
+                let place = format!("problem {index}, {limits:?}, {pool:?}");
+                let works = [&one, &many].map(|answer| answer.as_ref().ok().map(|a| a.work()));
+                assert_eq!(works[0], works[1], "{place}");
+                assert_eq!(many, one, "{place}");
+                assert_eq!(workspace.plan_before_stop(), stopped.as_ref(), "{place}");
+                assert_eq!(workspace.counted_demands(), counted, "{place}");
+            }
+        }
+    }
+    assert!(answered_by_kinds > 0 && declined > 0 && stops > 0);
+}
+
 #[test]
 fn dominance_pruning_counts_toward_the_work_limit() {
     let problem = instances().swap_remove(0);
@@ -301,6 +382,24 @@ fn assert_feasible_plan(
     assert!(!plan.assignment.is_empty() && plan.assignment.len() <= optimum);
     // The block that crossed the limit is counted.
     assert!(plan.work > limit);
+    // The prices prove the bound, which the optimum cannot pass: the price of
+    // all the capacity, plus what each demand's cheapest option costs below
+    // one demand.
+    let denominator = i128::from(plan.denominator);
+    assert!(denominator > 0 && plan.multipliers.iter().all(|&price| price >= 0));
+    let cost = |loads: &[u32]| -> i128 {
+        let products = loads.iter().zip(&plan.multipliers);
+        products.map(|(&l, &p)| i128::from(l) * i128::from(p)).sum()
+    };
+    let below_one = families.iter().map(|options| {
+        let least = options.iter().map(|loads| cost(loads)).min();
+        least.map_or(0, |least| (denominator - least).max(0))
+    });
+    let proved = (cost(&problem.capacities) + below_one.sum::<i128>()) / denominator;
+    assert_eq!(plan.at_most as i128, proved);
+    assert!(plan.assignment.len() <= plan.at_most);
+    // A caller that does not know the optimum gives the number of demands.
+    assert!(optimum <= plan.at_most || optimum == families.len());
 }
 
 #[test]
@@ -341,26 +440,29 @@ fn a_stop_before_the_first_layer_leaves_a_first_fit_plan() {
         assignment: [choice(0, [1, 0]), choice(1, [0, 1])].into(),
         // The first layer's one transition crossed the limit.
         work: 1,
+        // Both demands have an option, which prices of zero count.
+        at_most: 2,
+        multipliers: [0, 0].into(),
+        denominator: 1,
     };
     assert_eq!(workspace.plan_before_stop(), Some(&plan));
 }
 
 /// Instances whose stops fall in each pruning pass: the certified scan, the
-/// all-pairs scan that the legacy dominance mode runs, the dense lattice
-/// pass, and the dense backend's all-pairs scan, which runs in parallel
-/// blocks on the parallel path.
+/// scan without records that the legacy dominance mode runs, the dense lattice
+/// pass, and the scan without records in the dense backend.
 fn pruning_instances() -> Vec<(&'static str, WeightedRepairProblem)> {
     let legacy =
         generic_load_instance(0x5eed, 5, 8, 3, 9, 30).with_dominance_mode(DominanceMode::Legacy);
     vec![
         ("certified", generic_load_instance(0x5eed, 5, 8, 3, 9, 30)),
-        ("all-pairs", legacy),
+        ("kept only", legacy),
         (
             "dense lattice",
             generic_load_instance(0x0dd, 2, 12, 3, 4, 15),
         ),
         (
-            "dense all-pairs",
+            "dense kept only",
             generic_load_instance(0xbead, 2, 10, 4, 40, 200),
         ),
     ]
@@ -412,9 +514,9 @@ fn assert_stops_and_reuse(
 fn stops_inside_each_pruning_pass_leave_feasible_plans_and_a_reusable_workspace() {
     let serial = [
         WorkPass::Certified,
-        WorkPass::AllPairs,
+        WorkPass::KeptOnly,
         WorkPass::DenseLattice,
-        WorkPass::AllPairs,
+        WorkPass::KeptOnly,
     ];
     for ((name, problem), pass) in pruning_instances().into_iter().zip(serial) {
         let passes = assert_stops_and_reuse(name, &problem, |workspace, limits| {
@@ -433,9 +535,9 @@ fn parallel_stops_leave_feasible_plans_and_a_reusable_workspace() {
         .unwrap();
     let parallel = [
         WorkPass::Certified,
-        WorkPass::AllPairs,
+        WorkPass::KeptOnly,
         WorkPass::DenseLattice,
-        WorkPass::ParallelAllPairs,
+        WorkPass::KeptOnly,
     ];
     for ((name, problem), pass) in pruning_instances().into_iter().zip(parallel) {
         let passes = pool.install(|| {
@@ -443,14 +545,12 @@ fn parallel_stops_leave_feasible_plans_and_a_reusable_workspace() {
                 problem.solve_adaptive_parallel_limited_with_workspace(workspace, limits)
             })
         });
-        // Small layers stay below the parallel threshold, so stops there
-        // fall in the serial all-pairs scan.
         assert!(passes.contains(&pass), "{name}: {passes:?}");
     }
 }
 #[test]
 fn the_pruning_instances_reach_each_pruning_pass() {
-    let [certified, legacy, lattice, all_pairs] =
+    let [certified, legacy, lattice, kept_only] =
         <[_; 4]>::try_from(pruning_instances()).ok().unwrap();
     let sparse = WeightedSchedulerBackend::SparsePareto;
     let dense = WeightedSchedulerBackend::DenseLattice;
@@ -458,7 +558,7 @@ fn the_pruning_instances_reach_each_pruning_pass() {
     assert!(certified.1.solve().unwrap().dominance.comparisons > 0);
     assert_eq!(legacy.1.recommended_backend(), sparse);
     assert_eq!(legacy.1.solve().unwrap().dominance.comparisons, 0);
-    for (_, problem) in [&lattice, &all_pairs] {
+    for (_, problem) in [&lattice, &kept_only] {
         assert_eq!(problem.recommended_backend(), dense);
         assert!(problem.positive_grading().is_none());
     }

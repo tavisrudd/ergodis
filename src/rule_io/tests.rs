@@ -1,10 +1,8 @@
 use super::*;
-use ergodis_contract::rule_contract::{
-    decode_certificate, decode_program, decode_support_certificate,
-};
+use ergodis_contract::unlisted::{decode_certificate, decode_program, decode_support_certificate};
 use ergodis_report::{LimitValue, Place};
 use ergodis_rules::certify::certify_json;
-use ergodis_verify::grounded;
+use ergodis_verify::unlisted;
 use serde_json::json;
 
 type Solve = fn(&[u8], bool) -> Result<RuleAnswer, RuleRefusal>;
@@ -19,11 +17,11 @@ fn printed(solve: Solve, rules: &str, facts: &Value, support: bool) -> Value {
     let certificate = answer["certificate"].to_string();
     let values = if support {
         let certificate = decode_support_certificate(certificate.as_bytes()).unwrap();
-        grounded::verify_support(&program, &certificate).unwrap();
+        unlisted::verify_support(&program, &certificate).unwrap();
         certificate.values
     } else {
         let certificate = decode_certificate(certificate.as_bytes()).unwrap();
-        grounded::verify(&program, &certificate).unwrap();
+        unlisted::verify(&program, &certificate).unwrap();
         certificate.values
     };
     let labels = answer["labels"].as_array().unwrap();
@@ -309,6 +307,33 @@ fn answers_agree_with_a_plain_graph_search() {
     }
 }
 
+/// A ring of 300 nodes, whose labels sort differently from their places in it.
+#[test]
+fn a_closure_over_a_few_hundred_labels() {
+    let place = |node: usize| (node * 7) % 300;
+    let label = |node: usize| format!("n{node:03}");
+    let edges: Vec<_> = (0..300)
+        .map(|step| [label(place(step)), label(place(step + 1))])
+        .collect();
+    // Node `7 * step mod 300` is at `step`, and 7 * 43 = 301.
+    let step = |node: usize| (node * 43) % 300;
+    let pairs = || (0..300).flat_map(|from| (0..300).map(move |to| (from, to)));
+    let tuple = |(from, to)| json!([label(from), label(to)]);
+    let answer = printed(reachable, PATHS, &json!({"edge": edges}), true);
+    let all: Vec<_> = pairs().map(tuple).collect();
+    assert_eq!(answer["relations"]["path"], json!(all));
+    let priced: Vec<_> = edges.iter().map(|edge| cost(json!(edge), 3)).collect();
+    let answer = printed(least_costs, PATHS, &json!({"edge": priced}), false);
+    let costs = pairs().map(|(from, to)| {
+        let steps = (299 + step(to) + 300 - step(from)) % 300 + 1;
+        cost(tuple((from, to)), 3 * steps as u32)
+    });
+    assert_eq!(
+        answer["relations"]["path"],
+        json!(costs.collect::<Vec<_>>())
+    );
+}
+
 /// The reader of mistakes finds one in every document the typed reader
 /// refuses; otherwise the report would be a fault.
 #[test]
@@ -471,11 +496,11 @@ fn a_wrong_number_of_arguments_is_one_mistake() {
     );
 }
 
-/// `rules-cert` reads at most 1048576 bytes.
+/// `rules-cert` reads a program that is as large as the command can print.
 #[test]
 fn the_printed_program_is_small_enough_to_check() {
     let name = "e".repeat(64);
-    let facts = json!({&name: vec![["a"]; 8600]});
+    let facts = json!({&name: vec![["a"]; 50_000]});
     let document = json!({"rules": format!("p(x) :- {name}(x)."), "facts": facts});
     let answer = reachable(document.to_string().as_bytes(), false).unwrap();
     let printed = serde_json::to_string_pretty(&answer).unwrap();
@@ -485,4 +510,36 @@ fn the_printed_program_is_small_enough_to_check() {
     let program = line.unwrap().trim_end_matches(',');
     let certificate = certify_json(program.as_bytes(), false).unwrap();
     assert_eq!(certificate, answer.certificate);
+}
+
+/// Past the limit facts are read and counted, over all relations together.
+#[test]
+fn facts_past_the_limit_are_not_kept() {
+    let half = vec![["a"]; 131_073];
+    let document = json!({"p": half, "q": half}).to_string();
+    let given: Given<Vec<Label>> = serde_json::from_str(&document).unwrap();
+    let kept: Vec<usize> = given.relations.iter().map(|(_, rows)| rows.len()).collect();
+    assert_eq!((given.count, kept), (262_146, vec![131_073, 131_071]));
+    // A mistake there is still found.
+    let mut facts = vec![json!(["a"]); 262_144];
+    facts.push(json!("b"));
+    let found = refused(reachable, "p(x) :- e(x).", json!({"e": facts}));
+    assert_eq!(
+        found,
+        [("not-a-tuple", "[\"facts\",\"e\",262144]".to_owned())]
+    );
+}
+
+/// 262200 facts name 262201 labels, of which those that are kept name 262145.
+/// The rules of the second program take one label, so all the tuples are wrong,
+/// but only 262144 of them are kept. The number of facts is the only true one.
+#[test]
+fn too_many_facts_are_refused_before_anything_in_them_is_counted() {
+    let facts: Vec<_> = (0..262_200).map(|i| [i, i + 1]).collect();
+    for rules in ["p(x) :- e(x, y).", "p(x) :- e(x)."] {
+        let document = json!({"rules": rules, "facts": {"e": facts}}).to_string();
+        let report = reachable(document.as_bytes(), false).unwrap_err().report;
+        let text = "error[facts]: there are 262200 facts, but a program can have at most 262144";
+        assert_eq!(report.to_string().trim_end(), text);
+    }
 }

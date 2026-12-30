@@ -85,11 +85,11 @@ how much work fits across a grid of runner, bandwidth, and disk-time limits.
   load and witness, optionally with a solver-free
   [certificate](capacity-selection-certificates.md). On generated instances
   with 1,000 to 4,096 families of two to four options, one CBC solve of a
-  single budget uses 3.8 to 29 times the instructions of one preparation
-  and query, and each further budget costs under 80 k instructions. CBC is
+  single budget uses 4.8 to 35 times the instructions of one preparation
+  and query where it proves the answer, and each further budget costs under
+  80 k instructions when the whole table is kept. CBC is
   cheaper for a single budget when each family has one option. Ergodis
-  refuses a table whose families times capacity, in units of the common
-  load divisor, exceed 32 million
+  refuses a table that needs more than 256 MiB or 2^34 updates of its values
   ([benchmark](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)).
   On the command line it is [`ergodis select`](allocation-specializations.md), and
   the Python and npm packages have it as `select`.

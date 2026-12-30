@@ -34,10 +34,9 @@ fn grow_predicts_the_capacity_it_adds() {
         // Unbounded, and then within a little room, every third push.
         let room = if i % 3 == 0 { 8 } else { usize::MAX };
         let (arena_before, trace_before) = (arena.capacity_bytes(), trace.capacity_bytes());
-        let (arena_growth, trace_growth) =
-            (arena.grow(len, room, false), trace.grow(len, room, false));
-        assert_eq!(arena.grow(len, room, true), arena_growth);
-        assert_eq!(trace.grow(len, room, true), trace_growth);
+        let (arena_growth, trace_growth) = (arena.growth(len, room), trace.growth(len, room));
+        assert!(arena.reserve(len, room));
+        assert!(trace.reserve(len, room));
         assert_eq!(arena.capacity_bytes(), arena_before + arena_growth);
         assert_eq!(trace.capacity_bytes(), trace_before + trace_growth);
         // Pushing after the growth allocates nothing more.
@@ -55,10 +54,10 @@ fn growth_stops_at_the_room_left() {
     // Full at 100 words: doubling would add 400 bytes; 40 bytes of room
     // give ten words, and a clause needing more than the room still grows
     // to fit.
-    assert_eq!(arena.grow(2, 40, false), 40);
-    assert_eq!(arena.grow(2, 0, false), 12);
-    assert_eq!(arena.grow(20, 40, false), 84);
-    assert_eq!(arena.grow(2, usize::MAX, false), 400);
+    assert_eq!(arena.growth(2, 40), 40);
+    assert_eq!(arena.growth(2, 0), 12);
+    assert_eq!(arena.growth(20, 40), 84);
+    assert_eq!(arena.growth(2, usize::MAX), 400);
 }
 
 #[test]
@@ -67,4 +66,21 @@ fn an_arena_past_its_largest_offset_refuses_clauses() {
     assert!(arena.push(&[1, 2]).is_some());
     assert!(arena.push(&[3]).is_some());
     assert_eq!(arena.push(&[5]), None);
+}
+
+#[test]
+fn growth_that_the_system_refuses_leaves_the_clauses_as_they_were() {
+    let mut arena = ClauseArena::with_capacity(4);
+    let mut trace = ClauseTrace::default();
+    let c = arena.push(&[1, 2]).expect("room");
+    assert!(trace.reserve(2, 0));
+    trace.push(&[1, 2]);
+    let (arena_before, trace_before) = (arena.capacity_bytes(), trace.capacity_bytes());
+    // 2^61 bytes of literals.
+    assert!(!arena.reserve(1 << 59, 0));
+    assert!(!trace.reserve(1 << 59, 0));
+    assert_eq!(arena.capacity_bytes(), arena_before);
+    assert_eq!(trace.capacity_bytes(), trace_before);
+    assert_eq!(arena.lits(c), [1, 2]);
+    assert_eq!(trace.last(), Some(&[1, 2][..]));
 }

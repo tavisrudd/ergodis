@@ -4,7 +4,7 @@ use crate::test_support::XorShift;
 fn random_biguint(rng: &mut XorShift, words: usize) -> BigUint {
     BigUint::from_slice(
         &(0..2 * words)
-            .map(|_| rng.next() as u32)
+            .map(|_| rng.next_u64() as u32)
             .collect::<Vec<u32>>(),
     )
 }

@@ -104,9 +104,14 @@ class ErgodisLimitError(ErgodisError):
     value: float | None = None
     """The limit, or None when no single number states it."""
     best: Any = None
-    """When `assign` stopped at `max_work` or `timeout`, the best plan found
-    so far, in the form `assign` returns; another plan may assign more jobs.
-    None for every other limit."""
+    """When `assign` stopped at `max_work` or `timeout`, or because it needed
+    more memory than there is ("memory"), the best plan found so far, in the
+    form `assign` returns; another plan may assign more jobs. When `select`
+    stopped at `timeout` during the check, its answers in the form it returns,
+    with `certificate_checked` false. None for every other limit."""
+    at_most: int | None = None
+    """With the `best` of `assign`, a number of jobs that is proved to be enough: no plan
+    assigns more. It can be larger than the most that some plan assigns."""
 
     @property
     def limit(self) -> str:

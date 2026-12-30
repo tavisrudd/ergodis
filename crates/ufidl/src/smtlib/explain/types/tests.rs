@@ -115,8 +115,8 @@ fn a_value_of_the_wrong_type_is_named_with_what_fixed_the_type() {
             "declared here",
         ),
         (
-            "(define-fun g ((Int Bool)) ~Int (! Int :named n))",
-            "(! Int :named n)",
+            "(define-fun g ((Int Bool)) ~Int (! Int :note n))",
+            "(! Int :note n)",
             "`g` is declared to return Int, but its body is Bool",
             "declared here",
         ),
@@ -285,16 +285,40 @@ fn a_declaration_in_an_earlier_script_is_not_marked() {
 fn two_types_of_one_shown_name_are_told_apart() {
     let long = "N".repeat(70);
     let cut = format!("{}...", "N".repeat(60));
-    let script = format!(
-        "(declare-sort {long}c 0) (declare-sort {long}d 0) (declare-const a {long}c) \
-         (declare-const b {long}d) (assert (= a b))"
-    );
-    let message =
-        format!("`=` compares values of one type, but is given {cut} and another type named {cut}");
-    let error = refuse(&script);
-    assert_eq!(told(&script, &error).0, message);
-    let told = error.report.diagnostics[0].label.clone().unwrap();
-    assert!(told.starts_with("this is another type named NNN"));
+    for (used, message) in [
+        (
+            "(assert (= a b))",
+            format!(
+                "`=` compares values of one type, but is given {cut} and another type named {cut}"
+            ),
+        ),
+        (
+            "(assert (f b))",
+            format!("`f` needs {cut}, but one argument is another type named {cut}"),
+        ),
+        (
+            "(assert (= a (ite true a b)))",
+            format!(
+                "the two results of `ite` have different types: {cut} and another type named {cut}"
+            ),
+        ),
+        (
+            "(define-fun g () TYPE b)",
+            format!(
+                "a function is declared to return {cut}, but its body is another type named {cut}"
+            ),
+        ),
+    ] {
+        let used = used.replace("TYPE", &format!("{long}c"));
+        let script = format!(
+            "(declare-sort {long}c 0) (declare-sort {long}d 0) (declare-const a {long}c) \
+             (declare-const b {long}d) (declare-fun f ({long}c) Bool) {used}"
+        );
+        let error = refuse(&script);
+        assert_eq!(told(&script, &error).0, message);
+        let told = error.report.diagnostics[0].label.clone().unwrap();
+        assert!(told.starts_with("this is another type named NNN"), "{used}");
+    }
 }
 
 /// A first line is one line, whatever the script has in the part.
@@ -638,10 +662,6 @@ impl World {
                 second,
             );
         };
-        let of = |wanted: &Type| match found.0 == wanted.0 && found != *wanted {
-            true => format!("another type named {}", found.0),
-            false => found.0.clone(),
-        };
         if std::ptr::eq(list, command) {
             let (message, wanted, second) = match command.items[0].text {
                 "assert" => (
@@ -665,12 +685,12 @@ impl World {
                 }
             };
             assert_ne!(found, wanted);
-            let message = format!("{message}{}", of(&wanted));
+            let message = format!("{message}{}", found.0);
             return verdict(
                 "type-mismatch",
                 message.clone(),
                 message,
-                format!("this is {}", of(&wanted)),
+                format!("this is {}", found.0),
                 second,
             );
         }
@@ -681,7 +701,7 @@ impl World {
             .collect();
         let wanted = self.wants(head, index - 1, &given).unwrap();
         assert_ne!(found, wanted, "{}", list.text);
-        let (found, part) = (of(&wanted), quote(item));
+        let (found, part) = (&found.0, quote(item));
         let first = |i: usize| Some((list.items[i].start, format!("this is {}", wanted.0)));
         let label = format!("this is {found}");
         let name = item
@@ -836,7 +856,7 @@ impl Writer {
                 let body = self.term(want, depth, &inner);
                 return format!("( let ( ( {a} {first} ) ( {b} {second} ) ) {body} )");
             }
-            1 => return format!("( ! {} :named n )", self.term(want, depth, locals)),
+            1 => return format!("( ! {} :note n )", self.term(want, depth, locals)),
             2 => ("ite".into(), vec!["Bool".into(), want.into(), want.into()]),
             3 | 4 if !functions.is_empty() => {
                 let name = functions[self.rng.below(functions.len() as u64) as usize].clone();

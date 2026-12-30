@@ -3,16 +3,7 @@
 use crate::montgomery::Montgomery;
 use crate::ntt::{ntt_primes, NttPrime};
 
-pub(crate) struct XorShift(pub(crate) u64);
-
-impl XorShift {
-    pub(crate) fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-}
+pub(crate) use ergodis_test_alloc::XorShift;
 
 /// Tables for the largest transform prime with two-adicity at least 20.
 pub(crate) fn test_prime(max_len: usize) -> NttPrime {
@@ -22,7 +13,7 @@ pub(crate) fn test_prime(max_len: usize) -> NttPrime {
 
 pub(crate) fn random_residues(field: &Montgomery, rng: &mut XorShift, len: usize) -> Vec<u64> {
     (0..len)
-        .map(|_| field.to_montgomery(rng.next() % field.modulus()))
+        .map(|_| field.to_montgomery(rng.next_u64() % field.modulus()))
         .collect()
 }
 

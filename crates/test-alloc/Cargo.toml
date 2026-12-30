@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.95.0"
 publish = false
 license = "AGPL-3.0-only"
-description = "Test-only allocation scopes and live heap measurement"
+description = "Test-only allocation scopes, live heap measurement and a deterministic generator"
 
 [lints]
 workspace = true

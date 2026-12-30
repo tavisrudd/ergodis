@@ -3,7 +3,7 @@
 // own worker, drawn on a log–log chart with a table view. The visitor can
 // stop it; stopping terminates the worker.
 import { DatalogClient } from './datalog-client.js';
-import { drawChart, formatCount, formatMs, slope } from './scaling-chart.js';
+import { drawChart, formatCount, formatMs } from './scaling-chart.js';
 
 const SERIES = [
   { key: 'loadMs', label: 'Load: encode and admit the source', short: 'load', slot: 1 },
@@ -12,19 +12,12 @@ const SERIES = [
 ];
 const count = n => n.toLocaleString('en-US');
 
-/** How a time grew against the input, in words, from the fitted exponent. */
-function growth(rows, key) {
-  const k = slope(rows, key);
-  if (k === null) return null;
-  return k < 0.8 ? 'less than in proportion to the input' : k <= 1.25 ? 'roughly in proportion to the input' : 'faster than the input';
-}
-
 /**
  * Run the ladder. `spec` names the model module, its generator `generate`
  * (called with the size) and its worker source builder `source` (called with
  * the generated dataset and `args`), the sizes, a unit noun for the size, and
  * `measure(result)` returning `{ x, derived }` (input facts and derived
- * facts) for a row, and optionally `note(rows)`, a closing sentence.
+ * facts) for a row.
  * Elements: #ladder, #ladder-table, #ladder-status, #ladder-stop and
  * #ladder-summary.
  */
@@ -40,10 +33,7 @@ export function ladder(spec) {
     });
     $('ladder-table').innerHTML = `<tr><th>${spec.unit[0].toUpperCase()}${spec.unit.slice(1)}</th><th class="num">Input facts</th><th class="num">Derived</th><th class="num">Generate</th><th class="num">Load</th><th class="num">Evaluate</th><th class="num">Check</th></tr>${rows.map(row => `<tr><td>${count(row.size)}</td><td class="num">${count(row.x)}</td><td class="num">${count(row.derived)}</td><td class="num">${formatMs(row.generateMs)}</td><td class="num">${formatMs(row.loadMs)}</td><td class="num">${formatMs(row.evaluateMs)}</td><td class="num">${formatMs(row.checkMs)}</td></tr>`).join('')}`;
     const [a, b] = [rows[0], rows.at(-1)];
-    if (rows.length >= 3) {
-      const evaluate = growth(rows, 'evaluateMs'), check = growth(rows, 'checkMs');
-      $('ladder-summary').textContent = `From ${formatCount(a.x)} to ${formatCount(b.x)} input facts, ${Math.round(b.x / a.x).toLocaleString('en-US')} times more, evaluation went from ${formatMs(a.evaluateMs)} to ${formatMs(b.evaluateMs)} and the check from ${formatMs(a.checkMs)} to ${formatMs(b.checkMs)}. Over the largest sizes measured here, evaluation grew ${evaluate} and the check ${check}. Small sizes are dominated by fixed costs, and times vary from run to run and machine to machine.${spec.note ? ` ${spec.note(rows)}` : ''}`;
-    }
+    if (rows.length >= 3) $('ladder-summary').textContent = `From ${formatCount(a.x)} to ${formatCount(b.x)} input facts, ${count(Math.round(b.x / a.x))} times more, evaluation went from ${formatMs(a.evaluateMs)} to ${formatMs(b.evaluateMs)} and the check from ${formatMs(a.checkMs)} to ${formatMs(b.checkMs)}.`;
   };
   const stop = message => {
     client?.close(); client = undefined; running = false;

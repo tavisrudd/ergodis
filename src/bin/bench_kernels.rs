@@ -6,6 +6,13 @@ use rss::peak_rss_kib;
 mod rng;
 use rng::next_u32;
 
+/// Print one record, or return the error of a standard output that takes none.
+macro_rules! print_record {
+    ($($record:tt)*) => {
+        super::write_line(format_args!($($record)*))?
+    };
+}
+
 use std::convert::Infallible;
 use std::hint::black_box;
 use std::time::Instant;
@@ -1339,7 +1346,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             }
             _ => anyhow::bail!(unknown_variant(&variant)),
         };
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1381,7 +1388,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box((weight, candidates));
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1411,7 +1418,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(aggregate);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1455,7 +1462,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box((solutions, solution_checksum));
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1483,7 +1490,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(census);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1526,7 +1533,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
         }
         work = u64::from(repetitions) * operands.len() as u64;
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1574,7 +1581,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(answer);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1595,7 +1602,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(candidate);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             verified.cover().subproblem_count(),
             peak_rss_kib()
@@ -1646,7 +1653,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1749,7 +1756,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             _ => anyhow::bail!(unknown_variant(&variant)),
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -1956,7 +1963,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -2086,7 +2093,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -2185,7 +2192,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -2248,7 +2255,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             }
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -2271,7 +2278,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(answer);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
             peak_rss_kib()
         );
@@ -2315,7 +2322,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(answer);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum},\"planner_dense\":{planner_dense}}}",
             peak_rss_kib()
         );
@@ -2390,7 +2397,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(answer);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum},\"planner_dense\":{planner_dense},\"graded\":{certified}}}",
             peak_rss_kib()
         );
@@ -2443,7 +2450,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
             black_box(answer);
         }
         let elapsed_ns = started.elapsed().as_nanos();
-        println!(
+        print_record!(
             "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum},\"planner_dense\":{planner_dense}}}",
             peak_rss_kib()
         );
@@ -2508,7 +2515,7 @@ pub(super) fn run(args: Args) -> anyhow::Result<()> {
         anyhow::bail!(unknown_variant(&variant))
     }
     let elapsed_ns = started.elapsed().as_nanos();
-    println!(
+    print_record!(
         "{{\"variant\":\"{variant}\",\"repetitions\":{repetitions},\"elapsed_ns\":{elapsed_ns},\"work\":{work},\"peak_states\":{peak_states},\"peak_rss_kib\":{},\"checksum\":{checksum}}}",
         peak_rss_kib()
     );

@@ -43,6 +43,7 @@ export class ErgodisLimitError extends ErgodisError {
     this.limit = this.code;
     this.value = data.value;
     this.best = null;
+    this.atMost = null;
   }
 }
 

@@ -67,12 +67,12 @@ print(plan.choices)  # (0, 1, None)
 
 The first option has position 0, so test a choice with `is None`, not with `if`.
 
-The search can take very long even for a small problem, when many jobs can each
-run on any of several resources. With twenty jobs that could each run on any of
-five machines, it did not finish in 60 seconds. The best plan by then had 17 jobs,
-and 18 fit. Pass `timeout` or `max_work` for such a problem, and take the plan in
-the error's `best` if the search stops. Google's CP-SAT solver, in the package
-`ortools`, is the better tool there: it solved the same problem at once.
+The search may not finish when only some of the jobs fit and each needs several
+resources, mostly when no plan has as many jobs as the solver's bound allows, or
+with thousands of jobs. Pass `timeout` or `max_work` for such a problem. If the
+search stops, the error's `best` is a plan, and its `at_most` a number of jobs
+that no plan can pass. Google's CP-SAT solver, in the package `ortools`, is
+often the better tool there.
 
 `positive_grading` can make the search faster when options put different loads on
 different resources. It gives each capacity a weight, in the same form as
@@ -108,7 +108,7 @@ print(best.choices, best.values)  # (1,) (5, 2)
 ```
 
 A separate checker confirms a proof that each answer is the best. On large problems
-the proofs take most of the time and memory; `check=False` skips them.
+the proofs take most of the time; `check=False` skips them.
 
 ## Check statements with SMT-LIB
 
@@ -173,9 +173,9 @@ such as `get-value`, `xor` and `mod`, and how it treats integers beyond 64 bits.
 ## Find what follows from rules
 
 A label is a value in a fact, such as `"Bern"` in the example below.
-**A program can have at most 32 different labels, and rules that join two
-relations often allow fewer.** The `path` rules below work with at most 24. The
-error for a larger program can say how many labels fit.
+**A program can have at most 1024 different labels and 262144 facts, and rules
+that join two relations often allow fewer labels.** The `path` rules below work with
+at most 644. The error for a larger program says how many labels fit.
 
 ```python
 trains = [("Bern", "Paris"), ("Paris", "London")]
@@ -196,8 +196,7 @@ three variables. Every name in brackets is a variable, so write a label into the
 facts and not into a rule. Labels are all text or all integers.
 
 Give each fact once, for example as a `set` of tuples. Repeats in a list count
-towards a limit on the size of the program, which allows at most 28332 facts without
-arguments, and fewer with arguments or longer relation names. Different facts never reach it.
+towards the limit on facts.
 
 `relation` gives a set of tuples, which has no order. Every answer is complete: a
 separate checker confirms that a fact that is missing does not follow.
@@ -260,46 +259,56 @@ unchanged, with its `errno`.
 `code` is a stable name from the
 [list of codes](https://github.com/tavisrudd/ergodis/blob/main/docs/errors.md), and
 `diagnostics` holds the mistakes as data, at most five different ones, and `omitted`
-counts the rest. Wrong types are reported first, then unknown names, and then what
+counts the rest. If `timeout` ends the search for more mistakes in a script, a last
+entry with the code `timeout` says so. Wrong types are reported first, then unknown names, and then what
 the solver checks, such as numbers out of range. Correcting the mistakes of one step
-can therefore bring up those of the next, which `omitted` does not count. A script
-stops at its first mistake. In a script or a rule, `line` and `column` give the
-place. `output` holds what a script printed before its mistake.
+can therefore bring up those of the next, which `omitted` does not count. After the
+first mistake in a script no check is solved, and the later mistakes listed are those
+that correcting an earlier one cannot remove. In a script or a rule, `line` and
+`column` give the place. `output` holds what a script printed before its mistake.
 
 Nothing is converted silently. Integers are `int` or NumPy integers, and lists are
 lists, tuples, ranges or NumPy arrays. A generator is refused; wrap it in `list(...)`.
 
 ## Limits
 
-- `timeout` in `assign` and `smt` counts seconds. `assign` then raises
-  `ErgodisLimitError`. `smt` answers `Unknown` for each check that is left, and
+- `timeout` in `assign`, `select` and `smt` counts seconds. `assign` and `select`
+  then raise `ErgodisLimitError`. `smt` answers `Unknown` for each check that is left, and
   raises the error only when the time ends before the script's first command.
+  `reachable` and `least_costs` take it too and raise `ErgodisLimitError`.
 - `max_work` limits the work of `assign`: a count of the search steps it takes
   and the comparisons it makes to drop plans that another plan beats. `work` of
   a finished plan shows how much a similar problem takes. The count repeats
-  exactly for the same input and options and grows with time, but the time for
-  one unit differs between problems, so use `timeout` to limit the time. A stop
-  can pass the limit by one block of work.
+  exactly for the same input and options, with any number of `threads`. It grows
+  with time, but the time for one unit differs between problems, so use `timeout`
+  to limit the time. A stop can pass the limit by one block of work.
 - When `assign` stops at `max_work` or `timeout`, the error's `best` holds the
   best plan found so far, in the form `assign` returns, and another plan may
-  assign more jobs. A larger `max_work` never gives a smaller plan. A stopped search whose plan assigns every job returns that
-  plan as the answer instead.
+  assign more jobs. The error's `at_most` limits how many: it is proved that no
+  plan assigns more than that, though perhaps no plan reaches it. A larger
+  `max_work` never gives a smaller plan. A stopped search whose plan assigns
+  `at_most` jobs returns that plan as the answer instead.
+- When `select` stops at `timeout` during the check, which takes most of the time on
+  large problems, the error's `best` holds the answers in the form `select` returns,
+  with `certificate_checked` false. When it stops earlier, `best` is `None`. The clock
+  is not read while the table is prepared, which can take half a second for a million
+  options.
 - `threads` in `assign` and `smt` sets how many threads may be used; one by default.
 - Capacities, loads, budgets and the costs of `select` go from 0 to 4294967295,
   weights from 1 to 4294967295, and the costs of `least_costs` to 4294967294.
   Values have 64 bits. Scale fractions to integers first.
-- `select` takes at most 4096 groups, with at most 255 options each. It fills a
-  table with one entry for each unit of the budget in each group: at most
-  2,000,000 entries for each group and 32,000,000 for all groups. With one value,
-  it makes at most 2147483648 table updates, at most the entries for one group
-  times the options, and the proofs that `check` confirms allow the groups plus 1,
-  times the entries for each group, to reach about 13 million. A factor that all
-  costs share is divided out first.
+- `select` takes at most 65,535 groups, with at most 255 options each. It fills a
+  table with one entry for each unit of the budget in each group, and the table may
+  need 256 MiB: 4,096 groups of three options fit at a budget of 100,000. The number of
+  table updates is at most the budget plus 1, times the number of options, and may
+  reach 8589934592 with one value. The check of the answer may make 8589934592
+  comparisons: at most the budget plus 1 plus the number of budgets, times the number of
+  options and groups together. A factor that all costs share is divided out first.
 - Past these, `select` raises `ErgodisLimitError` with the limit `memory`, `work`
-  or `certificate-memory`. Use a coarser unit for the costs and the budget, such
+  or `certificate-work`. Use a coarser unit for the costs and the budget, such
   as whole dollars instead of cents: round each cost up and the budget down. Every
   answer then stays within the real budget, though it may not be the best for the
-  exact costs. For `certificate-memory` alone, `check=False` also works.
+  exact costs. For `certificate-work` alone, `check=False` also works.
 
 Ergodis has no continuous variables and no general side constraints. Gurobi, HiGHS,
 CP-SAT or Z3 suit those problems better.

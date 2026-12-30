@@ -375,7 +375,7 @@ impl Reader {
             match CLASS[b as usize] {
                 WS => i += 1,
                 SEMI => {
-                    while i < len && src[i] != b'\n' {
+                    while i < len && !matches!(src[i], b'\n' | b'\r') {
                         i += 1;
                     }
                 }
@@ -691,7 +691,7 @@ impl CommandEnds {
             }
             match self.state {
                 Lexeme::Comment => {
-                    if b == b'\n' {
+                    if matches!(b, b'\n' | b'\r') {
                         self.state = Lexeme::Code;
                     }
                     continue;

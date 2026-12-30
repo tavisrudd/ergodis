@@ -7,3 +7,4 @@ mod invalid_weighted;
 mod invalid_weighted_result;
 #[path = "../prepared_binding.rs"]
 mod prepared_binding;
+mod unlisted;

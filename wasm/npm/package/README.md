@@ -73,9 +73,14 @@ with time, but the time for each unit differs between problems. The result's
 `work` shows how much a similar problem takes. A stop can pass the limit by one
 block of work, so `work` can be larger than `maxWork`. The error's `best`
 holds the best plan found before the stop, in the form `assign` returns;
-another plan may assign more jobs. A larger `maxWork` never gives a smaller plan.
-A stopped search whose plan assigns every job returns that plan as the answer
-instead.
+another plan may assign more jobs. The error's `atMost` limits how many: it is
+proved that no plan assigns more than that, though perhaps no plan reaches it. A
+larger `maxWork` never gives a smaller plan. A stopped search whose plan assigns
+`atMost` jobs returns that plan as the answer instead.
+
+A search that needs more memory than the page or the process may use stops in the same
+way, with the limit `memory`. How much there is can differ from call to call, so
+`maxWork` is the way to stop at the same point every time.
 
 The option `positiveGrading` can make the search faster when options put different
 loads on different resources. It gives each capacity a weight, in the same form as
@@ -126,8 +131,8 @@ number only breaks ties. `values` in the result has every total, and `value` the
 first.
 
 Each answer is proved, and a separate checker accepts the proof before you see the
-answer. `{ check: false }` skips this. The answer is the same and needs less time
-and memory, and `certificateChecked` is then false.
+answer. `{ check: false }` skips this. The answer is the same and needs less time,
+and `certificateChecked` is then false.
 
 ## Check statements with SMT-LIB
 
@@ -210,9 +215,9 @@ console.log(result.relation("path")); // [ [ 'a', 'b' ], [ 'a', 'c' ], [ 'b', 'c
 The second rule says that `path(x, z)` holds if `path(x, y)` and `edge(y, z)` hold
 for some `y`. Every name inside brackets is a variable, never a label.
 
-A program can have at most 32 different labels, and often fewer: the rules above
-allow at most 24. The error of a program beyond a limit says how many labels fit its
-rules. For a larger program without costs, use the
+A program can have at most 1024 different labels and 262144 facts, and often fewer
+labels: the rules above allow at most 644. The error of a program beyond a limit says
+how many labels fit its rules. For a larger program without costs, use the
 [Datalog evaluator](https://github.com/tavisrudd/ergodis/blob/main/docs/datalog-and-ide-analysis.md)
 of the Rust crates.
 
@@ -271,7 +276,7 @@ try {
 | `ErgodisTypeError` | A value has the wrong type, such as `"3"` or 1.5 for an integer |
 | `ErgodisInputError` | The input is malformed or contradicts itself |
 | `ErgodisUnsupportedError` | The input is valid, but this solver does not handle it |
-| `ErgodisLimitError` | A limit stopped the run; `limit` names it, `value` is its number, and after `maxWork` stops `assign`, `best` is the best plan found so far |
+| `ErgodisLimitError` | A limit stopped the run; `limit` names it, `value` is its number, and after `maxWork` or `memory` stops `assign`, `best` is the best plan found so far |
 | `ErgodisError` | The parent of the others; on its own, a failure of the solver |
 
 `code` keeps its meaning between versions, while the wording may change. Errors in
@@ -326,18 +331,23 @@ console.log(answers); // [ 'sat' ]
 - **Ranges.** Capacities, loads, budgets and the costs of `select` go from 0 to
   4294967295, weights from 1 to 4294967295, and the costs of `leastCosts` to
   4294967294. Values have 64 bits.
-- **Selection tables.** `select` takes at most 4096 groups, with at most 255
+- **Selection tables.** `select` takes at most 65,535 groups, with at most 255
   options each. It fills a table with one entry for each unit of the budget in
-  each group: at most 2,000,000 entries for each group and 32,000,000 for all
-  groups. With one value, it makes at most 2147483648 table updates, at most the
-  entries for one group times the options, and the proofs allow the groups plus 1,
-  times the entries for each group, to reach about 13 million. A factor that all costs share
-  is divided out first. Past these, `select` throws an `ErgodisLimitError` with
-  the limit `memory`, `work` or `certificate-memory`. Use a coarser unit for the
-  costs and the budget, such as whole dollars instead of cents: round each cost up
-  and the budget down. Every answer then stays within the real budget, though it
-  may not be the best for the exact costs. For `certificate-memory` alone,
-  `{ check: false }` also works.
+  each group, and the table may need 256 MiB: 4,096 groups of three options fit at a
+  budget of 100,000. The number of table updates is at most the budget plus 1, times
+  the number of options, and may reach 8589934592 with one value. The check of the
+  answer may make 8589934592 comparisons: at most the budget plus 1 plus the number of
+  budgets, times the number of options and groups together. A large check can take
+  minutes and blocks the page meanwhile: 20,000 groups at a budget of 100,000 took about
+  a minute in Node, and five seconds without the check. Run it in an
+  [`ErgodisWorker`](#solve-without-blocking), whose `terminate()` stops a check that
+  takes too long, or leave the check out with `{ check: false }`. A factor that all
+  costs share is divided out first. Past these limits, `select` throws an
+  `ErgodisLimitError` with the limit `memory`, `work` or `certificate-work`. Use a
+  coarser unit for the costs and the budget, such as whole dollars instead of cents:
+  round each cost up and the budget down. Every answer then stays within the real
+  budget, though it may not be the best for the exact costs.
+  For `certificate-work` alone, `{ check: false }` also works.
 - **Names like numbers.** JavaScript puts keys such as `"7"` before all others, in
   increasing order. Results by name follow that order too.
 - **Node.** The package needs Node 20.19 or later in the 20 series, or Node 22.12

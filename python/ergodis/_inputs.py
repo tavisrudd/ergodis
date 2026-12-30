@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import operator
+import re
 from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
@@ -412,7 +413,7 @@ def _advice(wrong: object, names: Collection[object]) -> tuple[str | None, Help 
     return alternatives(names) or None, did_you_mean(wrong, names)
 
 
-def selection(budget: Any, groups: Any, *, check: Any) -> Request:
+def selection(budget: Any, groups: Any, *, check: Any, timeout: Any = None) -> Request:
     """The request of `select`, for one budget or a list of them."""
     reader = _Reader()
     needed = "an integer or a list of integers"
@@ -443,6 +444,7 @@ def selection(budget: Any, groups: Any, *, check: Any) -> Request:
                 _pair(reader, pair, ("groups", i, j), _ONE_BY_ONE) for j, pair in enumerate(options)
             ])
     arguments = [] if reader.switch("check", check) else ["--no-check"]
+    arguments += reader.timeout(timeout)
     reader.check()
     text = json.dumps({"budget": budgets, "groups": document})
     return reader.finish(text, arguments, budget=budget, groups=groups)
@@ -484,8 +486,9 @@ def script(script: Any, *, timeout: Any, threads: Any, race: Any = False) -> Req
     try:
         script.encode()
     except UnicodeEncodeError as error:
-        line = script.count("\n", 0, error.start) + 1
-        column = error.start - script.rfind("\n", 0, error.start)
+        # A line of a script ends at a line feed, a carriage return or both.
+        lines = re.split(r"\r\n|\r|\n", script[: error.start])
+        line, column = len(lines), len(lines[-1]) + 1
         place = Span("script", line, column, line, column + 1)
         statement = f"contains half of a surrogate pair at line {line}, column {column}"
         reader.inputs.add("not-text", ("script",), statement, place=place)
@@ -505,7 +508,7 @@ def _not_text(reader: _Reader, keys: _Keys, value: Any, *, source: bool = False)
     reader.types.add("not-a-string", keys, statement, help=help)
 
 
-def program(rules: Any, facts: Any, *, costs: bool, support: Any) -> Request:
+def program(rules: Any, facts: Any, *, costs: bool, support: Any, timeout: Any = None) -> Request:
     """The request of `least_costs` or, without `costs`, of `reachable`."""
     reader = _Reader()
     if not isinstance(rules, str):
@@ -524,7 +527,9 @@ def program(rules: Any, facts: Any, *, costs: bool, support: Any) -> Request:
             statement = f"names a relation {spelled(name)}, but a relation's name must be text"
             reader.types.add("not-a-string", ("facts",), statement)
     labels.check()
-    arguments = ["--support"] if reader.switch("support", support) else []
+    arguments = reader.timeout(timeout)
+    if reader.switch("support", support):
+        arguments.append("--support")
     reader.check()
     text = json.dumps({"rules": rules, "facts": document})
     return reader.finish(text, arguments, rules=rules, facts=facts)

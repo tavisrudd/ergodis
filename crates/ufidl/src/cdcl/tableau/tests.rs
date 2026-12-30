@@ -151,11 +151,16 @@ fn slots_track_active_columns_within_the_initial_reservation() {
     let table = AtomTable::new();
     let n_terms = 4;
     let mut t = Tableau::new(n_terms, &table).expect("tableau");
-    let max_rows = MIN_EXTRA_ROWS.max(EXTRA_ROWS_PER_TERM * n_terms);
+    let max_rows = 4096;
     let max_cols = n_terms + max_rows;
     let capacity = t.slot.capacity();
     assert_eq!(capacity, max_cols);
-    let expected = t.rows.reserved_bytes()
+    // Every row can hold every term. A row and a column list have a span of 12
+    // bytes and a place in the order; an entry has a column, a coefficient
+    // and a place in its column's list, which holds two entries of 8 bytes.
+    let slots = max_rows * n_terms;
+    let rows = max_rows * (16 + 4) + max_cols * (16 + 1) + slots * (8 + size_of::<ExactRat>() + 16);
+    let expected = rows
         + max_cols * (size_of::<Column>() + size_of::<ExactRat>() + size_of::<u32>())
         + max_rows * (size_of::<u32>() + size_of::<bool>())
         + n_terms * (size_of::<u32>() + size_of::<ExactRat>())
@@ -167,7 +172,12 @@ fn slots_track_active_columns_within_the_initial_reservation() {
         + (MAX_UNKNOWNS + n_terms) * size_of::<u32>()
         + (MAX_EQUATIONS * MAX_UNKNOWNS + 2 * MAX_UNKNOWNS * MAX_UNKNOWNS + 2 * MAX_UNKNOWNS)
             * size_of::<i128>()
-        + (n_terms + MAX_UNKNOWNS) * size_of::<ExactRat>();
+        + (n_terms + MAX_UNKNOWNS) * size_of::<ExactRat>()
+        // Moving unequal terms apart: 24 bytes for each term and one more, 16
+        // for each column and form term, and 32 for each variable.
+        + 24 * (n_terms + 1)
+        + 16 * (max_cols + FORM_TERMS_PER_EXTRA_ROW * max_rows)
+        + 32 * EXTRA_ATOMS;
     assert_eq!(t.reserved_bytes(), expected);
     assert_eq!(t.slot.len(), t.cols.len());
 
@@ -198,22 +208,45 @@ fn assert_check_and_backtrack_do_not_allocate_after_setup() {
     trail.push(table.intern(diff(8, 0, 20)));
     let feasible = trail.len();
     trail.push(table.intern(diff(8, 0, 5)));
-    let mut t = Tableau::new(n_terms, &table).expect("tableau");
-    let round = |t: &mut Tableau| {
-        assert!(run(t, &trail[..feasible], 0).is_none());
-        assert!(run(t, &trail, usize::MAX).is_some());
-    };
-    round(&mut t);
-    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
-        for _ in 0..100 {
-            round(&mut t);
+    // The chain under a low top, then over a high bottom: going from one to
+    // the other takes pivots in every round.
+    let mut low_top = trail[..7].to_vec();
+    low_top.push(table.intern(diff(8, 0, -50)));
+    let mut high_bottom = trail[..7].to_vec();
+    high_bottom.push(table.intern(diff(0, 1, -50)));
+    let round = |t: &mut Tableau, pivots: &mut u32| {
+        for (trail, low, holds) in [
+            (&trail[..feasible], 0, true),
+            (&trail[..], usize::MAX, false),
+            (&low_top[..], 7, true),
+            (&high_bottom[..], 7, true),
+        ] {
+            let checked = t.sync(trail, low).and_then(|()| t.check(pivots, u32::MAX));
+            assert_eq!(conflict_of(checked).is_none(), holds);
         }
-    });
-    assert_eq!(
-        events,
-        ergodis_test_alloc::AllocationEvents::default(),
-        "bound assertion, pivoting, check and backtrack must not allocate"
-    );
+    };
+    // The first tableau enters the lowest-numbered column, and a larger one
+    // the column the fewest rows hold.
+    for grown in [false, true] {
+        let mut t = Tableau::new(n_terms, &table).expect("tableau");
+        if grown {
+            t.grow(&table, |_| true).expect("a larger tableau");
+        }
+        let mut pivots = 0;
+        round(&mut t, &mut pivots);
+        let first = pivots;
+        let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+            for _ in 0..100 {
+                round(&mut t, &mut pivots);
+            }
+        });
+        assert!(pivots >= first + 100, "every round pivots");
+        assert_eq!(
+            events,
+            ergodis_test_alloc::AllocationEvents::default(),
+            "bound assertion, pivoting, check and backtrack must not allocate: {grown}"
+        );
+    }
 }
 
 #[test]
@@ -748,6 +781,114 @@ fn seeded_difference_systems_agree_with_from_scratch_simplex() {
 }
 
 #[test]
+fn repaired_difference_systems_agree_with_from_scratch_simplex() {
+    let mut rng = XorShift(0x4e9a_1ced_0000_0001);
+    let (mut checks, mut cycles) = (0, 0);
+    for _ in 0..60 {
+        // Differences of ten terms, and bounds on single ones, through the
+        // constant zero. A search asserts them one by one and goes back.
+        let n_terms = 11;
+        let mut table = AtomTable::new();
+        let atoms: Vec<Lit> = (0..60)
+            .map(|_| {
+                let lhs = rng.below(n_terms) as u32;
+                let rhs = (lhs + 1 + rng.below(n_terms - 1) as u32) % n_terms as u32;
+                table.intern(diff(lhs, rhs, rng.below(14) as i64 - 4))
+            })
+            .collect();
+        let n_terms = n_terms as usize;
+        let mut t = Tableau::new(n_terms, &table).expect("tableau");
+        t.grow(&table, |_| true).expect("a larger tableau");
+        let mut trail: Vec<Lit> = Vec::new();
+        let mut low = 0;
+        for _ in 0..80 {
+            let l = atoms[rng.below(atoms.len() as u64) as usize];
+            let l = if rng.below(4) == 0 { lit_not(l) } else { l };
+            if !trail.contains(&l) && !trail.contains(&lit_not(l)) {
+                trail.push(l);
+            }
+            let mut pivots = 0;
+            let checked = t
+                .sync(&trail, low)
+                .and_then(|()| t.check(&mut pivots, u32::MAX));
+            low = usize::MAX;
+            assert_eq!(pivots, 0, "values are moved without a pivot");
+            checks += 1;
+            let rows = scratch_rows(&table, &trail);
+            let old = solve_dual_simplex(n_terms, &rows, u32::MAX, &mut 0);
+            match (conflict_of(checked), old) {
+                (None, SimplexOutcome::Feasible(_)) => {
+                    for row in &rows {
+                        let mut sum = ExactRat::ZERO;
+                        for &(v, c) in &row.terms {
+                            sum = &sum + &(&ExactRat::from_i64(c) * t.value(v));
+                        }
+                        assert!(sum.cmp_int(row.bound) != Ordering::Greater, "{row:?}");
+                    }
+                    if rng.below(6) == 0 {
+                        low = rng.below(trail.len() as u64 + 1) as usize;
+                        trail.truncate(low);
+                    }
+                }
+                (Some(c), SimplexOutcome::Unsat(_)) => {
+                    cycles += usize::from(matches!(c, Conflict::RepairCycle));
+                    assert_verified(&t, &table, n_terms, c);
+                    low = rng.below(trail.len() as u64) as usize;
+                    trail.truncate(low);
+                }
+                (new, old) => panic!("disagree on {rows:?}: {new:?} vs {old:?}"),
+            }
+        }
+    }
+    assert!(checks == 4_800 && cycles > 50, "{cycles} cycles");
+}
+
+#[test]
+fn a_grown_chain_asserted_bound_by_bound_moves_values_without_pivots_or_allocation() {
+    let n_terms = 400;
+    let mut table = AtomTable::new();
+    let trail = strict_chain(n_terms, &mut table);
+    let mut t = Tableau::new(n_terms as usize, &table).expect("tableau");
+    t.grow(&table, |_| true).expect("a larger tableau");
+    let mut pivots = 0;
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for round in 0..3 {
+            for n in 1..=trail.len() {
+                let low = if n == 1 && round > 0 { 0 } else { usize::MAX };
+                let checked = t
+                    .sync(&trail[..n], low)
+                    .and_then(|()| t.check(&mut pivots, u32::MAX));
+                assert!(checked.is_ok());
+            }
+        }
+    });
+    assert_eq!(pivots, 0);
+    assert_eq!(events, ergodis_test_alloc::AllocationEvents::default());
+    // Past its deadline a check stops at once, though it needs no pivot.
+    t.deadline = Some(std::time::Instant::now());
+    let stopped = t
+        .sync(&trail, 0)
+        .and_then(|()| t.check_until(&mut pivots, u32::MAX, t.deadline));
+    assert!(matches!(stopped, Err(Stop::Exhausted)));
+}
+
+#[test]
+fn a_seed_past_its_deadline_stops_in_the_first_tableau_too() {
+    // The whole chain is out of bounds, so the check seeds, without a pivot.
+    let n_terms = 400;
+    let mut table = AtomTable::new();
+    let trail = strict_chain(n_terms, &mut table);
+    for (deadline, stops) in [(None, false), (Some(std::time::Instant::now()), true)] {
+        let mut t = Tableau::new(n_terms as usize, &table).expect("tableau");
+        t.deadline = deadline;
+        t.sync(&trail, usize::MAX).expect("the bounds hold apart");
+        let seeded = t.seed();
+        assert_eq!(matches!(seeded, Err(Stop::Exhausted)), stops);
+        assert_eq!(matches!(seeded, Ok(true)), !stops);
+    }
+}
+
+#[test]
 fn a_short_chain_pivots_without_the_seed() {
     // Fewer rows out of bounds than the seed needs: the simplex pivots.
     let n_terms = SEED_MIN_VIOLATED as u32;
@@ -834,12 +975,12 @@ fn reducing_and_rounding_equalities_do_not_allocate_after_setup() {
     let mut t = Tableau::new(n_terms, &table).expect("tableau");
     assert!(run(&mut t, &trail, 0).is_none());
     let mut out = Vec::with_capacity(n_terms);
-    assert!(t.lattice_direction(1, false).is_none());
+    assert!(t.lattice_direction(1, false, None).is_none());
     let (_, reducing) = ergodis_test_alloc::measure_current_thread_allocations(|| {
         for _ in 0..100 {
             // Forgetting the last build makes each round build the system.
             t.built_from.clear();
-            assert!(t.lattice_direction(1, false).is_none());
+            assert!(t.lattice_direction(1, false, None).is_none());
         }
     });
     // Rounding needs every equation integral, so it runs on a tableau of
@@ -851,7 +992,7 @@ fn reducing_and_rounding_equalities_do_not_allocate_after_setup() {
     t.vals[5] = ExactRat::from_ratio_i128(5, 4);
     t.vals[4] = ExactRat::ZERO;
     t.vals[6] = ExactRat::ZERO;
-    assert!(t.lattice_direction(5, false).is_some());
+    assert!(t.lattice_direction(5, false, None).is_some());
     let (_, rounding) = ergodis_test_alloc::measure_current_thread_allocations(|| {
         for _ in 0..100 {
             assert!(t.round_values(&mut out));
@@ -890,7 +1031,7 @@ fn rounded_beside(bounds: &[Atom]) -> (Tableau, Vec<i64>, bool) {
     t.vals[1] = ExactRat::from_i64(3);
     t.vals[2] = ExactRat::from_ratio_i128(8, 7);
     t.vals[3] = ExactRat::ZERO;
-    assert!(t.lattice_direction(2, false).is_some());
+    assert!(t.lattice_direction(2, false, None).is_some());
     let mut out = Vec::with_capacity(n_terms);
     let rounded = t.round_values(&mut out);
     (t, out, rounded)
@@ -934,11 +1075,11 @@ fn a_system_past_the_workspace_skips_only_its_own_terms() {
     assert!(run(&mut t, &trail, 0).is_none());
     t.vals[1] = ExactRat::from_i64(3);
     t.vals[2] = ExactRat::from_ratio_i128(8, 7);
-    assert!(t.lattice_direction(3, false).is_none());
+    assert!(t.lattice_direction(3, false, None).is_none());
     assert!(t.lattice_failed);
-    assert!(t.lattice_direction(2, false).is_some());
+    assert!(t.lattice_direction(2, false, None).is_some());
     // The large system is built again, and fails again, only when asked.
-    assert!(t.lattice_direction(3, false).is_none());
+    assert!(t.lattice_direction(3, false, None).is_none());
     assert!(t.lattice_failed);
 }
 
@@ -1230,10 +1371,10 @@ fn a_setup_past_its_deadline_stops() {
     let (table, _, n_terms) = long_chain(2 * BLAND_AFTER as usize);
     let past = Some(std::time::Instant::now());
     assert!(matches!(
-        Tableau::new_until(n_terms, &table, past),
-        Err(Stop::Exhausted)
+        Tableau::new_until(n_terms, &table, past, |_| true),
+        Err(Unbuilt::Exhausted)
     ));
-    assert!(Tableau::new_until(n_terms, &table, None).is_ok());
+    assert!(Tableau::new_until(n_terms, &table, None, |_| true).is_ok());
 }
 
 #[test]
@@ -1270,6 +1411,116 @@ fn a_cube_trial_past_its_deadline_ends_the_search() {
 }
 
 #[test]
+fn a_repair_that_lowers_term_zero_reads_the_clock() {
+    // x1 >= 0 and x1 <= x2 - 5: from zeros the row lowers x1, which its own
+    // bound holds, so term 0 falls instead and the other terms rise.
+    // Few terms are settled, so only the read at each broken bound stops it.
+    let n_terms = 40;
+    let mut table = AtomTable::new();
+    let mut trail = vec![table.intern(diff(0, 1, 0)), table.intern(diff(1, 2, -5))];
+    for v in 3..n_terms - 1 {
+        trail.push(table.intern(diff(v, v + 1, 0)));
+    }
+    for (deadline, stops) in [(None, false), (Some(std::time::Instant::now()), true)] {
+        let mut t = Tableau::new(n_terms as usize, &table).expect("tableau");
+        t.grow(&table, |_| true).expect("a larger tableau");
+        t.sync(&trail, 0).expect("the bounds hold apart");
+        t.deadline = deadline;
+        let repaired = t.repair();
+        assert_eq!(matches!(repaired, Err(Stop::Exhausted)), stops);
+        if !stops {
+            assert!(matches!(repaired, Ok(Repaired::Feasible)));
+            // x1 keeps its bound, and the terms that no fall reached rose.
+            assert_eq!(t.value(1).to_i64_exact(), Some(0));
+            assert_eq!(t.value(3).to_i64_exact(), Some(5));
+        }
+    }
+}
+
+#[test]
+fn asserting_a_trail_reads_the_clock_by_the_values_it_moves() {
+    // Each bound of x1 is above the last and moves it with all of its rows.
+    let (n_terms, bounds) = (200, 100);
+    let mut table = AtomTable::new();
+    for v in 2..n_terms {
+        table.intern(diff(1, v, 0));
+    }
+    let trail: Vec<Lit> = (1..=bounds).map(|b| table.intern(diff(0, 1, -b))).collect();
+    assert!((n_terms as i64 - 2) * bounds > DEADLINE_MOVES as i64);
+    for (deadline, stops) in [(None, false), (Some(std::time::Instant::now()), true)] {
+        let mut t = Tableau::new(n_terms as usize, &table).expect("tableau");
+        t.deadline = deadline;
+        let asserted = t.sync(&trail, 0);
+        assert_eq!(matches!(asserted, Err(Stop::Exhausted)), stops);
+    }
+}
+
+#[test]
+fn the_steps_of_a_complete_check_read_the_clock() {
+    // The system of rounded_beside, and terms outside it that rounding finds
+    // above their bounds.
+    let (first, n_terms) = (4, 4 + DEADLINE_BROKEN as u32 + 6);
+    let mut table = AtomTable::new();
+    let mut trail = Vec::new();
+    trail.extend(equation(&mut table, &[(1, 3), (2, -7)], 1));
+    trail.extend((first..n_terms).map(|x| table.intern(diff(x, 0, -5))));
+    let now = Some(std::time::Instant::now());
+    let mut t = Tableau::new(n_terms as usize, &table).expect("tableau");
+    assert!(run(&mut t, &trail, 0).is_none());
+    t.vals[1] = ExactRat::from_i64(3);
+    t.vals[2] = ExactRat::from_ratio_i128(8, 7);
+    for x in first..n_terms {
+        t.vals[x as usize] = ExactRat::ZERO;
+    }
+    let mut out = Vec::new();
+    t.deadline = now;
+    assert!(t.lattice_direction(2, false, None).is_none());
+    // An equation set from its terms, one pass over the forms at a time.
+    let mut values = vec![0; n_terms as usize];
+    assert!(!t.settle_equalities(&mut values));
+    t.deadline = None;
+    t.lattice_failed = false;
+    assert!(t.lattice_direction(2, false, None).is_some());
+    t.deadline = now;
+    assert!(!t.round_values(&mut out));
+    t.deadline = None;
+    assert!(
+        t.round_values(&mut out),
+        "without a deadline it repairs them"
+    );
+}
+
+#[test]
+fn undoing_a_cube_trial_reads_the_clock() {
+    // The trial of the_cube_test_rounds_inside_the_bounds_and_restores_the_tableau
+    // makes fewer pivots than its own reads need.
+    let n_terms = 4;
+    let mut table = AtomTable::new();
+    let trail = [
+        table.intern(Atom::LinearLe {
+            terms: vec![(1, -44), (2, 18), (3, 1)],
+            bound: -1,
+        }),
+        table.intern(Atom::LinearLe {
+            terms: vec![(1, -1), (2, 1)],
+            bound: -1,
+        }),
+        table.intern(diff(0, 1, 0)),
+        table.intern(diff(1, 0, 0)),
+        table.intern(diff(0, 3, -5)),
+    ];
+    let mut out = Vec::with_capacity(n_terms);
+    for (deadline, ends) in [(None, false), (Some(std::time::Instant::now()), true)] {
+        let mut t = Tableau::new(n_terms, &table).expect("tableau");
+        assert!(run(&mut t, &trail, 0).is_none());
+        let mut pivots = 0;
+        let trial = t.cube_values(&mut out, &mut pivots, u32::MAX, deadline);
+        assert_eq!(matches!(trial, Err(Stop::Exhausted)), ends);
+        assert!(ends || (pivots > 0 && pivots < DEADLINE_PIVOTS), "{pivots}");
+    }
+}
+
+#[test]
 fn values_beyond_64_bits_read_the_clock_by_their_number() {
     let mut t = Tableau::new(1, &AtomTable::default()).expect("builds");
     t.deadline = Some(std::time::Instant::now());
@@ -1280,4 +1531,82 @@ fn values_beyond_64_bits_read_the_clock_by_their_number() {
     assert!(t.count_big(DEADLINE_BIG_VALUES, MAX_RAT_BITS).is_ok());
     let wide = t.count_big(1, MAX_RAT_BITS + 1);
     assert!(matches!(wide, Err(Stop::Exhausted)));
+}
+
+#[test]
+fn limited_work_on_big_values_ends_after_its_words() {
+    let mut t = Tableau::new(1, &AtomTable::default()).expect("builds");
+    t.limit_big_work();
+    // A value of 65 to 128 bits is two words.
+    assert!(t.count_big(BIG_WORK as usize / 2, 65).is_ok());
+    assert!(matches!(t.count_big(1, 65), Err(Stop::Exhausted)));
+}
+
+#[test]
+fn a_check_that_enters_columns_by_fill_in_ends_when_that_cycles() {
+    // Eight rows over five terms with most bounds 0. Entering the column the
+    // fewest rows hold comes back to a basis and values it had, and would go
+    // round for good.
+    let n_terms = 6;
+    for seed in [836_939, 865_990, 915_765, 979_069, 985_881] {
+        let rows = degenerate_rows(n_terms, seed);
+        let mut table = AtomTable::new();
+        let trail: Vec<Lit> = rows
+            .iter()
+            .map(|r| {
+                table.intern(Atom::LinearLe {
+                    terms: r.terms.clone(),
+                    bound: r.bound,
+                })
+            })
+            .collect();
+        // The tableau after at most `max_pivots` pivots of one check.
+        let check = |max_pivots| {
+            let mut t = Tableau::new(n_terms, &table).expect("tableau");
+            t.grow(&table, |_| true).expect("a larger tableau");
+            let mut pivots = 0;
+            let r = t
+                .sync(&trail, usize::MAX)
+                .and_then(|()| t.check(&mut pivots, max_pivots));
+            (t, pivots, r)
+        };
+        let states: Vec<_> = (0..BLAND_AFTER)
+            .map(|max| {
+                let (t, _, r) = check(max);
+                assert!(matches!(r, Err(Stop::Exhausted)), "{seed}: {max} pivots");
+                simplex_state(&t)
+            })
+            .collect();
+        let last = states.last().expect("states");
+        let seen = states[..states.len() - 1].iter().any(|s| s == last);
+        assert!(seen, "{seed}: no basis comes back");
+        // The lowest-numbered rule takes over and ends the check.
+        let (t, pivots, r) = check(u32::MAX);
+        assert!(pivots > BLAND_AFTER && pivots < BLAND_AFTER + 16);
+        match (
+            conflict_of(r),
+            solve_dual_simplex(n_terms, &rows, u32::MAX, &mut 0),
+        ) {
+            (None, SimplexOutcome::Feasible(_)) => {}
+            (Some(c), SimplexOutcome::Unsat(_)) => assert_verified(&t, &table, n_terms, c),
+            (new, old) => panic!("{seed}: {new:?} vs {old:?}"),
+        }
+    }
+}
+
+/// Eight rows with bounds mostly 0, so that most bases are degenerate.
+fn degenerate_rows(n_terms: usize, seed: u64) -> Vec<LinearRow> {
+    let mut rng = XorShift(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let mut rows = Vec::new();
+    while rows.len() < 8 {
+        let terms: Vec<(u32, i64)> = (1..n_terms as u32)
+            .map(|v| (v, rng.below(9) as i64 - 4))
+            .collect();
+        let bound = if rng.below(4) == 0 { -1 } else { 0 };
+        let (terms, bound) = gcd_tighten_linear(&terms, bound).expect("small forms merge");
+        if terms.len() > 1 && !rows.iter().any(|r: &LinearRow| r.terms == terms) {
+            rows.push(LinearRow { terms, bound });
+        }
+    }
+    rows
 }

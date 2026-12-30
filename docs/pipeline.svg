@@ -1,63 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 416" role="img" aria-labelledby="title desc">
   <title id="title">ergodis compilation pipeline</title>
   <desc id="desc">Represented codes, recovery supports, capacities, and symmetry data are compiled into labelled coset states, generated spans, graded shells, and compressed support families before exact composition, scheduling, reliability, or residual search.</desc>
-  <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
-    </marker>
-    <style>
-      .title { font: 700 28px system-ui, sans-serif; fill: #0f172a; }
-      .heading { font: 700 18px system-ui, sans-serif; fill: #0f172a; }
-      .body { font: 15px system-ui, sans-serif; fill: #334155; }
-      .small { font: 13px system-ui, sans-serif; fill: #475569; }
-      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
-    </style>
-  </defs>
-  <rect width="1200" height="430" rx="20" fill="#f8fafc"/>
-  <text x="50" y="48" class="title">Synthesize the mathematical state before search</text>
-
-  <rect x="50" y="92" width="235" height="230" rx="16" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-  <text x="75" y="126" class="heading">Algebraic problem</text>
-  <text x="75" y="160" class="body">• represented codes / towers</text>
-  <text x="75" y="188" class="body">• recovery support families</text>
-  <text x="75" y="216" class="body">• resource capacities</text>
-  <text x="75" y="244" class="body">• symmetry / moment data</text>
-  <text x="75" y="282" class="small">Integer and finite-field input</text>
-
-  <path d="M285 207 H345" class="arrow"/>
-
-  <rect x="350" y="72" width="300" height="270" rx="16" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
-  <text x="375" y="106" class="heading">Structural compilation</text>
-  <text x="375" y="142" class="body">Synthesize labelled coset state</text>
-  <text x="375" y="172" class="body">Quotient generated spans</text>
-  <text x="375" y="202" class="body">Certify graded load shells</text>
-  <text x="375" y="232" class="body">Compress support families</text>
-  <text x="375" y="262" class="body">Retain reconstructible lifts</text>
-  <rect x="375" y="287" width="250" height="34" rx="8" fill="#bbf7d0"/>
-  <text x="500" y="309" text-anchor="middle" class="small">smaller exact state space</text>
-
-  <path d="M650 207 H710" class="arrow"/>
-
-  <rect x="715" y="72" width="205" height="80" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-  <text x="817" y="105" text-anchor="middle" class="heading">Tower min-plus</text>
-  <text x="817" y="132" text-anchor="middle" class="small">labelled composition</text>
-  <rect x="715" y="167" width="205" height="80" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-  <text x="817" y="200" text-anchor="middle" class="heading">Reliability / schedule</text>
-  <text x="817" y="227" text-anchor="middle" class="small">ZDD, Pareto, or lattice</text>
-  <rect x="715" y="262" width="205" height="80" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-  <text x="817" y="295" text-anchor="middle" class="heading">Residual exact solver</text>
-  <text x="817" y="322" text-anchor="middle" class="small">enumerator or CP-SAT</text>
-
-  <path d="M920 207 H965" class="arrow"/>
-
-  <rect x="970" y="92" width="200" height="230" rx="16" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-  <text x="1070" y="126" text-anchor="middle" class="heading">Exact result</text>
-  <text x="990" y="166" class="body">• Γ / confinement</text>
-  <text x="990" y="194" class="body">• coefficient witness</text>
-  <text x="990" y="222" class="body">• support / reliability</text>
-  <text x="990" y="250" class="body">• schedule / loads</text>
-  <text x="990" y="278" class="body">• design / obstruction</text>
-
-  <path d="M715 365 H920" stroke="#7c3aed" stroke-width="5" stroke-linecap="round"/>
-  <text x="817" y="394" text-anchor="middle" class="small">canonical replayable witnesses throughout</text>
+  <style>
+    .title { font: 27px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .head { font: 18px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .body { font: 15px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .note { font: 14.5px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    rect.box, rect.ours, .line { fill: none; stroke-width: 1.25; }
+    .plate { fill: #f2eee3; }
+    text { fill: #282820; }
+    .quiet { fill: #666458; }
+    .blue { fill: #254c87; }
+    .on { fill: #f2eee3; }
+    .box { stroke: #666458; }
+    .ours { stroke: #254c87; }
+    .tint { fill: #eae6db; }
+    .solid { fill: #254c87; }
+    @media (prefers-color-scheme: dark) {
+      .plate { fill: #181819; }
+      text { fill: #eae4d8; }
+      .quiet { fill: #b1afab; }
+      .blue { fill: #9db8e5; }
+      .on { fill: #181819; }
+      .box { stroke: #b1afab; }
+      .ours { stroke: #9db8e5; }
+      .tint { fill: #232529; }
+      .solid { fill: #9db8e5; }
+    }
+  </style>
+  <rect width="1200" height="416" class="plate"/>
+  <text x="28" y="46" class="title">Synthesize the mathematical state before search</text>
+  <rect x="28" y="78" width="258" height="258" class="box"/>
+  <text x="44" y="110" class="head">Algebraic problem</text>
+  <text x="44" y="146" class="body quiet">• represented codes / towers</text>
+  <text x="44" y="174" class="body quiet">• recovery support families</text>
+  <text x="44" y="202" class="body quiet">• resource capacities</text>
+  <text x="44" y="230" class="body quiet">• symmetry / moment data</text>
+  <text x="44" y="302" class="note quiet">Integer and finite-field input</text>
+  <path d="M286 207 H330" class="line box"/>
+  <path d="M330 207 l-9 -5 l0 10 z" class="quiet"/>
+  <rect x="330" y="78" width="290" height="258" class="ours"/>
+  <text x="346" y="110" class="head blue">Structural compilation</text>
+  <text x="346" y="146" class="body quiet">Synthesize labelled coset state</text>
+  <text x="346" y="174" class="body quiet">Quotient generated spans</text>
+  <text x="346" y="202" class="body quiet">Certify graded load shells</text>
+  <text x="346" y="230" class="body quiet">Compress support families</text>
+  <text x="346" y="258" class="body quiet">Retain reconstructible lifts</text>
+  <rect x="346" y="284" width="258" height="36" class="tint"/>
+  <text x="475" y="307" text-anchor="middle" class="note blue">smaller exact state space</text>
+  <path d="M620 207 H664" class="line ours"/>
+  <path d="M664 207 l-9 -5 l0 10 z" class="blue"/>
+  <rect x="664" y="78" width="230" height="76" class="ours"/>
+  <text x="779" y="110" text-anchor="middle" class="head">Tower min-plus</text>
+  <text x="779" y="134" text-anchor="middle" class="note quiet">labelled composition</text>
+  <rect x="664" y="169" width="230" height="76" class="ours"/>
+  <text x="779" y="201" text-anchor="middle" class="head">Reliability / schedule</text>
+  <text x="779" y="225" text-anchor="middle" class="note quiet">ZDD, Pareto, or lattice</text>
+  <rect x="664" y="260" width="230" height="76" class="ours"/>
+  <text x="779" y="292" text-anchor="middle" class="head">Residual exact solver</text>
+  <text x="779" y="316" text-anchor="middle" class="note quiet">enumerator or CP-SAT</text>
+  <path d="M894 207 H938" class="line ours"/>
+  <path d="M938 207 l-9 -5 l0 10 z" class="blue"/>
+  <rect x="938" y="78" width="234" height="258" class="solid"/>
+  <text x="954" y="110" class="head on">Exact result</text>
+  <text x="954" y="146" class="body on">• Γ / confinement</text>
+  <text x="954" y="174" class="body on">• coefficient witness</text>
+  <text x="954" y="202" class="body on">• support / reliability</text>
+  <text x="954" y="230" class="body on">• schedule / loads</text>
+  <text x="954" y="258" class="body on">• design / obstruction</text>
+  <path d="M664 366 H894" class="line ours"/>
+  <text x="779" y="392" text-anchor="middle" class="note quiet">canonical replayable witnesses throughout</text>
 </svg>

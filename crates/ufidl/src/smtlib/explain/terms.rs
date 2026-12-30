@@ -16,6 +16,7 @@ const OPERATORS: [&str; 14] = [
 const PUT_FIRST: &str = "SMT-LIB puts the operator first";
 const MUST_START: &str = "an expression in brackets must start with an operator or a function";
 const BINDING: &str = "(NAME VALUE)";
+const LABELLED: &str = "the label is given here";
 
 const TO_PROVE: &str = "to prove a statement for every value, assert its opposite for new \
                         constants; `unsat` then means that it follows from the other assertions";
@@ -230,7 +231,7 @@ impl Part<'_> {
             && !used("r");
         stands.then(|| {
             format!(
-                "declare integers q and r, then assert `(= {x} (+ (* {n} q) r))`, \
+                "{DIVISION}, then assert `(= {x} (+ (* {n} q) r))`, \
                  `(<= 0 r)` and `(< r {n})`, and use {result}"
             )
         })
@@ -274,13 +275,7 @@ impl Part<'_> {
     pub(super) fn undeclared(&self, name: &str) -> Diagnostic {
         let quoted = word(name);
         let unknown = |message| mistake("unknown-symbol", message);
-        let Some(node) = self.node.filter(|_| !self.in_body) else {
-            // The body was checked when it was defined.
-            return unknown(format!(
-                "`{quoted}` no longer means what it did in a function's definition"
-            ));
-        };
-        let Some(at) = self.position() else {
+        let (Some(node), Some(at)) = (self.node, self.position()) else {
             return unknown(format!("`{quoted}` is not declared"));
         };
         let infix = self.infix(at);
@@ -301,7 +296,11 @@ impl Part<'_> {
         if syms.is_type(name) {
             return unknown(format!("`{quoted}` is a type, not a constant or function"));
         }
-        if let Some(sym) = syms.find(name).filter(|&sym| syms.popped(sym)) {
+        let label = self.label(node, name);
+        // A label that `pop` removed is still called a label.
+        let is_label = |at| label.is_some_and(|label| self.rd.node(label).start == at);
+        let popped = |&sym: &u32| syms.popped(sym) && !syms.declared_at(sym).is_some_and(is_label);
+        if let Some(sym) = syms.find(name).filter(popped) {
             let removed = unknown(format!("`{quoted}` is no longer declared"));
             let removed = removed.label("`pop` removed its declaration");
             return self.beside(removed, syms.declared_at(sym), "declared here");
@@ -309,6 +308,23 @@ impl Part<'_> {
         if is_reserved_word(name) {
             let role = ["constant", "function or operator"][usize::from(first)];
             return unknown(format!("`{quoted}` is not the name of a {role} here"));
+        }
+        if let Some(label) = label {
+            let is = format!("`{quoted}` is a `:named` label");
+            if first {
+                // SMT-LIB gives a label no arguments.
+                return self.next_to(unknown(format!("{is}, not a function")), label, LABELLED);
+            }
+            let message = format!("{is}, which is not supported in a formula");
+            let refused = Diagnostic::new(Kind::Unsupported, "unsupported-expression", message);
+            let refused = self.next_to(refused, label, LABELLED);
+            let define = format!("(define-fun {} () TYPE ...)", Symbol(name));
+            return match whole(&define) {
+                true => refused.help(format!(
+                    "repeat the expression, or define it first with `{define}`"
+                )),
+                false => refused.help("repeat the expression"),
+            };
         }
         // Before an operator in the wrong place, a value was meant.
         let value = !first || infix.is_some();
@@ -324,6 +340,20 @@ impl Part<'_> {
                 None => unknown,
             },
         }
+    }
+
+    /// The last place before `node` where a `:named` gives the label `name`.
+    pub(super) fn label(&self, node: u32, name: &str) -> Option<u32> {
+        let mut labels = (1..node).rev().filter(|&id| self.is_label(id));
+        labels.find(|&id| self.name(id) == Some(name))
+    }
+
+    /// Whether a `:named` gives the name at node `id` as a label.
+    fn is_label(&self, id: u32) -> bool {
+        self.rd.kind(id - 1) == NodeKind::Keyword
+            && self.rd.node(id - 1).next == id
+            && self.name(id).is_some()
+            && self.script[range(self.rd, self.script, id - 1)] == *":named"
     }
 
     /// The operator after the item at `at`, when that is the first of a list.
@@ -511,15 +541,15 @@ impl Part<'_> {
             None if items(self.rd, at.list).nth(1).is_none() => return None,
             None => {
                 let declare = format!("(declare-fun {name} (TYPE ...) TYPE)");
-                return Some(format!("declare it first with `{declare}`"));
+                return Some(format!("{DECLARE} with `{declare}`"));
             }
         };
         Some(match wanted {
             Some(sort) => {
                 let sort = self.session.syms.sort_name(sort);
-                format!("declare it first, for example `(declare-const {name} {sort})`")
+                format!("{DECLARE}, for example `(declare-const {name} {sort})`")
             }
-            None => format!("declare it first with `(declare-const {name} TYPE)`"),
+            None => format!("{DECLARE} with `(declare-const {name} TYPE)`"),
         })
     }
 
@@ -595,12 +625,51 @@ impl Part<'_> {
     /// Whether the name at `node` stands in the bindings of a `let` that binds
     /// it.
     fn is_beside_its_binding(&self, node: u32) -> bool {
-        let id = |node| (self.rd.kind(node) == NodeKind::Symbol).then(|| self.rd.node(node).data);
         let mut lets = self.around(node).filter(|at| at.role == Role::Bindings);
-        lets.any(|bindings| {
-            let mut names = items(self.rd, bindings.node).filter_map(|b| items(self.rd, b).next());
-            names.any(|name| id(name).is_some() && id(name) == id(node))
-        })
+        lets.any(|bindings| self.bound_in(bindings.node, node).is_some())
+    }
+
+    /// The first place in `list`, the bindings of a `let` or the parameters of a
+    /// `define-fun`, of the name at `node`.
+    fn bound_in(&self, list: u32, node: u32) -> Option<u32> {
+        let id = |node| (self.rd.kind(node) == NodeKind::Symbol).then(|| self.rd.node(node).data);
+        let mut names = items(self.rd, list).filter_map(|pair| items(self.rd, pair).next());
+        names.find(|&name| id(name).is_some() && id(name) == id(node))
+    }
+
+    /// The report of `name`, which a labelled expression takes from a `let` or
+    /// from the parameters around it.
+    pub(super) fn labelled(&self, name: &str) -> Diagnostic {
+        let (rd, node) = (self.rd, self.node.unwrap_or(self.command));
+        let by_let = self.around(node).any(|at| {
+            let bindings = items(rd, at.list).nth(1).filter(|_| at.role == Role::Body);
+            bindings.is_some_and(|list| self.bound_in(list, node).is_some())
+        });
+        let (binder, value) = match by_let {
+            true => ("which a `let` around it binds", "only inside the `let`"),
+            false => (
+                "a parameter of the function",
+                "only where the function is used",
+            ),
+        };
+        let name = word(name);
+        let message = format!("a `:named` expression cannot use `{name}`, {binder}");
+        let refused = mistake("label-scope", message).label(format!("has a value {value}"));
+        // Around the outermost `let` of a function there are still parameters.
+        let parameters = items(rd, self.command)
+            .nth(2)
+            .filter(|_| self.command_name() != "assert");
+        let refused = match parameters.and_then(|list| items(rd, list).next()) {
+            Some(_) => refused.help("leave the label out"),
+            None => refused.help("leave the label out, or put it on the outermost `let`"),
+        };
+        let annotated = self.around(node).filter(|at| at.role == Role::Annotated);
+        let labels =
+            annotated.filter_map(|at| items(rd, at.list).skip(2).find(|&id| self.is_label(id)));
+        match labels.last() {
+            Some(label) => self.next_to(refused, label, LABELLED),
+            None => refused,
+        }
     }
 
     /// The report of `name`, which a `let` or the parameters of a `define-fun`
@@ -619,9 +688,7 @@ impl Part<'_> {
                 (items(rd, self.command).nth(2), message, "named")
             }
         };
-        let names = list.into_iter().flat_map(|list| items(rd, list));
-        let mut names = names.filter_map(|pair| items(rd, pair).next());
-        let first = names.find(|&id| rd.node(id).data == rd.node(node).data);
+        let first = list.and_then(|list| self.bound_in(list, node));
         let again = mistake("name-taken", message).label(format!("{how} again here"));
         match first {
             Some(first) => self.next_to(again, first, &format!("{how} here first")),

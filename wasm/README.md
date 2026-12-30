@@ -83,7 +83,7 @@ the native command and compiles its types. The browser check also needs
 
 Native adapter tests use the same Rust library call as the browser:
 
-```text
+```sh
 nix run path:./nix#wasm-test
 ```
 
@@ -91,7 +91,7 @@ After building, the smoke driver starts a local static server, launches
 headless Chromium, waits for the Web Worker result through the browser debugging
 protocol, and checks the exact cost and witness-label count:
 
-```text
+```sh
 nix run path:./nix#wasm-smoke
 ```
 
@@ -117,7 +117,7 @@ the interactive campaign page through its real Worker and WASM module.
 It also opens complete, partial, corrupt and oversized bundles through the
 offline page. Regenerate its deterministic fixtures with:
 
-```text
+```sh
 nix run path:./nix#wasm-bundle-fixtures
 ```
 
@@ -151,7 +151,7 @@ establish physical disk-full, power-loss or automatic-eviction guarantees.
 The example is an exact copy of the existing supported synthetic browser fixture,
 not a new solved-workload claim. Regenerate it after fixture changes with:
 
-```text
+```sh
 nix run path:./nix#wasm-demo-bundle
 ```
 

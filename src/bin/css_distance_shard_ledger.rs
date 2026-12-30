@@ -1,9 +1,9 @@
-use super::css_io::dense_matrix;
+use super::css_io::{dense_matrix, write_create_new};
 use anyhow::{bail, Context, Result};
 use ergodis::{css_search_semantics_blake3, verify_css_coordinate_equivalence};
 use serde::{Deserialize, Serialize};
-use std::fs::{File, OpenOptions};
-use std::io::{BufWriter, Read, Write};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const MAX_RECORD_BYTES: u64 = 4 * 1024 * 1024;
@@ -675,35 +675,6 @@ fn verify(records: Vec<LoadedRecord>) -> Result<CoverageManifest> {
     })
 }
 
-fn emit(manifest: &CoverageManifest, output: Option<&Path>) -> Result<()> {
-    super::write_json_line(manifest)?;
-    if let Some(path) = output {
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .with_context(|| format!("creating coverage manifest {}", path.display()))?;
-        let mut writer = BufWriter::new(file);
-        serde_json::to_writer(&mut writer, manifest)?;
-        writer.write_all(b"\n")?;
-        writer.flush()?;
-    }
-    Ok(())
-}
-
-fn emit_transport(record: &TransportedCoverage, path: &Path) -> Result<()> {
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .with_context(|| format!("creating transported coverage {}", path.display()))?;
-    let mut writer = BufWriter::new(file);
-    serde_json::to_writer(&mut writer, record)?;
-    writer.write_all(b"\n")?;
-    writer.flush()?;
-    Ok(())
-}
-
 pub(super) fn run(args: Args) -> Result<()> {
     let records = args
         .records
@@ -740,11 +711,18 @@ pub(super) fn run(args: Args) -> Result<()> {
         }
         _ => bail!("all four --transport-* options must be supplied together"),
     };
-    emit(&manifest, args.output.as_deref())?;
-    if let Some((record, output)) = transport {
-        emit_transport(&record, output)?;
-    }
-    Ok(())
+    let saved = args
+        .output
+        .map_or(Ok(()), |path| {
+            write_create_new(&path, "creating coverage manifest", &manifest)
+        })
+        .and_then(|()| match transport {
+            Some((record, path)) => {
+                write_create_new(path, "creating transported coverage", &record)
+            }
+            None => Ok(()),
+        });
+    super::write_saved_json_line(&manifest, saved)
 }
 
 #[cfg(test)]

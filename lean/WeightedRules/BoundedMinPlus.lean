@@ -13,8 +13,9 @@ unit. Four synchronous rounds reach a fixed point; kernel reduction checks the
 example certificate, and the symbolic leastness theorem supplies its meaning.
 
 The bounded carrier identifies every sum at least `2^32 - 1` with infinity.
-No theorem here distinguishes an absent path from a path exceeding that cap,
-or establishes correctness of an external parser or foreign-function transport.
+No theorem here distinguishes an absent path from a path exceeding that cap;
+`WeightedRules.LeastCost` does. No theorem here establishes correctness of an
+external parser or foreign-function transport.
 -/
 
 namespace WeightedRules
@@ -22,13 +23,14 @@ namespace WeightedRules
 /-- The bounded scalar carrier, including the infinity sentinel. -/
 abbrev Cost := Fin 4294967296
 
-/-- The absent-path value. -/
+/-- No derivation, or a cost that does not fit: 4294967295 or more. -/
 def infinity : Cost := ⟨4294967295, by decide⟩
 
 /-- Alternative paths select the smaller represented cost. -/
 def costAdd (a b : Cost) : Cost := ⟨min a.val b.val, lt_of_le_of_lt (min_le_left ..) a.isLt⟩
 
-/-- Composition adds costs and saturates at the absent-path sentinel. -/
+/-- Composition adds costs. A sum that does not fit becomes `infinity`, as does a sum
+with an infinite factor. -/
 def costMul (a b : Cost) : Cost :=
   ⟨min 4294967295 (a.val + b.val), by omega⟩
 

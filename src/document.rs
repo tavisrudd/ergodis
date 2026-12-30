@@ -8,6 +8,7 @@ use serde::de::value::MapAccessDeserializer;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::Deserialize;
 use std::result::Result as StdResult;
+use std::time::Duration;
 
 /// A struct read only from a JSON object. A derived reader also takes a list
 /// of the field values, which would accept `[3, 5]` for an option.
@@ -42,6 +43,21 @@ pub(crate) fn read<T: for<'de> Deserialize<'de>>(
 
 pub(crate) fn over(code: &'static str, message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(Kind::Limit, code, message)
+}
+
+/// The help of [`timed_out`] for a solver that had no answer yet.
+pub(crate) const UNTIL_FOUND: &str = "or leave it out to run until the answer is found";
+
+/// The report of a solver that reached its timeout, with what it had by then
+/// and what else to do than to raise the timeout.
+pub(crate) fn timed_out(timeout: Duration, outcome: &str, instead: &str) -> Report {
+    let seconds = timeout.as_secs_f64();
+    let unit = if seconds == 1.0 { "second" } else { "seconds" };
+    let message = format!("stopped after the timeout of {seconds} {unit}{outcome}");
+    let diagnostic = over("timeout", message)
+        .help(format!("raise {{option}}, {instead}"))
+        .option("timeout");
+    Report::limit(diagnostic, Some(LimitValue::seconds(seconds)))
 }
 
 pub(crate) fn limit(diagnostic: Diagnostic, value: u64) -> Report {

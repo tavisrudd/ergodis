@@ -53,6 +53,8 @@
 
 use std::{fmt, hash::Hasher};
 
+use rustc_hash::FxHasher;
+
 /// Denominator of every dual multiplier. A power of two so the snap from the
 /// fitted floating-point vector is exact and the products stay small.
 pub const DUAL_DENOMINATOR: i64 = 4_096;
@@ -729,7 +731,7 @@ impl BoundWorkspace {
     fn dominated(&mut self, depth: usize, width: usize, admitted: &mut usize) -> bool {
         let residual = &self.residual[depth * width..(depth + 1) * width];
         let repairs = self.repairs[depth] as u16;
-        let mut hasher = rustc_hash::FxHasher::default();
+        let mut hasher = FxHasher::default();
         hasher.write_u16(depth as u16);
         for &value in residual {
             hasher.write_u32(value);
@@ -965,7 +967,9 @@ fn search<const WIDTH: usize, const DOMINANCE: bool>(
                 retain_choices(&workspace.choice, &mut workspace.best_choice);
             }
             let residual = &workspace.residual[depth * width..depth * width + width];
-            if workspace.repairs[depth] + dual.search_bound::<WIDTH>(residual, depth) <= best
+            // No fewer than `best`, so the difference is not negative; the
+            // bound can be `u32::MAX`, to which nothing can be added.
+            if dual.search_bound::<WIDTH>(residual, depth) <= best - workspace.repairs[depth]
                 || (DOMINANCE && workspace.dominated(depth, width, &mut admitted))
             {
                 if depth == 0 {
@@ -1162,19 +1166,149 @@ const _: () =
 pub struct SuffixBound {
     dual: LagrangianDual,
     suffix: Box<[u32]>,
+    /// The multipliers are numerators over two to this power.
+    shift: u32,
 }
+
+/// Largest power of two that [`SuffixBound::fit_above`] uses as a denominator, as an
+/// exponent; it is below [`MAX_PRICE_DENOMINATOR`].
+const MAX_FITTED_SHIFT: u32 = 37;
+/// Share of the last direction added to each step of the fit.
+const FIT_DEFLECTION: f64 = 0.7;
+/// Steps of the fit without progress after which its step length halves.
+const FIT_PATIENCE: u32 = 20;
+/// Step length, as a share of the full step, at which the fit ends.
+const FIT_LEAST_SCALE: f64 = 1.0 / 1024.0;
+/// Most steps of a fit of one price for each group of resources.
+const MOST_GROUPED_STEPS: u64 = 1024;
+/// Decrease of the bound, in demands, that counts as progress of the fit.
+const FIT_PROGRESS: f64 = 1e-3;
 
 impl SuffixBound {
     /// Fits a bound for `families`, given in solve order, with options that
-    /// exceed a capacity already removed.
+    /// exceed a capacity already removed, over [`DUAL_DENOMINATOR`] and as
+    /// [`LagrangianDual::fit`] does. [`Self::fit_above`] is the better fit when
+    /// the size of some plan is known.
     pub fn fit(
         capacities: &[u32],
         families: &[Vec<Vec<u32>>],
         iterations: u32,
     ) -> Result<Self, BoundError> {
-        let (assignable, suffix) = assignable_suffix(families);
+        let (assignable, _) = assignable_suffix(families);
         let dual = LagrangianDual::fit(capacities, &assignable, iterations)?;
-        Ok(Self { dual, suffix })
+        Self::from_multipliers(dual.multipliers(), capacities, families)
+    }
+
+    /// Fits a bound for `families`, given in solve order, with options that
+    /// exceed a capacity already removed. `plan` is the number of demands that
+    /// some plan assigns; the fit ends early at prices that allow no more.
+    ///
+    /// The prices are found in floating point and then rounded to the finest
+    /// power-of-two denominator that keeps the exact arithmetic in range, so
+    /// prices of large capacities keep their precision.
+    pub fn fit_above(
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+        plan: u32,
+        iterations: u32,
+    ) -> Result<Self, BoundError> {
+        if capacities.len() > MAX_BOUND_RESOURCES || families.len() > MAX_BOUND_DEMANDS {
+            return Err(BoundError::TooLarge);
+        }
+        let (assignable, _) = assignable_suffix(families);
+        let prices = fit_above_plan(capacities, &assignable, plan, iterations);
+        Self::over_prices(&prices, capacities, families)
+    }
+
+    /// [`Self::fit_above`] with one price for all resources that look equal:
+    /// they have the same capacity, and the loads of each demand's options on
+    /// them have the same sum and sum of squares. On equal machines the best
+    /// prices are found among these, and with few prices the fit comes nearer
+    /// to them. `None` when no two resources look equal, or when the capacity
+    /// of equal ones together passes 32 bits. The steps of the fit read about
+    /// `work` loads and demands in all; the rest is a few passes over the
+    /// loads.
+    ///
+    /// Resources grouped wrongly cannot make the bound invalid. The groups
+    /// only choose prices, every price that is not negative gives a valid
+    /// bound, and the bound is worked out in whole numbers from the prices and
+    /// the loads and capacities of the problem as it was given.
+    pub(crate) fn fit_grouped(
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+        plan: u32,
+        work: u64,
+    ) -> Option<Self> {
+        if capacities.len() > MAX_BOUND_RESOURCES || families.len() > MAX_BOUND_DEMANDS {
+            return None;
+        }
+        let (groups, count) = resources_that_look_equal(capacities, families);
+        if count == capacities.len() {
+            return None;
+        }
+        Self::fit_in_groups(capacities, families, &groups, count, plan, work)
+    }
+
+    /// Fits one price for each of `count` groups of resources, where resource
+    /// `r` is in group `groups[r]`, as if each group were one resource.
+    fn fit_in_groups(
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+        groups: &[usize],
+        count: usize,
+        plan: u32,
+        work: u64,
+    ) -> Option<Self> {
+        let together = |loads: &[u32]| -> Option<Vec<u32>> {
+            let mut sums = vec![0_u32; count];
+            for (&group, &load) in groups.iter().zip(loads) {
+                sums[group] = sums[group].checked_add(load)?;
+            }
+            Some(sums)
+        };
+        let (assignable, _) = assignable_suffix(families);
+        let smaller = assignable.iter().map(|options| {
+            let mut sums: Vec<Vec<u32>> =
+                (options.iter().map(|loads| together(loads))).collect::<Option<_>>()?;
+            sums.sort_unstable();
+            let mut distinct: Vec<Vec<u32>> = Vec::with_capacity(1);
+            for loads in sums {
+                if distinct.last() != Some(&loads) {
+                    distinct.push(loads);
+                }
+            }
+            Some(distinct)
+        });
+        let smaller: Vec<Vec<Vec<u32>>> = smaller.collect::<Option<_>>()?;
+        let options: usize = smaller.iter().map(Vec::len).sum();
+        let step = (options * count + smaller.len()).max(1) as u64;
+        let steps = (work / step).clamp(1, MOST_GROUPED_STEPS) as u32;
+        let fitted = fit_above_plan(&together(capacities)?, &smaller, plan, steps);
+        let prices: Vec<f64> = groups.iter().map(|&group| fitted[group]).collect();
+        Self::over_prices(&prices, capacities, families).ok()
+    }
+
+    /// The bound at `prices` rounded to numerators over a power of two.
+    #[inline(always)]
+    fn over_prices(
+        prices: &[f64],
+        capacities: &[u32],
+        families: &[Vec<Vec<u32>>],
+    ) -> Result<Self, BoundError> {
+        let numerators = |shift: u32| -> Vec<i64> {
+            let denominator = (1_i64 << shift) as f64;
+            // A load is at least one unit where a price matters, so a price
+            // above one is no better than one.
+            let numerator = |price: &f64| (price.clamp(0.0, 1.0) * denominator).round() as i64;
+            prices.iter().map(numerator).collect()
+        };
+        let mut shift = MAX_FITTED_SHIFT;
+        let mut multipliers = numerators(shift);
+        while multipliers.iter().sum::<i64>() > max_multiplier_sum(1 << shift) {
+            shift -= 1;
+            multipliers = numerators(shift);
+        }
+        Self::over(&multipliers, 1 << shift, capacities, families)
     }
 
     /// The dual induced by `multipliers` over `families`, as
@@ -1187,9 +1321,9 @@ impl SuffixBound {
         Self::over(multipliers, DUAL_DENOMINATOR, capacities, families)
     }
 
-    /// [`Self::from_multipliers`] with numerators over `denominator`, for
-    /// [`Self::bound_over`] alone.
-    fn over(
+    /// [`Self::from_multipliers`] with numerators over `denominator`. Unless
+    /// that is a power of two, only [`Self::bound_over`] is meaningful.
+    pub(crate) fn over(
         multipliers: &[i64],
         denominator: i64,
         capacities: &[u32],
@@ -1207,22 +1341,45 @@ impl SuffixBound {
             .collect::<Vec<Vec<Vec<u32>>>>();
         let (assignable, suffix) = assignable_suffix(&fitting);
         let dual = LagrangianDual::over(multipliers, denominator, &assignable)?;
-        Ok(Self { dual, suffix })
+        Ok(Self {
+            dual,
+            suffix,
+            shift: denominator.ilog2(),
+        })
     }
 
-    /// The multiplier numerators, over [`DUAL_DENOMINATOR`].
+    /// The multiplier numerators, over [`Self::denominator`].
     pub fn multipliers(&self) -> &[i64] {
         self.dual.multipliers()
+    }
+
+    /// The denominator of the multipliers, a power of two.
+    pub fn denominator(&self) -> i64 {
+        1 << self.shift
     }
 
     /// The most demands from position `next_demand` of the solve order that
     /// any plan can still assign inside `residual`, one entry per resource.
     #[inline]
     pub fn bound(&self, residual: &[u32], next_demand: usize) -> u32 {
-        self.dual.bound(
-            residual,
-            self.suffix[next_demand.min(self.suffix.len() - 1)] as usize,
-        )
+        let from = self.suffix[next_demand.min(self.suffix.len() - 1)] as usize;
+        let most = self.dual.bound_numerator(residual, from) >> self.shift;
+        u32::try_from(most).unwrap_or(u32::MAX)
+    }
+
+    /// The bound of all the demands inside `residual` before rounding down,
+    /// over [`Self::denominator`].
+    pub(crate) fn numerator(&self, residual: &[u32]) -> i64 {
+        self.dual.bound_numerator(residual, 0)
+    }
+
+    /// Whether the bound of all the demands inside `capacities` is lower than
+    /// that of `other`, before rounding down.
+    pub(crate) fn is_lower_than(&self, other: &Self, capacities: &[u32]) -> bool {
+        let scaled = |bound: &Self, by: &Self| {
+            i128::from(bound.numerator(capacities)) * i128::from(by.denominator())
+        };
+        scaled(self, other) < scaled(other, self)
     }
 
     /// [`Self::bound`] for numerators over `denominator`.
@@ -1231,6 +1388,139 @@ impl SuffixBound {
         let most = self.dual.bound_numerator(residual, from) / denominator;
         u32::try_from(most).unwrap_or(u32::MAX)
     }
+}
+
+/// Per resource the index of its group, and the number of groups. Resources
+/// share a group when their capacities are equal and so is, very likely, for
+/// each family the sum of its options' loads on them and of the squares of
+/// those loads. The sums go into a hash, in one pass over the loads.
+fn resources_that_look_equal(
+    capacities: &[u32],
+    families: &[Vec<Vec<u32>>],
+) -> (Vec<usize>, usize) {
+    let mut looks: Vec<FxHasher> = vec![FxHasher::default(); capacities.len()];
+    let mut sums = vec![(0_u64, 0_u64); capacities.len()];
+    for options in families {
+        sums.fill((0, 0));
+        for loads in options {
+            for ((sum, squares), &load) in sums.iter_mut().zip(loads) {
+                *sum += u64::from(load);
+                *squares = squares.wrapping_add(u64::from(load) * u64::from(load));
+            }
+        }
+        for (look, &(sum, squares)) in looks.iter_mut().zip(&sums) {
+            look.write_u64(sum);
+            look.write_u64(squares);
+        }
+    }
+    let mut known: Vec<(u32, u64)> = Vec::with_capacity(capacities.len());
+    let groups = capacities.iter().zip(&looks).map(|(&capacity, look)| {
+        let look = (capacity, look.finish());
+        known
+            .iter()
+            .position(|&other| other == look)
+            .unwrap_or_else(|| {
+                known.push(look);
+                known.len() - 1
+            })
+    });
+    let groups = groups.collect();
+    (groups, known.len())
+}
+
+/// Prices for which the bound of the full problem is low, by subgradient steps
+/// from equal shares of the capacities. Every family has an option.
+///
+/// A step is as long as Polyak's rule makes it for the target `plan`, a value
+/// that the bound cannot pass, and goes along the subgradient with a share of
+/// the last direction, which damps zigzags. After [`FIT_PATIENCE`] steps
+/// without progress the fit returns to its best prices with half the step.
+///
+/// Inlined, because each of its callers' loops then keeps its own registers:
+/// a shared copy takes about one per cent more instructions.
+#[inline(always)]
+fn fit_above_plan(
+    capacities: &[u32],
+    families: &[Vec<Vec<u32>>],
+    plan: u32,
+    iterations: u32,
+) -> Vec<f64> {
+    let width = capacities.len();
+    let scales: Vec<f64> = (capacities.iter())
+        .map(|&capacity| f64::from(capacity.max(1)))
+        .collect();
+    let target = f64::from(plan);
+    // Prices are steered as the value of a whole capacity.
+    let mut point = vec![(target + 1.0) / width.max(1) as f64; width];
+    let mut prices: Vec<f64> = (point.iter().zip(&scales))
+        .map(|(value, scale)| value / scale)
+        .collect();
+    let mut best_point = point.clone();
+    let mut best_prices = prices.clone();
+    let mut gradient = vec![0.0_f64; width];
+    let mut direction = vec![0.0_f64; width];
+    let mut best = f64::INFINITY;
+    let mut scale = 1.0;
+    let mut idle = 0;
+    #[cfg(test)]
+    let _allocation_guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
+    for step_index in 0..iterations {
+        let mut value = objective_subgradient(capacities, families, &prices, &mut gradient);
+        idle += 1;
+        if value < best {
+            if value < best - FIT_PROGRESS {
+                idle = 0;
+            }
+            best = value;
+            best_point.copy_from_slice(&point);
+            best_prices.copy_from_slice(&prices);
+        }
+        // Below the next whole number the bound meets the plan. The margin
+        // covers rounding; the exact bound decides.
+        if best < target + 1.0 - 1e-6 {
+            break;
+        }
+        let restarted = step_index == 0 || idle >= FIT_PATIENCE;
+        if idle >= FIT_PATIENCE {
+            idle = 0;
+            scale /= 2.0;
+            if scale < FIT_LEAST_SCALE {
+                break;
+            }
+            point.copy_from_slice(&best_point);
+            prices.copy_from_slice(&best_prices);
+            direction.fill(0.0);
+            value = objective_subgradient(capacities, families, &prices, &mut gradient);
+        }
+        let mut norm = 0.0;
+        for (((slope, &unit), last), &at) in (gradient.iter().zip(&scales))
+            .zip(&mut direction)
+            .zip(&point)
+        {
+            *last = slope / unit + FIT_DEFLECTION * *last;
+            // A price held at zero does not move.
+            if at > 0.0 || *last < 0.0 {
+                norm += *last * *last;
+            }
+        }
+        if norm == 0.0 {
+            // Along the subgradient alone nothing moves, so the prices are
+            // the best; otherwise only the last directions held them.
+            if restarted {
+                break;
+            }
+            idle = FIT_PATIENCE;
+            continue;
+        }
+        let step = scale * (value - target) / norm;
+        for ((at, price), (&toward, &unit)) in
+            (point.iter_mut().zip(&mut prices)).zip(direction.iter().zip(&scales))
+        {
+            *at = (*at - step * toward).max(0.0);
+            *price = *at / unit;
+        }
+    }
+    best_prices
 }
 
 /// The families with at least one option, and for each position of the
@@ -1253,6 +1543,7 @@ fn assignable_suffix(families: &[Vec<Vec<u32>>]) -> (Vec<Vec<Vec<u32>>>, Box<[u3
 
 /// Why a bound-deletion record or its plan failed replay.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum BoundReplayError {
     #[error("the multipliers do not give a bound: {0}")]
     Dual(BoundError),
@@ -1280,6 +1571,118 @@ pub enum BoundReplayError {
         "bound witness {index} could still reach {reach} demands, more than the plan's {plan}"
     )]
     CanBeatPlan { index: usize, reach: u64, plan: u32 },
+    #[error("the plan has {plan} demands, but another plan that fits has {larger}")]
+    LargerPlan { larger: u32, plan: u32 },
+    #[error("the result's total loads are not those of its plan")]
+    TotalLoads,
+    #[error("the result's unmatched demands are not those that its plan leaves out")]
+    UnmatchedDemands,
+}
+
+/// Shows that no plan has more than `plan` demands by trying every one whose
+/// bound allows more, and returns the partial plans bounded.
+///
+/// `families` are the demands' options in the order to decide them in, and the
+/// multipliers numerators over `denominator`. Neither the prices nor the order
+/// can make a false claim pass: they change only how long the check takes,
+/// which at a solve's own prices and order is several times as long as its
+/// search. The check shares no code with the solver. It works out the bound
+/// itself, in 128 bits, from the capacity that each partial plan leaves, where
+/// the search adds up what each decision loses. It does take `capacities` and
+/// `families` as given, so it proves the claim for the problem they state.
+pub fn replay_exhaustion(
+    capacities: &[u32],
+    families: &[Vec<Vec<u32>>],
+    plan: u32,
+    multipliers: &[i64],
+    denominator: i64,
+) -> Result<u64, BoundReplayError> {
+    let width = capacities.len();
+    let demands = families.len();
+    let refuse = |error| Err(BoundReplayError::Dual(error));
+    if multipliers.len() != width {
+        return refuse(BoundError::MultiplierWidth);
+    }
+    if multipliers.iter().any(|&price| price < 0) {
+        return refuse(BoundError::NegativeMultiplier);
+    }
+    if denominator < 1 {
+        return refuse(BoundError::ArithmeticRange);
+    }
+    if families.iter().flatten().any(|loads| loads.len() != width) {
+        return refuse(BoundError::Malformed);
+    }
+    let one = i128::from(denominator);
+    let cost = |loads: &[u32]| -> i128 {
+        let products = loads.iter().zip(multipliers);
+        products.map(|(&l, &p)| i128::from(l) * i128::from(p)).sum()
+    };
+    // Per position, how far below one the cheapest options that fit cost, in
+    // sum over the demands from there on.
+    let mut below_one = vec![0_i128; demands + 1];
+    for (position, options) in families.iter().enumerate().rev() {
+        let fitting = options.iter().filter(|loads| {
+            loads
+                .iter()
+                .zip(capacities)
+                .all(|(load, most)| load <= most)
+        });
+        let least = fitting.map(|loads| cost(loads)).min();
+        below_one[position] =
+            below_one[position + 1] + least.map_or(0, |least| (one - least).max(0));
+    }
+    // Per position: the next choice, the demands assigned before it, and a row
+    // of the capacity left before it.
+    let mut next = vec![0_usize; demands + 1];
+    let mut assigned = vec![0_u32; demands + 1];
+    let mut left = vec![0_u32; (demands + 1) * width];
+    left[..width].copy_from_slice(capacities);
+    let larger = i128::from(plan) + 1;
+    let mut position = 0;
+    let mut bounded = 0;
+    #[cfg(test)]
+    let _allocation_guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
+    loop {
+        let choice = next[position];
+        let (above, below) = left.split_at_mut((position + 1) * width);
+        let here = &above[position * width..];
+        if choice == 0 {
+            bounded += 1;
+            if assigned[position] > plan {
+                return Err(BoundReplayError::LargerPlan {
+                    larger: assigned[position],
+                    plan,
+                });
+            }
+        }
+        let open = position < demands
+            && choice <= families[position].len()
+            && (choice != 0
+                || i128::from(assigned[position]) * one + cost(here) + below_one[position]
+                    >= larger * one);
+        if !open {
+            // Back to the position before, whose choice is already the next.
+            let Some(before) = position.checked_sub(1) else {
+                return Ok(bounded);
+            };
+            position = before;
+            continue;
+        }
+        next[position] += 1;
+        // The choice after the last option leaves the demand out.
+        let option = families[position].get(choice);
+        let mut fits = true;
+        for coordinate in 0..width {
+            let load = option.map_or(0, |loads| loads[coordinate]);
+            fits &= load <= here[coordinate];
+            below[coordinate] = here[coordinate].wrapping_sub(load);
+        }
+        if fits {
+            assigned[position + 1] = assigned[position] + u32::from(option.is_some());
+            next[position + 1] = 0;
+            position += 1;
+        }
+    }
 }
 
 /// Checks a solve's plan and the arithmetic of each bound-deletion record.

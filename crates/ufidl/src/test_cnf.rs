@@ -3,21 +3,7 @@
 
 use crate::cnf::{lit_neg, lit_pos, Lit};
 
-/// Deterministic xorshift generator.
-pub(crate) struct XorShift(pub(crate) u64);
-
-impl XorShift {
-    pub(crate) fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-
-    pub(crate) fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
-    }
-}
+pub(crate) use ergodis_test_alloc::XorShift;
 
 /// A CNF over 2 to 8 variables of one- to three-literal clauses, so units
 /// and binaries are common; returns the variable count and the clauses.

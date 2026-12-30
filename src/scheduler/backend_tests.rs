@@ -21,9 +21,11 @@ pub(super) fn adaptive_counts(problem: &WeightedRepairProblem) -> Vec<usize> {
     let adaptive = problem.clone().with_adaptive_count_bound();
     let mut counts = Vec::new();
     for problem in [problem, &bounded, &adaptive] {
-        let mut answers = vec![problem.solve_adaptive()];
-        #[cfg(feature = "parallel")]
-        answers.push(problem.solve_adaptive_parallel());
+        let answers = [
+            problem.solve_adaptive(),
+            #[cfg(feature = "parallel")]
+            problem.solve_adaptive_parallel(),
+        ];
         for answer in answers {
             let answer = answer.unwrap();
             for (&total, &capacity) in answer.total_loads.iter().zip(&problem.capacities) {

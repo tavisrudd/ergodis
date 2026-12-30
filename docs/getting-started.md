@@ -11,10 +11,21 @@ you want to explore what Ergodis does before installing anything, start with the
 and TypeScript functions ([examples](../wasm/npm/package/README.md)). Neither needs
 Rust. With Rust 1.95.0,
 `cargo +1.95.0 install --locked --features parallel ergodis` compiles the command
-from source. With the command installed, write `ergodis` for
-`./target/release/ergodis` in the examples below.
+from source.
 
-The two options below build Ergodis from a checkout.
+With the command installed, this finds the least cost of reaching each place from
+`home`:
+
+```sh
+echo '{"rules": "dist(y) :- dist(x), road(x, y).", "facts": {"dist": [{"tuple": ["home"], "cost": 0}], "road": [{"tuple": ["home", "mall"], "cost": 4}, {"tuple": ["home", "park"], "cost": 1}, {"tuple": ["park", "mall"], "cost": 2}]}}' | ergodis least-costs
+```
+
+`relations` in the answer gives `mall` the cost 3, by way of `park`. [Rules over
+facts](rules.md) explains the input.
+
+The two options below build Ergodis from a checkout, which also has the files that the
+examples read. With the command installed, write `ergodis` for
+`./target/release/ergodis`.
 
 ## Option 1: Build and test with Cargo (no Nix required)
 
@@ -34,7 +45,7 @@ cargo build --release --features parallel --bin ergodis
 # Assign jobs to machines with limited capacity
 ./target/release/ergodis assign --input examples/data/assign.json
 
-# Run a GF(4) transfer example showing scalar-vs-labelled separation
+# Compare two GF(4) codes with equal repair costs that behave differently when composed
 ./target/release/ergodis transfer --input examples/data/f4-scalar-separation.json
 
 # Run a bundled domain demo example
@@ -102,12 +113,54 @@ numbers, so values beyond 2^53 need a JSON reader that keeps them exact; Python'
 does, and JavaScript's `JSON.parse` rounds them. The values of declared types are
 numbered across all types, so equal numbers mean equal values.
 
-All bundled JSON inputs live under `examples/data/` in a checkout and
-[on GitHub](https://github.com/tavisrudd/ergodis/tree/main/examples/data); the
-installed packages do not contain them. Each subcommand with an `--input` option
-also accepts `--input -` to read from standard input, and writes JSON to standard
-output. `assign`, `select`, `reachable`, `least-costs` and `smt` take the file
-without the option too, as in `ergodis assign jobs.json`.
+### Solve a parity, pigeonhole or clique formula
+
+`ergodis sat` solves two kinds of formulas; for any other, use a general SAT solver such as
+Kissat or CaDiCaL. The first kind is a parity formula. It consists of constraints that an even,
+or an odd, number of up to eight variables be true. In DIMACS CNF each constraint is
+written as all of its clauses. This one says that 1 and 2 differ, and that 2 and 3 differ:
+
+```sh
+printf 'p cnf 3 4\n1 2 0\n-1 -2 0\n2 3 0\n-2 -3 0\n' | ./target/release/ergodis sat
+```
+
+It prints `s SATISFIABLE`, then a value for each variable on lines that start with `v`:
+`2` means that variable 2 is true, `-2` that it is false. The other answers are
+`s UNSATISFIABLE` and `s UNKNOWN`, with the reason on standard error as one line of text,
+also with `--error-format json`. Read the `s` line, not the exit status: the status is 0
+for all three answers, where other SAT solvers use 10 and 20.
+
+The second kind has a part in which too many clauses compete for too few choices, as when
+three pigeons need a hole each and there are two holes, or when a graph that contains four
+vertices, all joined to each other, is to be coloured with three colours. Here the
+pigeons have the holes 1 or 2, 3 or 4, and 5 or 6, and no two of them share one:
+
+```sh
+printf 'p cnf 6 9\n1 2 0\n3 4 0\n5 6 0\n-1 -3 0\n-1 -5 0\n-3 -5 0\n-2 -4 0\n-2 -6 0\n-4 -6 0\n' | ./target/release/ergodis sat
+```
+
+It prints `s UNSATISFIABLE`. The variables can have any numbers and signs, and the formula can have
+other clauses. "No two share one" must be written as one clause for each pair. The search is
+quick but can miss such a part, above all when more clauses say "not both" of its variables.
+It then prints `s UNKNOWN`, as it does for three pigeons in three holes, which is satisfiable:
+`s UNKNOWN` says nothing about the formula.
+
+With `--proof PROOF` it also writes a proof of the answer to a new file, which a verified
+checker from another project can [check](sat-proofs.md).
+
+Every answer is [checked](verification.md) against the clauses before it is printed. A
+formula has at most 64 MiB of text, and solving it may take 512 MiB of memory. A parity
+formula has at most 65534 variables and 65535 constraints. A malformed file gives the error
+[`not-dimacs`](errors.md#not-dimacs) and exit status 1.
+
+### Read from a file or standard input
+
+All bundled JSON inputs live under `examples/data/` in a checkout and [on
+GitHub](https://github.com/tavisrudd/ergodis/tree/main/examples/data); the installed
+packages do not contain them. Each subcommand with an `--input` option also accepts
+`--input -` to read from standard input, and all but `sat` and `smt` write JSON to
+standard output. `assign`, `select`, `reachable`, `least-costs`, `sat` and `smt` take
+the file without the option too, as in `ergodis assign jobs.json`.
 
 ### Run a Rust library example
 

@@ -3,7 +3,6 @@
 use super::lower::{make_le, LinearExpr};
 use super::needed::Definition;
 use super::{Atom, Formula, Refusal, SmtSession, Value};
-use crate::cdcl::WideUnits;
 use crate::contract::{MAX_BOUND_ABS, MAX_COEFF_SUM, MAX_TERMS};
 use num_bigint::{BigInt, Sign};
 use num_traits::{Signed, ToPrimitive};
@@ -64,19 +63,18 @@ impl SmtSession {
         self.wide.unit.is_some()
     }
 
-    /// The unit term and its first radix power, made if they are missing,
-    /// with which a wide search writes its splits beyond the bound.
-    pub(super) fn wide_units(&mut self) -> Result<WideUnits, Refusal> {
+    /// Make the unit term and its first radix power if they are missing. A
+    /// wide search writes its splits beyond the bound with them.
+    pub(super) fn make_wide_units(&mut self) -> Result<(), Refusal> {
         let unit = self.wide_unit()?;
-        let power = self.wide_power(unit, 1)?;
-        Ok(WideUnits { unit, power })
+        self.wide_power(unit, 1)?;
+        Ok(())
     }
 
-    /// [`SmtSession::wide_units`] when both exist.
-    pub(super) fn existing_wide_units(&self) -> Option<WideUnits> {
-        let unit = self.wide.unit?;
-        let power = *self.wide.powers.get(&unit)?.get(1)?;
-        Some(WideUnits { unit, power })
+    /// The unit term and its radix powers in order, once there are two.
+    pub(super) fn unit_powers(&self) -> Option<&[u32]> {
+        let powers = self.wide.powers.get(&self.wide.unit?)?;
+        (powers.len() > 1).then_some(powers)
     }
 
     pub(super) fn needs_wide_operands(&self) -> bool {
@@ -178,6 +176,31 @@ impl SmtSession {
         Ok(())
     }
 
+    /// Add `shift` to `diff`, exactly, and leave it a constant that atoms can
+    /// hold. Both inequalities of an equation must be made from one such
+    /// form: widened apart, they would name different terms for the constant
+    /// and its negation, and the search would not see that they are an
+    /// equation. Where [`SmtSession::wide_le`] still widens the halves apart,
+    /// for a large coefficient or the step of a disequality, the sign that
+    /// [`SmtSession::wide_linear`] gives the constant's term makes them share it.
+    #[inline(always)]
+    pub(super) fn wide_shift(&mut self, diff: &mut LinearExpr, shift: i64) -> Result<(), Refusal> {
+        match diff.constant.checked_add(shift) {
+            Some(constant) if self.bound_fits(constant) => diff.constant = constant,
+            _ => {
+                let constant = BigInt::from(diff.constant) + shift;
+                *diff = self.wide_scale(&diff.coeffs, constant, BigInt::from(1))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `bound` can be the bound of an atom as it is.
+    #[inline(always)]
+    fn bound_fits(&self, bound: i64) -> bool {
+        !self.wide.possible || bound.unsigned_abs() <= MAX_BOUND_ABS as u64
+    }
+
     #[inline(always)]
     pub(super) fn wide_le(
         &mut self,
@@ -197,8 +220,7 @@ impl SmtSession {
             }
             _ => true,
         };
-        if coefficients_fit && (!self.wide.possible || bound.unsigned_abs() <= MAX_BOUND_ABS as u64)
-        {
+        if coefficients_fit && self.bound_fits(bound) {
             return Ok(form);
         }
         let value = self.wide_scale(coeffs, -BigInt::from(bound), BigInt::from(1))?;
@@ -268,8 +290,13 @@ impl SmtSession {
         }
         // A wide constant is a new term, or one with a value, which
         // `wide_form` has folded away; it shares no term with the
-        // coefficients.
-        result.add_assign(&self.wide_constant(form.constant)?)?;
+        // coefficients. Its coefficient has the sign opposite to the first
+        // one, so that a form and its negation name the same constant.
+        if result.coeffs.values().next().is_some_and(|&c| c > 0) {
+            result.sub_assign(&self.wide_constant(-form.constant)?)?;
+        } else {
+            result.add_assign(&self.wide_constant(form.constant)?)?;
+        }
         Ok(result)
     }
 
@@ -342,3 +369,6 @@ impl SmtSession {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

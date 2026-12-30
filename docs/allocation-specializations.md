@@ -17,7 +17,9 @@ score axis over one capacity: it maximizes an additive integer score vector in
 lexicographic order, then the smaller load, and reports the smallest optimal
 choice vector. Prepared with `ScoreRetention::Certificate`, it emits a
 [suffix-bound certificate](capacity-selection-certificates.md) that
-`ergodis_verify::capacity_selection::check` verifies without the solver.
+`ergodis_verify::capacity_selection::check` verifies without the solver. For
+several budgets, `check_bounds` checks one certificate's bounds and
+`check_answer` then checks the answer at each budget against them.
 
 `ergodis select` answers the same problem from a JSON document:
 
@@ -42,44 +44,66 @@ integer or a list of up to four, most important first. The older names
 ```
 
 `choices` gives each group's chosen option, counted from 0, or null for none.
-`certificate_checked` is true when the independent verifier accepted a
-suffix-bound certificate proving that answer, and false only when the command
-ran with `--no-check`. A certificate at one budget also proves the answer at
-every smaller budget that its cost still fits, so one check can cover several
-budgets. Checking takes most of the time and memory on a large table.
+`certificate_checked` is true when the independent verifier accepted a proof of
+that answer, and false only with `--no-check` or after a stop at `--timeout`. The verifier
+checks one set of suffix bounds, at the largest budget; they hold
+at every smaller budget, so each different answer needs only a short check
+against them. No certificate is written or kept. An accepted answer is also the
+answer at every smaller requested budget that its cost still fits, and is reused there
+[without another check](capacity-selection-certificates.md#decoding-and-checking).
+Checking the bounds takes most of the time on a large table.
 When the request has no options at all, `values` is `[0]`.
 
 `transitions_examined`, beside `answers`, counts the table cells updated by the
-one build. It does not grow with the number of budgets of the same maximum, and
+first build. It does not count what is built again to read the answers or to
+check them. It does not grow with the number of budgets of the same maximum, and
 it is not comparable with the count `ergodis assign` prints.
 
 A request beyond a limit is [reported](#errors) with one of these codes:
 
 | Code                 | Limit                                                                   |
 |----------------------|-------------------------------------------------------------------------|
-| `groups`             | 4096 groups                                                             |
+| `groups`             | 65,535 groups                                                           |
 | `options-per-group`  | 255 options in one group                                                |
 | `values-per-option`  | Four values                                                             |
 | `output-size`        | 1,048,576 choices, the budgets times the groups                         |
 | `value-total`        | Totals that fit 64 bits                                                 |
-| `work`               | 2^32 table updates, divided by the number of values plus one            |
-| `memory`             | 2,000,000 table entries for each group, 32,000,000 for all groups       |
-| `certificate-memory` | 256 MiB for the certificates alone; `--no-check` answers without them   |
+| `work`               | 2^34 table updates, divided by the number of values plus one            |
+| `memory`             | 256 MiB for the table                                                   |
+| `certificate-work`   | 2^33 comparisons in the check; `--no-check` answers without it          |
+| `certificate-memory` | The memory that the system gives for the check                          |
 
 The table has one entry for each unit of budget in each group. The entries for
 one group are the largest budget plus 1, or fewer when the largest cost of each
 group adds up to less than the budget. When all costs share a factor, the costs
 and the budget are divided by it first. The table updates are at most the entries
-for one group times the number of options. A certificate takes about
-(12 + 8 × values) bytes for each entry of each group and one more group, so with
-checking, the groups plus 1, times the entries for each group, can be about 13
-million with one value and 6 million with four.
+for one group times the number of options.
 
-A budget in fine units, such as cents, meets these limits quickly: 500 groups
-with a budget of 100,000, whose costs add up to more and share no factor, need
-50,000,500 entries. A coarser unit for the costs
-and the budget, such as whole dollars, makes the table smaller. Round each cost up
-and the budget down, so that every answer stays within the real budget. The best
+A table of up to 32,000,000 entries keeps a choice for each entry. A larger one,
+unless it has few groups, keeps some of its rows, evenly spaced, and builds the
+choices between them again while it reads the answers, which takes at most as many
+updates as the first build. Its memory grows with the square root of the number of
+groups: with one value, about 470,000 entries for each group fit for 4,096 groups,
+and about 120,000 for 65,535 groups. With four values it is about 275,000 and 75,000.
+With several options in a group, the limit on updates is often reached first.
+
+The check builds the table a second time and gives each row to the verifier,
+which compares it with its own copy of the row before. The comparisons are at
+most the entries for one group plus the number of budgets, times the number of
+options and groups together. On a large table they take most of the time. The check
+also needs up to 24 + 16 × values bytes for each entry of one group, beside the table.
+
+`--timeout SECONDS` stops `select` with the [error `timeout`](errors.md#timeout). A stop
+before the answers are read from the table gives none. A stop during the check gives
+them all, with `"certificate_checked": false`. An answer whose check is complete is
+printed as checked. The time counts from the moment the input is read. It does not
+stop the reading of the document and the preparation of the table, which can take half
+a second for a million options.
+
+A budget in fine units, such as cents, meets these limits quickly: 5,000 groups of
+20 options with a budget of 100,000 can need 10,000,000,000 updates. A coarser unit
+for the costs and the budget, such as whole dollars, makes the table smaller. Round
+each cost up and the budget down, so that every answer stays within the real budget. The best
 choice for the rounded costs may then differ from the best for the exact ones.
 
 ## Assigning jobs from a JSON document
@@ -104,33 +128,35 @@ The answer names each job's option by its position, or null for none:
 ```
 
 No other assignment has more jobs, but the answer carries no certificate.
-When a plan made in one pass over the jobs assigns every job that can be assigned,
-or as many as a bound from the capacities allows, it is the answer, whatever the limits, and nothing is searched.
+Before the search, `assign` makes a plan by adding jobs while they fit, and then
+improves it for a short time by taking a few jobs out and adding others. When the
+plan assigns every job that can be assigned, or as many as a bound from the
+capacities allows, it is the answer, whatever the limits, and nothing is searched.
 `work` counts the search steps and comparisons the answer took. The count repeats
-exactly for the same input and options and grows with time, but the time for one
-unit differs between problems. `--max-work` and `--timeout` stop a long search,
-with the best plan found so far; a stop can pass the limit by one block of work.
-That plan has at least as many jobs as the plans made in one pass over the jobs
-before the search, and a larger `--max-work` never gives a smaller one.
+exactly for the same input and options, with any number of threads. It grows with
+time, but the time for one unit differs between problems. `--max-work` and
+`--timeout` stop a long search, with the best plan found so far; a stop can pass the
+limit by one block of work. The search also stops when it needs more memory than there
+is ([error `memory`](errors.md#memory)).
+That plan has at least as many jobs as the plan made before the search, and a
+larger `--max-work` never gives a smaller one. It comes with the number
+`at_most`, which no plan can pass ([how it is proved](errors.md#max-work)).
 `--threads` adds workers for the pruning of partial plans. They help only where the
 search keeps a table of all loads, which takes few and small capacities; any other
-search runs on one processor. `ergodis schedule` solves the same problem from the
+search runs on one processor. The answer, `work` and the place where `--max-work`
+stops the search are the same with any number of threads; only a stop at `--timeout`
+or for want of memory can differ. `ergodis schedule` solves the same problem from the
 same document with `families` for `jobs`; its output lists loads instead of
 positions.
 
-Packing jobs onto a few equal machines is the case to avoid. When each job may go
-to any of several equal machines and needs more than one resource, such as
-processors and memory, the search can run without finishing from about 15 jobs.
-Fourteen such jobs on 3 machines take several seconds. With 20 jobs on 3 machines it had
-placed 17 jobs after 100 seconds, with one thread or four, while CP-SAT proves in
-0.07 seconds that 18 is the most. CP-SAT solves such problems quickly. To use `assign` for them, set
-`--timeout` and take the best plan found: it fits the capacities, but another plan
-may assign more jobs.
-
-Other problems with several capacities can take as long when only some of the jobs
-fit. Of 48 random problems with 20 jobs, 3 options and 8 capacities, 9 took more than
-10 seconds. Of 8 with 40 or 60 jobs and 5 capacities, 3 took more than 8 seconds,
-while CP-SAT proved each within 0.1 seconds.
+When only some of the jobs fit several capacities, the time depends on the bound.
+If a plan has as many jobs as the bound allows, `assign` usually finds one at
+once. That is so for most problems that pack jobs with several needs, such as
+processors and memory, onto equal machines. If the best plan has fewer jobs than
+the bound allows, the search must rule out every larger plan, and it may not
+finish. With thousands of jobs it may also miss a plan that meets the bound. For
+such problems, set `--timeout` and take the best plan found with its `at_most`, or
+use CP-SAT, which can also take long.
 
 ## Errors
 
@@ -174,7 +200,10 @@ offsets, loads and k scores per option, then call
 `ScoreSurface::new(&instance, maximum, ScoreRetention::Witness)` and `build`.
 Each `query(budget, &mut score, &mut choices)` with a budget up to `maximum`
 writes that budget's optimal scores and witness and returns its load, so one
-build serves every budget. `score_shape` reports the table size, or the
+build serves every budget. Past the entry limits of that retention, use
+`ScoreRetention::Checkpoints`, and `answers` for one budget or several at once.
+`prove(&instance, &claims)` has the verifier check the answers of either; it
+builds the table a second time. `score_shape` reports the table size, or the
 refusal, before anything is allocated. `examples/allocation_surface_bench.rs`
 reads an instance from a file (its `file` mode) and times each stage;
 [BENCHMARKS.md](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)
@@ -210,7 +239,7 @@ count as the surface, otherwise advancement panics. Neither method selects a poo
 size or enables parallelism automatically. Layer copies and scheduling can outweigh
 parallel work on small or count/resource tables; measure the intended shape.
 
-Limits: 1–16 resources, at most 4096 families and 255 alternatives per family,
+Limits: 1–16 resources, at most 65,535 families and 255 alternatives per family,
 2 million table cells and 32 million retained choice cells. Large rectangles or
 sparse query sets may favor ordinary search. Work counts are table transitions;
 they are not comparable to branch-and-bound decision counts.

@@ -135,14 +135,14 @@ test("errors have the command's words", () => {
   const one = [{ cost: 1, value: 1 }];
   const spread = (from) => times(40, (_, i) => [{ cost: from + i, value: 1 }]);
   const selections = {
-    "groups": [1, times(4097, () => one)],
+    "groups": [1, times(65_536, () => one)],
     "options-per-group": [1, [times(256, () => one[0])]],
     "values-per-option": [1, [[{ cost: 1, value: [1, 1, 1, 1, 1] }]]],
     "output-size": [times(1025, () => 1), times(1024, () => one)],
     "value-total": [4, times(4, () => [{ cost: 1, value: 2 ** 52 }, { cost: 1, value: 4611686018427387904n }])],
     "work": [4_294_967_295, spread(2 ** 31)],
     "memory": [8_000_000, spread(4_000_000)],
-    "certificate-memory": [500_000, spread(250_000)],
+    "certificate-work": [2_097_151, [...times(16, () => times(255, () => ({ cost: 500_000, value: 1 }))), one]],
     "no-values": [1, [[{ cost: 1, value: [] }]]],
     "value-count": [1, [[{ cost: 1, value: 1 }, { cost: 1, value: [1, 2] }]]],
   };
@@ -170,5 +170,5 @@ test("errors have the command's words", () => {
       return true;
     });
   }
-  sameSelection(...selections["certificate-memory"], { check: false });
+  sameSelection(...selections["certificate-work"], { check: false });
 });

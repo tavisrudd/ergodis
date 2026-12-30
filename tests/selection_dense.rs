@@ -129,7 +129,7 @@ fn decoding_refuses_malformed_payloads() {
     assert!(matches!(changed(0, 2), Err(Error::Version(2))));
     assert!(matches!(changed(4, 0), Err(Error::NonCanonical(_))));
     assert!(matches!(changed(4, 5), Err(Error::NonCanonical(_))));
-    assert!(matches!(changed(8, 4097), Err(Error::Limit(_))));
+    assert!(matches!(changed(8, 65_536), Err(Error::Limit(_))));
     assert!(matches!(changed(36, 1), Err(Error::NonCanonical(_))));
     // Layer 0's count, so the counts no longer sum to P.
     assert!(matches!(

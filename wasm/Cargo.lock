@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-certificate-codec"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "thiserror",
@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-contract"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-modular"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -180,21 +180,21 @@ dependencies = [
 
 [[package]]
 name = "ergodis-report"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "ergodis-residual-hitting"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "ergodis-rules"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "ergodis-contract",
  "ergodis-verify",
@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-sat"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "multiversion",
  "sha2",
@@ -242,7 +242,7 @@ version = "0.1.0"
 
 [[package]]
 name = "ergodis-ufidl"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "ergodis-report",
  "num-bigint",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "ergodis-verify"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "ergodis-contract",
  "serde",

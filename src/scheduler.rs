@@ -1,25 +1,22 @@
-use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
 
 use ergodis_sat::outcome::{Refusal, Resource};
 
-use rustc_hash::{FxHashMap, FxHasher};
+use rustc_hash::FxHashMap;
 use thiserror::Error;
 
-// Dominance hook: certified dominance pruning lives in its own module.
 use crate::scheduler_dominance::{
-    certified_pareto_keep_charged, dominance_witness_bytes, replay_dominance_witnesses,
-    DominanceCounters, DominanceLayout, DominanceMode, DominanceReplayError, DominanceStorage,
-    DominanceWitness, FrontierState, DOMINANCE_WITNESS_CAPACITY,
+    dominance_witness_bytes, replay_dominance_witnesses, DominanceCounters, DominanceLayout,
+    DominanceMode, DominanceReplayError, DominanceWitness,
 };
 
 use crate::scheduler_bound::{
-    replay_bound_witnesses, BoundChoice, BoundError, BoundReplayError, BoundWitness, SuffixBound,
-    BOUND_WITNESS_LOAD_CAPACITY, DUAL_DENOMINATOR, MAX_BOUND_DEMANDS, MAX_BOUND_RESOURCES,
+    replay_bound_witnesses, replay_exhaustion, BoundChoice, BoundError, BoundReplayError,
+    BoundWitness, SuffixBound, MAX_BOUND_DEMANDS, MAX_BOUND_RESOURCES,
 };
 
-#[cfg(feature = "parallel")]
-use rayon::prelude::*;
+use plan_tree::{chain, FinishedPlans, LayerPlan, LayerPlans, PlanNode};
+use room::Held;
 
 const NONE: u32 = u32::MAX;
 const MAX_DENSE_LATTICE_STATES: usize = 1 << 24;
@@ -31,11 +28,42 @@ const COUNTED_TYPE_MAX_KINDS: usize = 64;
 const COUNTED_TYPE_MIN_REPETITION: usize = 4;
 /// States of the counted-type scan between work charges.
 const COUNTED_SCAN_BLOCK: usize = 1 << 12;
-/// Count-bound deletion records presized per job of a problem.
-const COUNT_BOUND_RECORDS_PER_JOB: usize = 1 << 10;
 /// Most option-coordinate products, times iterations, that fitting a count
 /// bound may spend.
 pub const COUNT_BOUND_FIT_WORK: u64 = 1 << 24;
+/// Most option-coordinate products and demand visits that improving a plan may
+/// spend.
+const PLAN_IMPROVE_WORK: u64 = 1 << 24;
+/// Most passes over all options that improving a plan before a search may take,
+/// so that its cost stays in proportion to the problem.
+const PLAN_IMPROVE_PASSES: u64 = 1 << 9;
+/// How far each stage of a sparse solve with a count bound goes.
+#[derive(Clone, Copy, Debug)]
+struct Stages {
+    /// Decisions of the depth-first search before the frontier search.
+    first: u64,
+    /// Work of the search for a larger plan, in all.
+    target: u64,
+    /// Work of the frontier search before the depth-first search goes on.
+    share: u64,
+    /// Decisions of the depth-first search after that.
+    rest: u64,
+}
+
+const STAGES: Stages = Stages {
+    first: 1 << 20,
+    target: 1 << 22,
+    share: 1 << 28,
+    rest: 1 << 28,
+};
+/// Most options times resources of a problem for which a solve looks for a
+/// better bound and a larger plan between its searches, so that making the
+/// lists for them takes a few milliseconds at most. The plan of a larger
+/// problem is improved instead.
+const BETWEEN_SEARCHES_PASS: u64 = 1 << 18;
+/// Work that fitting one price for equal resources may take, in loads read and
+/// demands visited.
+const GROUPED_FIT_WORK: u64 = 1 << 20;
 const COUNT_BOUND_MIN_ITERATIONS: u64 = 16;
 const COUNT_BOUND_MAX_ITERATIONS: u64 = 1024;
 /// States the dense backend may visit for each unit of fitting work spent on
@@ -48,15 +76,9 @@ const STOP_FILL_WORK: usize = 1 << 22;
 /// the work.
 const STOP_FILL_LEAST: usize = 8;
 const MAX_GRADED_SHELL_TABLE_CELLS: usize = 1 << 22;
-const DENSE_DOMINANCE_WORK_MARGIN: usize = 4;
 const DENSE_REACHABLE_BOUND_MARGIN: usize = 4;
 const DENSE_ANTICHAIN_OCCUPANCY_DENOMINATOR: usize = 128;
 const DENSE_GRADED_NARROW_OCCUPANCY_DENOMINATOR: usize = 4096;
-#[cfg(feature = "parallel")]
-const PARALLEL_PARETO_WORK: usize = 1 << 16;
-/// Comparisons of a parallel all-pairs pruning block between work charges.
-#[cfg(feature = "parallel")]
-const PARALLEL_PARETO_CHARGE_BLOCK: usize = 1 << 22;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SchedulerError {
@@ -68,9 +90,19 @@ pub enum SchedulerError {
     TooLarge,
     #[error("positive grading weights do not certify a common positive option mass")]
     InvalidGrading,
-    /// The search stopped at a [`ScheduleLimits`] bound before it finished.
+    /// The search stopped before it finished: at a [`ScheduleLimits`] bound, or with
+    /// [`Resource::WorkspaceBytes`] because it could not have more memory. The limit
+    /// is then the most bytes that its buffers may use, or zero when the system
+    /// refused them.
     #[error("scheduler search stopped: {0}")]
     Refused(Refusal),
+}
+
+impl SchedulerError {
+    /// Whether a search stopped for want of `wanted`.
+    fn is_for(&self, wanted: Resource) -> bool {
+        matches!(self, Self::Refused(Refusal::Capacity { resource, .. }) if *resource == wanted)
+    }
 }
 
 /// Work and wall-time limits for one scheduler solve.
@@ -79,26 +111,36 @@ pub enum SchedulerError {
 /// [`WeightedParallelRepairResult::work`] counts the same work: every
 /// transition the solve examines, including a counted-type scan that does not
 /// certify before a general backend runs, and every comparison or lattice cell
-/// the frontier's dominance pruning examines.
+/// the frontier's dominance pruning examines. With a count bound the sparse
+/// search also counts the decisions of its depth-first stages and what it reads
+/// to find a larger plan between them: options, demands and loads.
 ///
 /// Both limits are checked after each block of work:
 ///
 /// - a layer's transitions, charged before the layer runs;
 /// - in the certified pruning scan, at least 2^14 comparisons, ending after
 ///   the state that reaches them, which can add up to 2^22 more;
-/// - in the all-pairs scan, one state's comparisons, or in its parallel form
-///   up to 2^22, which one block passes only when the frontier holds more
-///   than 2^22 states;
+/// - in the pruning scan that records nothing, one state's comparisons with the
+///   states kept so far;
 /// - in the dense lattice pruning, one coordinate's pass of up to 2^24 cells;
-/// - in the counted-type scan, 2^12 states.
+/// - in the counted-type scan, 2^12 states;
+/// - in the depth-first search, 2^12 decisions, or fewer to end one past the
+///   work limit;
+/// - in the search for a larger plan, 2^12 loads and demands and at most two
+///   options more, or up to 2^20 before it starts, for its lists;
+/// - in the improvement of the plan of a larger problem, up to 2^24 options.
 ///
 /// A first-fit plan that [`WeightedRepairProblem::with_count_bound`] showed
 /// optimal needs no search, so the adaptive solves return it under any limit.
 ///
 /// The clock is read at the end of a block, at most once per 4096 units of
 /// work. A stop can therefore pass the work limit by up to one block, and the
-/// timeout by the time one block takes. A limit hit returns [`SchedulerError::Refused`] with
-/// [`Resource::Work`] or [`Resource::WallTime`], never a partial answer; the
+/// timeout by the time one block takes, and by that of dropping the plan nodes
+/// that no state needs any more, which a search with many states does between
+/// some of its layers. A limit hit returns [`SchedulerError::Refused`] with
+/// [`Resource::Work`] or [`Resource::WallTime`], never a partial answer, and so does,
+/// with [`Resource::WorkspaceBytes`] and under any limits, memory that the system
+/// refuses. Where that happens depends on the machine and the moment. The
 /// limited solves leave the best plan they found in the workspace, which
 /// [`WeightedRepairWorkspace::plan_before_stop`] reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +150,8 @@ pub struct ScheduleLimits {
     pub max_work: u64,
     /// Wall time the search may run, measured from the start of the solve.
     /// The clock is read after each block of work, as described above, so a
-    /// stop can run past the limit by the time one block takes. A timeout
+    /// stop can run past the limit by the time one block takes, or longer while a
+    /// large search drops plan nodes. A timeout
     /// too large to add to the current time sets no deadline. Leave it unset
     /// on `wasm32-unknown-unknown`, which has no clock: reading one panics.
     pub timeout: Option<Duration>,
@@ -144,11 +187,31 @@ struct Governor {
     limit: u64,
     deadline: Option<Instant>,
     timeout_ms: u64,
+    /// The largest plan that an earlier stage of the solve found, empty when
+    /// it is no larger than the one the solve started from.
+    plan: Plan,
+    /// A bound of the whole problem found since the solve started, with its
+    /// prices.
+    most: Option<(usize, Prices)>,
+    /// How many demands the search that gave the answer counted in it, apart
+    /// from the plan itself; for a stopped search, in one of its partial plans.
+    /// None before that, and for a first-fit answer, which nothing counts
+    /// apart.
+    counted: Option<u32>,
+    /// Most bytes that the buffers of a layered search may hold, `u64::MAX` for no
+    /// limit.
+    memory: u64,
+    /// Whether the solve has a limit on its work, and so has to end the same wherever
+    /// it does not say that it was short of memory.
+    repeats: bool,
     /// The best plan of a search stopped by a limit, set on the way out.
     best: Option<StoppedPlan>,
     /// The pass charging work now, so that tests see where a stop fell.
     #[cfg(test)]
     pass: WorkPass,
+    /// Demands visited by the searches for a larger plan.
+    #[cfg(test)]
+    visits: u64,
 }
 
 /// The passes that charge work to a [`Governor`].
@@ -157,11 +220,12 @@ pub(crate) enum WorkPass {
     Layer,
     CountedTypes,
     Certified,
-    AllPairs,
-    #[cfg_attr(not(feature = "parallel"), allow(dead_code))]
-    ParallelAllPairs,
+    KeptOnly,
     DenseLattice,
     CountBound,
+    Descent,
+    Target,
+    Improve,
 }
 
 impl Governor {
@@ -177,12 +241,29 @@ impl Governor {
             timeout_ms: limits.timeout.map_or(0, |timeout| {
                 u64::try_from(timeout.as_nanos().div_ceil(1_000_000)).unwrap_or(u64::MAX)
             }),
+            plan: Plan::new(),
+            most: None,
+            counted: None,
+            memory: u64::MAX,
+            repeats: limits.max_work < u64::MAX,
             best: None,
             #[cfg(test)]
             pass: WorkPass::Layer,
+            #[cfg(test)]
+            visits: 0,
         };
         governor.advance_checkpoint();
         governor
+    }
+
+    /// Whether there is room that the search can do without, from what came of making it.
+    /// Without the room the search takes another way, which counts other work, so a solve
+    /// that has to repeat stops.
+    fn has_room(&self, room: Result<(), SchedulerError>) -> Result<bool, SchedulerError> {
+        match room {
+            Err(error) if self.repeats => Err(error),
+            room => Ok(room.is_ok()),
+        }
     }
 
     fn advance_checkpoint(&mut self) {
@@ -240,6 +321,21 @@ impl Governor {
         }
         self.advance_checkpoint();
         Ok(())
+    }
+
+    /// The largest plan so far of a solve that started from the plan of
+    /// `bound`.
+    fn largest_plan<'a>(&'a self, bound: &'a CountBound) -> &'a [(u32, u32)] {
+        match self.plan.is_empty() {
+            true => &bound.plan,
+            false => &self.plan,
+        }
+    }
+
+    /// Go on under the work limit `limit` instead.
+    fn set_limit(&mut self, limit: u64) {
+        self.limit = limit;
+        self.advance_checkpoint();
     }
 
     /// Note that `pass` charges the work that follows. Only tests record it.
@@ -401,16 +497,6 @@ const _: () = assert!(std::mem::align_of::<GradedDenseState>() == 8);
 const GRADED_KEY_MASK: u32 = (1 << 24) - 1;
 const GRADED_PARENT_NONE: u32 = GRADED_KEY_MASK;
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-struct GradedWitnessNode {
-    parent: u32,
-    option: u32,
-}
-
-const _: () = assert!(std::mem::size_of::<GradedWitnessNode>() == 8);
-const _: () = assert!(std::mem::align_of::<GradedWitnessNode>() == 4);
-
 #[derive(Clone, Debug)]
 struct GradedShellLayout {
     mass_stride: u32,
@@ -472,45 +558,6 @@ impl GradedShellLayout {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-struct ScheduleWitnessNode {
-    parent: u32,
-    demand: u32,
-    option: u32,
-    repairs: u32,
-}
-
-const _: () = assert!(std::mem::size_of::<ScheduleWitnessNode>() == 16);
-const _: () = assert!(std::mem::align_of::<ScheduleWitnessNode>() == 4);
-
-/// A node of the tree of partial plans that a search keeps: one choice, and
-/// the node it was added to.
-trait PlanNode {
-    fn parent(&self) -> u32;
-    fn option(&self) -> u32;
-}
-
-impl PlanNode for ScheduleWitnessNode {
-    fn parent(&self) -> u32 {
-        self.parent
-    }
-
-    fn option(&self) -> u32 {
-        self.option
-    }
-}
-
-impl PlanNode for GradedWitnessNode {
-    fn parent(&self) -> u32 {
-        self.parent
-    }
-
-    fn option(&self) -> u32 {
-        self.option
-    }
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
 struct MixedRadixState {
     key: u64,
     witness: u32,
@@ -554,16 +601,17 @@ pub struct WeightedParallelRepairResult {
     pub count_bound: CountBoundCertificate,
 }
 
-/// The record of a sparse solve's count-bound pruning, which
+/// The record of what a count bound ruled out, which
 /// [`WeightedRepairProblem::replay_count_bounds`] checks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CountBoundCertificate {
     /// The bound's multiplier numerators, one per resource, over
     /// `denominator`.
     pub multipliers: Box<[i64]>,
-    /// [`DUAL_DENOMINATOR`] for a search. A first-fit plan shown optimal by
-    /// counting loads has the least load of an option here, so that the
-    /// prices are exact. Zero without a bound.
+    /// A power of two for fitted prices. A plan shown optimal by counting
+    /// loads has the least load of an option here, so that the prices are
+    /// exact. Zero without a bound.
     pub denominator: i64,
     /// The order the search decided the demands in; a witness's
     /// `next_demand` is a position in it. Empty for demand order.
@@ -577,6 +625,32 @@ pub struct CountBoundCertificate {
     pub checks: u64,
     /// States kept because the record pool was full.
     pub capacity_exhausted: u64,
+    /// The decisions a depth-first search tried to rule out every larger
+    /// plan, which it does without a record for each; zero for any other
+    /// answer. A replay shows the same with code of its own.
+    pub exhausted: u64,
+}
+
+/// What [`WeightedRepairProblem::replay_count_bounds`] showed of a result whose
+/// plan fits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CountBoundReplay {
+    /// Each deletion record holds on its own terms. This does not show that the
+    /// plan is optimal: another may have more demands.
+    RecordsChecked {
+        /// The number of deletion records in the certificate, each of which was
+        /// checked. Zero when it has none, and then only the plan was checked.
+        records: u64,
+    },
+    /// No plan of the compiled problem has more demands.
+    ProvedOptimal {
+        /// What was checked to show it. For an answer of the depth-first search,
+        /// the partial plans that the replay bounded, which is not the number
+        /// of decisions in [`CountBoundCertificate::exhausted`]. Otherwise the
+        /// number of deletion records, one of which is of the empty plan and
+        /// proves it alone.
+        checks: u64,
+    },
 }
 
 /// Equality is equality of the *answer*: assignment, unmatched demands, loads,
@@ -650,7 +724,7 @@ pub struct WeightedRepairWorkspace {
     states: Vec<GradedDenseState>,
     updated: Vec<GradedDenseState>,
     seen: Vec<u64>,
-    witnesses: Vec<GradedWitnessNode>,
+    witnesses: Vec<PlanNode>,
     lex_codes: Vec<u64>,
     best_options: Vec<(u32, u32)>,
     repaired: Vec<bool>,
@@ -658,6 +732,11 @@ pub struct WeightedRepairWorkspace {
     sparse: SparseRepairStorage,
     counted: CountedTypeStorage,
     stopped: Option<StoppedPlan>,
+    /// [`Governor::counted`] of the latest limited solve.
+    counted_demands: Option<u32>,
+    /// Most bytes that the buffers of the layered searches may use, `None` for no
+    /// limit.
+    memory_limit: Option<u64>,
     /// The pass the latest limited solve stopped in.
     #[cfg(test)]
     stop_pass: Option<WorkPass>,
@@ -665,6 +744,7 @@ pub struct WeightedRepairWorkspace {
 
 /// The best plan a limited solve had found when a limit stopped it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StoppedPlan {
     /// The chosen options, in demand order. No demand repeats, and the loads
     /// fit the capacities, but a finished solve may assign more demands.
@@ -672,6 +752,16 @@ pub struct StoppedPlan {
     /// The work charged up to the stop, including the block that crossed the
     /// limit, in the unit of [`ScheduleLimits::max_work`].
     pub work: u64,
+    /// A number of demands that no plan passes, proved by `multipliers`:
+    /// numerators over `denominator` of a price for each resource. It is the
+    /// price of all the capacity, plus for each demand the amount by which its
+    /// cheapest option that fits the capacities costs less than one, if any,
+    /// rounded down to a whole number.
+    pub at_most: usize,
+    /// None is negative.
+    pub multipliers: Box<[i64]>,
+    /// Positive.
+    pub denominator: i64,
 }
 
 /// Reusable storage for the counted-type reduction.
@@ -702,107 +792,6 @@ struct CountedTypeStorage {
     total_loads: Vec<u64>,
 }
 
-#[derive(Debug, Default)]
-struct SparseRepairStorage {
-    loads: Vec<u32>,
-    compact_loads: Vec<u32>,
-    witnesses: Vec<ScheduleWitnessNode>,
-    states: Vec<ScheduleState>,
-    updated: Vec<ScheduleState>,
-    scratch: Vec<u32>,
-    hash_weights: Vec<u64>,
-    option_hashes: Vec<u64>,
-    heads: EpochHeads,
-    keep: Vec<u8>,
-    // Dominance hook: certified dominance pruning storage.
-    dominance: DominanceStorage,
-    frontier: Vec<FrontierState>,
-    // Count-bound pruning storage: the plan to beat, a scratch row, and the
-    // deletion records.
-    incumbent: Vec<(u32, u32)>,
-    residual: Vec<u32>,
-    bound_witnesses: Vec<BoundWitness>,
-    bound_loads: Vec<u32>,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-struct EpochHead {
-    head: u32,
-    epoch: u32,
-}
-
-const _: () = assert!(std::mem::size_of::<EpochHead>() == 8);
-const _: () = assert!(std::mem::align_of::<EpochHead>() == 4);
-
-#[derive(Debug, Default)]
-struct EpochHeads {
-    buckets: Vec<EpochHead>,
-    mask: usize,
-    len: usize,
-    epoch: u32,
-}
-
-impl EpochHeads {
-    fn begin_epoch(&mut self) {
-        self.len = 0;
-        self.epoch = self.epoch.wrapping_add(1);
-        if self.epoch == 0 {
-            self.buckets.fill(EpochHead::default());
-            self.epoch = 1;
-        }
-    }
-
-    #[inline]
-    fn slot(&self, hash: u64) -> usize {
-        hash as usize & self.mask
-    }
-
-    #[inline]
-    fn get(&self, hash: u64) -> Option<u32> {
-        if self.buckets.is_empty() {
-            return None;
-        }
-        let bucket = self.buckets[self.slot(hash)];
-        (bucket.epoch == self.epoch).then_some(bucket.head)
-    }
-
-    #[inline]
-    fn insert(&mut self, hash: u64, head: u32) {
-        let epoch = self.epoch;
-        let slot = self.slot(hash);
-        self.buckets[slot] = EpochHead { head, epoch };
-        self.len += 1;
-    }
-
-    #[inline]
-    fn prepare_insert(
-        &mut self,
-        states: &mut [ScheduleState],
-        loads: &[u32],
-        hash_weights: &[u64],
-    ) {
-        if self.buckets.is_empty() || self.len == self.buckets.len() / 2 {
-            self.grow(states, loads, hash_weights);
-        }
-    }
-
-    #[cold]
-    fn grow(&mut self, states: &mut [ScheduleState], loads: &[u32], hash_weights: &[u64]) {
-        self.buckets = vec![EpochHead::default(); (self.mask + 1).saturating_mul(2).max(16)];
-        self.mask = self.buckets.len() - 1;
-        self.len = 0;
-        for (id, state) in states.iter_mut().enumerate() {
-            let hash = fingerprint_load(loads, state.load_start as usize, hash_weights);
-            state.aux = self.get(hash).unwrap_or(NONE);
-            self.insert(
-                hash,
-                u32::try_from(id).expect("directory state IDs were checked on insertion"),
-            );
-        }
-    }
-}
-
 impl WeightedRepairWorkspace {
     pub fn new() -> Self {
         Self::default()
@@ -815,6 +804,29 @@ impl WeightedRepairWorkspace {
     /// plan. `None` after a finished solve.
     pub fn plan_before_stop(&self) -> Option<&StoppedPlan> {
         self.stopped.as_ref()
+    }
+
+    /// How many demands the latest limited solve counted in its answer, apart
+    /// from the plan that it returned, when it searched for one. A plan of
+    /// another size shows a fault in the solver. After a stop, the best plan
+    /// has at least as many.
+    pub(crate) fn counted_demands(&self) -> Option<u32> {
+        self.counted_demands
+    }
+
+    /// Limits the buffers of the layered searches of the next limited solve to `bytes`
+    /// bytes together. A search that needs more stops with its best plan, as at a limit
+    /// on the work.
+    pub(crate) fn limit_memory(&mut self, bytes: Option<u64>) {
+        self.memory_limit = bytes;
+    }
+
+    /// Forgets the solve before, and takes the limits of the next.
+    fn begin_solve(&mut self, limits: ScheduleLimits) -> Governor {
+        self.stopped = None;
+        let mut governor = Governor::new(limits);
+        governor.memory = self.memory_limit.take().unwrap_or(u64::MAX);
+        governor
     }
 
     /// Releases excess retained capacity after a workload-size change.
@@ -848,22 +860,7 @@ impl WeightedRepairWorkspace {
         self.counted.total_loads.shrink_to_fit();
         self.repaired.shrink_to_fit();
         self.total_loads.shrink_to_fit();
-        self.sparse.loads.shrink_to_fit();
-        self.sparse.compact_loads.shrink_to_fit();
-        self.sparse.witnesses.shrink_to_fit();
-        self.sparse.states.shrink_to_fit();
-        self.sparse.updated.shrink_to_fit();
-        self.sparse.scratch.shrink_to_fit();
-        self.sparse.hash_weights.shrink_to_fit();
-        self.sparse.option_hashes.shrink_to_fit();
-        self.sparse.heads.buckets.shrink_to_fit();
-        self.sparse.keep.shrink_to_fit();
-        self.sparse.dominance.shrink_to_fit();
-        self.sparse.frontier.shrink_to_fit();
-        self.sparse.incumbent.shrink_to_fit();
-        self.sparse.residual.shrink_to_fit();
-        self.sparse.bound_witnesses.shrink_to_fit();
-        self.sparse.bound_loads.shrink_to_fit();
+        self.sparse.shrink_to_fit();
     }
 }
 
@@ -895,11 +892,12 @@ struct CountBound {
     /// The demands, by ascending cheapest option in the bound's prices.
     order: Box<[u32]>,
     /// The plan the search starts from, as (demand, option) pairs: the largest
-    /// of the first-fit plans made, whatever order it was made in.
+    /// of the first-fit plans made, whatever order it was made in, or an
+    /// improvement of it.
     plan: Box<[(u32, u32)]>,
 }
 
-/// A first-fit plan that no other plan passes.
+/// A plan made by first fit, and perhaps improved, that no other plan passes.
 #[derive(Clone, Debug)]
 struct FirstFit {
     /// The (demand, option) pairs, in demand order.
@@ -1024,6 +1022,16 @@ impl CountBound {
             multipliers: self.bound.multipliers(),
             order: &self.order,
         }
+    }
+
+    /// The bound of the whole problem, whose capacities are `capacities`, and
+    /// the prices that prove it.
+    fn whole(&self, capacities: &[u32]) -> (usize, Prices) {
+        let prices = Prices {
+            multipliers: self.bound.multipliers().into(),
+            denominator: self.bound.denominator(),
+        };
+        (self.bound.bound(capacities, 0) as usize, prices)
     }
 }
 
@@ -1245,6 +1253,10 @@ impl WeightedRepairProblem {
         Ok(problem)
     }
 
+    pub(crate) fn capacities(&self) -> &[u32] {
+        &self.capacities
+    }
+
     /// Materialize the admitted option families for a cold adapter or readout.
     /// These are the nondominated options surviving this problem's capacities,
     /// not a reconstruction of the original source. Allocates outside solving.
@@ -1271,385 +1283,10 @@ impl WeightedRepairProblem {
             .collect()
     }
 
-    fn solve_impl<const DENSE: bool, const PACKED: bool, const WIDE: bool>(
-        &self,
-        _parallel: bool,
-        governor: &mut Governor,
-    ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        let width = self.capacities.len();
-        let (dense_strides, dense_state_space) = if DENSE {
-            let mut strides = Vec::with_capacity(width);
-            let mut product = 1usize;
-            for &capacity in &self.capacities {
-                strides.push(product);
-                let extent = (capacity as usize)
-                    .checked_add(1)
-                    .ok_or(SchedulerError::TooLarge)?;
-                product = product
-                    .checked_mul(extent)
-                    .ok_or(SchedulerError::TooLarge)?;
-                if product > MAX_DENSE_LATTICE_STATES {
-                    return Err(SchedulerError::TooLarge);
-                }
-            }
-            (strides, product)
-        } else {
-            (Vec::new(), 0)
-        };
-        let dense_option_deltas = if DENSE {
-            (0..self.option_count as usize)
-                .map(|option| {
-                    dense_strides
-                        .iter()
-                        .enumerate()
-                        .map(|(coordinate, &stride)| {
-                            self.option_load_coordinate(option as u32, coordinate) as usize * stride
-                        })
-                        .sum()
-                })
-                .collect::<Vec<usize>>()
-        } else {
-            Vec::new()
-        };
-        let dense_packed = (DENSE && PACKED)
-            .then(|| dense_packed_feasibility(self))
-            .flatten();
-        let graded_antichain = self.positive_grading.is_some();
-        let store_loads = !(DENSE && dense_packed.is_some() && graded_antichain);
-        let mut loads = if store_loads {
-            vec![0u32; width]
-        } else {
-            Vec::new()
-        };
-        let mut witnesses = Vec::<ScheduleWitnessNode>::new();
-        let mut states = vec![ScheduleState {
-            load_start: 0,
-            witness: NONE,
-            repairs: 0,
-            aux: 0,
-        }];
-        let mut packed_states = vec![0u128];
-        let mut transitions_examined = 0u64;
-        let mut peak_pareto_states = 1u32;
-        let mut scratch = vec![0u32; width];
-        let mut dense_index = if DENSE {
-            vec![NONE; dense_state_space]
-        } else {
-            Vec::new()
-        };
-        let mut dense_touched = Vec::new();
-        if DENSE && graded_antichain {
-            dense_index[0] = 0;
-        }
-
-        let mut pruning_work = 0_u64;
-        for (demand, family) in self.families.iter().copied().enumerate() {
-            governor.enter(WorkPass::Layer);
-            if let Err(error) = governor.charge_layer::<false>(states.len(), family.option_len) {
-                return Err(self.record_stop(governor, error, &[], &witnesses));
-            }
-            let demand = u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?;
-            let layer_witness_start = witnesses.len();
-            let mut updated = Vec::with_capacity(states.len());
-            let mut updated_packed = dense_packed
-                .as_ref()
-                .map(|_| packed_states.clone())
-                .unwrap_or_default();
-            let mut heads = FxHashMap::<u64, u32>::default();
-            if !graded_antichain {
-                for key in dense_touched.drain(..) {
-                    dense_index[key] = NONE;
-                }
-            }
-            for state in states.iter() {
-                let mut copied = *state;
-                let id = u32::try_from(updated.len()).map_err(|_| SchedulerError::TooLarge)?;
-                if DENSE {
-                    if !graded_antichain {
-                        let key = copied.aux as usize;
-                        dense_touched.push(key);
-                        dense_index[key] = id;
-                    }
-                } else {
-                    let hash = hash_load(&loads, copied.load_start as usize, width);
-                    copied.aux = heads.get(&hash).copied().unwrap_or(NONE);
-                    heads.insert(hash, id);
-                }
-                updated.push(copied);
-            }
-
-            if store_loads {
-                // Each transition adds at most one state, so this bounds the
-                // layer's new loads and the loop below never grows `loads`.
-                loads.reserve(
-                    states
-                        .len()
-                        .saturating_mul(family.option_len as usize)
-                        .saturating_mul(width),
-                );
-            }
-            for (state_index, state) in states.iter().enumerate() {
-                let used_start = state.load_start as usize;
-                let option_start = family.option_start;
-                let option_end = option_start + family.option_len;
-                for option in option_start..option_end {
-                    transitions_examined += 1;
-                    let candidate_packed =
-                        dense_packed.as_ref().map(|(bias, guard, option_packed)| {
-                            let packed = if WIDE {
-                                packed_states[state_index] + option_packed[option as usize]
-                            } else {
-                                u128::from(
-                                    (packed_states[state_index] as u64)
-                                        + (option_packed[option as usize] as u64),
-                                )
-                            };
-                            let feasible = if WIDE {
-                                (packed + bias) & guard == 0
-                            } else {
-                                ((packed as u64) + (*bias as u64)) & (*guard as u64) == 0
-                            };
-                            (packed, feasible)
-                        });
-                    let mut feasible = candidate_packed
-                        .as_ref()
-                        .map(|&(_, feasible)| feasible)
-                        .unwrap_or(true);
-                    if candidate_packed.is_none() {
-                        for coordinate in 0..width {
-                            let Some(sum) = loads[used_start + coordinate]
-                                .checked_add(self.option_load_coordinate(option, coordinate))
-                            else {
-                                feasible = false;
-                                break;
-                            };
-                            scratch[coordinate] = sum;
-                            feasible &= sum <= self.capacities[coordinate];
-                        }
-                    }
-                    if !feasible {
-                        continue;
-                    }
-                    let repairs = state.repairs + 1;
-                    let hash = (!DENSE).then(|| hash_slice(&scratch));
-                    let incumbent = if DENSE {
-                        let key = state.aux as usize + dense_option_deltas[option as usize];
-                        dense_index[key]
-                    } else {
-                        let hash = hash.expect("flat lookup has a hash");
-                        let mut cursor = heads.get(&hash).copied().unwrap_or(NONE);
-                        let mut found = NONE;
-                        while cursor != NONE {
-                            let candidate = updated[cursor as usize];
-                            let start = candidate.load_start as usize;
-                            if loads[start..start + width] == scratch {
-                                found = cursor;
-                                break;
-                            }
-                            cursor = candidate.aux;
-                        }
-                        found
-                    };
-                    if incumbent != NONE && updated[incumbent as usize].repairs >= repairs {
-                        continue;
-                    }
-                    let witness =
-                        u32::try_from(witnesses.len()).map_err(|_| SchedulerError::TooLarge)?;
-                    witnesses.push(ScheduleWitnessNode {
-                        parent: state.witness,
-                        demand,
-                        option,
-                        repairs,
-                    });
-                    if incumbent != NONE {
-                        let record = &mut updated[incumbent as usize];
-                        record.witness = witness;
-                        record.repairs = repairs;
-                    } else {
-                        let load_start = if store_loads {
-                            let start =
-                                u32::try_from(loads.len()).map_err(|_| SchedulerError::TooLarge)?;
-                            // The slot is written from the parent's load and
-                            // the option's load into capacity reserved for the
-                            // layer, with no staging copy and no growth.
-                            for coordinate in 0..width {
-                                let load = loads[used_start + coordinate]
-                                    + self.option_load_coordinate(option, coordinate);
-                                loads.push(load);
-                            }
-                            start
-                        } else {
-                            0
-                        };
-                        let id =
-                            u32::try_from(updated.len()).map_err(|_| SchedulerError::TooLarge)?;
-                        updated.push(ScheduleState {
-                            load_start,
-                            witness,
-                            repairs,
-                            aux: if DENSE {
-                                u32::try_from(
-                                    state.aux as usize + dense_option_deltas[option as usize],
-                                )
-                                .map_err(|_| SchedulerError::TooLarge)?
-                            } else {
-                                hash.and_then(|hash| heads.get(&hash).copied())
-                                    .unwrap_or(NONE)
-                            },
-                        });
-                        if let Some((packed, _)) = candidate_packed {
-                            updated_packed.push(packed);
-                        }
-                        if DENSE {
-                            let key = state.aux as usize + dense_option_deltas[option as usize];
-                            if !graded_antichain {
-                                dense_touched.push(key);
-                            }
-                            dense_index[key] = id;
-                        } else {
-                            heads.insert(hash.expect("flat insertion has a hash"), id);
-                        }
-                    }
-                }
-            }
-
-            if graded_antichain {
-                if dense_packed.is_some() {
-                    packed_states = updated_packed;
-                }
-                states = updated;
-            } else {
-                let dense_work = dense_state_space.saturating_mul(width);
-                let quadratic_work = updated
-                    .len()
-                    .saturating_mul(updated.len())
-                    .saturating_mul(width);
-                let kept = if DENSE
-                    && dense_work.saturating_mul(DENSE_DOMINANCE_WORK_MARGIN) <= quadratic_work
-                {
-                    dense_pareto_keep(
-                        &updated,
-                        &loads,
-                        &self.capacities,
-                        &dense_strides,
-                        dense_state_space,
-                        _parallel,
-                        governor,
-                    )
-                } else {
-                    quadratic_pareto_keep(&updated, &loads, width, _parallel, governor)
-                };
-                let keep = match kept {
-                    Ok((keep, work)) => {
-                        pruning_work += work;
-                        keep
-                    }
-                    Err(error) => {
-                        let finished = &witnesses[..layer_witness_start];
-                        return Err(self.record_stop(governor, error, &[], finished));
-                    }
-                };
-                if dense_packed.is_some() {
-                    packed_states = updated_packed
-                        .into_iter()
-                        .zip(&keep)
-                        .filter_map(|(packed, &keep)| keep.then_some(packed))
-                        .collect();
-                }
-                states = updated
-                    .into_iter()
-                    .zip(keep)
-                    .filter_map(|(state, keep)| keep.then_some(state))
-                    .collect();
-                let compact_capacity = states
-                    .len()
-                    .checked_mul(width)
-                    .ok_or(SchedulerError::TooLarge)?;
-                let mut compact_loads = Vec::with_capacity(compact_capacity);
-                for state in &mut states {
-                    let old_start = state.load_start as usize;
-                    state.load_start =
-                        u32::try_from(compact_loads.len()).map_err(|_| SchedulerError::TooLarge)?;
-                    compact_loads.extend_from_slice(&loads[old_start..old_start + width]);
-                }
-                loads = compact_loads;
-            }
-            // Every witness born in this layer points only into earlier
-            // layers, and no later-layer child exists yet. Retained states
-            // therefore identify the complete live subset, which can be
-            // compacted in place without a remap table.
-            let mut next_witness = layer_witness_start;
-            for state in &mut states {
-                let witness = state.witness as usize;
-                if state.witness == NONE || witness < layer_witness_start {
-                    continue;
-                }
-                witnesses[next_witness] = witnesses[witness];
-                state.witness =
-                    u32::try_from(next_witness).map_err(|_| SchedulerError::TooLarge)?;
-                next_witness += 1;
-            }
-            witnesses.truncate(next_witness);
-            peak_pareto_states = peak_pareto_states
-                .max(u32::try_from(states.len()).map_err(|_| SchedulerError::TooLarge)?);
-        }
-
-        let best_witness = select_best_witness(
-            states.iter().map(|state| (state.repairs, state.witness)),
-            &witnesses,
-        );
-        let chosen = witness_options(best_witness, &witnesses);
-        let assignment: Vec<_> = chosen
-            .iter()
-            .map(|&(demand, option)| WeightedRepairChoice {
-                demand,
-                loads: self.option_load_box(option),
-            })
-            .collect();
-        let mut repaired = vec![false; self.families.len()];
-        for choice in &assignment {
-            repaired[choice.demand as usize] = true;
-        }
-        let unmatched_demands = repaired
-            .iter()
-            .enumerate()
-            .filter_map(|(demand, &done)| (!done).then_some(demand as u32))
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
-        let mut total_loads = vec![0u64; width];
-        for choice in &assignment {
-            for (total, &load) in total_loads.iter_mut().zip(&choice.loads) {
-                *total += u64::from(load);
-            }
-        }
-        Ok(WeightedParallelRepairResult {
-            assignment: assignment.into_boxed_slice(),
-            unmatched_demands,
-            total_loads: total_loads.into_boxed_slice(),
-            transitions_examined,
-            pruning_work,
-            peak_pareto_states,
-            dominance: DominanceCounters::default(),
-            dominance_layout: None,
-            dominance_witnesses: Box::default(),
-            dominance_layer_starts: Box::default(),
-            count_bound: CountBoundCertificate::default(),
-        })
-    }
-
-    /// The plan a stopped count-bound search has to beat, if it has one.
-    #[cold]
-    fn stop_incumbent<const BOUND: bool>(storage: &SparseRepairStorage) -> &[(u32, u32)] {
-        match BOUND {
-            true => &storage.incumbent,
-            false => &[],
-        }
-    }
-
     /// Records in `governor` the plan of a search that `error` stopped, when
     /// `error` is a limit and no plan is recorded yet: the largest of the
     /// plan made before the search, `incumbent`, and the partial plans of the
-    /// finished layers, whose tree is `nodes`, completed.
+    /// finished layers, `finished`, completed.
     ///
     /// A search under a larger limit finishes the same layers and perhaps
     /// more, so it records at least as large a plan. Which layers are
@@ -1657,12 +1294,12 @@ impl WeightedRepairProblem {
     /// not completed, because a later one may complete worse.
     #[cold]
     #[inline(never)]
-    fn record_stop<N: PlanNode>(
+    fn record_stop(
         &self,
         governor: &mut Governor,
         error: SchedulerError,
         incumbent: &[(u32, u32)],
-        nodes: &[N],
+        finished: FinishedPlans<'_>,
     ) -> SchedulerError {
         if !matches!(error, SchedulerError::Refused(_)) || governor.best.is_some() {
             return error;
@@ -1672,11 +1309,15 @@ impl WeightedRepairProblem {
             Some(bound) => bound.plan.to_vec(),
             None => self.starting_plan(most).0,
         };
-        if incumbent.len() > plan.len() {
-            plan = incumbent.to_vec();
+        for found in [incumbent, &governor.plan] {
+            if found.len() > plan.len() {
+                plan = found.to_vec();
+            }
         }
         if plan.len() < most {
-            let (largest, partial) = self.partial_plans(nodes);
+            // The largest plan has at least as many.
+            governor.counted = finished.layers.iter().map(|plan| plan.counted).max();
+            let (largest, partial) = self.partial_plans(finished);
             let lightest = self.lightest_share_first();
             let completed = partial.iter().flat_map(|partial| {
                 [
@@ -1695,61 +1336,84 @@ impl WeightedRepairProblem {
             demand,
             loads: self.option_load_box(option),
         });
+        let choices = choices.collect();
+        governor.plan = plan;
+        let proved = self.proved_most();
+        let found = governor.most.clone();
+        let (at_most, prices) = found.filter(|found| found.0 < proved.0).unwrap_or(proved);
         governor.best = Some(StoppedPlan {
-            assignment: choices.collect(),
+            assignment: choices,
             work: governor.used,
+            at_most,
+            multipliers: prices.multipliers,
+            denominator: prices.denominator,
         });
         error
     }
 
-    /// The largest of the partial plans in `nodes`, which holds the choices of
-    /// a search layer by layer, each after its parent; and the plans to
-    /// complete: the largest that ends in the first layer and in every so many
-    /// after it, or in every layer when that takes no more than
-    /// [`STOP_FILL_WORK`]. Both are empty when memory runs out.
-    fn partial_plans<N: PlanNode>(&self, nodes: &[N]) -> (Plan, Vec<Plan>) {
-        let mut sizes = Vec::<u32>::new();
-        if sizes.try_reserve_exact(nodes.len()).is_err() {
-            return Default::default();
-        }
+    /// The least number of demands that a bound of the whole problem shows no
+    /// plan passes, with its prices: [`Self::fixed_price_bound`], or the count
+    /// bound when there is one and it is less.
+    fn proved_most(&self) -> (usize, Prices) {
+        let fixed = self.fixed_price_bound();
+        let fitted = (self.count_bound.as_ref()).map(|count| count.whole(&self.capacities));
+        fitted.filter(|fitted| fitted.0 < fixed.0).unwrap_or(fixed)
+    }
+
+    /// The largest of the partial plans of `finished`; and the plans to complete:
+    /// the largest that ends in the first layer and in every so many after it, or
+    /// in every layer when that takes no more than [`STOP_FILL_WORK`].
+    fn partial_plans(&self, finished: FinishedPlans<'_>) -> (Plan, Vec<Plan>) {
         let products = (self.option_count as usize)
             .saturating_mul(2)
             .saturating_mul(self.capacities.len());
         let layers = (STOP_FILL_WORK / products.max(1)).max(STOP_FILL_LEAST);
         let stride = self.families.len().div_ceil(layers).max(1);
-        // For each layer, its largest plan's last node and size.
-        let mut largest = Vec::<(u32, u32)>::new();
-        let mut options = 0..0;
-        for (index, node) in nodes.iter().enumerate() {
-            let size = match node.parent() {
-                NONE => 1,
-                parent => sizes[parent as usize] + 1,
-            };
-            sizes.push(size);
-            if !options.contains(&node.option()) {
-                options = self.families[self.demand_of(node.option()) as usize].options();
-                largest.push((index as u32, size));
-            }
-            let layer = largest.last_mut().expect("the first node opens a layer");
-            if size > layer.1 {
-                *layer = (index as u32, size);
-            }
-        }
-        let plan = |&(end, size): &(u32, u32)| {
-            let mut plan = Vec::with_capacity(size as usize);
-            let mut cursor = end;
-            while cursor != NONE {
-                let node = &nodes[cursor as usize];
-                plan.push((self.demand_of(node.option()), node.option()));
-                cursor = node.parent();
-            }
-            plan
-        };
-        let most = largest.iter().max_by_key(|&&(_, size)| size);
+        let plan = |end: &LayerPlan| self.plan_of_node(end.node, finished.nodes);
+        let most = finished.layers.iter().max_by_key(|plan| plan.counted);
         (
             most.map(plan).unwrap_or_default(),
-            largest.iter().step_by(stride).map(plan).collect(),
+            finished.layers.iter().step_by(stride).map(plan).collect(),
         )
+    }
+
+    /// Puts the plan that ends in `node` into `plan`, which is empty.
+    fn collect_plan(&self, node: u32, nodes: &[PlanNode], plan: &mut Plan) {
+        plan.extend(chain(nodes, node).map(|option| (self.demand_of(option), option)));
+        plan.reverse();
+    }
+
+    /// The plan that ends in `node`.
+    fn plan_of_node(&self, node: u32, nodes: &[PlanNode]) -> Plan {
+        let mut plan = Plan::new();
+        self.collect_plan(node, nodes, &mut plan);
+        plan
+    }
+
+    /// The largest plan of each layer that a graded search finished, from its
+    /// `states`, and whether there was memory to list them. It drops and improves none,
+    /// so each but the first came with a node of its own, in the same order.
+    #[cold]
+    fn graded_plans(&self, states: &[GradedDenseState], nodes: &[PlanNode]) -> (LayerPlans, bool) {
+        let mut plans = LayerPlans::default();
+        let listed = plans.begin(self.families.len());
+        let mut layer = 0..0;
+        let mut largest = None::<LayerPlan>;
+        for state in states.iter().filter(|state| state.witness != NONE) {
+            let option = nodes[state.witness as usize].option;
+            if !layer.contains(&option) {
+                layer = self.families[self.demand_of(option) as usize].options();
+                largest.take().into_iter().for_each(|plan| plans.add(plan));
+            }
+            if largest.is_none_or(|largest| state.repairs() > largest.counted) {
+                largest = Some(LayerPlan {
+                    node: state.witness,
+                    counted: state.repairs(),
+                });
+            }
+        }
+        largest.into_iter().for_each(|plan| plans.add(plan));
+        (plans, listed)
     }
 
     /// The demand that `option` belongs to.
@@ -1908,478 +1572,250 @@ impl WeightedRepairProblem {
         let width = self.capacities.len();
         if width <= MAX_BOUND_RESOURCES && self.assignable() <= MAX_BOUND_DEMANDS {
             result.pruning_work = 1;
-            result.count_bound = CountBoundCertificate {
-                multipliers: first_fit.prices.multipliers.clone(),
-                denominator: first_fit.prices.denominator,
-                order: Box::default(),
-                witnesses: Box::new([BoundWitness {
-                    load_start: 0,
-                    next_demand: 0,
-                    repairs: 0,
-                    bound: plan.len() as u32,
-                }]),
-                loads: vec![0; width].into(),
-                checks: 1,
-                capacity_exhausted: 0,
-            };
+            result.count_bound = self.whole_bound_record(&first_fit.prices, plan.len());
         }
         Some(result)
     }
 
-    fn solve_sparse_with_storage<const MEASURE_ALLOCATIONS: bool>(
-        &self,
-        storage: &mut SparseRepairStorage,
-        governor: &mut Governor,
-    ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        match &self.count_bound {
-            Some(bound) => {
-                self.solve_sparse_impl::<MEASURE_ALLOCATIONS, true>(storage, governor, Some(bound))
-            }
-            None => self.solve_sparse_impl::<MEASURE_ALLOCATIONS, false>(storage, governor, None),
+    /// The record that `prices` allow no plan of more than `most` demands: the
+    /// deletion of the empty plan.
+    fn whole_bound_record(&self, prices: &Prices, most: usize) -> CountBoundCertificate {
+        CountBoundCertificate {
+            multipliers: prices.multipliers.clone(),
+            denominator: prices.denominator,
+            witnesses: Box::new([BoundWitness {
+                load_start: 0,
+                next_demand: 0,
+                repairs: 0,
+                bound: most as u32,
+            }]),
+            loads: vec![0; self.capacities.len()].into(),
+            checks: 1,
+            ..CountBoundCertificate::default()
         }
     }
 
-    /// Places the starting plan in `storage.incumbent` and presizes the
-    /// deletion records, returning how many the solve may keep. The pool is
-    /// sized from the input, [`COUNT_BOUND_RECORDS_PER_JOB`] per job, and no
-    /// larger than the work limit `max_work` (each record costs one unit of
-    /// work) or [`BOUND_WITNESS_LOAD_CAPACITY`] load entries. When it is full,
-    /// or cannot be reserved, the search keeps states rather than delete them
-    /// without a record.
-    #[cold]
-    fn prepare_count_bound(
-        &self,
-        storage: &mut SparseRepairStorage,
-        plan: &[(u32, u32)],
-        max_work: u64,
-    ) -> usize {
-        let width = self.capacities.len();
-        let demands = self.families.len();
-        storage.incumbent.clear();
-        storage.incumbent.reserve(demands);
-        storage.incumbent.extend_from_slice(plan);
-        storage.residual.clear();
-        storage.residual.resize(width, 0);
-        storage.bound_witnesses.clear();
-        storage.bound_loads.clear();
-        let records = demands
-            .saturating_mul(COUNT_BOUND_RECORDS_PER_JOB)
-            .min(usize::try_from(max_work).unwrap_or(usize::MAX))
-            .min(BOUND_WITNESS_LOAD_CAPACITY / width.max(1));
-        if storage.bound_witnesses.try_reserve_exact(records).is_err()
-            || storage
-                .bound_loads
-                .try_reserve_exact(records * width)
-                .is_err()
-        {
-            return 0;
-        }
-        records
-    }
-
-    fn solve_sparse_impl<const MEASURE_ALLOCATIONS: bool, const BOUND: bool>(
+    /// The sparse search in stages when there is a count bound. A short
+    /// depth-first search answers most problems, and needs little memory. When
+    /// it does not, either the plan or the bound may be what is missing, so
+    /// [`Self::tighter_bound`] and [`Self::larger_plan`] look for a better one
+    /// of each, once in a solve. When the optimum is below the bound, no plan
+    /// can meet it, and the search for one takes all the work it may. The
+    /// frontier then gets a share of work, in which it answers what its
+    /// dominance pruning suits. A frontier still growing after that seldom
+    /// ends, so the depth-first search goes on for longer before the frontier
+    /// starts again without the limit. For a problem so large that the search
+    /// for a plan would take long to set up, the plan is improved after the
+    /// frontier's share instead.
+    /// Each stage starts from the largest plan so far.
+    fn solve_sparse_in_stages<const MEASURE_ALLOCATIONS: bool>(
         &self,
         storage: &mut SparseRepairStorage,
         governor: &mut Governor,
-        count_bound: Option<&CountBound>,
+        stages: Stages,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        let width = self.capacities.len();
-        storage.loads.clear();
-        storage.loads.resize(width, 0);
-        storage.compact_loads.clear();
-        storage.witnesses.clear();
-        storage.states.clear();
-        storage.states.push(ScheduleState {
-            load_start: 0,
-            witness: NONE,
-            repairs: 0,
-            aux: 0,
-        });
-        storage.updated.clear();
-        storage.scratch.clear();
-        storage.scratch.resize(width, 0);
-        storage.hash_weights.clear();
-        storage
-            .hash_weights
-            .extend((0..width).map(load_hash_weight));
-        storage.option_hashes.clear();
-        for option in 0..self.option_count {
-            let mut hash = 0_u64;
-            for coordinate in 0..width {
-                hash = hash.wrapping_add(
-                    u64::from(self.option_load_coordinate(option, coordinate))
-                        .wrapping_mul(storage.hash_weights[coordinate]),
-                );
-            }
-            storage.option_hashes.push(hash);
+        let Some(bound) = &self.count_bound else {
+            return self.solve_sparse_counted::<MEASURE_ALLOCATIONS>(storage, governor);
+        };
+        let before = governor.used;
+        let mut descent = Descent::new(self, bound, bound.plan.len());
+        let mut answer = self.descend(&mut descent, bound, stages.first, governor)?;
+        // Whether the plan is improved after the frontier's share, and not
+        // searched for before it.
+        let improve = self.pass_work() > BETWEEN_SEARCHES_PASS;
+        let look = answer.is_none() && !improve;
+        // The depth-first search keeps its own bound. Equal machines tie at
+        // equal prices, so with those it would rule out less.
+        let tighter = match look {
+            true => self.tighter_bound(bound, governor.largest_plan(bound).len()),
+            false => None,
+        };
+        // A stopped solve reports it.
+        governor.most = tighter.as_ref().map(|bound| bound.whole(&self.capacities));
+        let tighter = tighter.as_ref().unwrap_or(bound);
+        if look {
+            self.larger_plan(tighter, stages.target, governor)?;
+            answer = self.plan_that_meets(tighter, governor);
         }
-        storage.heads.begin_epoch();
-        storage.keep.clear();
-
-        // Dominance hook: prepare certified dominance pruning. The suffix-maximum
-        // table is only needed by the clamped relation, so the exact relation
-        // pays nothing for it.
-        storage
-            .dominance
-            .begin_solve(&self.capacities, self.dominance_mode);
-        if self.positive_grading.is_none() && storage.dominance.certified() {
-            // Both the load universe and the product of skip/option choices
-            // bound a frontier. Larger frontiers use the exact fallback.
-            let limit = self
-                .dense_state_space()
-                .unwrap_or(DOMINANCE_WITNESS_CAPACITY)
-                .min(DOMINANCE_WITNESS_CAPACITY);
-            let bound = self.reachable_state_bound(limit);
-            storage.dominance.prepare(
-                bound,
-                self.families.len().min(DOMINANCE_WITNESS_CAPACITY),
-                &mut storage.keep,
-            );
-            storage.frontier.clear();
-            let _ = storage.frontier.try_reserve_exact(bound);
-        }
-        if storage.dominance.needs_suffix_maxima() {
-            let demands = self.families.len();
-            let maxima = storage.dominance.begin_suffix_maxima(demands, width);
-            for (demand, family) in self.families.iter().copied().enumerate() {
-                let option_end = family.option_start + family.option_len;
-                for option in family.option_start..option_end {
-                    for coordinate in 0..width {
-                        let slot = &mut maxima[demand * width + coordinate];
-                        *slot = (*slot).max(self.option_load_coordinate(option, coordinate));
+        let (limit, share) = (governor.limit, governor.used.saturating_add(stages.share));
+        if answer.is_none() && share < limit {
+            governor.set_limit(share);
+            let found = self.solve_sparse_counted::<MEASURE_ALLOCATIONS>(storage, governor);
+            governor.set_limit(limit);
+            answer = match found {
+                Ok(found) => Some(found),
+                // With a limit on the work, a search without memory stops, so that
+                // one that ends in another way ends the same everywhere.
+                Err(error)
+                    if error.is_for(Resource::Work)
+                        || error.is_for(Resource::WorkspaceBytes) && !governor.repeats =>
+                {
+                    governor.best = None;
+                    // The work that ended the share may pass the limit too.
+                    governor.charge::<true>(0)?;
+                    if improve {
+                        self.improve_largest(bound, governor)?;
                     }
+                    descent.raise(governor.plan.len());
+                    let answer = match self.plan_that_meets(tighter, governor) {
+                        Some(answer) => Some(answer),
+                        None => self.descend(&mut descent, bound, stages.rest, governor)?,
+                    };
+                    if answer.is_none() && error.is_for(Resource::WorkspaceBytes) {
+                        // The frontier would run out of memory again.
+                        return Err(self.record_stop(governor, error, &[], FinishedPlans::NONE));
+                    }
+                    answer
                 }
-            }
-            storage.dominance.seed_suffix_maxima(width);
-        }
-
-        let graded_antichain = self.positive_grading.is_some();
-        let mut transitions_examined = 0_u64;
-        let mut peak_pareto_states = 1_u32;
-
-        let mut incumbent_count = 0_u32;
-        let mut bound_limit = 0_usize;
-        let mut bound_checks = 0_u64;
-        let mut bound_exhausted = 0_u64;
-        if let (true, Some(prices)) = (BOUND, count_bound) {
-            bound_limit = self.prepare_count_bound(storage, &prices.plan, governor.limit);
-            incumbent_count = storage.incumbent.len() as u32;
-        }
-
-        #[cfg(test)]
-        let _allocation_guard =
-            MEASURE_ALLOCATIONS.then(ergodis_test_alloc::HotLoopAllocationGuard::enter);
-
-        let mut quadratic_comparisons = 0_u64;
-        for (position, family) in self.families.iter().copied().enumerate() {
-            // Without the count bound the demands go in input order.
-            let (demand, family) = match count_bound {
-                Some(count_bound) if BOUND => {
-                    let demand = count_bound.order[position] as usize;
-                    (demand, self.families[demand])
-                }
-                _ => (position, family),
+                Err(error) => return Err(error),
             };
-            governor.enter(WorkPass::Layer);
-            if let Err(error) =
-                governor.charge_layer::<true>(storage.states.len(), family.option_len)
-            {
-                let incumbent = Self::stop_incumbent::<BOUND>(storage);
-                return Err(self.record_stop(governor, error, incumbent, &storage.witnesses));
-            }
-            let demand = u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?;
-            let layer_witness_start = storage.witnesses.len();
-            storage.updated.clear();
-            storage.heads.begin_epoch();
-            for state in &storage.states {
-                let mut copied = *state;
-                storage.heads.prepare_insert(
-                    &mut storage.updated,
-                    &storage.loads,
-                    &storage.hash_weights,
-                );
-                let id =
-                    u32::try_from(storage.updated.len()).map_err(|_| SchedulerError::TooLarge)?;
-                let hash = fingerprint_load(
-                    &storage.loads,
-                    copied.load_start as usize,
-                    &storage.hash_weights,
-                );
-                copied.aux = storage.heads.get(hash).unwrap_or(NONE);
-                storage.heads.insert(hash, id);
-                storage.updated.push(copied);
-            }
-
-            for state in &storage.states {
-                let used_start = state.load_start as usize;
-                let used_hash = fingerprint_load(&storage.loads, used_start, &storage.hash_weights);
-                let option_end = family.option_start + family.option_len;
-                for option in family.option_start..option_end {
-                    transitions_examined += 1;
-                    let mut feasible = true;
-                    // Slices of the resource count, taken once per option,
-                    // keep bounds checks and the state offset out of the
-                    // per-resource loop.
-                    let used = &storage.loads[used_start..used_start + width];
-                    let scratch = &mut storage.scratch[..width];
-                    let capacities = &self.capacities[..width];
-                    for coordinate in 0..width {
-                        let Some(sum) = used[coordinate]
-                            .checked_add(self.option_load_coordinate(option, coordinate))
-                        else {
-                            feasible = false;
-                            break;
-                        };
-                        scratch[coordinate] = sum;
-                        feasible &= sum <= capacities[coordinate];
-                    }
-                    if !feasible {
-                        continue;
-                    }
-                    let repairs = state.repairs + 1;
-                    let hash = used_hash.wrapping_add(storage.option_hashes[option as usize]);
-                    let mut cursor = storage.heads.get(hash).unwrap_or(NONE);
-                    let mut incumbent = NONE;
-                    while cursor != NONE {
-                        let candidate = storage.updated[cursor as usize];
-                        let start = candidate.load_start as usize;
-                        if storage.loads[start..start + width] == storage.scratch {
-                            incumbent = cursor;
-                            break;
-                        }
-                        cursor = candidate.aux;
-                    }
-                    if incumbent != NONE && storage.updated[incumbent as usize].repairs >= repairs {
-                        continue;
-                    }
-                    let witness = u32::try_from(storage.witnesses.len())
-                        .map_err(|_| SchedulerError::TooLarge)?;
-                    storage.witnesses.push(ScheduleWitnessNode {
-                        parent: state.witness,
-                        demand,
-                        option,
-                        repairs,
-                    });
-                    if incumbent != NONE {
-                        let record = &mut storage.updated[incumbent as usize];
-                        record.witness = witness;
-                        record.repairs = repairs;
-                        continue;
-                    }
-                    let load_start =
-                        u32::try_from(storage.loads.len()).map_err(|_| SchedulerError::TooLarge)?;
-                    storage.loads.extend_from_slice(&storage.scratch);
-                    storage.heads.prepare_insert(
-                        &mut storage.updated,
-                        &storage.loads,
-                        &storage.hash_weights,
-                    );
-                    let id = u32::try_from(storage.updated.len())
-                        .map_err(|_| SchedulerError::TooLarge)?;
-                    storage.updated.push(ScheduleState {
-                        load_start,
-                        witness,
-                        repairs,
-                        aux: storage.heads.get(hash).unwrap_or(NONE),
-                    });
-                    storage.heads.insert(hash, id);
-                }
-            }
-
-            if let (true, Some(prices)) = (BOUND, count_bound) {
-                let bound = &prices.bound;
-                governor.enter(WorkPass::CountBound);
-                let checked = storage.updated.len();
-                bound_checks += checked as u64;
-                if let Err(error) = governor.charge::<true>(checked as u64) {
-                    let incumbent = Self::stop_incumbent::<BOUND>(storage);
-                    let finished = &storage.witnesses[..layer_witness_start];
-                    return Err(self.record_stop(governor, error, incumbent, finished));
-                }
-                // The frontier's best state becomes the plan to beat when it
-                // assigns more.
-                let mut best = NONE;
-                let mut best_repairs = incumbent_count;
-                for state in &storage.updated {
-                    if state.repairs > best_repairs {
-                        best_repairs = state.repairs;
-                        best = state.witness;
-                    }
-                }
-                if best != NONE {
-                    storage.incumbent.clear();
-                    collect_witness_options(best, &storage.witnesses, &mut storage.incumbent);
-                    incumbent_count = best_repairs;
-                }
-                let next_demand = position + 1;
-                let mut kept = 0;
-
-                for index in 0..storage.updated.len() {
-                    let state = storage.updated[index];
-                    let start = state.load_start as usize;
-                    for ((slot, &load), &capacity) in storage
-                        .residual
-                        .iter_mut()
-                        .zip(&storage.loads[start..start + width])
-                        .zip(self.capacities.iter())
-                    {
-                        *slot = capacity - load;
-                    }
-                    let reach = bound.bound(&storage.residual, next_demand);
-                    if u64::from(state.repairs) + u64::from(reach) <= u64::from(incumbent_count) {
-                        if storage.bound_witnesses.len() < bound_limit {
-                            let load_start = storage.bound_loads.len() as u32;
-                            // An element loop: a slice copy of runtime
-                            // length would call memcpy in the loop.
-                            for coordinate in start..start + width {
-                                storage.bound_loads.push(storage.loads[coordinate]);
-                            }
-                            storage.bound_witnesses.push(BoundWitness {
-                                load_start,
-                                next_demand: next_demand as u32,
-                                repairs: state.repairs,
-                                bound: reach,
-                            });
-                            continue;
-                        }
-                        bound_exhausted += 1;
-                    }
-                    storage.updated[kept] = state;
-                    kept += 1;
-                }
-                storage.updated.truncate(kept);
-            }
-
-            if graded_antichain {
-                std::mem::swap(&mut storage.states, &mut storage.updated);
-            } else {
-                // Dominance hook: try the certified scan, fall back to all pairs.
-                let certified = if storage.updated.len() <= storage.frontier.capacity() {
-                    storage.frontier.clear();
-                    storage
-                        .frontier
-                        .extend(storage.updated.iter().map(|state| FrontierState {
-                            load_start: state.load_start,
-                            repairs: state.repairs,
-                        }));
-                    governor.enter(WorkPass::Certified);
-                    certified_pareto_keep_charged(
-                        &mut storage.dominance,
-                        &storage.frontier,
-                        &storage.loads,
-                        &self.capacities,
-                        &mut storage.keep,
-                        &mut |work| governor.charge::<true>(work),
-                    )
-                } else {
-                    Ok(false)
-                };
-                let pruned = match certified {
-                    Ok(true) => Ok(()),
-                    Ok(false) => quadratic_pareto_keep_into(
-                        &storage.updated,
-                        &storage.loads,
-                        width,
-                        &mut storage.keep,
-                        governor,
-                    )
-                    .map(|comparisons| quadratic_comparisons += comparisons),
-                    Err(error) => Err(error),
-                };
-                if let Err(error) = pruned {
-                    let incumbent = Self::stop_incumbent::<BOUND>(storage);
-                    let finished = &storage.witnesses[..layer_witness_start];
-                    return Err(self.record_stop(governor, error, incumbent, finished));
-                }
-                storage.dominance.advance_layer(demand as usize, width);
-                storage.states.clear();
-                for (index, &keep) in storage.keep.iter().enumerate() {
-                    if keep != 0 {
-                        storage.states.push(storage.updated[index]);
-                    }
-                }
-                storage.compact_loads.clear();
-                for state in &mut storage.states {
-                    let old_start = state.load_start as usize;
-                    state.load_start = u32::try_from(storage.compact_loads.len())
-                        .map_err(|_| SchedulerError::TooLarge)?;
-                    storage
-                        .compact_loads
-                        .extend_from_slice(&storage.loads[old_start..old_start + width]);
-                }
-                std::mem::swap(&mut storage.loads, &mut storage.compact_loads);
-            }
-
-            keep_live_witnesses(storage, layer_witness_start);
-            peak_pareto_states = peak_pareto_states
-                .max(u32::try_from(storage.states.len()).map_err(|_| SchedulerError::TooLarge)?);
         }
+        let mut answer = match answer {
+            Some(answer) => answer,
+            None => self.solve_sparse_counted::<MEASURE_ALLOCATIONS>(storage, governor)?,
+        };
+        // The work of every stage counts.
+        answer.transitions_examined = governor.used - before - answer.pruning_work;
+        Ok(answer)
+    }
 
-        #[cfg(test)]
-        drop(_allocation_guard);
-
-        let best_witness = select_best_witness(
-            storage
-                .states
-                .iter()
-                .map(|state| (state.repairs, state.witness)),
-            &storage.witnesses,
-        );
-        let mut chosen = witness_options(best_witness, &storage.witnesses);
-        if BOUND && incumbent_count as usize > chosen.len() {
-            chosen.clear();
-            chosen.extend_from_slice(&storage.incumbent);
-            chosen.sort_unstable();
+    /// The bound at prices that are equal on resources that look equal, when it
+    /// is lower than `bound`. It is fitted above a plan of `plan` demands. As
+    /// for `bound`, the fit is cold work that is not charged.
+    #[cold]
+    fn tighter_bound(&self, bound: &CountBound, plan: usize) -> Option<CountBound> {
+        let families = self.materialize_families();
+        let plan = plan as u32;
+        let fitted = SuffixBound::fit_grouped(&self.capacities, &families, plan, GROUPED_FIT_WORK)?;
+        if !fitted.is_lower_than(&bound.bound, &self.capacities) {
+            return None;
         }
-        let assignment: Vec<_> = chosen
-            .iter()
-            .map(|&(demand, option)| WeightedRepairChoice {
-                demand,
-                loads: self.option_load_box(option),
+        let mut tighter = self.ordered_bound(&fitted, &families).ok()?;
+        tighter.plan = bound.plan.clone();
+        Some(tighter)
+    }
+
+    /// Looks for plans of one demand more than the largest so far, up to as
+    /// many as `bound` allows, and keeps the largest in `governor`. The
+    /// searches together do about `work`.
+    #[cold]
+    fn larger_plan(
+        &self,
+        bound: &CountBound,
+        work: u64,
+        governor: &mut Governor,
+    ) -> Result<(), SchedulerError> {
+        let (most, _) = bound.whole(&self.capacities);
+        let end = governor.used.saturating_add(work);
+        loop {
+            let plan = governor.largest_plan(bound).to_vec();
+            let target = plan.len() + 1;
+            if target > most {
+                return Ok(());
+            }
+            let left = end.saturating_sub(governor.used);
+            let found = self.plan_of(target, &plan, left, governor);
+            let kept = found.filter(|plan| {
+                let sound = plan.len() == target && self.check_plan(plan).is_ok();
+                debug_assert!(sound, "the search gave a plan that does not fit");
+                sound
+            });
+            let ended = kept.is_none();
+            governor.plan = kept.unwrap_or(std::mem::take(&mut governor.plan));
+            // A limit that stopped the search refuses again here.
+            governor.charge::<true>(0)?;
+            if ended {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Improves the largest plan so far, which is kept in `governor`, by rounds
+    /// of removing and adding demands.
+    #[cold]
+    fn improve_largest(
+        &self,
+        bound: &CountBound,
+        governor: &mut Governor,
+    ) -> Result<(), SchedulerError> {
+        governor.enter(WorkPass::Improve);
+        let (most, _) = bound.whole(&self.capacities);
+        let shift = bound.bound.denominator().ilog2();
+        let plan = governor.largest_plan(bound);
+        let (improved, examined) =
+            self.improved_plan(plan, bound.ranking(), shift, most, PLAN_IMPROVE_WORK);
+        if improved.len() > plan.len() {
+            governor.plan = improved;
+        }
+        governor.charge::<true>(examined)
+    }
+
+    /// Checks that `plan` gives each of its demands one of the demand's own
+    /// options, none twice, and fits, as a replay of an answer does.
+    fn check_plan(&self, plan: &[(u32, u32)]) -> Result<(), BoundReplayError> {
+        let choices: Vec<BoundChoice> = (plan.iter())
+            .map(|&(demand, option)| {
+                let family = self.families.get(demand as usize);
+                BoundChoice {
+                    demand,
+                    option: option.wrapping_sub(family.map_or(0, |family| family.option_start)),
+                }
             })
             .collect();
-        let mut repaired = vec![false; self.families.len()];
-        for choice in &assignment {
-            repaired[choice.demand as usize] = true;
+        let families = self.materialize_families();
+        replay_bound_witnesses(&self.capacities, &families, &choices, &[], 1, &[], &[])?;
+        Ok(())
+    }
+
+    /// The answer, when the largest plan so far has as many demands as `bound`
+    /// allows.
+    fn plan_that_meets(
+        &self,
+        bound: &CountBound,
+        governor: &mut Governor,
+    ) -> Option<WeightedParallelRepairResult> {
+        let (most, prices) = bound.whole(&self.capacities);
+        if governor.largest_plan(bound).len() < most {
+            return None;
         }
-        let unmatched_demands = repaired
-            .iter()
-            .enumerate()
-            .filter_map(|(demand, &done)| (!done).then_some(demand as u32))
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
-        let mut total_loads = vec![0_u64; width];
-        for choice in &assignment {
-            for (total, &load) in total_loads.iter_mut().zip(&choice.loads) {
-                *total += u64::from(load);
-            }
+        // No plan has more, so one that has would show a wrong bound.
+        governor.counted = Some(most as u32);
+        let plan = governor.largest_plan(bound);
+        Some(self.proved(plan, self.whole_bound_record(&prices, most)))
+    }
+
+    /// The answer `plan` with the record that proves it.
+    fn proved(
+        &self,
+        plan: &[(u32, u32)],
+        record: CountBoundCertificate,
+    ) -> WeightedParallelRepairResult {
+        let mut plan = plan.to_vec();
+        plan.sort_unstable();
+        let mut answer = self.plan_result(&plan, 0, 1);
+        answer.count_bound = record;
+        answer
+    }
+
+    /// Goes on with `descent` for up to `most` decisions, keeping its largest
+    /// plan in `governor`, and returns the answer when it finishes.
+    fn descend(
+        &self,
+        descent: &mut Descent<'_>,
+        bound: &CountBound,
+        most: u64,
+        governor: &mut Governor,
+    ) -> Result<Option<WeightedParallelRepairResult>, SchedulerError> {
+        let finished = descent.run(most, governor);
+        if let Some(plan) = descent.plan() {
+            governor.plan = plan;
         }
-        Ok(WeightedParallelRepairResult {
-            assignment: assignment.into_boxed_slice(),
-            unmatched_demands,
-            total_loads: total_loads.into_boxed_slice(),
-            transitions_examined,
-            pruning_work: storage.dominance.counters().comparisons
-                + quadratic_comparisons
-                + bound_checks,
-            peak_pareto_states,
-            dominance: storage.dominance.counters(),
-            dominance_layout: storage.dominance.layout().cloned(),
-            dominance_witnesses: storage.dominance.witnesses().into(),
-            dominance_layer_starts: storage.dominance.layer_starts().into(),
-            count_bound: match count_bound {
-                Some(count_bound) if BOUND => CountBoundCertificate {
-                    multipliers: count_bound.bound.multipliers().into(),
-                    denominator: DUAL_DENOMINATOR,
-                    order: count_bound.order.clone(),
-                    witnesses: storage.bound_witnesses.as_slice().into(),
-                    loads: storage.bound_loads.as_slice().into(),
-                    checks: bound_checks,
-                    capacity_exhausted: bound_exhausted,
-                },
-                _ => CountBoundCertificate::default(),
-            },
-        })
+        if finished? {
+            governor.counted = Some(descent.largest());
+            let plan = governor.largest_plan(bound);
+            return Ok(Some(self.proved(plan, descent.certificate())));
+        }
+        Ok(None)
     }
 
     pub fn solve(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
@@ -2432,10 +1868,12 @@ impl WeightedRepairProblem {
         self.solve_adaptive_governed::<false>(
             &mut workspace,
             &mut Governor::new(ScheduleLimits::UNLIMITED),
+            false,
         )
     }
 
     /// Selects the exact backend and parallelizes its profitable independent work.
+    /// The answer and its work are those of [`Self::solve_adaptive`].
     #[cfg(feature = "parallel")]
     pub fn solve_adaptive_parallel(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
         let mut workspace = WeightedRepairWorkspace::new();
@@ -2451,32 +1889,15 @@ impl WeightedRepairProblem {
         self.solve_adaptive_parallel_limited_with_workspace(workspace, ScheduleLimits::UNLIMITED)
     }
 
-    /// [`Self::solve_adaptive_parallel_with_workspace`] within `limits`.
+    /// [`Self::solve_adaptive_parallel_with_workspace`] within `limits`. A work
+    /// limit stops it where it stops [`Self::solve_adaptive_limited_with_workspace`].
     #[cfg(feature = "parallel")]
     pub fn solve_adaptive_parallel_limited_with_workspace(
         &self,
         workspace: &mut WeightedRepairWorkspace,
         limits: ScheduleLimits,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        let governor = &mut Governor::new(limits);
-        workspace.stopped = None;
-        let first_fit = self.first_fit_answer().map(Ok);
-        let result = first_fit
-            .unwrap_or_else(|| match self.recommended_backend() {
-                WeightedSchedulerBackend::SparsePareto => {
-                    self.solve_sparse_with_storage::<true>(&mut workspace.sparse, governor)
-                }
-                WeightedSchedulerBackend::DenseLattice => {
-                    self.solve_dense_lattice_governed(workspace, true, governor)
-                }
-            })
-            .map_err(|error| self.record_stop(governor, error, &[], &[] as &[ScheduleWitnessNode]));
-        workspace.stopped = governor.best.take();
-        #[cfg(test)]
-        {
-            workspace.stop_pass = result.is_err().then_some(governor.pass);
-        }
-        result
+        self.solve_adaptive_within(workspace, limits, true)
     }
 
     /// Solves adaptively while retaining narrow dense-kernel allocations.
@@ -2496,10 +1917,21 @@ impl WeightedRepairProblem {
         workspace: &mut WeightedRepairWorkspace,
         limits: ScheduleLimits,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        let governor = &mut Governor::new(limits);
-        workspace.stopped = None;
-        let result = self.solve_adaptive_governed::<true>(workspace, governor);
+        self.solve_adaptive_within(workspace, limits, false)
+    }
+
+    /// The adaptive solve within `limits`, which leaves the plan of a stop in
+    /// `workspace`.
+    fn solve_adaptive_within(
+        &self,
+        workspace: &mut WeightedRepairWorkspace,
+        limits: ScheduleLimits,
+        parallel: bool,
+    ) -> Result<WeightedParallelRepairResult, SchedulerError> {
+        let governor = &mut workspace.begin_solve(limits);
+        let result = self.solve_adaptive_governed::<true>(workspace, governor, parallel);
         workspace.stopped = governor.best.take();
+        workspace.counted_demands = governor.counted;
         #[cfg(test)]
         {
             workspace.stop_pass = result.is_err().then_some(governor.pass);
@@ -2507,10 +1939,14 @@ impl WeightedRepairProblem {
         result
     }
 
+    /// `parallel` reaches only the dense backend, whose answer and work do not
+    /// depend on it, so every choice of a search is the same with any number of
+    /// threads.
     fn solve_adaptive_governed<const MEASURE_ALLOCATIONS: bool>(
         &self,
         workspace: &mut WeightedRepairWorkspace,
         governor: &mut Governor,
+        parallel: bool,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
         if let Some(answer) = self.first_fit_answer() {
             return Ok(answer);
@@ -2519,18 +1955,25 @@ impl WeightedRepairProblem {
             Ok(CountedTypes::Solved(result)) => return Ok(*result),
             Ok(CountedTypes::Declined { transitions }) => transitions,
             Err(error) => {
-                let none = &[] as &[ScheduleWitnessNode];
-                return Err(self.record_stop(governor, error, &[], none));
+                return Err(self.record_stop(governor, error, &[], FinishedPlans::NONE));
             }
         };
+        if governor.memory < u64::MAX {
+            // The limit is for the buffers of the search that follows.
+            workspace.counted = CountedTypeStorage::default();
+        }
         let mut result = match self.recommended_backend() {
             WeightedSchedulerBackend::SparsePareto => self
-                .solve_sparse_with_storage::<MEASURE_ALLOCATIONS>(&mut workspace.sparse, governor),
+                .solve_sparse_in_stages::<MEASURE_ALLOCATIONS>(
+                    &mut workspace.sparse,
+                    governor,
+                    STAGES,
+                ),
             WeightedSchedulerBackend::DenseLattice => {
-                self.solve_dense_lattice_governed(workspace, false, governor)
+                self.solve_dense_lattice_governed(workspace, parallel, governor)
             }
         }
-        .map_err(|error| self.record_stop(governor, error, &[], &[] as &[ScheduleWitnessNode]))?;
+        .map_err(|error| self.record_stop(governor, error, &[], FinishedPlans::NONE))?;
         result.transitions_examined += counted;
         Ok(result)
     }
@@ -2546,10 +1989,10 @@ impl WeightedRepairProblem {
 
     /// Selects the dominance relation the sparse frontier decides.
     ///
-    /// [`DominanceMode::Exact`], the default, decides exactly the relation the
-    /// all-pairs scan decides and returns the same optimum, repair count, and
-    /// witness assignment. [`DominanceMode::Legacy`] runs the all-pairs scan
-    /// itself and emits no certificate.
+    /// [`DominanceMode::Exact`], the default, and [`DominanceMode::Legacy`]
+    /// decide the same relation and return the same optimum, repair count, and
+    /// witness assignment. The second records no deletion, so it emits no
+    /// certificate.
     pub fn set_dominance_mode(&mut self, mode: DominanceMode) {
         self.dominance_mode = mode;
     }
@@ -2573,10 +2016,12 @@ impl WeightedRepairProblem {
     /// [`Self::replay_count_bounds`] checks each record's arithmetic. Fitting the bound is cold work,
     /// done once here and bounded by [`COUNT_BOUND_FIT_WORK`].
     ///
-    /// A first-fit plan that assigns every demand that has an option that
-    /// fits, or as many as the capacity divided by the least load of an option
-    /// or the fitted bound allows, is optimal. The adaptive solves
-    /// then return it without a search, whichever backend is recommended and
+    /// While the fitted bound allows more demands than the first-fit plan has,
+    /// a bounded number of rounds take a few demands out and put in as many
+    /// as fit. A first-fit plan, so improved or not, that assigns every demand
+    /// that has an option that fits, or as many as the capacity divided by the
+    /// least load of an option or the fitted bound allows, is optimal. The
+    /// adaptive solves then return it without a search, whichever backend is recommended and
     /// whatever the limits, and its certificate holds one record, of the empty
     /// plan: the bound shows that no plan assigns more. A problem with more
     /// than [`MAX_BOUND_RESOURCES`] resources or [`MAX_BOUND_DEMANDS`] demands
@@ -2584,7 +2029,11 @@ impl WeightedRepairProblem {
     pub fn with_count_bound(mut self) -> Self {
         let start = self.try_first_fit();
         let iterations = self.fit_iterations(COUNT_BOUND_FIT_WORK);
-        self.fit_count_bound(start, iterations.max(COUNT_BOUND_MIN_ITERATIONS))
+        self.fit_count_bound(
+            start,
+            iterations.max(COUNT_BOUND_MIN_ITERATIONS),
+            PLAN_IMPROVE_WORK,
+        )
     }
 
     /// [`Self::with_count_bound`] for a problem that only the adaptive solves
@@ -2596,21 +2045,24 @@ impl WeightedRepairProblem {
         if self.first_fit.is_some() {
             return self;
         }
-        let iterations = match self.recommended_backend {
-            WeightedSchedulerBackend::SparsePareto => self
-                .fit_iterations(COUNT_BOUND_FIT_WORK)
-                .max(COUNT_BOUND_MIN_ITERATIONS),
+        let (iterations, work) = match self.recommended_backend {
+            WeightedSchedulerBackend::SparsePareto => (
+                self.fit_iterations(COUNT_BOUND_FIT_WORK)
+                    .max(COUNT_BOUND_MIN_ITERATIONS),
+                PLAN_IMPROVE_WORK,
+            ),
             WeightedSchedulerBackend::DenseLattice => {
                 let shell = self.graded_shell_state_space();
                 let space = shell.into_iter().chain(self.dense_state_space()).min();
                 let states = self.reachable_state_bound(space.unwrap_or(0)) as u64;
-                self.fit_iterations(states / COUNT_BOUND_DENSE_SHARE)
+                let work = states / COUNT_BOUND_DENSE_SHARE;
+                (self.fit_iterations(work), work)
             }
         };
         if iterations < COUNT_BOUND_MIN_ITERATIONS {
             return self;
         }
-        self.fit_count_bound(start, iterations)
+        self.fit_count_bound(start, iterations, work)
     }
 
     /// Whether a first-fit plan is known to be optimal, so that the adaptive
@@ -2622,8 +2074,12 @@ impl WeightedRepairProblem {
     /// The fitting iterations that `work` pays for, counted as
     /// [`COUNT_BOUND_FIT_WORK`] is.
     fn fit_iterations(&self, work: u64) -> u64 {
-        let products = self.capacities.len().max(1) as u64 * u64::from(self.option_count).max(1);
-        (work / products).min(COUNT_BOUND_MAX_ITERATIONS)
+        (work / self.pass_work()).min(COUNT_BOUND_MAX_ITERATIONS)
+    }
+
+    /// The option-coordinate products of one pass over the options, or one.
+    fn pass_work(&self) -> u64 {
+        self.capacities.len().max(1) as u64 * u64::from(self.option_count).max(1)
     }
 
     /// Makes a starting plan, and keeps it as the answer when it meets
@@ -2650,29 +2106,28 @@ impl WeightedRepairProblem {
 
     /// Turns on count-bound pruning at prices fitted in `iterations`, or at
     /// prices of zero when `plan`, made by examining `examined` options,
-    /// assigns every demand that has an option. The search starts from `plan`
-    /// or from the plan made at the fitted prices, whichever is larger; that
-    /// plan is the answer when it meets the fitted bound.
-    fn fit_count_bound(mut self, (mut plan, mut examined): (Plan, u64), iterations: u64) -> Self {
+    /// assigns every demand that has an option. The search starts from the
+    /// larger of `plan` and the plan made at the fitted prices, improved
+    /// within `work` option-coordinate products while the fitted bound allows
+    /// a larger one; that plan is the answer when it meets the bound.
+    fn fit_count_bound(
+        mut self,
+        (mut plan, mut examined): (Plan, u64),
+        iterations: u64,
+        work: u64,
+    ) -> Self {
         let families = self.materialize_families();
-        let multipliers = if plan.len() == self.assignable() {
-            Ok(vec![0; self.capacities.len()])
+        let fitted = if plan.len() == self.assignable() {
+            SuffixBound::from_multipliers(
+                &vec![0; self.capacities.len()],
+                &self.capacities,
+                &families,
+            )
         } else {
-            SuffixBound::fit(&self.capacities, &families, iterations as u32)
-                .map(|fitted| fitted.multipliers().to_vec())
+            let plan = plan.len() as u32;
+            SuffixBound::fit_above(&self.capacities, &families, plan, iterations as u32)
         };
-        // The prices do not depend on the order; the suffix sums do.
-        let fitted = multipliers.and_then(|multipliers| {
-            let order = self.cheapest_first(&multipliers);
-            let ordered: Vec<Vec<Vec<u32>>> = (order.iter())
-                .map(|&demand| families[demand as usize].clone())
-                .collect();
-            Ok(CountBound {
-                bound: SuffixBound::from_multipliers(&multipliers, &self.capacities, &ordered)?,
-                order: order.into(),
-                plan: Box::default(),
-            })
-        });
+        let fitted = fitted.and_then(|fitted| self.ordered_bound(&fitted, &families));
         let Ok(mut fitted) = fitted else {
             return self;
         };
@@ -2682,11 +2137,22 @@ impl WeightedRepairProblem {
             if priced.plan.len() >= plan.len() {
                 plan = priced.plan;
             }
-            if plan.len() >= fitted.bound.bound(&self.capacities, 0) as usize {
-                let prices = Prices {
-                    multipliers: fitted.bound.multipliers().into(),
-                    denominator: DUAL_DENOMINATOR,
-                };
+            let (most, prices) = fitted.whole(&self.capacities);
+            if plan.len() < most {
+                let passes = self.pass_work().saturating_mul(PLAN_IMPROVE_PASSES);
+                let improved = self.improved_plan(
+                    &plan,
+                    fitted.ranking(),
+                    fitted.bound.denominator().ilog2(),
+                    most,
+                    work.min(passes),
+                );
+                examined += improved.1;
+                if improved.0.len() > plan.len() {
+                    plan = improved.0;
+                }
+            }
+            if plan.len() >= most {
                 self.keep_first_fit(&plan, examined, prices);
             }
         }
@@ -2695,22 +2161,59 @@ impl WeightedRepairProblem {
         self
     }
 
+    /// The count bound at the prices of `fitted`, a bound over `families`, for
+    /// the demands by ascending price, without a plan. The prices do not depend
+    /// on the order; the suffix sums do.
+    fn ordered_bound(
+        &self,
+        fitted: &SuffixBound,
+        families: &[Vec<Vec<u32>>],
+    ) -> Result<CountBound, BoundError> {
+        let order = self.cheapest_first(fitted.multipliers());
+        let ordered: Vec<Vec<Vec<u32>>> = (order.iter())
+            .map(|&demand| families[demand as usize].clone())
+            .collect();
+        Ok(CountBound {
+            bound: SuffixBound::over(
+                fitted.multipliers(),
+                fitted.denominator(),
+                &self.capacities,
+                &ordered,
+            )?,
+            order: order.into(),
+            plan: Box::default(),
+        })
+    }
+
     /// Whether the sparse frontier prunes with a count bound.
     pub fn count_bound_enabled(&self) -> bool {
         self.count_bound.is_some()
     }
 
     /// Checks that the plan of `result`, a sparse solve of this problem, fits,
-    /// and checks the arithmetic of each of its count-bound deletion records
-    /// against that plan, as [`replay_bound_witnesses`] describes. This is a
-    /// per-record check in the scope of
-    /// [`WeightedParallelRepairResult::replay_dominance`], not a proof that the
-    /// plan is optimal. Returns the number of records checked; a result
-    /// without records checks only its plan.
+    /// that its loads and its list of unmatched demands are those of the plan,
+    /// and what its certificate holds. The answer says whether that proves the
+    /// plan optimal or only checks records, as [`replay_bound_witnesses`]
+    /// describes, in the scope of
+    /// [`WeightedParallelRepairResult::replay_dominance`].
+    ///
+    /// Two certificates prove the plan optimal. One is of the depth-first
+    /// search, which counts decisions in [`CountBoundCertificate::exhausted`];
+    /// [`replay_exhaustion`] proves the same again, with code that it does not
+    /// share with the search. The other holds a record of the empty plan: no
+    /// demand decided, none assigned, and no load. The check works out the
+    /// bound of that record itself, from the certificate's prices, so that no
+    /// plan at all has more demands than the bound, and compares it with the
+    /// size of the plan.
+    ///
+    /// In every case the options come from this compiled problem, which leaves
+    /// out those that do not fit or need no less than another. To check that
+    /// step too, call [`replay_exhaustion`] with the original options, in the
+    /// certificate's order.
     pub fn replay_count_bounds(
         &self,
         result: &WeightedParallelRepairResult,
-    ) -> Result<u64, BoundReplayError> {
+    ) -> Result<CountBoundReplay, BoundReplayError> {
         let certificate = &result.count_bound;
         let materialized = self.materialize_families();
         // The records name positions of the search order; without one the
@@ -2751,7 +2254,7 @@ impl WeightedRepairProblem {
                 option: option as u32,
             });
         }
-        replay_bound_witnesses(
+        let records = replay_bound_witnesses(
             &self.capacities,
             &families,
             &plan,
@@ -2759,7 +2262,51 @@ impl WeightedRepairProblem {
             certificate.denominator,
             &certificate.witnesses,
             &certificate.loads,
-        )
+        )?;
+        let replay = if certificate.exhausted != 0 {
+            let checks = replay_exhaustion(
+                &self.capacities,
+                &families,
+                plan.len() as u32,
+                &certificate.multipliers,
+                certificate.denominator,
+            )?;
+            CountBoundReplay::ProvedOptimal { checks }
+        } else if certificate.witnesses.iter().any(|record| {
+            // The replay above has shown that the loads are there.
+            let loads = &certificate.loads[record.load_start as usize..][..self.capacities.len()];
+            record.next_demand == 0 && record.repairs == 0 && loads.iter().all(|&load| load == 0)
+        }) {
+            CountBoundReplay::ProvedOptimal { checks: records }
+        } else {
+            CountBoundReplay::RecordsChecked { records }
+        };
+        self.check_summary(result)?;
+        Ok(replay)
+    }
+
+    /// Checks that the loads and the unmatched demands that `result` lists are
+    /// those of its assignment, whose demands are in the problem and distinct.
+    fn check_summary(&self, result: &WeightedParallelRepairResult) -> Result<(), BoundReplayError> {
+        let mut assigned = vec![false; self.families.len()];
+        let mut totals = vec![0_u64; self.capacities.len()];
+        for choice in &result.assignment {
+            assigned[choice.demand as usize] = true;
+            for (total, &load) in totals.iter_mut().zip(&choice.loads) {
+                *total += u64::from(load);
+            }
+        }
+        if *result.total_loads != *totals {
+            return Err(BoundReplayError::TotalLoads);
+        }
+        let unmatched = (0_u32..).zip(&assigned).filter(|(_, &assigned)| !assigned);
+        if !unmatched
+            .map(|(demand, _)| demand)
+            .eq(result.unmatched_demands.iter().copied())
+        {
+            return Err(BoundReplayError::UnmatchedDemands);
+        }
+        Ok(())
     }
 
     /// The dense kernel that solves this problem, or `None` when every one
@@ -3069,6 +2616,14 @@ impl WeightedRepairProblem {
         });
         updated.clear();
         let seen_words = dense_state_space.div_ceil(u64::BITS as usize);
+        seen.clear();
+        let mut held = Held::new(governor.memory)
+            .with(states)
+            .with(updated)
+            .with(seen)
+            .with(witnesses)
+            .with(lex_codes);
+        held.grow(seen, seen_words, seen_words)?;
         seen.resize(seen_words, 0);
         seen.fill(0);
         seen[0] = 1;
@@ -3084,9 +2639,9 @@ impl WeightedRepairProblem {
                 .saturating_mul((family.option_len as usize).saturating_add(1))
                 .min(dense_state_space);
             updated.clear();
-            if updated.capacity() < capacity {
-                updated.reserve_exact(capacity);
-            }
+            // Each new state comes with a node, and there are no other nodes.
+            held.grow(updated, capacity, capacity)?;
+            held.grow(witnesses, capacity - states.len(), usize::MAX)?;
             updated.extend_from_slice(states);
             let option_end = family.option_start + family.option_len;
             let rows = family.option_start as usize..option_end as usize;
@@ -3125,7 +2680,7 @@ impl WeightedRepairProblem {
                     if witness >= GRADED_PARENT_NONE {
                         return Err(SchedulerError::TooLarge);
                     }
-                    witnesses.push(GradedWitnessNode {
+                    witnesses.push(PlanNode {
                         parent: state.witness,
                         option,
                     });
@@ -3145,10 +2700,10 @@ impl WeightedRepairProblem {
         }
 
         lex_codes.clear();
+        // Without the codes the plans are compared node by node.
+        let nodes = witnesses.len();
+        let lex_codes_fit = lex_codes_fit && held.grow(lex_codes, nodes, nodes).is_ok();
         if lex_codes_fit {
-            if lex_codes.capacity() < witnesses.len() {
-                lex_codes.reserve_exact(witnesses.len());
-            }
             for node in witnesses.iter().copied() {
                 let parent_code = if node.parent == NONE {
                     0
@@ -3186,7 +2741,7 @@ impl WeightedRepairProblem {
                 let repairs = state.repairs();
                 if repairs > best_repairs
                     || repairs == best_repairs
-                        && compare_graded_witnesses(state.witness, best.witness, witnesses).is_gt()
+                        && compare_witnesses(state.witness, best.witness, witnesses).is_gt()
                 {
                     best = state;
                     best_repairs = repairs;
@@ -3194,28 +2749,12 @@ impl WeightedRepairProblem {
             }
         }
         debug_assert_eq!(best_repairs, best.repairs());
+        governor.counted = Some(best_repairs);
         best_options.clear();
         if best_options.capacity() < best_repairs as usize {
             best_options.reserve_exact(best_repairs as usize);
         }
-        let mut cursor = best.witness;
-        while cursor != NONE {
-            let node = witnesses[cursor as usize];
-            let demand = self
-                .families
-                .iter()
-                .position(|family| {
-                    node.option >= family.option_start
-                        && node.option < family.option_start + family.option_len
-                })
-                .ok_or(SchedulerError::TooLarge)?;
-            best_options.push((
-                u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?,
-                node.option,
-            ));
-            cursor = node.parent;
-        }
-        best_options.reverse();
+        self.collect_plan(best.witness, witnesses, best_options);
         let assignment = best_options
             .iter()
             .map(|&(demand, option)| WeightedRepairChoice {
@@ -3427,8 +2966,14 @@ impl WeightedRepairProblem {
 
         const UNREACHABLE: u32 = u32::MAX;
         storage.best.clear();
-        storage.best.resize(state_space, UNREACHABLE);
         storage.arrival.clear();
+        let held = &mut Held::new(governor.memory);
+        let room = (held.grow(&mut storage.best, state_space, state_space))
+            .and_then(|()| held.grow(&mut storage.arrival, state_space, state_space));
+        if !governor.has_room(room)? {
+            return Ok(CountedTypes::Declined { transitions: 0 });
+        }
+        storage.best.resize(state_space, UNREACHABLE);
         storage.arrival.resize(state_space, UNREACHABLE);
         storage.best[0] = 0;
         let mut transitions_examined = 0u64;
@@ -3570,6 +3115,7 @@ impl WeightedRepairProblem {
             }
         }
 
+        governor.counted = Some(optimum);
         Ok(CountedTypes::Solved(Box::new(
             WeightedParallelRepairResult {
                 assignment: assignment.into_boxed_slice(),
@@ -3615,12 +3161,24 @@ impl WeightedRepairProblem {
         match self.dense_route().ok_or(SchedulerError::TooLarge)? {
             DenseRoute::Narrow => self.solve_graded_dense_narrow::<false>(workspace, governor),
             DenseRoute::Shell => self.solve_graded_dense_narrow::<true>(workspace, governor),
-            DenseRoute::General => return self.solve_impl::<true, true, false>(parallel, governor),
-            DenseRoute::Wide => return self.solve_impl::<true, true, true>(parallel, governor),
+            DenseRoute::General => return self.solve_dense::<true, false>(parallel, governor),
+            DenseRoute::Wide => return self.solve_dense::<true, true>(parallel, governor),
         }
         // The graded kernel stops only between layers and leaves its tree in
         // the workspace.
-        .map_err(|error| self.record_stop(governor, error, &[], &workspace.witnesses))
+        .map_err(|error| {
+            let (plans, listed) = self.graded_plans(&workspace.states, &workspace.witnesses);
+            // Without the list the plan can be smaller, so the stop names the memory.
+            let error = match error {
+                SchedulerError::Refused(_) if !listed => room::refused(0),
+                error => error,
+            };
+            let finished = FinishedPlans {
+                nodes: &workspace.witnesses,
+                layers: plans.as_slice(),
+            };
+            self.record_stop(governor, error, &[], finished)
+        })
     }
 
     #[doc(hidden)]
@@ -3643,12 +3201,12 @@ impl WeightedRepairProblem {
     pub fn solve_dense_lattice_unpacked(
         &self,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        self.solve_impl::<true, false, false>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
+        self.solve_dense::<false, false>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
     }
 
     #[doc(hidden)]
     pub fn solve_dense_lattice_wide(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        self.solve_impl::<true, true, true>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
+        self.solve_dense::<true, true>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
     }
 
     pub fn solve_mixed_radix(&self) -> Result<WeightedParallelRepairResult, SchedulerError> {
@@ -3675,7 +3233,7 @@ impl WeightedRepairProblem {
             option_deltas.push(delta);
         }
 
-        let mut witnesses = Vec::<ScheduleWitnessNode>::new();
+        let mut witnesses = Vec::<PlanNode>::new();
         let mut states = vec![MixedRadixState {
             key: 0,
             witness: NONE,
@@ -3684,7 +3242,7 @@ impl WeightedRepairProblem {
         let mut transitions_examined = 0u64;
         let mut peak_pareto_states = 1u32;
 
-        for (demand, family) in self.families.iter().copied().enumerate() {
+        for family in self.families.iter().copied() {
             let mut updated = states.clone();
             let mut index = FxHashMap::<u64, u32>::default();
             for (state_id, state) in updated.iter().enumerate() {
@@ -3715,22 +3273,18 @@ impl WeightedRepairProblem {
                         }
                         let witness =
                             u32::try_from(witnesses.len()).map_err(|_| SchedulerError::TooLarge)?;
-                        witnesses.push(ScheduleWitnessNode {
+                        witnesses.push(PlanNode {
                             parent: state.witness,
-                            demand: u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?,
                             option,
-                            repairs,
                         });
                         updated[incumbent as usize].repairs = repairs;
                         updated[incumbent as usize].witness = witness;
                     } else {
                         let witness =
                             u32::try_from(witnesses.len()).map_err(|_| SchedulerError::TooLarge)?;
-                        witnesses.push(ScheduleWitnessNode {
+                        witnesses.push(PlanNode {
                             parent: state.witness,
-                            demand: u32::try_from(demand).map_err(|_| SchedulerError::TooLarge)?,
                             option,
-                            repairs,
                         });
                         let state_id =
                             u32::try_from(updated.len()).map_err(|_| SchedulerError::TooLarge)?;
@@ -3787,7 +3341,7 @@ impl WeightedRepairProblem {
                 .max(u32::try_from(states.len()).map_err(|_| SchedulerError::TooLarge)?);
         }
 
-        let best_witness = select_best_witness(
+        let (best_witness, _) = select_best_witness(
             states.iter().map(|state| (state.repairs, state.witness)),
             &witnesses,
         );
@@ -3802,11 +3356,11 @@ impl WeightedRepairProblem {
     fn finish_result(
         &self,
         witness: u32,
-        witnesses: &[ScheduleWitnessNode],
+        witnesses: &[PlanNode],
         transitions_examined: u64,
         peak_pareto_states: u32,
     ) -> Result<WeightedParallelRepairResult, SchedulerError> {
-        let chosen = witness_options(witness, witnesses);
+        let chosen = self.plan_of_node(witness, witnesses);
         Ok(self.plan_result(&chosen, transitions_examined, peak_pareto_states))
     }
 
@@ -3878,261 +3432,164 @@ fn dense_packed_bits(capacities: &[u32]) -> Option<u32> {
     })
 }
 
-fn dense_packed_feasibility(problem: &WeightedRepairProblem) -> Option<(u128, u128, Vec<u128>)> {
-    let mut shifts = Vec::with_capacity(problem.capacities.len());
-    let mut shift = 0u32;
-    let mut bias = 0u128;
-    let mut guard = 0u128;
-    for &capacity in &problem.capacities {
-        let value_bits = (u64::from(capacity) + 1)
-            .next_power_of_two()
-            .trailing_zeros();
-        let lane_bits = value_bits + 1;
-        if shift.checked_add(lane_bits)? > 128 {
-            return None;
-        }
-        shifts.push(shift);
-        let lane_limit = 1u128 << value_bits;
-        bias |= (lane_limit - 1 - u128::from(capacity)) << shift;
-        guard |= lane_limit << shift;
-        shift += lane_bits;
-    }
-    let option_packed = (0..problem.option_count as usize)
-        .map(|option| {
-            shifts
-                .iter()
-                .enumerate()
-                .map(|(coordinate, &shift)| {
-                    u128::from(problem.option_load_coordinate(option as u32, coordinate)) << shift
-                })
-                .sum()
-        })
-        .collect();
-    Some((bias, guard, option_packed))
-}
-
-/// Each state's Pareto flag from a prefix maximum over the whole lattice, and
-/// the work: every lattice cell once per coordinate, and every state once.
-/// `governor` is charged before each pass.
-fn dense_pareto_keep(
-    states: &[ScheduleState],
-    loads: &[u32],
-    capacities: &[u32],
-    strides: &[usize],
-    state_space: usize,
-    _parallel: bool,
-    governor: &mut Governor,
-) -> Result<(Vec<bool>, u64), SchedulerError> {
-    governor.enter(WorkPass::DenseLattice);
-    let width = capacities.len();
-    let cells = state_space as u64;
-    let work = cells * width as u64 + states.len() as u64;
-    let mut keys = Vec::with_capacity(states.len());
-    let mut prefix_best = vec![0u32; state_space];
+/// Moves the rows of `states`, which are in the order of the states, to the front of
+/// `loads` without a gap, and drops the others.
+fn compact_rows(states: &mut [ScheduleState], loads: &mut Vec<u32>, width: usize) {
+    let mut end = 0;
     for state in states {
         let start = state.load_start as usize;
-        let key = loads[start..start + width]
-            .iter()
-            .zip(strides)
-            .map(|(&load, &stride)| load as usize * stride)
-            .sum::<usize>();
-        keys.push(key);
-        prefix_best[key] = prefix_best[key].max(state.repairs + 1);
-    }
-    for (&capacity, &stride) in capacities.iter().zip(strides) {
-        governor.charge::<false>(cells)?;
-        let radix = capacity as usize + 1;
-        let block = stride * radix;
-        #[cfg(feature = "parallel")]
-        if _parallel && state_space >= PARALLEL_PARETO_WORK && state_space / block > 1 {
-            prefix_best.par_chunks_mut(block).for_each(|values| {
-                for digit in 1..radix {
-                    let start = digit * stride;
-                    for offset in 0..stride {
-                        let key = start + offset;
-                        values[key] = values[key].max(values[key - stride]);
-                    }
-                }
-            });
-            continue;
-        }
-        for base in (0..state_space).step_by(block) {
-            for digit in 1..radix {
-                let start = base + digit * stride;
-                for offset in 0..stride {
-                    let key = start + offset;
-                    prefix_best[key] = prefix_best[key].max(prefix_best[key - stride]);
-                }
+        if start != end {
+            // A row is at a multiple of the width, so it does not reach over its new
+            // place.
+            let (front, rest) = loads.split_at_mut(start);
+            for (place, &load) in front[end..end + width].iter_mut().zip(&*rest) {
+                *place = load;
             }
+            state.load_start = end as u32;
         }
+        end += width;
     }
-    governor.charge::<false>(states.len() as u64)?;
-    #[cfg(feature = "parallel")]
-    if _parallel && states.len().saturating_mul(width) >= PARALLEL_PARETO_WORK {
-        let keep = states
-            .par_iter()
-            .zip(keys.par_iter().copied())
-            .map(|(state, key)| dense_state_is_pareto(state, key, loads, strides, &prefix_best))
-            .collect();
-        return Ok((keep, work));
-    }
-    let keep = states
-        .iter()
-        .zip(keys)
-        .map(|(state, key)| dense_state_is_pareto(state, key, loads, strides, &prefix_best))
-        .collect();
-    Ok((keep, work))
+    loads.truncate(end);
 }
 
-fn dense_state_is_pareto(
-    state: &ScheduleState,
-    key: usize,
-    loads: &[u32],
-    strides: &[usize],
-    prefix_best: &[u32],
-) -> bool {
-    let start = state.load_start as usize;
-    let strict_best = strides
-        .iter()
-        .enumerate()
-        .filter(|&(coordinate, _)| loads[start + coordinate] != 0)
-        .map(|(_, &stride)| prefix_best[key - stride])
-        .max()
-        .unwrap_or(0);
-    strict_best < state.repairs + 1
-}
-
-/// Each state's Pareto flag by comparison with every other state, and the
-/// comparisons made. `governor` is charged after each state, or in parallel
-/// after each block of about [`PARALLEL_PARETO_CHARGE_BLOCK`] comparisons.
-fn quadratic_pareto_keep(
-    states: &[ScheduleState],
+/// Leaves in `states`, in their order, those that no other dominates: none has
+/// as many repairs with no more load on any resource. Returns the comparisons
+/// made, and charges `governor` with those of each state.
+///
+/// No two states may have the same loads, and the rows of `loads` must be in the
+/// order of the states. A state's `aux` must be no less than that of any state
+/// with no more load on any resource.
+///
+/// The states are visited by `aux`, and those with an equal one in the
+/// lexicographic order of their rows, so a state comes after all that dominate
+/// it. When one of those was not kept, one that was kept dominates it, and so
+/// this state too. A comparison with the kept states therefore decides the same
+/// as one with all states.
+///
+/// The states are sorted and moved in place. In a layer of at least
+/// [`COPIED_ROWS_LAYER`] states the rows of the kept ones are copied to `copies`,
+/// an empty buffer that `held` counts, to lie side by side. When its memory is
+/// refused they are read where they are. Every dominated state is left out in either
+/// case, after as many comparisons.
+fn keep_undominated(
+    states: &mut Vec<ScheduleState>,
     loads: &[u32],
     width: usize,
-    _parallel: bool,
-    governor: &mut Governor,
-) -> Result<(Vec<bool>, u64), SchedulerError> {
-    governor.enter(WorkPass::AllPairs);
-    let mut keep = Vec::with_capacity(states.len());
-    let mut total = 0_u64;
-    #[cfg(feature = "parallel")]
-    if _parallel
-        && states
-            .len()
-            .saturating_mul(states.len())
-            .saturating_mul(width)
-            >= PARALLEL_PARETO_WORK
-    {
-        governor.enter(WorkPass::ParallelAllPairs);
-        let block = (PARALLEL_PARETO_CHARGE_BLOCK / states.len()).max(1);
-        // One buffer for every block: an indexed collection writes in place.
-        let mut decided = Vec::with_capacity(block.min(states.len()));
-        for (start, chunk) in (0..states.len()).step_by(block).zip(states.chunks(block)) {
-            chunk
-                .par_iter()
-                .enumerate()
-                .map(|(offset, state)| state_is_pareto(states, loads, width, start + offset, state))
-                .collect_into_vec(&mut decided);
-            let comparisons = decided.iter().map(|&(_, comparisons)| comparisons).sum();
-            governor.charge::<false>(comparisons)?;
-            total += comparisons;
-            keep.extend(decided.iter().map(|&(pareto, _)| pareto));
-        }
-        return Ok((keep, total));
-    }
-    for (index, state) in states.iter().enumerate() {
-        let (pareto, comparisons) = state_is_pareto(states, loads, width, index, state);
-        governor.charge::<false>(comparisons)?;
-        total += comparisons;
-        keep.push(pareto);
-    }
-    Ok((keep, total))
-}
-
-/// Writes each state's Pareto flag into `keep`, charging `governor` the
-/// comparisons made for each state, and returns their total.
-fn quadratic_pareto_keep_into(
-    states: &[ScheduleState],
-    loads: &[u32],
-    width: usize,
-    keep: &mut Vec<u8>,
+    held: &mut Held,
+    copies: &mut Vec<u32>,
     governor: &mut Governor,
 ) -> Result<u64, SchedulerError> {
-    governor.enter(WorkPass::AllPairs);
-    keep.clear();
-    keep.resize(states.len(), 0);
+    governor.enter(WorkPass::KeptOnly);
+    let row = |state: &ScheduleState| &loads[state.load_start as usize..][..width];
+    debug_assert!((states.windows(2)).all(|pair| pair[0].load_start < pair[1].load_start));
+    states.sort_unstable_by(|left, right| {
+        (left.aux.cmp(&right.aux)).then_with(|| row(left).cmp(row(right)))
+    });
+    debug_assert!((states.windows(2)).all(|pair| row(&pair[0]) != row(&pair[1])));
+    let room = states.len() * width.next_multiple_of(ROW_LANES);
+    let comparisons =
+        if states.len() >= COPIED_ROWS_LAYER && held.grow(copies, room, usize::MAX).is_ok() {
+            compare_copied_rows(states, loads, width, copies, governor)
+        } else {
+            compare_rows_in_place(states, loads, width, governor)
+        }?;
+    states.sort_unstable_by_key(|state| state.load_start);
+    Ok(comparisons)
+}
+
+/// Loads compared at once in [`compare_copied_rows`], without a branch between
+/// them.
+const ROW_LANES: usize = 4;
+/// States of a layer from which copying the rows of the kept ones pays.
+const COPIED_ROWS_LAYER: usize = 64;
+
+/// The scan of [`keep_undominated`] over rows copied side by side, each filled up
+/// with zeros to a multiple of [`ROW_LANES`]. `copies` has room for all.
+// Kept out of line, as one kernel that the callers' loops do not absorb.
+#[inline(never)]
+fn compare_copied_rows(
+    states: &mut Vec<ScheduleState>,
+    loads: &[u32],
+    width: usize,
+    copies: &mut Vec<u32>,
+    governor: &mut Governor,
+) -> Result<u64, SchedulerError> {
+    let stride = width.next_multiple_of(ROW_LANES);
+    keep_visited(states, governor, |kept, state| {
+        // The row of a state that was not kept is overwritten.
+        copies.truncate(kept.len() * stride);
+        let row = &loads[state.load_start as usize..][..width];
+        // An element loop: a slice copy of runtime length would call memcpy.
+        for lane in 0..stride {
+            copies.push(row.get(lane).copied().unwrap_or(0));
+        }
+        let (rows, candidate) = copies.split_at(kept.len() * stride);
+        let candidate = candidate.as_chunks::<ROW_LANES>().0;
+        kept.iter()
+            .zip(rows.chunks_exact(stride))
+            .position(|(other, row)| {
+                let mut lanes = row.as_chunks::<ROW_LANES>().0.iter().zip(candidate);
+                other.repairs >= state.repairs
+                    && lanes.all(|(left, right)| {
+                        let above = left.iter().zip(right).map(|(left, right)| left > right);
+                        !above.fold(false, |any, above| any | above)
+                    })
+            })
+    })
+}
+
+/// The scan of [`keep_undominated`] over the rows in `loads`.
+#[inline(never)]
+fn compare_rows_in_place(
+    states: &mut Vec<ScheduleState>,
+    loads: &[u32],
+    width: usize,
+    governor: &mut Governor,
+) -> Result<u64, SchedulerError> {
+    let row = |state: &ScheduleState| &loads[state.load_start as usize..][..width];
+    keep_visited(states, governor, |kept, state| {
+        let candidate = row(state);
+        kept.iter().position(|other| {
+            other.repairs >= state.repairs
+                && (row(other).iter().zip(candidate)).all(|(left, right)| left <= right)
+        })
+    })
+}
+
+/// Visits `states` in turn and leaves those for which `dominator`, given the
+/// states kept so far, names none of them. Returns the comparisons made, up to
+/// and including the dominator, and charges `governor` with those of each state.
+#[inline(always)]
+fn keep_visited(
+    states: &mut Vec<ScheduleState>,
+    governor: &mut Governor,
+    mut dominator: impl FnMut(&[ScheduleState], &ScheduleState) -> Option<usize>,
+) -> Result<u64, SchedulerError> {
+    #[cfg(test)]
+    let _allocation_guard = ergodis_test_alloc::HotLoopAllocationGuard::enter();
     let mut total = 0_u64;
-    for (index, slot) in keep.iter_mut().enumerate() {
-        let (pareto, comparisons) = state_is_pareto(states, loads, width, index, &states[index]);
+    let mut kept = 0;
+    for index in 0..states.len() {
+        let state = states[index];
+        let dominator = dominator(&states[..kept], &state);
+        let comparisons = dominator.map_or(kept, |position| position + 1) as u64;
         governor.charge::<true>(comparisons)?;
         total += comparisons;
-        *slot = u8::from(pareto);
+        if dominator.is_none() {
+            states[kept] = state;
+            kept += 1;
+        }
     }
+    states.truncate(kept);
     Ok(total)
 }
 
-/// Whether no other state dominates `state`, and the states compared to
-/// decide it: up to and including the first dominator, or all of them.
-fn state_is_pareto(
-    states: &[ScheduleState],
-    loads: &[u32],
-    width: usize,
-    index: usize,
-    state: &ScheduleState,
-) -> (bool, u64) {
-    let state_start = state.load_start as usize;
-    let dominator = states.iter().enumerate().position(|(other_index, other)| {
-        if other_index == index || other.repairs < state.repairs {
-            return false;
-        }
-        let other_start = other.load_start as usize;
-        loads[other_start..other_start + width]
-            .iter()
-            .zip(&loads[state_start..state_start + width])
-            .all(|(left, right)| left <= right)
-    });
-    match dominator {
-        Some(position) => (false, position as u64 + 1),
-        None => (true, states.len() as u64),
-    }
-}
-
-fn load_hash_weight(coordinate: usize) -> u64 {
-    let mut value = (coordinate as u64).wrapping_add(0x9e37_79b9_7f4a_7c15);
-    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    value ^ (value >> 31)
-}
-
-fn fingerprint_load(loads: &[u32], start: usize, weights: &[u64]) -> u64 {
-    loads[start..start + weights.len()]
-        .iter()
-        .zip(weights)
-        .fold(0_u64, |hash, (&load, &weight)| {
-            hash.wrapping_add(u64::from(load).wrapping_mul(weight))
-        })
-}
-
-fn hash_slice(load: &[u32]) -> u64 {
-    let mut hasher = FxHasher::default();
-    load.hash(&mut hasher);
-    hasher.finish()
-}
-
-fn hash_load(loads: &[u32], start: usize, width: usize) -> u64 {
-    hash_slice(&loads[start..start + width])
-}
-
-fn witness_options(witness: u32, witnesses: &[ScheduleWitnessNode]) -> Vec<(u32, u32)> {
-    let mut result = Vec::new();
-    collect_witness_options(witness, witnesses, &mut result);
-    result
-}
-
+/// The last node and the number of repairs of the best of `states`, given as
+/// (repairs, last node).
 fn select_best_witness(
     states: impl IntoIterator<Item = (u32, u32)>,
-    witnesses: &[ScheduleWitnessNode],
-) -> u32 {
+    witnesses: &[PlanNode],
+) -> (u32, u32) {
     let mut best_witness = NONE;
     let mut best_repairs = 0;
     for (repairs, witness) in states {
@@ -4144,35 +3601,10 @@ fn select_best_witness(
             best_repairs = repairs;
         }
     }
-    best_witness
+    (best_witness, best_repairs)
 }
 
-fn compare_witnesses(
-    mut left: u32,
-    mut right: u32,
-    witnesses: &[ScheduleWitnessNode],
-) -> std::cmp::Ordering {
-    let mut ordering = std::cmp::Ordering::Equal;
-    while left != NONE && right != NONE {
-        let left_node = witnesses[left as usize];
-        let right_node = witnesses[right as usize];
-        let suffix_ordering =
-            (left_node.demand, left_node.option).cmp(&(right_node.demand, right_node.option));
-        if suffix_ordering.is_ne() {
-            ordering = suffix_ordering;
-        }
-        left = left_node.parent;
-        right = right_node.parent;
-    }
-    debug_assert_eq!(left, right, "compared witnesses must have equal depth");
-    ordering
-}
-
-fn compare_graded_witnesses(
-    mut left: u32,
-    mut right: u32,
-    witnesses: &[GradedWitnessNode],
-) -> std::cmp::Ordering {
+fn compare_witnesses(mut left: u32, mut right: u32, witnesses: &[PlanNode]) -> std::cmp::Ordering {
     let mut ordering = std::cmp::Ordering::Equal;
     while left != NONE && right != NONE {
         let left_node = witnesses[left as usize];
@@ -4186,78 +3618,6 @@ fn compare_graded_witnesses(
     }
     debug_assert_eq!(left, right, "compared witnesses must have equal depth");
     ordering
-}
-
-/// Moves the plan nodes that a state holds, of those from `layer_start` on, to
-/// the front of the layer without a gap.
-///
-/// The nodes move in place, so none may land on a node that a state still
-/// waiting holds. In the order of the states that is safe unless a state of the
-/// layer before was improved. Each new state came with a node of its own, in
-/// the order of the states, and a later improvement only gives it a later node.
-/// The states done are then no more than the nodes made before the next state's
-/// own, and every state after it holds a node made later still.
-///
-/// An old state stands before all the new ones, wherever in the layer its node
-/// was made. Only a state that dominates it can improve it, or an option without
-/// a load, which is then its job's only option and improves all the states in
-/// their order. So where dominated states were kept, for want of room to record
-/// their deletion or of comparisons, the nodes move in their own order: a node
-/// then moves to its place or forward, over nodes that are done or that nothing
-/// holds.
-#[inline(never)]
-fn keep_live_witnesses(storage: &mut SparseRepairStorage, layer_start: usize) {
-    let dominated = storage.dominance.kept_dominated();
-    let SparseRepairStorage {
-        states,
-        witnesses,
-        compact_loads,
-        ..
-    } = storage;
-    let in_layer =
-        |state: &ScheduleState| state.witness != NONE && state.witness as usize >= layer_start;
-    let mut next = layer_start;
-    // A node's new index is no larger than its old one, which fits 32 bits.
-    let mut keep = |state: &mut ScheduleState| {
-        witnesses[next] = witnesses[state.witness as usize];
-        state.witness = next as u32;
-        next += 1;
-    };
-    if dominated {
-        // The loads before compaction are not needed any more, and there was at
-        // least one for each state, so their buffer has room to sort in.
-        compact_loads.clear();
-        for (index, state) in states.iter().enumerate() {
-            if in_layer(state) {
-                compact_loads.push(index as u32);
-            }
-        }
-        compact_loads.sort_unstable_by_key(|&index| states[index as usize].witness);
-        for &index in compact_loads.iter() {
-            keep(&mut states[index as usize]);
-        }
-    } else {
-        for state in states.iter_mut() {
-            if in_layer(state) {
-                keep(state);
-            }
-        }
-    }
-    witnesses.truncate(next);
-}
-
-fn collect_witness_options(
-    witness: u32,
-    witnesses: &[ScheduleWitnessNode],
-    result: &mut Vec<(u32, u32)>,
-) {
-    let mut cursor = witness;
-    while cursor != NONE {
-        let node = witnesses[cursor as usize];
-        result.push((node.demand, node.option));
-        cursor = node.parent;
-    }
-    result.reverse();
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4409,8 +3769,19 @@ fn best_capacity_cut(families: &[Vec<Vec<u32>>], capacities: &[u32]) -> Capacity
     best
 }
 
+mod dense;
+mod descent;
+mod frontier;
+mod improve;
+mod larger;
+mod plan_tree;
+pub(crate) mod room;
+
+use descent::Descent;
+use frontier::SparseRepairStorage;
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 mod materialized_families_tests;
@@ -4422,7 +3793,7 @@ mod limits_tests;
 mod count_bound_tests;
 
 #[cfg(test)]
-mod frontier_tests;
+mod backend_tests;
 
 #[cfg(test)]
-mod backend_tests;
+mod reference_tests;

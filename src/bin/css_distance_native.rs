@@ -1,4 +1,4 @@
-use super::css_io::dense_matrix;
+use super::css_io::{dense_matrix, write_create_new};
 use anyhow::{bail, Context, Result};
 use ergodis::{
     css_search_semantics_blake3, verify_css_anchor_transversal, CompiledCssDistance,
@@ -9,7 +9,7 @@ use ergodis::{CompiledColossalCssDistance, CompiledHugeCssDistance, CompiledLarg
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, BufWriter, Read};
 use std::path::{Path, PathBuf};
 #[cfg(all(feature = "parallel", target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -528,19 +528,10 @@ fn binary_rank(rows: &[Vec<u16>], columns: usize) -> usize {
 }
 
 fn emit(record: &RunRecord<'_>, path: Option<&PathBuf>) -> Result<()> {
-    super::write_json_line(record)?;
-    if let Some(path) = path {
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .with_context(|| format!("creating evidence stream {}", path.display()))?;
-        let mut sink = BufWriter::new(file);
-        serde_json::to_writer(&mut sink, record)?;
-        sink.write_all(b"\n")?;
-        sink.flush()?;
-    }
-    Ok(())
+    let saved = path.map_or(Ok(()), |path| {
+        write_create_new(path, "creating evidence stream", record)
+    });
+    super::write_saved_json_line(record, saved)
 }
 
 pub(super) fn run(args: Args) -> Result<()> {

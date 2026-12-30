@@ -1,19 +1,16 @@
-//! Default mode emits a replayable certificate. `--proof-free` reports UNSAT
-//! as `UncertifiedUnsat`, without a refutation. SAT assignments remain checked
-//! against every original clause in these modes. `--comparison` instead emits
+//! Default mode emits a replayable certificate; a SAT assignment is checked
+//! against every original clause. `--comparison` instead emits
 //! an unchecked candidate without replay or JSON; its caller must independently
 //! check SAT assignments and label UNSAT as uncertified. The clock starts with CNF bytes
 //! in memory and stops at the dense in-memory result; replay and serialization
 //! occur after it stops. `--no-clock` uses the counted diagnostic entry point;
 //! timed runs use the production entry point without work instrumentation.
 //! `--include-input-loading` starts the clock before the CNF file read.
-//! `--algebra` adds a diagnostic clock after recognition, including matrix
-//! setup, elimination and back-substitution or proof recovery only.
 
 use ergodis::sat::xor::{
-    decide_parity, decide_parity_counted, decide_parity_profiled, verify_parity, ParityCertificate,
-    ParityDecision, ParityLimits, ParityProofMode,
+    certify_parity, certify_parity_counted, verify_parity, ParityCertificate, ParityLimits,
 };
+use ergodis::sat::StructuredSatError;
 use ergodis_sat::cnf::Cnf;
 use std::time::Instant;
 
@@ -21,7 +18,7 @@ fn main() -> anyhow::Result<()> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let path = arguments.first().ok_or_else(|| {
         anyhow::anyhow!(
-            "usage: xor_certificate INSTANCE.cnf [--check CERTIFICATE.json | --proof-free] [--no-clock | --algebra] [--include-input-loading] | INSTANCE.cnf --comparison"
+            "usage: xor_certificate INSTANCE.cnf [--check CERTIFICATE.json] [--no-clock | --include-input-loading] | INSTANCE.cnf --comparison"
         )
     })?;
     if arguments
@@ -33,7 +30,8 @@ fn main() -> anyhow::Result<()> {
             .get(2)
             .ok_or_else(|| anyhow::anyhow!("missing certificate path"))?;
         let certificate: ParityCertificate = serde_json::from_slice(&std::fs::read(path)?)?;
-        let input = Cnf::parse(&input, ParityLimits::default().input_bytes)?;
+        let input = Cnf::parse(&input, ParityLimits::default().input_bytes)
+            .map_err(StructuredSatError::from)?;
         verify_parity(&input, &certificate, ParityLimits::default())?;
         println!("verified");
         return Ok(());
@@ -46,7 +44,7 @@ fn main() -> anyhow::Result<()> {
         let input = std::fs::read(path)?;
         let start = Instant::now();
         let candidate = Cnf::parse(&input, ParityLimits::default().input_bytes)
-            .map_err(|error| ParityLimits::default().classify_parse_error(error, input.len()))
+            .map_err(StructuredSatError::from)
             .and_then(|input| ergodis::sat::xor::parity_candidate(&input, ParityLimits::default()));
         let elapsed = start.elapsed().as_nanos();
         let result = match candidate {
@@ -57,59 +55,34 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let Options {
-        proof_free,
         clock_enabled,
-        algebra,
         include_input_loading,
     } = Options::parse(&arguments[1..])?;
-    let mode = if proof_free {
-        ParityProofMode::ProofFree
-    } else {
-        ParityProofMode::Certified
-    };
     let before_input = include_input_loading.then(Instant::now);
     let input = std::fs::read(path)?;
     let start = before_input.or_else(|| clock_enabled.then(Instant::now));
     let input = Cnf::parse(&input, ParityLimits::default().input_bytes)
-        .map_err(|error| ParityLimits::default().classify_parse_error(error, input.len()))?;
-    let (decision, work, algebra_ns) = if algebra {
-        let (decision, elapsed) = decide_parity_profiled(&input, ParityLimits::default(), mode)?;
-        (decision, None, elapsed.map(|elapsed| elapsed.as_nanos()))
-    } else if clock_enabled {
-        (
-            decide_parity(&input, ParityLimits::default(), mode)?,
-            None,
-            None,
-        )
+        .map_err(StructuredSatError::from)?;
+    let (certificate, work) = if clock_enabled {
+        (certify_parity(&input, ParityLimits::default())?, None)
     } else {
-        let (decision, work) = decide_parity_counted(&input, ParityLimits::default(), mode)?;
-        (decision, Some(work), None)
+        let (certificate, work) = certify_parity_counted(&input, ParityLimits::default())?;
+        (certificate, Some(work))
     };
     let elapsed_ns = start.map(|start| start.elapsed().as_nanos());
     // The complete result is in memory before either replay or JSON output.
-    let certificate = match &decision {
-        Some(ParityDecision::Certified(certificate)) => Some(certificate),
-        _ => None,
-    };
-    if let Some(certificate) = certificate {
+    if let Some(certificate) = &certificate {
         verify_parity(&input, certificate, ParityLimits::default())?;
     }
     eprintln!(
         "{}",
         serde_json::json!({
-            "clock": if proof_free { "in-memory-result" } else { "in-memory-certificate" },
-            "proof_mode": mode, "elapsed_ns": elapsed_ns, "work": work,
-            "algebra_ns": algebra_ns, "algebra_diagnostic": algebra,
+            "clock": "in-memory-certificate", "elapsed_ns": elapsed_ns, "work": work,
             "clock_start": clock_start(include_input_loading),
             "replay": certificate.is_some(),
         })
     );
-    if let Some(certificate) = certificate {
-        serde_json::to_writer(std::io::stdout().lock(), certificate)?;
-    } else {
-        // UncertifiedUnsat is explicitly tagged and contains no certificate.
-        serde_json::to_writer(std::io::stdout().lock(), &decision)?;
-    }
+    serde_json::to_writer(std::io::stdout().lock(), &certificate)?;
     println!();
     Ok(())
 }
@@ -117,20 +90,13 @@ fn main() -> anyhow::Result<()> {
 /// The timed-run options after the instance path.
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
-    proof_free: bool,
     clock_enabled: bool,
-    algebra: bool,
     include_input_loading: bool,
 }
 
 impl Options {
     fn parse(options: &[String]) -> anyhow::Result<Self> {
-        const OPTIONS: [&str; 4] = [
-            "--proof-free",
-            "--no-clock",
-            "--algebra",
-            "--include-input-loading",
-        ];
+        const OPTIONS: [&str; 2] = ["--no-clock", "--include-input-loading"];
         let count = |name: &&str| options.iter().filter(|option| option == name).count();
         anyhow::ensure!(
             options
@@ -141,15 +107,9 @@ impl Options {
         );
         let given = |name: &str| options.iter().any(|option| option == name);
         let parsed = Self {
-            proof_free: given("--proof-free"),
             clock_enabled: !given("--no-clock"),
-            algebra: given("--algebra"),
             include_input_loading: given("--include-input-loading"),
         };
-        anyhow::ensure!(
-            !parsed.algebra || parsed.clock_enabled,
-            "algebra diagnostic requires the clock"
-        );
         anyhow::ensure!(
             !parsed.include_input_loading || parsed.clock_enabled,
             "input loading is timed only with the clock"

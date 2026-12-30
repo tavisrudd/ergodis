@@ -1,6 +1,19 @@
 use ergodis_contract::capacity_selection::{Certificate, Error, Instance, NO_OPTION, VERSION};
 use ergodis_test_alloc as test_alloc;
-use ergodis_verify::capacity_selection::check;
+use ergodis_verify::capacity_selection::{self as verifier, Checked};
+
+#[path = "capacity_selection/budgets.rs"]
+mod budgets;
+#[path = "capacity_selection/rows.rs"]
+mod rows;
+
+/// The verifier's `check`, once the same layers given one at a time have got
+/// the same verdict.
+fn check<'a>(instance: &Instance, certificate: &'a Certificate) -> Result<Checked<'a>, Error> {
+    let found = verifier::check(instance, certificate);
+    rows::assert_same_verdict(instance, certificate, &found);
+    found
+}
 
 const NONE: u32 = NO_OPTION;
 
@@ -552,13 +565,19 @@ fn a_huge_top_capacity_is_checked_on_breakpoints_without_allocating() {
     let instance = one.instance();
     let (_, events) = test_alloc::measure_current_thread_allocations(|| {
         let guard = test_alloc::HotLoopAllocationGuard::enter();
-        let checked = check(&instance, &certificate).unwrap();
+        let checked = verifier::check(&instance, &certificate).unwrap();
         assert_eq!(
             (checked.score(), checked.load(), checked.witness()),
             (&[16][..], 10, &[1, 0, 0][..])
         );
-        assert_eq!(check(&instance, &lowered).err(), Some(Error::Bound));
-        assert_eq!(check(&instance, &overcounted).err(), Some(Error::Structure));
+        assert_eq!(
+            verifier::check(&instance, &lowered).err(),
+            Some(Error::Bound)
+        );
+        assert_eq!(
+            verifier::check(&instance, &overcounted).err(),
+            Some(Error::Structure)
+        );
         drop(guard);
     });
     assert_eq!(events, test_alloc::AllocationEvents::default());
@@ -579,9 +598,12 @@ fn checking_allocates_nothing() {
         let guard = test_alloc::HotLoopAllocationGuard::enter();
         for _ in 0..100 {
             for (instance, certificate) in &accepted {
-                assert!(check(instance, certificate).is_ok());
+                assert!(verifier::check(instance, certificate).is_ok());
             }
-            assert_eq!(check(&accepted[0].0, &refused).err(), Some(Error::Witness));
+            assert_eq!(
+                verifier::check(&accepted[0].0, &refused).err(),
+                Some(Error::Witness)
+            );
         }
         drop(guard);
     });

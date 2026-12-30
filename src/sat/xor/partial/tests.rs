@@ -62,7 +62,7 @@ fn assert_quadratic(input: &[u8]) -> Vec<bool> {
     let part = recognize_parity_part(input, ParityLimits::default()).unwrap();
     let mut clauses = Vec::new();
     let (variables, _) =
-        ergodis_sat::cnf::scan_dimacs_clauses::<StructuredSatError>(input, |clause| {
+        ergodis_sat_test_support::scan_dimacs_clauses::<StructuredSatError>(input, |clause| {
             clauses.push(ergodis_sat::cnf::normalize_clause(clause).map(<[i32]>::to_vec));
             Ok(())
         })

@@ -149,6 +149,9 @@ fn check(
     if !value.count_bound.witnesses.is_empty() {
         return Err(Error::Refused("dominance count-bound deletions"));
     }
+    if value.count_bound.exhausted != 0 {
+        return Err(Error::Refused("dominance depth-first answer"));
+    }
     let mut seen = [false; 4096];
     for choice in &value.assignment {
         if choice.demand >= source.jobs

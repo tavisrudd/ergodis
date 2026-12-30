@@ -64,7 +64,7 @@ WASM):
    - [Who can get in](https://tavisrudd.github.io/ergodis/demos/access) —
      recursive Datalog policy audit, completeness proof, minimal fix proposals,
      and recursive minimum-cost path (`RecursiveSession`).
-   - [Pyret → Ergodis WASM](https://tavisrudd.github.io/ergodis/demos/pyret-wasm) —
+   - [Ergodis from Pyret](https://tavisrudd.github.io/ergodis/demos/pyret-wasm) —
      interactive AST dataflow graph driven through a Pyret `runtime-anf`
      `pauseStack` JS FFI module calling Ergodis Datalog and min-plus WASM
      workers.

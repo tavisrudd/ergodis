@@ -9,14 +9,14 @@ import { Reader } from "./inputs.js";
 /**
  * Return what `convert` makes of the answer in a reply, or throw its error. A
  * limit's error can come with the best plan found so far, which `convert`
- * reads into the error's `best`.
+ * reads into the error's `best`, and the most jobs any plan can assign.
  */
 function answerOf(reply, convert, rename) {
   try {
     const { answer, error, best } = JSON.parse(reply);
     if (error) {
       const stopped = failure(error, rename);
-      if (best !== undefined) stopped.best = convert(best);
+      if (best !== undefined) [stopped.best, stopped.atMost] = [convert(best), best.at_most];
       throw stopped;
     }
     return convert(answer);

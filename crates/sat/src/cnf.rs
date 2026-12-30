@@ -5,12 +5,22 @@ use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 /// Maximum original source size admitted by the shared parse allowance.
 pub const SOURCE_CAP: usize = 128 << 20;
+/// The widest clause that is read, in literals as written.
+pub const MAX_CLAUSE_WIDTH: usize = 1024;
 // Literal counts and pool ends fit u32: at most one literal per two body bytes.
 const _: () = assert!(SOURCE_CAP / 2 <= u32::MAX as usize);
+/// The scanner is not public.
+///
+/// ```compile_fail,E0432
+/// use ergodis_sat::cnf::scan_dimacs_clauses;
+/// ```
+#[cfg(doctest)]
+struct PrivateScanner;
 mod normalize;
 mod scanner;
 pub use normalize::normalize_clause;
-pub use scanner::scan_dimacs_clauses;
+#[cfg(test)]
+use scanner::scan_dimacs_clauses;
 
 /// The identity cell is boxed so `Cnf` holds no `UnsafeCell` and clause loops can hoist its pools.
 pub struct Source<'a> {
@@ -116,6 +126,10 @@ pub struct Cnf<'a> {
     stats: Stats,
 }
 impl<'a> Cnf<'a> {
+    /// Read a source of at most `input_bytes` bytes. A clause of more than [`MAX_CLAUSE_WIDTH`]
+    /// literals is refused as `Refusal::NotApplicable(Shape::Width)`; every other size has a
+    /// `Capacity` refusal. Each clause is stored sorted and without duplicate literals, and a
+    /// tautology only as such.
     pub fn parse(input: &'a [u8], input_bytes: usize) -> Result<Self, ParseError> {
         Self::parse_with(input, input_bytes, |_, _| Ok(()))
     }

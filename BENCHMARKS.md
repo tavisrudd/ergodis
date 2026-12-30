@@ -23,67 +23,33 @@ setup.
 - [Bounded performance evidence](#bounded-performance-evidence)
 - [GF(27) maximal arcs](#gf27-maximal-arcs)
 
-These measurements distinguish implementations, inputs and preparation modes.
-They do not by themselves measure how Evolve discovers a useful transformation.
-A discovery comparison must also count candidate generation, failed checks and
-preparation before crediting later solve savings. Warm execution is evidence
-about reuse cost, not evidence that the reused structure was learned.
+These measurements do not include the time that Evolve needs to discover a method.
 
 ## Where it loses
 
-All thirteen measured random-load scheduling optima have checked certificates:
-ten root-price proofs and three include/exclude partition proofs. The October 21
-compiled-control and encoding cohort gives Ergodis the lower median on all four
-frozen inputs under both cold and warm clocks. The 24-demand cold comparison is
-10.30 versus 13.52 ms, and warm is 9.57 versus 12.07 ms, against C++ CP-SAT
-linear rows. Both observed ranges overlap. The close 12-demand warm comparison
-is 4.27 versus 4.51 ms, also with overlapping ranges. Independent checking is
-separate; scheduling proof production and the declared JSON construction are
-paid. See [the compiled controls](#compiled-controls-encodings-and-measured-worker-use).
-
-The 40-item subset returns a checked witness in 4.55 ms cold against Python
-CP-SAT's 12.64 ms, and 4.10 ms warm against C++ CP-SAT's 10.62 ms. Python
-reference arms, alternative encodings, unsupported cases and measured worker
-use remain visible. These are post-import/input operations with separate
-checking, not startup timings or a generic engine ranking.
-
-At the bounded 524,288-state capacity, the precedence surface proves all
-16 budgets on 17 of 18 graphs. On the 91-task rollout both solvers prove
-fifteen budgets. Budget [4, 3] remains open for both: the lower bound is 14
-and a replayed schedule takes 15 rounds. The retained October 13 eight-worker
-operation cohort spans median ratios 4.37–23,452 on sixteen complete pairs;
-incomplete grids have no completed exact-time ratio. The one-worker grid
-refresh is deferred, and its earlier coverage labels remain explicit.
-
-The September 36-task contended single-budget comparison records a historical
-solve-stage loss: 111.6 versus CP-SAT's 48.1 ms cold, and 114.4 versus
-24.6 ms per warm solve, under its recorded in-process boundary. See the
-[contended discussion](#the-repair-dag-row-measures-a-fast-path-not-the-subset-descent).
-The [Datalog comparisons](#datalog-against-soufflé)
-also retain memory, CPU and elapsed-time losses on several queries. Those
-specialized compiled controls have separate measurements from native Z3.
-
-On the SMT-LIB `QF_UFLIA` set, Z3 4.16.0 with proofs on is faster on more
-`wisas` files (56 of 107, ratio 0.83x). Hash and EufLaArithmetic, where Z3 was
-faster on most files in the full run, are now Ergodis wins on every file in
-interim figures. Ergodis decides none of the 76 Certora files, whose integer
-literals exceed 64 bits (Z3 with proofs decides 24), does not
-finish two `wisas` files that Z3 decides within the 10 s limit, and reaches
-2,042 MiB peak resident memory on its worst `wisas` file (median 4.5 MiB).
-See [the SMT-LIB comparison](#smt-lib-qf_uflia-against-z3).
-
-Ergodis has no general CNF search. Its SAT comparison against Kissat, CaDiCaL
-and CryptoMiniSat covers only the 71 parity and clique formulas its examples
-decide; on general CNF, including random 3-SAT and reduced-round SHA-256
-preimages, the examples refuse the input and those solvers are the tools to
-use. See [the structured SAT comparison](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat).
-
-For weighted selection under one capacity, CBC answers one budget of a
-1,000-family instance with one option per family in 0.29 to 0.55 times the
-instructions of the Ergodis preparation, which answers every budget at
-once. Ergodis refuses a 4,096-family instance with capacity 100,000 whose
-loads share no divisor. Its certificate retention admits only the measured
-tables with one score and at most 1,000 families by 10,001 capacities. See [the weighted selection comparison](#weighted-selection-under-one-capacity-against-cbc-and-cp-sat).
+- **SMT-LIB `QF_UFLIA`:** Within 10 s, Z3 4.16.0 with proofs decides 606 of the 659 files
+  and Ergodis 580. Ergodis decides none of the 76 Certora files, whose integers go beyond
+  64 bits (Z3 decides 24), and misses two `wisas` files that Z3 decides. Z3 is faster on 56
+  of the 107 `wisas` files that either decides. Ergodis reaches 2,042 MiB on its worst file,
+  Z3 508 MiB ([details](#smt-lib-qf_uflia-against-z3)).
+- **Datalog:** Ergodis uses more memory than Soufflé on 11 of [13 inputs](#results-1). At
+  larger scale, Soufflé, DuckDB or a C program written for the one query is faster at
+  [several sizes](#what-the-results-show).
+- **General SAT:** Ergodis has no search for general formulas. Its examples decide parity
+  and clique formulas and refuse others, such as random 3-SAT and reduced-round SHA-256
+  preimages. Use [Kissat, CaDiCaL or CryptoMiniSat](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat)
+  for those.
+- **Weighted selection:** For one budget and one option per family, CBC uses 0.35 to 0.67
+  times the instructions of Ergodis, whose table answers every budget at once. Of the
+  measured tables, it can keep certificates only for those with one score, and at most
+  1,000 families by 10,001 capacities
+  ([details](#weighted-selection-under-one-capacity-against-cbc-and-cp-sat)).
+- **Schedules:** On a contended graph of 36 tasks, CP-SAT was faster in September: 48.1
+  against 111.6 ms cold, and 24.6 against 114.4 ms warm. The search of Ergodis has changed
+  since and has not been timed again
+  ([details](#the-repair-dag-row-measures-a-fast-path-not-the-subset-descent)). For one
+  rollout of 91 tasks with the budget [4, 3], neither solver proves the optimum
+  ([details](#current-operation-comparison)).
 
 ## Application-example comparisons
 
@@ -272,19 +238,6 @@ judge a time. Commercial solvers and domain-specific LDPC enumerators are not
 included, so these measurements support only the declared instance
 comparisons.
 
-The same six applications also carry a standing no-regression record against a
-retained baseline executable, so a change to the engine is measured on the rows
-users see rather than on microcases alone.
-`evidence/original-rust-head-to-head.json` holds 101 pairs per application of
-that saved baseline against the current build, run as fresh processes in rotated
-order under fixed CPU affinity, with paired t scores on raw differences and on
-log ratios. The median candidate-to-baseline ratios are 1.001 for Azure-style
-batching, 1.003 for Ceph-style XOR repair, 1.011 for GPU-checkpoint MDS, 0.985
-for QC-LDPC codeword search, 0.985 for the repair DAG and 1.012 for vector node
-span: every application within about 1.5% either way, which is the intended
-reading — nothing moved. `evidence/original-rust-rerun.json` is the Ergodis-only
-rerun of the same six under the same protocol.
-
 The outcome strength is not identical across rows. Each control returns the
 same support family, optimum, or feasibility verdict, as applicable; ergodis
 often returns a richer application-level object:
@@ -360,7 +313,7 @@ on the Azure instance, but ergodis is faster than both. Raw samples, RSS,
 checksums, artifact hashes, and
 exact package versions are stored in `evidence/benchmarks.json`; replay with:
 
-```text
+```sh
 python/run_benchmarks.py --write --applications-only --ab-rounds 7
 python/run_benchmarks.py --write --application-sota-only --ab-rounds 11
 nix develop path:./nix -c uv run --no-project \
@@ -416,7 +369,7 @@ independent seven-round runs. Raw samples, hashes and the protocol remain in
 `evidence/repair-dag-contended-ab.json`. The historical reproduction recipe
 requires that evidence's recorded source revision:
 
-```text
+```sh
 nix develop path:./nix -c \
   cargo build --release --example repair_dag_contended
 python3 python/run_repair_dag_contended_ab.py \
@@ -429,11 +382,9 @@ python3 python/run_repair_dag_contended_ab.py \
 
 ## Every budget of a precedence schedule
 
-**Earlier process-time rankings are withdrawn.** The historical cohorts
-below included Python interpreter/import startup in their headline clocks.
-The current operation cohort excludes that cost and input loading, and pays
-preparation, model construction, solving and schedule extraction. Original
-answers, work and proof coverage remain valid under their recorded cohorts.
+The times under "Current operation comparison" cover preparation, building the model,
+solving and reading out the schedule. The older times below it start with the process, so
+those of CP-SAT and Z3 include Python and its imports and do not rank the solvers.
 
 The blast-radius example plans the rollout of a fix: every affected package
 is rebuilt after the affected packages it depends on, and every affected
@@ -505,7 +456,7 @@ native driver emits every schedule; both controls extract task starts within
 their operation clocks. The runner replays all returned schedules and checks
 every proved optimum against the other arms before continuing.
 
-```text
+```sh
 nix develop path:./nix -c cargo build --release --example precedence_grid_bench
 python3 scripts/precedence_grid_comparison.py \
   --ergodis <retained-native-driver> --python <pinned-python> \
@@ -695,7 +646,7 @@ comparison scripts remain tracked. Retained executables supply observed build
 provenance from their adjacent manifest. An ordinary compiled executable also
 runs, recording its hash without asserting an unobserved build revision.
 
-```text
+```sh
 nix develop path:./nix -c cargo build --release --example precedence_grid_bench
 python3 scripts/precedence_grid_comparison.py \
   --ergodis <shared-target-dir>/release/examples/precedence_grid_bench \
@@ -736,7 +687,7 @@ first cohort above, with its own paired native median of 0.899 s. Do not
 combine the two cohorts' native samples. Maintained support is
 `evidence/precedence-grid-target-controls.json` and its `.raw.jsonl`.
 
-```text
+```sh
 python3 scripts/precedence_grid_comparison.py \
   --ergodis <shared-target-dir>/release/examples/precedence_grid_bench \
   --python <pinned-venv>/bin/python \
@@ -751,7 +702,7 @@ python3 scripts/precedence_grid_comparison.py \
 The remainder of this section records the original 262,144-state comparison.
 Its timings, memory figures and completion labels are historical, including
 the former 56-task and tiny-input losses. They do not describe the adopted
-capacity or cold reservation policy. Current UI timing rankings are withdrawn while operation clocks are refreshed.
+capacity or cold reservation policy.
 
 
 | arm | what runs |
@@ -922,7 +873,7 @@ Historical process cohorts use the runner revision recorded in their receipts.
 The current runner requires extracted schedules and source replay before it
 labels a cohort as an operation comparison.
 
-```text
+```sh
 node scripts/precedence_grid_instances.mjs evidence/precedence-grid-instances.json
 nix develop path:./nix -c cargo build --release --example precedence_grid_bench
 uv venv --python 3.12 <venv>
@@ -946,10 +897,9 @@ summary is rebuilt from the raw samples (`--from-raw`).
 
 ## Exact subset sum and random-load scheduling against CP-SAT and Z3
 
-**Earlier process-time rankings are withdrawn.** The original and normalized
-cohorts below included Python startup in their headline clocks. Preserve their
-answers and proof coverage, but treat their timing ratios as historical
-diagnostics. The partition comparison below uses post-import operation clocks.
+Under the headings that begin with "Historical" or "Earlier", the times of the other solvers
+include the start of Python, so they do not rank the solvers. The other comparisons
+start the clock after the imports.
 
 ### Compiled controls, encodings and measured worker use
 
@@ -1077,7 +1027,7 @@ The native and control inputs remain `evidence/subset-schedule-instances.json`.
 Seven rotated samples are retained when complete, three when bounded;
 reported ranges are observed minima and maxima, not confidence intervals.
 
-```text
+```sh
 python3 scripts/subset_schedule_comparison.py \
   --ergodis <retained-negative-control-tier> --python <pinned-python> \
   --instances evidence/subset-schedule-instances.json \
@@ -1265,7 +1215,7 @@ compiler, host controls and all slower/incomplete arms are in
 `evidence/scheduler-partition-tight-comparison.json` and its `.raw.jsonl`.
 Reproduce with:
 
-```text
+```sh
 nix develop path:./nix -c cargo build --release --example negative_control_tier
 python3 scripts/subset_schedule_comparison.py \
   --ergodis <shared-target-dir>/release/examples/negative_control_tier \
@@ -1399,9 +1349,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.1/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.1/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.1/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1413,7 +1363,7 @@ Build the example in the configured shared target directory, then supply its
 path as `<native-example>` and a Python environment with the two pinned
 packages as `<solver-python>`:
 
-```text
+```sh
 nix develop path:./nix -c cargo build --release --example negative_control_tier
 <solver-python> -m pip install ortools==9.14.6206 z3-solver==4.16.0
 python3 scripts/subset_schedule_comparison.py \
@@ -1439,17 +1389,17 @@ budget.
 
 | Instance                     | Families | Capacity | k | Ergodis: preparation and one budget | Ergodis: each further budget | CBC: one budget   | CP-SAT: one budget |
 |------------------------------|---------:|---------:|--:|-------------------------------------|------------------------------|-------------------|--------------------|
-| `small`                      |       50 |    1,000 | 1 | 2.59 M (0.238 ms)                   | 1.05 k                       | 114 M (30.8 ms)   | 770 M (102 ms)     |
-| `mc-1000-k1`                 |    1,000 |   10,000 | 1 | 443 M (25.1 ms)                     | 19 k                         | 3.76 G (347 ms)   | no proof in 300 s  |
-| `mc-1000-k2`                 |    1,000 |   10,000 | 2 | 498 M (37.9 ms)                     | 19 k                         | 1.88 G (315 ms)   | no proof in 60 s   |
-| `mc-1000-k4`                 |    1,000 |   10,000 | 4 | 572 M (45.6 ms)                     | 19 k                         | 2.94 G (322 ms)   | no proof in 60 s   |
-| `mc-1000-divisor10`          |    1,000 |  100,000 | 1 | 446 M (25.5 ms)                     | 19.1 k                       | 3.82 G (405 ms)   | no proof in 60 s   |
-| `mc-1000-uncorrelated`       |    1,000 |   10,000 | 1 | 366 M (20.8 ms)                     | 20.5 k                       | 3.18 G (322 ms)   | no proof in 60 s   |
-| `knapsack-1000-uncorrelated` |    1,000 |   25,000 | 1 | 611 M (33.9 ms)                     | 17.9 k                       | 334 M (45.8 ms)   | 1.72 G (221 ms)    |
-| `knapsack-1000-strong`       |    1,000 |   25,000 | 1 | 610 M (35.5 ms)                     | 18.7 k                       | 180 M (17.4 ms)   | 1.69 G (222 ms)    |
-| `orders-1000-k2`             |    1,000 |   25,000 | 2 | 718 M (42.9 ms)                     | 18.5 k                       | 382 M (53.5 ms)   | 3.26 G (444 ms)    |
-| `mc-4096-divisor20`          |    4,096 |  100,000 | 1 | 548 M (43.9 ms)                     | 75.8 k                       | 15.9 G (2.43 s)   | no proof in 60 s   |
-| `mc-4096-divisor1`           |    4,096 |  100,000 | 1 | refused (`WorkspaceLimit`)          | -                            | no proof in 300 s | no proof in 300 s  |
+| `small`                      |       50 |    1,000 | 1 | 2.09 M (0.196 ms)                   | 1.17 k                       | 114 M (30.8 ms)   | 770 M (102 ms)     |
+| `mc-1000-k1`                 |    1,000 |   10,000 | 1 | 357 M (20.5 ms)                     | 19.1 k                       | 3.76 G (347 ms)   | no proof in 300 s  |
+| `mc-1000-k2`                 |    1,000 |   10,000 | 2 | 391 M (22.7 ms)                     | 19.1 k                       | 1.88 G (315 ms)   | no proof in 60 s   |
+| `mc-1000-k4`                 |    1,000 |   10,000 | 4 | 453 M (25 ms)                       | 19.1 k                       | 2.94 G (322 ms)   | no proof in 60 s   |
+| `mc-1000-divisor10`          |    1,000 |  100,000 | 1 | 359 M (20.4 ms)                     | 19.2 k                       | 3.82 G (405 ms)   | no proof in 60 s   |
+| `mc-1000-uncorrelated`       |    1,000 |   10,000 | 1 | 297 M (17.3 ms)                     | 20.6 k                       | 3.18 G (322 ms)   | no proof in 60 s   |
+| `knapsack-1000-uncorrelated` |    1,000 |   25,000 | 1 | 511 M (32.1 ms)                     | 18 k                         | 334 M (45.8 ms)   | 1.72 G (221 ms)    |
+| `knapsack-1000-strong`       |    1,000 |   25,000 | 1 | 510 M (30.8 ms)                     | 18.9 k                       | 180 M (17.4 ms)   | 1.69 G (222 ms)    |
+| `orders-1000-k2`             |    1,000 |   25,000 | 2 | 568 M (35.2 ms)                     | 18.6 k                       | 382 M (53.5 ms)   | 3.26 G (444 ms)    |
+| `mc-4096-divisor20`          |    4,096 |  100,000 | 1 | 453 M (25 ms)                       | 75.9 k                       | 15.9 G (2.43 s)   | no proof in 60 s   |
+| `mc-4096-divisor1`           |    4,096 |  100,000 | 1 | 17.4 G (811 ms)                     | 916 M                        | no proof in 300 s | no proof in 300 s  |
 
 Figures are user-space instructions, the deciding measure, with the median
 wall time of three runs in parentheses. The Ergodis preparation covers
@@ -1459,27 +1409,29 @@ its witness, for the one budget shown. Every budget equals the capacity.
 Every optimum agrees across the arms that prove it, and the runner replays
 every witness.
 
-- On the six multiple-choice instances with 1,000 or 4,096 families, CBC
-  uses 3.8 to 29 times the instructions of one Ergodis preparation and
-  query, and every further Ergodis budget costs 19 to 76 k instructions.
+- On the six multiple-choice instances with 1,000 or 4,096 families that
+  CBC proves, it uses 4.8 to 35 times the instructions of one Ergodis
+  preparation and query, and every further Ergodis budget costs 19 to 76 k instructions.
   CP-SAT with one worker proves none of them within 60 s, and on
   `mc-1000-k1` not within 300 s either: its best score stays at 29,620
   against the optimum 29,948.
 - CBC wins on the three instances with one option per family. For one
-  budget it uses 0.29 to 0.55 times the instructions of the Ergodis
+  budget it uses 0.35 to 0.67 times the instructions of the Ergodis
   preparation, whose table spans every budget up to 25,000. CBC was not run
   over a series of budgets.
-- Ergodis refuses `mc-4096-divisor1`, where the loads have no common
-  divisor: the table would need 4,096 × 100,001 choice cells, above its
-  32 million ceiling. CBC and CP-SAT find feasible selections but prove
-  no optimum within 60 s or 300 s. CBC's bound does prove the best score,
-  243,888, but not the smallest load that reaches it.
+- Only Ergodis finishes `mc-4096-divisor1`, where the loads have no common
+  divisor. Its whole table would need 4,096 × 100,001 choice cells, so
+  Ergodis keeps part of it and builds the choices again for each answer.
+  A further budget therefore costs 44 ms there, against 6 to 18 µs on the
+  other large instances. CBC finds the same selection value and load, and
+  its bound proves the score, 243,888, but not that the load is the
+  smallest, within 300 s. CP-SAT's best score stays below it.
 
 Ergodis can also return a dense certificate with each answer: suffix bounds
 for every family layer, which `ergodis_verify::capacity_selection::check`
 verifies without the solver ([format](docs/capacity-selection-certificates.md)).
 Keeping those bounds costs memory. For tables of 1,000 families by 10,001
-capacities with k = 1, emitting one budget's certificate takes 1.9 to 2.1 G
+capacities with k = 1, emitting one budget's certificate takes 1.27 to 1.37 G
 instructions and 131 to 151 MB. Certificate retention refuses the larger
 tables measured here (k > 1 at that size, capacity 25,000, and 4,096
 families), because the retained layers or the largest possible certificate
@@ -1488,13 +1440,16 @@ would exceed 256 MiB. The table above uses witness retention.
 These are random instances from one generator, on one host, with one
 thread per solver. A CBC or CP-SAT session that reuses its model across
 budgets, other formulations, a C++ model build and more CP-SAT workers were
-not measured. The [evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.1/evidence/capacity-selection-2026-12-14.md)
+not measured. CBC and CP-SAT ran on 14 December and Ergodis on 30 December
+2026, on the same instances and host. The
+[evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/capacity-selection-2026-12-14.md)
 gives the instance shapes, stage boundaries, solver parameters, host
-conditions, certificate costs and limitations.
+conditions, certificate costs and limitations, and
+[the second one](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/capacity-selection-2026-12-30.md) the later Ergodis runs.
 
 ### Replay
 
-```text
+```sh
 uv venv --python 3.12 <venv>
 uv pip install --python <venv>/bin/python ortools==9.14.6206
 nix develop path:./nix -c cargo build --locked --release --example allocation_surface_bench
@@ -1512,6 +1467,11 @@ instance directory that holds only that file and its manifest entry. The
 runs are `evidence/capacity-selection-2026-12-14.raw.jsonl` and
 `evidence/capacity-selection-2026-12-14-long.raw.jsonl`, each with its
 summary `.json` beside it.
+
+The Ergodis runs of 30 December repeat `run` with
+`--arms ergodis,ergodis-certificate`, which needs no OR-Tools. The table comes from
+`summary` with both raw files, the later one second:
+`evidence/capacity-selection-2026-12-30.raw.jsonl` and the first one above.
 
 ## Negative-control tier
 
@@ -1729,7 +1689,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.1/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 
@@ -1773,7 +1733,7 @@ this probe describes the historical frontier route.
 
 Replay both probes with:
 
-```text
+```sh
 nix develop path:./nix -c \
   cargo build --release --example negative_control_l2_probe
 taskset -c 3 <shared-target-dir>/release/examples/negative_control_l2_probe \
@@ -1787,7 +1747,7 @@ artifact hashes, and the exact protocol are in
 `evidence/negative-control-tier.json` with the adjacent raw transcript.
 Replay every row with:
 
-```text
+```sh
 scripts/negative-control-tier.sh
 ```
 
@@ -2004,7 +1964,7 @@ cause or statistical significance for each change.
 
 The original October comparator recipe remains:
 
-```text
+```sh
 scripts/build-z3-datalog.sh <z3-build-directory>
 python3 scripts/datalog_z3_run.py --suite legacy \
   --ergodis <original-serial-driver> --z3 <z3-build-directory>/z3_datalog \
@@ -2014,7 +1974,7 @@ python3 scripts/datalog_z3_run.py --suite legacy \
 
 Replay the December cohort with a retained release Ergodis driver:
 
-```text
+```sh
 python3 scripts/datalog_z3_run.py --suite legacy --engines ergodis --reference-month 2026-10 \
   --ergodis <retained-serial-driver> --work <fresh-work-directory> \
   --raw-jsonl <December-raw.jsonl> --output <December-summary.json> \
@@ -2081,7 +2041,7 @@ such as the least repair traffic needed to reach each node. It recurses
 directly through its own minimum. The probe writes it for Soufflé as
 `benches/datalog-souffle/route.dl`:
 
-```text
+```prolog
 cost(s, 0) :- source(s).
 cost(y, c) :- link(_, y, _), c = min c0 + w : { cost(x, c0), link(x, y, w) }.
 ```
@@ -2166,14 +2126,14 @@ details for October remain in `evidence/datalog-souffle.json` and the adjacent
 The original October comparator protocol, including the recursive-minimum
 probe, remains reproducible with its pinned builds:
 
-```text
+```sh
 ROUNDS=9 scripts/datalog-souffle.sh
 ```
 
 Build the release `datalog_process` example under the pinned Nix shell and
 retain it, then replay Ergodis alone with GNU time 1.10:
 
-```text
+```sh
 python3 scripts/datalog_souffle_run.py --engines ergodis --reference-month 2026-10 \
   --ergodis <retained-serial-driver> --reference evidence/datalog-souffle.json \
   --programs benches/datalog-souffle --work <fresh-work-directory> \
@@ -2277,7 +2237,7 @@ replace the Ergodis values in those curves or the fixed-count scaling tables.
 
 Reproduction:
 
-```text
+```sh
 python3 scripts/datalog_z3_run.py --suite scaling --engines ergodis --reference-month 2026-10 \
   --ergodis <retained-serial-driver> --ergodis-parallel <retained-parallel-driver> \
   --work <fresh-work-directory> --raw-jsonl <December-raw.jsonl> \
@@ -2312,14 +2272,9 @@ examples under the pinned Nix shell. The original Z3 build recipe remains in
 
 #### Results
 
-**TypeDB speed rankings are withdrawn pending an operation-clock refresh.**
-The historical TypeDB process measurements below include Python client
-startup and imports. Their times and ratios are diagnostic history, not
-current solver comparisons. Post-import stage clocks exist in the client,
-but the retained raw samples do not preserve the complete operation clocks
-needed to reconstruct a corrected cohort. The live charts omit TypeDB timing
-points and speed ratios until that refresh; its checked answers and recorded
-failures remain visible. Soufflé, DuckDB and Z3 use compiled native programs.
+The TypeDB times below include the start of its Python client, so they do not rank its
+speed, and the charts leave them out. Its answers were checked, and its failures are
+recorded. Soufflé, DuckDB and Z3 are compiled native programs.
 
 The following four wall-time tables give geometric means in milliseconds:
 Ergodis was measured December 3, 2026; all other columns are October 2026
@@ -2528,12 +2483,9 @@ cross-engine interval.
   over serial at these largest sizes.
 - **TypeDB and specialized search.** C search reads the same text, but
   evaluates one hard-coded graph query with no rule admission or derivation
-  record. TypeDB's answers agree wherever it finished, but its speed ranking
-  stays withdrawn because the historical client clock includes Python
-  startup. It exceeded 300 seconds at four million blast packages and one
-  million access accounts, and was killed for memory at 250,000 transitive
-  packages. Its original stage diagnostics and unrun larger sizes remain
-  visible rather than being interpreted as exact-time ratios.
+  record. TypeDB's answers agree wherever it finished. It exceeded 300 seconds at
+  four million blast packages and one million access accounts, and was killed
+  for memory at 250,000 transitive packages. Larger sizes were not run.
 
 **Changes against October Ergodis.** The following lists every increase in
 the displayed evaluation geometric means. Each entry is October to December
@@ -2769,7 +2721,7 @@ Load averages include the benchmark's own threads.
 The original full comparison, including comparator builds and acquisition,
 can be replayed with the pinned versions in the original evidence:
 
-```text
+```sh
 scripts/datalog-scaling.sh
 ```
 
@@ -2790,7 +2742,7 @@ October list. Input generation, clocks and answer checks are unchanged.
 The `--reference-month` option records the retained comparator month; it
 does not date a new comparator run.
 
-```text
+```sh
 python3 scripts/datalog_scaling_run.py --engines ergodis \
   --ergodis <retained-serial-driver> --ergodis-parallel <retained-parallel-driver> \
   --programs benches/datalog-scaling --facts-script scripts/datalog_scaling_facts.mjs \
@@ -2859,7 +2811,7 @@ the original complement operation or MATA's NFA algorithms.
 
 Reproduce with:
 
-```text
+```sh
 scripts/mata-official-ab.sh MATA_ROOT NFA_BENCH_ROOT MATA_COMPARISON_ROOT
 ```
 
@@ -3026,7 +2978,7 @@ build `ergodis` in release mode under the pinned Nix shell, and take Z3 from
 the same pinned package set with
 `nix build --inputs-from path:nix nixpkgs#z3`. Then run:
 
-```text
+```sh
 python3 -I scripts/smtlib_z3_comparison.py compare \
   --manifest evidence/smt-qf-uflia-manifest.json --root <release-root> \
   --ergodis <release-ergodis> --ergodis-revision <revision> --z3 <z3-4.16.0> \
@@ -3044,7 +2996,7 @@ The interim run measures only Ergodis and copies each round's
 Z3 samples from that recorded run, which must have the same manifest, limits
 and rounds; `summary --interim` puts its files in place of the recorded ones:
 
-```text
+```sh
 python3 -I scripts/smtlib_z3_comparison.py compare \
   --manifest evidence/smt-qf-uflia-manifest.json --root <release-root> \
   --ergodis <release-ergodis> --ergodis-revision <revision> \
@@ -3456,7 +3408,7 @@ same pinned package set, for example
 `nix build --inputs-from path:nix nixpkgs#kissat`. Then run, inside
 `nix develop path:./nix`:
 
-```text
+```sh
 python3 scripts/sat_matched_comparison.py compare \
   --manifest evidence/sat-structured-manifest.json \
   --sat-benchmarks <SAT-benchmarks> --shortcut <sat-shortcut-challenge> \
@@ -3503,7 +3455,7 @@ baseline samples from the recorded run, which must have the same manifest,
 limit and rounds; `summary --interim` puts its formulas in place of the
 recorded ones, and `--interim-only` limits that to the named formulas:
 
-```text
+```sh
 python3 scripts/sat_matched_comparison.py compare \
   --manifest evidence/sat-structured-manifest.json \
   --sat-benchmarks <SAT-benchmarks> --shortcut <sat-shortcut-challenge> \
@@ -3630,7 +3582,7 @@ summary `evidence/sat-structured-frobenius-published-2026-12-09.json`; the
 Ergodis times are the same-host comparison's raw records. With a
 SAT-benchmarks checkout at the manifest's revision:
 
-```text
+```sh
 python3 scripts/sat_frobenius_published.py match \
   --manifest evidence/sat-structured-manifest.json --repo <SAT-benchmarks> --output <cells.json>
 python3 scripts/sat_frobenius_published.py cells --repo <SAT-benchmarks> --output <all-cells.json>
@@ -3684,7 +3636,7 @@ independent replay result are in
 support remains in `evidence/vlsat2-structured-sample.json`. Reproduce the
 Ergodis refresh with the original CNF and a retained release example:
 
-```text
+```sh
 python3 python/run_vlsat_sample.py --engines ergodis --include-input-loading \
   --cnf <official-vlsat2_544_8738.cnf> --ergodis <retained-example> \
   --output <December-summary.json> --rounds 15 --timeout 120
@@ -4364,7 +4316,7 @@ nonexistence result.
 The bounded deterministic probe takes
 `max_tasks max_high_sets max_nodes max_terminal_carriers`:
 
-```text
+```sh
 nix develop path:./nix -c \
   cargo run --release --example gf27_balanced_dfs -- 1 1 10000 10000
 ```
@@ -4380,7 +4332,7 @@ discovery cutoff as a certificate.
 
 Replay after building the release binary:
 
-```text
+```sh
 nix develop path:./nix -c \
   cargo build --release --bin ergodis
 nix develop path:./nix -c \

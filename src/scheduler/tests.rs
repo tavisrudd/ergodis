@@ -1,3 +1,4 @@
+use super::reference_tests::reference;
 use super::*;
 use proptest::prelude::*;
 
@@ -307,18 +308,6 @@ fn integer_ceil_sqrt_handles_square_boundaries() {
     assert_eq!(ceil_sqrt(17), 5);
 }
 
-#[test]
-fn additive_load_fingerprint_matches_materialized_transition() {
-    let left = [3_u32, 1, 4, 1, 5, 9, 2, 6];
-    let right = [5_u32, 3, 5, 8, 9, 7, 9, 3];
-    let sum = std::array::from_fn::<_, 8, _>(|index| left[index] + right[index]);
-    let weights = (0..left.len()).map(load_hash_weight).collect::<Vec<_>>();
-    assert_eq!(
-        fingerprint_load(&sum, 0, &weights),
-        fingerprint_load(&left, 0, &weights).wrapping_add(fingerprint_load(&right, 0, &weights))
-    );
-}
-
 /// The counted-type reduction must never change an answer: whenever it
 /// certifies, its optimum equals the general backend's and its assignment is
 /// feasible and drawn from each demand's own options.
@@ -517,9 +506,7 @@ proptest! {
             .map(|family| family.iter().map(|loads| loads.to_vec()).collect())
             .collect();
         let problem = WeightedRepairProblem::from_families(&capacities, &families).unwrap();
-        let canonical = problem
-            .solve_impl::<false, false, false>(false, &mut Governor::new(ScheduleLimits::UNLIMITED))
-            .unwrap();
+        let expected = reference(&capacities, &families).answer;
         let answer = problem.solve().unwrap();
         let dense = WeightedRepairProblem::from_families(&capacities, &families)
             .unwrap()
@@ -535,14 +522,14 @@ proptest! {
             .unwrap();
         let brute = brute_force_repairs(&capacities, &families);
         prop_assert_eq!(answer.repaired_count(), brute);
-        prop_assert_eq!(&answer, &canonical);
+        prop_assert_eq!(&answer, &expected);
         prop_assert_eq!(dense.repaired_count(), brute);
         prop_assert_eq!(&dense.assignment, &answer.assignment);
         prop_assert_eq!(&adaptive.assignment, &answer.assignment);
         prop_assert_eq!(mixed.repaired_count(), brute);
         prop_assert_eq!(&mixed.assignment, &answer.assignment);
-        prop_assert_eq!(mixed.transitions_examined, canonical.transitions_examined);
-        prop_assert_eq!(mixed.peak_pareto_states, canonical.peak_pareto_states);
+        prop_assert_eq!(mixed.transitions_examined, expected.transitions_examined);
+        prop_assert_eq!(mixed.peak_pareto_states, expected.peak_pareto_states);
         prop_assert!(answer
             .total_loads
             .iter()
@@ -553,7 +540,7 @@ proptest! {
 
 /// The most families that can each take one option, or none, within the
 /// capacities, by trying every choice.
-pub(super) fn brute_force_repairs(capacities: &[u32], families: &[Vec<Vec<u32>>]) -> usize {
+pub(crate) fn brute_force_repairs(capacities: &[u32], families: &[Vec<Vec<u32>>]) -> usize {
     let combinations: usize = families.iter().map(|family| family.len() + 1).product();
     let mut best = 0;
     for mut code in 0..combinations {
@@ -581,10 +568,74 @@ pub(super) fn brute_force_repairs(capacities: &[u32], families: &[Vec<Vec<u32>>]
     best
 }
 
+/// Checks that `plan` names distinct demands, each with an option of its own,
+/// and fits.
+pub(super) fn assert_fits(problem: &WeightedRepairProblem, plan: &[(u32, u32)]) {
+    let mut totals = vec![0_u64; problem.capacities.len()];
+    for (index, &(demand, option)) in plan.iter().enumerate() {
+        assert!(index == 0 || plan[index - 1].0 < demand);
+        assert_eq!(problem.demand_of(option), demand);
+        for (total, load) in totals.iter_mut().zip(problem.option_load_box(option)) {
+            *total += u64::from(load);
+        }
+    }
+    let within = |(&total, &capacity): (&u64, &u32)| total <= u64::from(capacity);
+    assert!(totals.iter().zip(&problem.capacities).all(within));
+}
+
+/// How alike the machines of [`machine_problem`] are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Machines {
+    Equal,
+    /// Equal but for one capacity, one load or one option less.
+    NearlyEqual,
+    Unequal,
+}
+
+/// A small random problem of jobs that each run on one of a few machines,
+/// with one or two resources each.
+pub(crate) fn machine_problem(seed: u64, kind: Machines) -> (Vec<u32>, Vec<Vec<Vec<u32>>>) {
+    let mut state = seed;
+    let mut below = |limit: usize| (split_mix(&mut state) % limit as u64) as usize;
+    let (machines, each) = (2 + below(2), 1 + below(2));
+    let width = machines * each;
+    let mut capacities: Vec<u32> = (0..each).map(|_| 6 + below(7) as u32).collect();
+    capacities = capacities.repeat(machines);
+    let mut families: Vec<Vec<Vec<u32>>> = (0..6 + below(2))
+        .map(|_| {
+            let loads: Vec<u32> = (0..each).map(|_| 1 + below(7) as u32).collect();
+            let on = |machine: usize| {
+                let mut option = vec![0; width];
+                option[machine * each..][..each].copy_from_slice(&loads);
+                option
+            };
+            (0..machines).map(on).collect()
+        })
+        .collect();
+    let (family, option, resource) = (below(families.len()), below(machines), below(each));
+    match kind {
+        Machines::Equal => {}
+        Machines::NearlyEqual => match below(3) {
+            0 => capacities[option * each + resource] += 1,
+            1 => families[family][option][option * each + resource] += 1,
+            _ => drop(families[family].remove(option)),
+        },
+        Machines::Unequal => {
+            for capacity in &mut capacities {
+                *capacity += below(5) as u32;
+            }
+            for load in families.iter_mut().flatten().flatten() {
+                *load += u32::from(*load != 0) * below(3) as u32;
+            }
+        }
+    }
+    (capacities, families)
+}
+
 // ---- certified dominance pruning ----
 
 /// Deterministic SplitMix64, matching the negative-control tier's generator.
-pub(super) fn split_mix(state: &mut u64) -> u64 {
+pub(crate) fn split_mix(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut value = *state;
     value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -853,5 +904,55 @@ fn concurrent_sparse_entries_preserve_dominance_results_and_witnesses() {
         });
         assert_same_dominance_result(&serial, &expected);
         assert_same_dominance_result(&parallel, &expected);
+    }
+}
+
+/// `jobs` jobs of three options, each with loads of 1 to `most` on three
+/// resources, whose frontier needs dominance pruning.
+fn frontier_problem(jobs: u64, capacity: u32, most: u64) -> WeightedRepairProblem {
+    let mut state = 1;
+    let mut load = || 1 + (split_mix(&mut state) % most) as u32;
+    let families = (0..jobs)
+        .map(|_| (0..3).map(|_| (0..3).map(|_| load()).collect()).collect())
+        .collect::<Vec<Vec<Vec<u32>>>>();
+    WeightedRepairProblem::from_families(&[capacity; 3], &families).unwrap()
+}
+
+#[test]
+fn a_sparse_solve_reserves_memory_for_the_frontiers_it_meets() {
+    let problem = frontier_problem(20, 110, 40);
+    let (answer, peak) = ergodis_test_alloc::peak_bytes(|| problem.solve().unwrap());
+    assert!(answer.dominance.pruned_states > 0);
+    // The options and the capacities allow 2^20 states, which need over 60 MiB.
+    // A layer has at most four times the states before it, and a state takes
+    // under 200 bytes in all the buffers together.
+    let states = answer.peak_pareto_states as usize * 4;
+    assert!(states < 1 << 14, "the frontier has {states} states");
+    assert!(peak < 8 << 20, "{peak} bytes");
+}
+
+#[test]
+fn a_reused_workspace_gives_the_answer_records_and_work_of_a_new_one() {
+    let large = frontier_problem(24, 20, 9);
+    let small = frontier_problem(9, 12, 9);
+    let bounded = frontier_problem(12, 20, 9).with_count_bound();
+    let problems = [&large, &small, &bounded, &small, &large, &bounded];
+    let mut workspace = WeightedRepairWorkspace::new();
+    for problem in problems {
+        let fresh = problem.solve().unwrap();
+        let reused = problem.solve_sparse_with_workspace(&mut workspace).unwrap();
+        assert_eq!(reused, fresh);
+        assert_eq!(reused.dominance_witnesses, fresh.dominance_witnesses);
+        assert_eq!(reused.dominance_layer_starts, fresh.dominance_layer_starts);
+        assert_eq!(reused.count_bound, fresh.count_bound);
+        assert_eq!(
+            (reused.transitions_examined, reused.pruning_work),
+            (fresh.transitions_examined, fresh.pruning_work)
+        );
+        let (again, events) = ergodis_test_alloc::measure_allocations(|| {
+            problem.solve_sparse_with_workspace(&mut workspace).unwrap()
+        });
+        assert_eq!(again, fresh);
+        assert_eq!(events, Default::default());
     }
 }

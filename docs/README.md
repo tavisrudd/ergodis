@@ -1,23 +1,23 @@
 # Documentation guide
 
-Start with the [Ergodis README](../README.md) for a
-[first solve](../README.md#first-solve) and a
-[comparison with other tools](../README.md#how-ergodis-compares-to-other-tools), or try the
-[live interactive web demo](https://tavisrudd.github.io/ergodis/).
-New users and testers building locally should read the
-[getting started and testing guide](getting-started.md). AI agents and
-automated tool-use pipelines should start with the
-[AI agent cheatsheet](agent-guide.md). For the layered
-architecture, design philosophy, and solver-free trust boundary, see
-[DESIGN.md](../DESIGN.md) ([philosophy diagram](philosophy.svg),
-[architecture diagram](architecture.svg)). The
-[browser guide](../wasm/README.md) covers local WebAssembly builds, and the
-[Python guide](../python/README.md) shows how to call the Rust solver from
-Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
-`ergodis_solution` elaborators.
+New here? Start with the first solve in the [README](../README.md#first-solve), then the
+page for your language: [Python](../python/PYPI.md),
+[JavaScript](../wasm/npm/package/README.md), [Rust](../README.md#rust-library) or
+[Lean 4](../lean/README.md). [Getting started](getting-started.md) covers building from a
+checkout.
+
+To decide whether to trust an answer, read [independent verification](verification.md).
+[DESIGN.md](../DESIGN.md) describes the architecture, and the
+[cheatsheet for AI agents](agent-guide.md) lists the commands with short inputs.
 
 ## Choose a representation and solver
 
+- [Rules over facts](rules.md): reachability and least costs from rule text.
+- [SMT-LIB scripts](smt.md): the commands and terms that `smt` accepts, its
+  integer range, and what to do when a check answers `unknown`.
+- [Allocation specializations](allocation-specializations.md): assigning jobs and
+  selecting within a budget from JSON, and choosing an exact algorithm for a family of
+  resource loads.
 - [Tailoring Ergodis to specialized domains](domain-case-studies.md): how
   Ergodis adapts to distributed storage, GPU checkpoint recovery, supply-chain
   audits, multi-budget scheduling, and quantum error correction, plus the
@@ -38,12 +38,6 @@ Python, and the [Lean 4 backend guide](../lean/README.md) covers kernel-checked
 - [Exact phasor moments](phasor-moments.md): exact moments of planar walks
   with uniform phases, loss gradients, and the inverse to squared step lengths.
 - [Optimization guide](../OPTIMIZATION.md): examples and the mathematical model.
-- [Rules over facts](rules.md): reachability and least costs from rule text.
-- [SMT-LIB scripts](smt.md): the commands and terms that `smt` accepts, its
-  integer range, and what to do when a check answers `unknown`.
-- [Allocation specializations](allocation-specializations.md): choosing an exact
-  algorithm for resource-load families, including weighted selection under one
-  capacity with every budget answered from one preparation.
 - [CSS and binary linear distance](css-distance.md): exact quantum LDPC
   distance, symmetry verification, sharding, and BP-OSD.
 - [Boolean support families](boolean-support-families.md): compressed minimal
@@ -70,6 +64,8 @@ and dense binary formats.
   [summary updates](summary-transitions.md),
   [weighted-rule certificates](rule-contract.md), and
   [Datalog certificates and verification records](datalog-certificates.md).
+- [Proofs of `ergodis sat`](sat-proofs.md): check an answer with a verified checker from
+  another project.
 - Dense certificate and readout specifications:
   - [Dense certificate envelope](dense-certificate-envelope.md) and
     [native dense output](native-dense-output.md)
@@ -83,6 +79,8 @@ and dense binary formats.
 
 ## Control work and keep results
 
+- [Browser guide](../wasm/README.md): local WebAssembly builds and their JavaScript clients.
+- [Python guide](../python/README.md): sessions, campaign control and the reference checks.
 - [Local workspace server](local-workspace.md): every browser page, native
   runs, and site extensions on one port.
 - [Portable runtime](runtime-service.md) and [browser control](browser-control.md).
@@ -95,7 +93,7 @@ and dense binary formats.
 ## Reference and contribution
 
 - [Error codes](errors.md): what each error of `ergodis assign`, `select`,
-  `smt`, `reachable` and `least-costs` means, with a corrected example.
+  `sat`, `smt`, `reachable` and `least-costs` means, with a corrected example.
 - [Glossary](glossary.md): shared mathematical and system terms.
 - [Component guide](../DESIGN.md): workspace crate responsibilities and trust
   boundaries.

@@ -1,9 +1,6 @@
 # Ergodis cheatsheet for AI agents
 
-This guide is a concise operational reference for AI coding agents, reasoning
-agents, and automated tool-use or Reinforcement Learning with Verifiable Rewards
-(RLVR) loops calling Ergodis as an exact solver, front-end structure compiler,
-or independent verification oracle.
+Which command to call, the shortest working inputs, and how to read the answers.
 
 ## 1. When to call Ergodis (routing decision table)
 
@@ -14,21 +11,23 @@ Kissat) to compile structure and fail closed on the unstructured residual.
 | Problem shape | Entry point | What you get back | When to hand off instead |
 | :--- | :--- | :--- | :--- |
 | Discrete choices under resource capacities / multi-budget grids | `ergodis assign`, `ergodis schedule` or `ergodis` scheduler API | From a finished run, a plan with the most jobs possible, its loads and work count. The commands give no certificate; the Rust scheduler API has checkers ([verification.md](verification.md#checker-coverage)) | Continuous variables or arbitrary side constraints → Gurobi / HiGHS / CP-SAT |
-| Weighted selection under one capacity (multiple-choice knapsack), lexicographic scores, many budgets | `ergodis select`, or Rust API `ergodis::allocation_surface::ScoreSurface` | Optimal score vector, load and smallest optimal choice vector for each budget; suffix-bound certificate checked by `ergodis_verify::capacity_selection::check`, reported per answer as `certificate_checked` | More than one capacity, or a table refused as `memory` (`WorkspaceLimit` in Rust), where capacity ÷ common load divisor + 1 exceeds 2 million or that times families exceeds 32 million, or one refused as `work` (`WorkLimit`), where its updates times (scores + 1) exceed 2^32 → CBC / CP-SAT |
-| Precedence DAG scheduling under shared budgets | `ergodis demo-app` (`"kind": "repair-dag"`) or `PrecedenceSurfaceKernel` | Minimum-round schedule + replayed plan across budget grids | Single tightly contended schedule with no reusable structure → CP-SAT |
-| Recursive graph reachability, policy audits, min-plus rules | `ergodis reachable` or `ergodis least-costs` for up to 32 labels ([guide](rules.md)); `ergodis-rules`, `ergodis-rel-driver`, or WASM Datalog module | Exact derived tuples + soundness-and-completeness certificate (proves omitted rows are unreachable) | Ad-hoc SQL analytics without recursion or proofs → DuckDB |
-| Structured SAT / CNF parsing and algebraic checks | `ergodis-sat` (public CNF/SAT types) | Shared parsed CNF, typed refusals on unsupported shapes | Any other SAT formula → Kissat / CaDiCaL / CryptoMiniSat |
+| Weighted selection under one capacity (multiple-choice knapsack), lexicographic scores, many budgets | `ergodis select`, or Rust API `ergodis::allocation_surface::ScoreSurface` | Optimal score vector, load and smallest optimal choice vector for each budget; suffix bounds checked by `ergodis_verify::capacity_selection`: `RowCheck` for a table of any size, as `select` does through `ScoreSurface::prove`, or `check` for a certificate file; reported per answer as `certificate_checked` | More than one capacity, or a table refused as `memory` (`WorkspaceLimit` in Rust), which needs more than 256 MiB, or one refused as `work` (`WorkLimit`), where its updates times (scores + 1) exceed 2^34, or a check refused as `certificate-work` → CBC / CP-SAT |
+| Precedence DAG scheduling under shared budgets | `ergodis demo-app` (`"kind": "repair-dag"`) or `PrecedenceSurfaceKernel` | A schedule with the fewest rounds, for one budget or many; a budget that a grid search leaves open gets a schedule and a lower bound | Single tightly contended schedule with no reusable structure → CP-SAT |
+| Recursive graph reachability, policy audits, min-plus rules | `ergodis reachable` or `ergodis least-costs` for up to 1024 labels ([limits](rules.md#limits)); `ergodis-rules`, `ergodis-rel-driver`, or WASM Datalog module | Exact derived tuples + soundness-and-completeness certificate (proves omitted rows are unreachable) | Ad-hoc SQL analytics without recursion or proofs → DuckDB |
+| Structured SAT / CNF parsing and algebraic checks | `ergodis sat FILE.cnf` for parity formulas, and for pigeonhole and clique contradictions; `ergodis-sat` (public CNF/SAT types) | `s SATISFIABLE` with a model, `s UNSATISFIABLE` or `s UNKNOWN`, all with exit status 0; with `--proof FILE`, a [proof](sat-proofs.md) for the verified checker CakePB; shared parsed CNF, typed refusals on unsupported shapes | Any other SAT formula → Kissat / CaDiCaL / CryptoMiniSat |
 | Exact quantum CSS or binary linear code distance | `ergodis css-distance`, `ergodis binary-linear-distance` | Exact bounded distance, logical-operator witness, sharded ledger | — |
 | Finite-field composition, coding theory, character sums | `ergodis compose`, `ergodis transfer*`, Python `Client` (`ergodis-rpc`) | Exact costs, coefficient witnesses, finite-field sums | Symbolic algebra outside finite fields → SymPy / Sage |
 | Testing an agent-proposed shortcut, symmetry, or rewrite | `ergodis-verify` / `CampaignSession` / `ergodis css-automorphism` | In-memory admission proof, or a **concrete counterexample** refuting the proposal | Never trust an unchecked heuristic in an exact solve |
 
 ## 2. CLI cheatsheet (JSON stdin/stdout contract)
 
-Subcommands that solve a problem read JSON from `--input FILE` or `--input -`
-(standard input) and write structured JSON to standard output. `assign`, `select`,
-`reachable`, `least-costs` and `smt` also take the file as `ergodis assign FILE`. Non-zero exit codes
-indicate invalid input, budget exhaustion, or typed refusal; inspect stderr for
-diagnostics.
+`sat` reads DIMACS CNF and prints `s` and `v` lines, and `smt` reads and answers SMT-LIB
+scripts. The other subcommands that solve a problem read JSON from `--input FILE` or
+`--input -` (standard input) and write structured JSON to standard output. `assign`,
+`select`, `reachable`, `least-costs`, `sat` and `smt` also take the file as `ergodis
+assign FILE`. Non-zero exit codes indicate invalid input, budget exhaustion, or typed
+refusal; inspect stderr for diagnostics. `sat` and `smt` exit with 0 also when they
+answer `s UNKNOWN` or `unknown`.
 
 ```sh
 # Build once with Rayon parallelism
@@ -57,8 +56,9 @@ the greatest possible number of jobs; the answer carries no certificate.
 print nothing on standard output. Add `--error-format json` to read the report
 from a program; see
 [allocation-specializations.md](allocation-specializations.md#errors).
-`smt` stops at the first mistake, after printing the answers before it, and
-accepts `--error-format json` too. `--format json` prints its answers and models
+`smt` solves nothing after the first mistake. It prints the answers before it, reports
+up to five mistakes of a script in a file but only the first from a pipe, and accepts
+`--error-format json` too. `--format json` prints its answers and models
 as [one JSON document](getting-started.md#check-an-smt-lib-script). [errors.md](errors.md) lists the codes with
 corrected examples.
 
@@ -82,19 +82,20 @@ demand unmatched at the maximum. The CLI output carries no optimality flag. To
 confirm that `"repaired_count"` is the maximum, use the scheduling certificate
 checkers `verify_certificate` and `verify_partition`
 (see [verification.md](verification.md)). `"backend"` is `first-fit` when a plan
-made in one pass over the families was shown optimal and nothing was searched,
-otherwise the recommended backend, `sparse-pareto` or `dense-lattice`.
+made by adding demands while they fit, and perhaps improved, was shown optimal
+and nothing was searched, otherwise the recommended backend, `sparse-pareto` or
+`dense-lattice`.
 
-`--max-work N` and `--timeout SECONDS` bound the search. Work counts search
-steps and comparisons, and the answer's `work` gives the amount a finished run
-took. The count repeats exactly for the same input and options and grows with
-time, but the time for one unit differs between problems. A run that reaches either limit
-prints `{"refused": "max-work", "limit": N}` or
-`{"refused": "timeout", "limit": MILLISECONDS}` instead of an answer and exits
-with an error. Both limits are checked after each block of work: a layer's
-transitions, or a block of pruning of at most about 2^22 comparisons, unless a
-frontier holds more than 2^22 states, or 2^24 lattice cells. A stop can pass
-the work limit by up to one block and the timeout by the time one block takes.
+`--max-work N` and `--timeout SECONDS` bound the search of `assign` and `schedule`; a
+stop can pass a limit by one block of work. At either limit, `schedule` prints
+`{"refused": "max-work", "limit": N}` or
+`{"refused": "timeout", "limit": MILLISECONDS}`. `assign` prints the best plan found,
+with `at_most`, a number of jobs that no plan can pass. Both exit with status 1, except
+that a plan of `assign` with `at_most` jobs is the answer and exits with 0. Both stop in
+the same way for want of memory: `{"refused": "memory", "limit": BYTES}`, without `limit`
+when the system refused it. The `work` of
+an answer repeats exactly for the same input and options, with any number of threads,
+but is not a measure of time.
 
 **Weighted selection under one capacity (`ergodis select --input -`):**
 
@@ -112,9 +113,12 @@ the work limit by up to one block and the timeout by the time one block takes.
 `"budget"` is one integer or a list. `"value"` is one integer or a list of up to
 four, most important first. Each entry of `"answers"` has the best `"values"`,
 their `"cost"`, the option chosen in each group (`null` for none) and
-`"certificate_checked"`, which is false only with `--no-check`. Report an answer
-as proved optimal only when it is true. On the error `certificate-memory`, only
-the certificates do not fit: `--no-check` gives the unchecked answer. See
+`"certificate_checked"`, which is false only with `--no-check` or after a stop at
+`--timeout`. `--timeout SECONDS` limits the time: a stop during the check prints the
+unchecked answers, an earlier one prints none, and both exit with status 1 and the
+error `timeout`. Report an answer as proved optimal only when `"certificate_checked"`
+is true. On the errors `certificate-work` and `certificate-memory`, only the check is
+too large: `--no-check` gives the unchecked answer. See
 [allocation-specializations.md](allocation-specializations.md) for the limits.
 
 **Precedence-DAG scheduling (`ergodis demo-app --input -`):**

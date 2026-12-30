@@ -36,25 +36,66 @@ const REVISION_REUSE: Duration = Duration::from_millis(500);
 const EVENT_POLL: Duration = Duration::from_millis(750);
 const EVENT_HEARTBEAT: Duration = Duration::from_secs(15);
 
-/// Reserves the shell's space and applies the viewer's saved theme and accent
-/// before first paint, then loads the navigation shell.
+/// Reserves the shell's space and applies the viewer's saved theme, sidebar
+/// state and, for a window of the same width, the height that wrapped masthead
+/// links took, all before first paint. It then loads the navigation shell. The
+/// two faces every page starts with load ahead of the stylesheet that names them.
 const SHELL_SNIPPET: &str = concat!(
     r#"<script>if(window.top===window)document.documentElement.classList.add("eg-shell");"#,
     r#"try{const s=localStorage,h=document.documentElement;"#,
-    r#"const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");"#,
+    r#"const t=s.getItem("ergodis.theme");"#,
     r#"if(t==="paper"||t==="instrument")h.dataset.egTheme=t;"#,
-    r#"if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script>"#,
+    r#"if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";"#,
+    r#"const[w,x]=(s.getItem("ergodis.links")||"").split(" ");"#,
+    r#"if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script>"#,
+    r#"<link rel="preload" href="/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin>"#,
+    r#"<link rel="preload" href="/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin>"#,
     r#"<link rel="stylesheet" href="/_shell/shell.css"><script type="module" src="/_shell/shell.js"></script>"#
 );
-/// Fonts the shell declares (SIL Open Font License; texts beside them).
-const FONT_FILES: [(&str, &[u8]); 2] = [
-    ("inter.woff2", include_bytes!("shell/fonts/inter.woff2")),
+/// Fonts the shell declares (SIL Open Font License); `SHELL_FILES` serves
+/// their notice and licence texts beside them.
+const FONT_FILES: [(&str, &[u8]); 6] = [
     (
-        "jetbrains-mono.woff2",
-        include_bytes!("shell/fonts/jetbrains-mono.woff2"),
+        "stix-two-text-400.woff2",
+        include_bytes!("shell/fonts/stix-two-text-400.woff2"),
+    ),
+    (
+        "stix-two-text-600.woff2",
+        include_bytes!("shell/fonts/stix-two-text-600.woff2"),
+    ),
+    (
+        "stix-two-text-400-italic.woff2",
+        include_bytes!("shell/fonts/stix-two-text-400-italic.woff2"),
+    ),
+    (
+        "stix-two-symbols.woff2",
+        include_bytes!("shell/fonts/stix-two-symbols.woff2"),
+    ),
+    (
+        "ergodis-mono-400.woff2",
+        include_bytes!("shell/fonts/ergodis-mono-400.woff2"),
+    ),
+    (
+        "ergodis-mono-600.woff2",
+        include_bytes!("shell/fonts/ergodis-mono-600.woff2"),
     ),
 ];
-const SHELL_FILES: [(&str, &str, &str); 6] = [
+const SHELL_FILES: [(&str, &str, &str); 9] = [
+    (
+        "fonts/NOTICE.txt",
+        "text/plain; charset=utf-8",
+        include_str!("shell/fonts/NOTICE.txt"),
+    ),
+    (
+        "fonts/OFL-STIXTwo.txt",
+        "text/plain; charset=utf-8",
+        include_str!("shell/fonts/OFL-STIXTwo.txt"),
+    ),
+    (
+        "fonts/OFL-ErgodisMono.txt",
+        "text/plain; charset=utf-8",
+        include_str!("shell/fonts/OFL-ErgodisMono.txt"),
+    ),
     (
         "shell.js",
         "text/javascript; charset=utf-8",
@@ -86,6 +127,15 @@ const SHELL_FILES: [(&str, &str, &str); 6] = [
         include_str!("shell/section.html"),
     ),
 ];
+/// The content type and text of a shell file. Files are always taken by name:
+/// their order in `SHELL_FILES` carries no meaning.
+fn shell_file(name: &str) -> Option<(&'static str, &'static str)> {
+    SHELL_FILES
+        .iter()
+        .find(|(file, _, _)| *file == name)
+        .map(|&(_, content_type, text)| (content_type, text))
+}
+
 /// Navigation sections, each with an index page at /sections/ID.
 const SECTION_IDS: [&str; 5] = ["campaigns", "demos", "docs", "examples", "library"];
 
@@ -177,6 +227,7 @@ enum Target {
     Page { site: usize, page: usize },
     File { site: usize, path: PathBuf },
     Data { site: usize, index: usize },
+    Redirect(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -196,6 +247,7 @@ enum Resolved {
     RunEvents(String),
     RunPage(String),
     Favicon,
+    Redirect(String),
     Static {
         path: PathBuf,
         kind: Kind,
@@ -251,6 +303,39 @@ fn reserved(route: &str) -> bool {
             .any(|prefix| route.starts_with(prefix) || route == prefix.trim_end_matches('/'))
 }
 
+/// Whether `route` is a page of the browser package that the navigation lists.
+/// A site may redirect such a page; every other core address stays its own.
+fn core_page(route: &str) -> bool {
+    route.starts_with("/core/") && CORE_PAGES.iter().any(|page| page.2 == route)
+}
+
+/// Refuse a redirect that hides a page or leads to none.
+fn check_redirects(sites: &[Site]) -> Result<()> {
+    let site_page = |route: &str| {
+        let mut pages = sites.iter().flat_map(|site| &site.pages);
+        pages.any(|page| page.route == route)
+    };
+    for site in sites {
+        for (from, to) in &site.redirects {
+            let entry = format!("site {}: redirect {from} to {to}", site.name);
+            if site_page(from) {
+                bail!("{entry}: {from} is also listed as a page");
+            }
+            if reserved(from) && !core_page(from) {
+                bail!("{entry}: {from} is reserved");
+            }
+            let page = to.split_once('#').map_or(to.as_str(), |(page, _)| page);
+            if sites.iter().any(|site| site.redirects.contains_key(page)) {
+                bail!("{entry}: {page} redirects again");
+            }
+            if !site_page(page) && !core_page(page) {
+                bail!("{entry}: there is no page {page}");
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Server {
     pub fn bind(config: Config) -> Result<Self> {
         let www = config
@@ -261,10 +346,13 @@ impl Server {
         for dir in &config.sites {
             sites.push(Site::load(dir)?);
         }
+        check_redirects(&sites)?;
         let mut exact: HashMap<String, Target> = HashMap::new();
         let mut owners: HashMap<String, String> = HashMap::new();
         let mut claim = |route: String, owner: &str, target: Target| -> Result<()> {
-            if reserved(&route) {
+            // `check_redirects` has already judged the addresses of redirects.
+            let redirect = matches!(target, Target::Redirect(_));
+            if route != "/" && reserved(&route) && !redirect {
                 bail!("{owner} claims reserved route {route}");
             }
             if let Some(previous) = owners.insert(route.clone(), owner.to_owned()) {
@@ -342,6 +430,9 @@ impl Server {
                         },
                     )?;
                 }
+            }
+            for (from, to) in &site.redirects {
+                claim(from.clone(), &owner, Target::Redirect(to.clone()))?;
             }
             if let Some(site_modules) = &site.modules {
                 for family in &site_modules.families {
@@ -666,9 +757,26 @@ impl State {
         revision
     }
 
+    /// The address that replaces `route`, if a site redirects it.
+    fn redirect(&self, route: &str) -> Option<&str> {
+        let route = if route == "/core/" {
+            "/core/index.html"
+        } else {
+            route
+        };
+        match self.exact.get(route) {
+            Some(Target::Redirect(to)) => Some(to),
+            _ => None,
+        }
+    }
+
     fn resolve(&self, path: &str) -> Resolved {
+        if let Some(to) = self.redirect(path) {
+            return Resolved::Redirect(to.to_owned());
+        }
         match path {
-            "/" => return Resolved::Embedded("home.html"),
+            // A site may bring its own front page.
+            "/" if !self.exact.contains_key("/") => return Resolved::Embedded("home.html"),
             "/runs" | "/runs/" => return Resolved::Embedded("runs.html"),
             _ if path
                 .strip_prefix("/sections/")
@@ -681,11 +789,11 @@ impl State {
             "/api/runs" => return Resolved::RunsApi,
             _ => {}
         }
-        if let Some(name) = path.strip_prefix("/_shell/fonts/") {
-            return match FONT_FILES.iter().find(|(file, _)| *file == name) {
-                Some((file, _)) => Resolved::Font(file),
-                None => Resolved::Missing,
-            };
+        if let Some((file, _)) = path
+            .strip_prefix("/_shell/fonts/")
+            .and_then(|name| FONT_FILES.iter().find(|(file, _)| *file == name))
+        {
+            return Resolved::Font(file);
         }
         if let Some(name) = path.strip_prefix("/_shell/") {
             return match SHELL_FILES.iter().find(|(file, _, _)| *file == name) {
@@ -794,6 +902,7 @@ impl State {
                     index: *index,
                     params: Vec::new(),
                 },
+                Target::Redirect(to) => Resolved::Redirect(to.clone()),
             };
         }
         for &(site, index) in &self.param_data {
@@ -1016,6 +1125,24 @@ impl State {
                 self.send(out, request, response)
             }
             Resolved::Missing => self.send(out, request, Response::text(404, "not found")),
+            // A temporary redirect: the same local address may later belong to
+            // a server without this site. Browsers carry the reader's fragment
+            // over when the new address names none.
+            Resolved::Redirect(to) => {
+                let mut response = Response::text(302, format!("This page is now at {to}"));
+                let query = &request.query;
+                let plain = query.bytes().all(|b| b.is_ascii_graphic());
+                let location = if query.is_empty() || !plain {
+                    to
+                } else {
+                    match to.split_once('#') {
+                        Some((page, part)) => format!("{page}?{query}#{part}"),
+                        None => format!("{to}?{query}"),
+                    }
+                };
+                response.header("Location", location);
+                self.send(out, request, response)
+            }
             Resolved::Font(name) => {
                 let (_, bytes) = FONT_FILES
                     .iter()
@@ -1026,10 +1153,7 @@ impl State {
                 self.send(out, request, response)
             }
             Resolved::Embedded(name) => {
-                let (_, content_type, text) = SHELL_FILES
-                    .iter()
-                    .find(|(file, _, _)| *file == name)
-                    .expect("embedded file");
+                let (content_type, text) = shell_file(name).expect("embedded file");
                 let body = if content_type.starts_with("text/html") {
                     assets::inject_head(text, SHELL_SNIPPET).into_bytes()
                 } else {
@@ -1041,7 +1165,7 @@ impl State {
                 if runs::find(&self.run_roots, &id).is_none() {
                     return self.send(out, request, Response::text(404, "no such run"));
                 }
-                let (_, content_type, text) = SHELL_FILES[4];
+                let (content_type, text) = shell_file("run.html").expect("embedded file");
                 let body = assets::inject_head(text, SHELL_SNIPPET).into_bytes();
                 self.send_cached(out, request, content_type, body, false)
             }
@@ -1205,7 +1329,19 @@ impl State {
         .filter(|section| !self.hidden_sections.contains(section))
         .map(|section| (section, Vec::new()))
         .collect();
+        // A site may give a core page its own title and place, or replace it.
+        let replaced = |route: &str| {
+            self.redirect(route).is_some()
+                || self
+                    .sites
+                    .iter()
+                    .flat_map(|site| &site.pages)
+                    .any(|page| page.route == route)
+        };
         for (section, group, route, title, summary) in CORE_PAGES {
+            if replaced(route) {
+                continue;
+            }
             if let Some((_, pages)) = sections.iter_mut().find(|(s, _)| *s == section) {
                 pages.push(
                     json!({"route": route, "title": title, "summary": summary, "site": "core",
@@ -1238,6 +1374,25 @@ impl State {
                 );
             }
         }
+        // A reader of the navigation may leave sections out, so every place is
+        // named, whether or not a section here lists the page.
+        let mut trails = Vec::new();
+        for (route, trail) in self.sites.iter().flat_map(|site| &site.trails) {
+            let core = CORE_PAGES
+                .iter()
+                .find(|page| page.2 == route)
+                .map(|page| page.3);
+            let own = || {
+                let mut pages = self.sites.iter().flat_map(|site| &site.pages);
+                pages
+                    .find(|page| page.route == *route)
+                    .map(|page| page.title.as_str())
+            };
+            if let Some(title) = own().or(core) {
+                trails.push(json!({"route": route, "title": title,
+                    "section": trail.section.as_str(), "group": trail.group}));
+            }
+        }
         // Lower order first; equal orders keep declaration order.
         for (_, pages) in &mut sections {
             pages.sort_by_key(|page| page["order"].as_i64().unwrap_or(100));
@@ -1256,6 +1411,7 @@ impl State {
                 .map(|(section, pages)| json!({"id": section.as_str(), "title": titles(section), "pages": pages}))
                 .collect::<Vec<_>>(),
             "run_views": run_views,
+            "trails": trails,
             "problems": problems,
             "sites": self.sites.iter().map(|site| json!({"name": site.name, "title": site.title})).collect::<Vec<_>>(),
             "warnings": self.warnings(),

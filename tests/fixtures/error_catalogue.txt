@@ -30,10 +30,10 @@ error[number-range]: capacities[0] is 4294967296, but a capacity must be from 0 
 === assign --timeout 0
 @contended
 --- text
-error[timeout]: stopped after the timeout of 0 seconds; the best plan found assigns 14 of 30 jobs
+error[timeout]: stopped after the timeout of 0 seconds; the best plan found assigns 14 of 30 jobs, and no plan assigns more than 21
   = help: raise --timeout, or leave it out to run until the answer is found
 --- json
-{"kind":"limit","diagnostics":[{"code":"timeout","message":"stopped after the timeout of 0 seconds; the best plan found assigns 14 of 30 jobs","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"raise {option}, or leave it out to run until the answer is found","certain":true,"replacement":null},"option":"timeout","text":"error[timeout]: stopped after the timeout of 0 seconds; the best plan found assigns 14 of 30 jobs\n  = help: raise {option}, or leave it out to run until the answer is found"}],"omitted":0,"value":0,"output":""}
+{"kind":"limit","diagnostics":[{"code":"timeout","message":"stopped after the timeout of 0 seconds; the best plan found assigns 14 of 30 jobs, and no plan assigns more than 21","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"raise {option}, or leave it out to run until the answer is found","certain":true,"replacement":null},"option":"timeout","text":"error[timeout]: stopped after the timeout of 0 seconds; the best plan found assigns 14 of 30 jobs, and no plan assigns more than 21\n  = help: raise {option}, or leave it out to run until the answer is found"}],"omitted":0,"value":0,"output":""}
 --- stdout
 {
   "assigned": 14,
@@ -75,7 +75,8 @@ error[timeout]: stopped after the timeout of 0 seconds; the best plan found assi
     20,
     22
   ],
-  "work": 4405
+  "work": 4405,
+  "at_most": 21
 }
 === assign --max-work 0
 {"capacities": [3, 3], "jobs": [[[2, 0], [0, 2]], [[2, 0], [0, 2]], [[2, 0], [0, 2]]]}
@@ -97,7 +98,8 @@ error[max-work]: stopped at --max-work, 0; the best plan found assigns 2 of 3 jo
     2,
     2
   ],
-  "work": 2
+  "work": 2,
+  "at_most": 3
 }
 === assign
 @wrong-everywhere
@@ -166,9 +168,9 @@ error[options-per-group]: groups[0] has 256 options, but a group can have at mos
 === select
 @many-groups
 --- text
-error[groups]: there are 5000 groups, but select takes at most 4096
+error[groups]: there are 70000 groups, but select takes at most 65535
 --- json
-{"kind":"limit","diagnostics":[{"code":"groups","message":"there are 5000 groups, but select takes at most 4096","place":null,"label":null,"found":null,"expected":null,"related":[],"help":null,"text":"error[groups]: there are 5000 groups, but select takes at most 4096"}],"omitted":0,"value":4096,"output":""}
+{"kind":"limit","diagnostics":[{"code":"groups","message":"there are 70000 groups, but select takes at most 65535","place":null,"label":null,"found":null,"expected":null,"related":[],"help":null,"text":"error[groups]: there are 70000 groups, but select takes at most 65535"}],"omitted":0,"value":65535,"output":""}
 === select
 @many-budgets
 --- text
@@ -184,34 +186,65 @@ error[value-total]: the values of the groups are too large to add up in 64 bits
   = expected: at most 9223372036854775807
 --- json
 {"kind":"limit","diagnostics":[{"code":"value-total","message":"the values of the groups are too large to add up in 64 bits","place":null,"label":null,"found":"the groups' largest values above 0 add up to 13835058055282163712","expected":"at most 9223372036854775807","related":[],"help":null,"text":"error[value-total]: the values of the groups are too large to add up in 64 bits\n  = found: the groups' largest values above 0 add up to 13835058055282163712\n  = expected: at most 9223372036854775807"}],"omitted":0,"value":null,"output":""}
+=== select --timeout 0
+{"budget": 5, "groups": [[{"cost": 3, "value": 5}]]}
+--- text
+error[timeout]: stopped after the timeout of 0 seconds, before the answer was found
+  = help: raise --timeout, or leave it out to run until the answer is found
+--- json
+{"kind":"limit","diagnostics":[{"code":"timeout","message":"stopped after the timeout of 0 seconds, before the answer was found","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"raise {option}, or leave it out to run until the answer is found","certain":true,"replacement":null},"option":"timeout","text":"error[timeout]: stopped after the timeout of 0 seconds, before the answer was found\n  = help: raise {option}, or leave it out to run until the answer is found"}],"omitted":0,"value":0,"output":""}
+=== select --timeout 0
+{"budget": [5, 7], "groups": []}
+--- text
+error[timeout]: stopped after the timeout of 0 seconds, before the answers were checked, so they are given unchecked
+  = help: raise --timeout, leave it out to run until the answers are checked, or pass --no-check for the same answers without a checked proof
+--- json
+{"kind":"limit","diagnostics":[{"code":"timeout","message":"stopped after the timeout of 0 seconds, before the answers were checked, so they are given unchecked","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"raise {option}, leave it out to run until the answers are checked, or pass --no-check for the same answers without a checked proof","certain":true,"replacement":null},"option":"timeout","text":"error[timeout]: stopped after the timeout of 0 seconds, before the answers were checked, so they are given unchecked\n  = help: raise {option}, leave it out to run until the answers are checked, or pass --no-check for the same answers without a checked proof"}],"omitted":0,"value":0,"output":""}
+--- stdout
+{
+  "answers": [
+    {
+      "budget": 5,
+      "values": [
+        0
+      ],
+      "cost": 0,
+      "choices": [],
+      "certificate_checked": false
+    },
+    {
+      "budget": 7,
+      "values": [
+        0
+      ],
+      "cost": 0,
+      "choices": [],
+      "certificate_checked": false
+    }
+  ],
+  "transitions_examined": 0
+}
 === select --no-check
 @busy-table
 --- text
-error[work]: the problem needs 5695732974 table updates, but select does at most 2147483648 for options with 1 value
+error[work]: the problem needs 9492848685 table updates, but select does at most 8589934592 for options with 1 value
   = help: the updates are at most the budget plus 1, times the number of options; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones
 --- json
-{"kind":"limit","diagnostics":[{"code":"work","message":"the problem needs 5695732974 table updates, but select does at most 2147483648 for options with 1 value","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"the updates are at most the budget plus 1, times the number of options; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones","certain":true,"replacement":null},"text":"error[work]: the problem needs 5695732974 table updates, but select does at most 2147483648 for options with 1 value\n  = help: the updates are at most the budget plus 1, times the number of options; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones"}],"omitted":0,"value":2147483648,"output":""}
+{"kind":"limit","diagnostics":[{"code":"work","message":"the problem needs 9492848685 table updates, but select does at most 8589934592 for options with 1 value","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"the updates are at most the budget plus 1, times the number of options; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones","certain":true,"replacement":null},"text":"error[work]: the problem needs 9492848685 table updates, but select does at most 8589934592 for options with 1 value\n  = help: the updates are at most the budget plus 1, times the number of options; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones"}],"omitted":0,"value":8589934592,"output":""}
 === select --no-check
 @wide-table
 --- text
-error[memory]: the table needs 38000020 entries, but select uses at most 32000000
-  = help: the entries are at most the budget plus 1, times the number of groups; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones
+error[memory]: the table needs 312000692 bytes, but select uses at most 268435456
+  = help: the table grows with the budget and, more slowly, with the number of groups; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones
 --- json
-{"kind":"limit","diagnostics":[{"code":"memory","message":"the table needs 38000020 entries, but select uses at most 32000000","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"the entries are at most the budget plus 1, times the number of groups; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones","certain":true,"replacement":null},"text":"error[memory]: the table needs 38000020 entries, but select uses at most 32000000\n  = help: the entries are at most the budget plus 1, times the number of groups; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones"}],"omitted":0,"value":32000000,"output":""}
-=== select --no-check
-@wide-groups
---- text
-error[memory]: the table needs 2000001 entries for each group, but select uses at most 2000000
-  = help: the entries for each group are at most the budget plus 1; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones
---- json
-{"kind":"limit","diagnostics":[{"code":"memory","message":"the table needs 2000001 entries for each group, but select uses at most 2000000","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"the entries for each group are at most the budget plus 1; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones","certain":true,"replacement":null},"text":"error[memory]: the table needs 2000001 entries for each group, but select uses at most 2000000\n  = help: the entries for each group are at most the budget plus 1; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones"}],"omitted":0,"value":2000000,"output":""}
+{"kind":"limit","diagnostics":[{"code":"memory","message":"the table needs 312000692 bytes, but select uses at most 268435456","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"the table grows with the budget and, more slowly, with the number of groups; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones","certain":true,"replacement":null},"text":"error[memory]: the table needs 312000692 bytes, but select uses at most 268435456\n  = help: the table grows with the budget and, more slowly, with the number of groups; use a coarser unit for the costs and the budget, rounding each cost up and the budget down; the best choice for the rounded costs may differ from the best for the exact ones"}],"omitted":0,"value":268435456,"output":""}
 === select
 @large-proof
 --- text
-error[certificate-memory]: the proof of this answer needs more memory than select allows, but the answer does not
+error[certificate-work]: the proof of this answer needs up to 8594132994 comparisons, but select makes at most 8589934592
   = help: pass --no-check for the same answer without a checked proof
 --- json
-{"kind":"limit","diagnostics":[{"code":"certificate-memory","message":"the proof of this answer needs more memory than select allows, but the answer does not","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"pass {option} for the same answer without a checked proof","certain":true,"replacement":null},"option":"check","text":"error[certificate-memory]: the proof of this answer needs more memory than select allows, but the answer does not\n  = help: pass {option} for the same answer without a checked proof"}],"omitted":0,"value":268435456,"output":""}
+{"kind":"limit","diagnostics":[{"code":"certificate-work","message":"the proof of this answer needs up to 8594132994 comparisons, but select makes at most 8589934592","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"pass {option} for the same answer without a checked proof","certain":true,"replacement":null},"option":"check","text":"error[certificate-work]: the proof of this answer needs up to 8594132994 comparisons, but select makes at most 8589934592\n  = help: pass {option} for the same answer without a checked proof"}],"omitted":0,"value":8589934592,"output":""}
 === assign
 {"capacities": [5], "jobs": [[[3.0]]]}
 --- text
@@ -1271,6 +1304,31 @@ error[reserved-name]: `and` is built in and cannot be declared
   |                ^^^ choose another name
 --- json
 {"kind":"input","diagnostics":[{"code":"reserved-name","message":"`and` is built in and cannot be declared","place":{"source":"script","line":1,"column":16,"end_line":1,"end_column":19},"label":"choose another name","found":null,"expected":null,"related":[],"help":null,"text":"error[reserved-name]: `and` is built in and cannot be declared\n  --> script, line 1, column 16\n  |\n1 | (declare-const and Int)\n  |                ^^^ choose another name"}],"omitted":0,"value":null,"output":""}
+=== smt
+(assert (let ((x 1)) (! (= x 1) :named one)))
+--- text
+error[label-scope]: a `:named` expression cannot use `x`, which a `let` around it binds
+  --> script, line 1, column 28
+  |
+1 | (assert (let ((x 1)) (! (= x 1) :named one)))
+  |                            ^ has a value only inside the `let`
+  |                                        --- the label is given here
+  = help: leave the label out, or put it on the outermost `let`
+--- json
+{"kind":"input","diagnostics":[{"code":"label-scope","message":"a `:named` expression cannot use `x`, which a `let` around it binds","place":{"source":"script","line":1,"column":28,"end_line":1,"end_column":29},"label":"has a value only inside the `let`","found":null,"expected":null,"related":[{"place":{"source":"script","line":1,"column":40,"end_line":1,"end_column":43},"message":"the label is given here"}],"help":{"text":"leave the label out, or put it on the outermost `let`","certain":true,"replacement":null},"text":"error[label-scope]: a `:named` expression cannot use `x`, which a `let` around it binds\n  --> script, line 1, column 28\n  |\n1 | (assert (let ((x 1)) (! (= x 1) :named one)))\n  |                            ^ has a value only inside the `let`\n  |                                        --- the label is given here\n  = help: leave the label out, or put it on the outermost `let`"}],"omitted":0,"value":null,"output":""}
+=== smt
+(define-fun positive ((v Int)) Bool
+  (! (> v 0) :named above))
+--- text
+error[label-scope]: a `:named` expression cannot use `v`, a parameter of the function
+  --> script, line 2, column 9
+  |
+2 |   (! (> v 0) :named above))
+  |         ^ has a value only where the function is used
+  |                     ----- the label is given here
+  = help: leave the label out
+--- json
+{"kind":"input","diagnostics":[{"code":"label-scope","message":"a `:named` expression cannot use `v`, a parameter of the function","place":{"source":"script","line":2,"column":9,"end_line":2,"end_column":10},"label":"has a value only where the function is used","found":null,"expected":null,"related":[{"place":{"source":"script","line":2,"column":21,"end_line":2,"end_column":26},"message":"the label is given here"}],"help":{"text":"leave the label out","certain":true,"replacement":null},"text":"error[label-scope]: a `:named` expression cannot use `v`, a parameter of the function\n  --> script, line 2, column 9\n  |\n2 |   (! (> v 0) :named above))\n  |         ^ has a value only where the function is used\n  |                     ----- the label is given here\n  = help: leave the label out"}],"omitted":0,"value":null,"output":""}
 === smt
 (push 1)
 (pop 2)
@@ -3159,18 +3217,18 @@ error[rules]: there are 129 rules, but a program can have at most 128
 --- json
 {"kind":"limit","diagnostics":[{"code":"rules","message":"there are 129 rules, but a program can have at most 128","place":null,"label":null,"found":null,"expected":null,"related":[],"help":null,"text":"error[rules]: there are 129 rules, but a program can have at most 128"}],"omitted":0,"value":128,"output":""}
 === reachable
-@33-labels
+@1025-labels
 --- text
-error[labels]: there are 33 labels, but a program can have at most 32
+error[labels]: there are 1025 labels, but a program can have at most 1024
 --- json
-{"kind":"limit","diagnostics":[{"code":"labels","message":"there are 33 labels, but a program can have at most 32","place":null,"label":null,"found":null,"expected":null,"related":[],"help":null,"text":"error[labels]: there are 33 labels, but a program can have at most 32"}],"omitted":0,"value":32,"output":""}
+{"kind":"limit","diagnostics":[{"code":"labels","message":"there are 1025 labels, but a program can have at most 1024","place":null,"label":null,"found":null,"expected":null,"related":[],"help":null,"text":"error[labels]: there are 1025 labels, but a program can have at most 1024"}],"omitted":0,"value":1024,"output":""}
 === reachable
-@40-labels
+@2000-labels
 --- text
-error[labels]: there are 40 labels, but a program can have at most 32
-  = help: 24 labels fit these rules
+error[labels]: there are 2000 labels, but a program can have at most 1024
+  = help: 644 labels fit these rules
 --- json
-{"kind":"limit","diagnostics":[{"code":"labels","message":"there are 40 labels, but a program can have at most 32","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"24 labels fit these rules","certain":true,"replacement":null},"text":"error[labels]: there are 40 labels, but a program can have at most 32\n  = help: 24 labels fit these rules"}],"omitted":0,"value":32,"output":""}
+{"kind":"limit","diagnostics":[{"code":"labels","message":"there are 2000 labels, but a program can have at most 1024","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"644 labels fit these rules","certain":true,"replacement":null},"text":"error[labels]: there are 2000 labels, but a program can have at most 1024\n  = help: 644 labels fit these rules"}],"omitted":0,"value":1024,"output":""}
 === reachable
 @33-relations
 --- text
@@ -3178,43 +3236,65 @@ error[relations]: there are 33 relations, but a program can have at most 32
 --- json
 {"kind":"limit","diagnostics":[{"code":"relations","message":"there are 33 relations, but a program can have at most 32","place":null,"label":null,"found":null,"expected":null,"related":[],"help":null,"text":"error[relations]: there are 33 relations, but a program can have at most 32"}],"omitted":0,"value":32,"output":""}
 === least-costs
-@65537-facts
+@262145-facts
 --- text
-error[facts]: there are 65537 facts, but a program can have at most 65536
-  = help: give each fact once, which leaves 1 fact
+error[facts]: there are 262145 facts, but a program can have at most 262144
+  = help: give each fact once
 --- json
-{"kind":"limit","diagnostics":[{"code":"facts","message":"there are 65537 facts, but a program can have at most 65536","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"give each fact once, which leaves 1 fact","certain":true,"replacement":null},"text":"error[facts]: there are 65537 facts, but a program can have at most 65536\n  = help: give each fact once, which leaves 1 fact"}],"omitted":0,"value":65536,"output":""}
+{"kind":"limit","diagnostics":[{"code":"facts","message":"there are 262145 facts, but a program can have at most 262144","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"give each fact once","certain":true,"replacement":null},"text":"error[facts]: there are 262145 facts, but a program can have at most 262144\n  = help: give each fact once"}],"omitted":0,"value":262144,"output":""}
 === reachable
 @repeated-facts
 --- text
-error[program-size]: the program document has 1230330 bytes, but the solver reads at most 1048576
-  = help: give each fact once, which leaves 20 facts
+error[facts]: there are 262145 facts, but a program can have at most 262144
+  = help: give each fact once
 --- json
-{"kind":"limit","diagnostics":[{"code":"program-size","message":"the program document has 1230330 bytes, but the solver reads at most 1048576","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"give each fact once, which leaves 20 facts","certain":true,"replacement":null},"text":"error[program-size]: the program document has 1230330 bytes, but the solver reads at most 1048576\n  = help: give each fact once, which leaves 20 facts"}],"omitted":0,"value":1048576,"output":""}
+{"kind":"limit","diagnostics":[{"code":"facts","message":"there are 262145 facts, but a program can have at most 262144","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"give each fact once","certain":true,"replacement":null},"text":"error[facts]: there are 262145 facts, but a program can have at most 262144\n  = help: give each fact once"}],"omitted":0,"value":262144,"output":""}
 === reachable
 @wide-relation
 --- text
-error[fact-space]: these relations could hold 32800 tuples, but the solver allows 4095
-  = found: "link" has 3 arguments, and 32 labels give 32 x 32 x 32 tuples
-  = help: 15 labels fit these rules
+error[fact-space]: these relations could hold 8000200 tuples, but the solver allows 1048575
+  = found: "link" has 3 arguments, and 200 labels give 200 x 200 x 200 tuples
+  = help: 101 labels fit these rules
 --- json
-{"kind":"limit","diagnostics":[{"code":"fact-space","message":"these relations could hold 32800 tuples, but the solver allows 4095","place":null,"label":null,"found":"\"link\" has 3 arguments, and 32 labels give 32 x 32 x 32 tuples","expected":null,"related":[],"help":{"text":"15 labels fit these rules","certain":true,"replacement":null},"text":"error[fact-space]: these relations could hold 32800 tuples, but the solver allows 4095\n  = found: \"link\" has 3 arguments, and 32 labels give 32 x 32 x 32 tuples\n  = help: 15 labels fit these rules"}],"omitted":0,"value":4095,"output":""}
+{"kind":"limit","diagnostics":[{"code":"fact-space","message":"these relations could hold 8000200 tuples, but the solver allows 1048575","place":null,"label":null,"found":"\"link\" has 3 arguments, and 200 labels give 200 x 200 x 200 tuples","expected":null,"related":[],"help":{"text":"101 labels fit these rules","certain":true,"replacement":null},"text":"error[fact-space]: these relations could hold 8000200 tuples, but the solver allows 1048575\n  = found: \"link\" has 3 arguments, and 200 labels give 200 x 200 x 200 tuples\n  = help: 101 labels fit these rules"}],"omitted":0,"value":1048575,"output":""}
 === reachable
 @closure
 --- text
-error[rule-work]: these rules need up to 20345000 steps, but the solver allows 16777216
-  = found: 25 labels, and the rule on line 2 has 3 variables
-  = help: 24 labels fit these rules
+error[rule-work]: these rules apply to 343490000 choices of labels, but the solver allows 268435456
+  = found: 700 labels, and the rule on line 2 has 3 variables
+  = help: 644 labels fit these rules
 --- json
-{"kind":"limit","diagnostics":[{"code":"rule-work","message":"these rules need up to 20345000 steps, but the solver allows 16777216","place":null,"label":null,"found":"25 labels, and the rule on line 2 has 3 variables","expected":null,"related":[],"help":{"text":"24 labels fit these rules","certain":true,"replacement":null},"text":"error[rule-work]: these rules need up to 20345000 steps, but the solver allows 16777216\n  = found: 25 labels, and the rule on line 2 has 3 variables\n  = help: 24 labels fit these rules"}],"omitted":0,"value":16777216,"output":""}
+{"kind":"limit","diagnostics":[{"code":"rule-work","message":"these rules apply to 343490000 choices of labels, but the solver allows 268435456","place":null,"label":null,"found":"700 labels, and the rule on line 2 has 3 variables","expected":null,"related":[],"help":{"text":"644 labels fit these rules","certain":true,"replacement":null},"text":"error[rule-work]: these rules apply to 343490000 choices of labels, but the solver allows 268435456\n  = found: 700 labels, and the rule on line 2 has 3 variables\n  = help: 644 labels fit these rules"}],"omitted":0,"value":268435456,"output":""}
 === reachable
 @many-choices
 --- text
-error[rule-work]: these rules apply to 67500 choices of labels, but the solver allows 65536
-  = found: 15 labels, and a rule on line 1 has 3 variables
-  = help: 14 labels fit these rules
+error[rule-work]: these rules apply to 276480000 choices of labels, but the solver allows 268435456
+  = found: 240 labels, and a rule on line 1 has 3 variables
+  = help: 237 labels fit these rules
 --- json
-{"kind":"limit","diagnostics":[{"code":"rule-work","message":"these rules apply to 67500 choices of labels, but the solver allows 65536","place":null,"label":null,"found":"15 labels, and a rule on line 1 has 3 variables","expected":null,"related":[],"help":{"text":"14 labels fit these rules","certain":true,"replacement":null},"text":"error[rule-work]: these rules apply to 67500 choices of labels, but the solver allows 65536\n  = found: 15 labels, and a rule on line 1 has 3 variables\n  = help: 14 labels fit these rules"}],"omitted":0,"value":65536,"output":""}
+{"kind":"limit","diagnostics":[{"code":"rule-work","message":"these rules apply to 276480000 choices of labels, but the solver allows 268435456","place":null,"label":null,"found":"240 labels, and a rule on line 1 has 3 variables","expected":null,"related":[],"help":{"text":"237 labels fit these rules","certain":true,"replacement":null},"text":"error[rule-work]: these rules apply to 276480000 choices of labels, but the solver allows 268435456\n  = found: 240 labels, and a rule on line 1 has 3 variables\n  = help: 237 labels fit these rules"}],"omitted":0,"value":268435456,"output":""}
+=== reachable
+@long-labels
+--- text
+error[answer-size]: the facts of the answer take 314502484 bytes with their labels, but an answer can have at most 268435456
+  = found: "path" has 289 facts
+  = help: use short labels, such as integers, and look up the long texts afterwards
+--- json
+{"kind":"limit","diagnostics":[{"code":"answer-size","message":"the facts of the answer take 314502484 bytes with their labels, but an answer can have at most 268435456","place":null,"label":null,"found":"\"path\" has 289 facts","expected":null,"related":[],"help":{"text":"use short labels, such as integers, and look up the long texts afterwards","certain":true,"replacement":null},"text":"error[answer-size]: the facts of the answer take 314502484 bytes with their labels, but an answer can have at most 268435456\n  = found: \"path\" has 289 facts\n  = help: use short labels, such as integers, and look up the long texts afterwards"}],"omitted":0,"value":268435456,"output":""}
+=== reachable --timeout 0
+{"rules": "p(x) :- e(x).", "facts": {"e": [["a"]]}}
+--- text
+error[timeout]: stopped after the timeout of 0 seconds, before the answer was found and checked
+  = help: raise --timeout, or leave it out to run until the answer is found
+--- json
+{"kind":"limit","diagnostics":[{"code":"timeout","message":"stopped after the timeout of 0 seconds, before the answer was found and checked","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"raise {option}, or leave it out to run until the answer is found","certain":true,"replacement":null},"option":"timeout","text":"error[timeout]: stopped after the timeout of 0 seconds, before the answer was found and checked\n  = help: raise {option}, or leave it out to run until the answer is found"}],"omitted":0,"value":0,"output":""}
+=== least-costs --timeout 0
+{"rules": "p(x) :- e(x).", "facts": {"e": [{"tuple": ["a"], "cost": 1}]}}
+--- text
+error[timeout]: stopped after the timeout of 0 seconds, before the answer was found and checked
+  = help: raise --timeout, or leave it out to run until the answer is found
+--- json
+{"kind":"limit","diagnostics":[{"code":"timeout","message":"stopped after the timeout of 0 seconds, before the answer was found and checked","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"raise {option}, or leave it out to run until the answer is found","certain":true,"replacement":null},"option":"timeout","text":"error[timeout]: stopped after the timeout of 0 seconds, before the answer was found and checked\n  = help: raise {option}, or leave it out to run until the answer is found"}],"omitted":0,"value":0,"output":""}
 === reachable
 @long-rules
 --- text
@@ -3390,3 +3470,30 @@ error[name-taken]: one `let` gives `x` two values
   |                ^ given a value again here
 --- json
 {"kind":"input","diagnostics":[{"code":"name-taken","message":"one `let` gives `x` two values","place":{"source":"script","line":2,"column":16,"end_line":2,"end_column":17},"label":"given a value again here","found":null,"expected":null,"related":[{"place":{"source":"script","line":1,"column":16,"end_line":1,"end_column":17},"message":"given a value here first"}],"help":null,"text":"error[name-taken]: one `let` gives `x` two values\n  --> script, line 2, column 16\n  |\n1 | (assert (let ((x 1)\n  |                - given a value here first\n2 |               (x 2))\n  |                ^ given a value again here"}],"omitted":0,"value":null,"output":""}
+=== sat
+1 2 0
+--- text
+error[not-dimacs]: standard input is not a DIMACS CNF formula
+  = expected: a line `p cnf VARIABLES CLAUSES` before the first clause
+--- json
+{"kind":"input","diagnostics":[{"code":"not-dimacs","message":"standard input is not a DIMACS CNF formula","place":null,"label":null,"found":null,"expected":"a line `p cnf VARIABLES CLAUSES` before the first clause","related":[],"help":null,"text":"error[not-dimacs]: standard input is not a DIMACS CNF formula\n  = expected: a line `p cnf VARIABLES CLAUSES` before the first clause"}],"omitted":0,"value":null,"output":""}
+=== sat
+p cnf 3 4
+1 2 0
+-1 -2 0
+--- text
+error[not-dimacs]: standard input has a mistake in its clauses, or their number differs from its header `p cnf 3 4`
+  = expected: 4 clauses, each a list of numbers from -3 to 3 that ends in 0
+--- json
+{"kind":"input","diagnostics":[{"code":"not-dimacs","message":"standard input has a mistake in its clauses, or their number differs from its header `p cnf 3 4`","place":null,"label":null,"found":null,"expected":"4 clauses, each a list of numbers from -3 to 3 that ends in 0","related":[],"help":null,"text":"error[not-dimacs]: standard input has a mistake in its clauses, or their number differs from its header `p cnf 3 4`\n  = expected: 4 clauses, each a list of numbers from -3 to 3 that ends in 0"}],"omitted":0,"value":null,"output":""}
+=== sat
+p cnf 2 2
+1 2 0
+-1 -2 0
+%
+0
+--- text
+error[not-dimacs]: line 4 of standard input is `%`, which is not part of DIMACS CNF
+  = help: the file can be used without that line and everything after it
+--- json
+{"kind":"input","diagnostics":[{"code":"not-dimacs","message":"line 4 of standard input is `%`, which is not part of DIMACS CNF","place":null,"label":null,"found":null,"expected":null,"related":[],"help":{"text":"the file can be used without that line and everything after it","certain":true,"replacement":null},"text":"error[not-dimacs]: line 4 of standard input is `%`, which is not part of DIMACS CNF\n  = help: the file can be used without that line and everything after it"}],"omitted":0,"value":null,"output":""}

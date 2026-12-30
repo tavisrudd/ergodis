@@ -118,3 +118,26 @@ fn both_varying_axis_orientations() {
         }
     }
 }
+#[test]
+fn the_most_families_at_the_largest_cost() {
+    // Two jobs at most, by the last resource. Only the last job costs nothing
+    // on the second, so it fits beside one other.
+    let mut families = vec![vec![vec![0, u32::MAX, 1]]; 65_535];
+    families[65_534] = vec![vec![1, 0, 1]];
+    let mut surface = AllocationSource::new(&families, 3)
+        .unwrap()
+        .count_surface(&[1, u32::MAX, 2])
+        .unwrap();
+    surface.advance_build(65_535);
+    let mut choices = vec![0; 65_535];
+    for (capacity, count) in [
+        ([1, u32::MAX, 2], 2),
+        ([0, u32::MAX, 2], 1),
+        ([1, u32::MAX - 1, 2], 1),
+        ([0, u32::MAX - 1, 2], 0),
+    ] {
+        assert_eq!(surface.query(&capacity, &mut choices), Ok(count));
+        let chosen = choices.iter().filter(|&&choice| choice == 0).count();
+        assert_eq!(chosen, count as usize);
+    }
+}

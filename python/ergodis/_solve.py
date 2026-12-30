@@ -71,8 +71,9 @@ class Assignment:
     """The load placed on each capacity."""
     work: int
     """The work done, in the unit of `max_work`: a count of search steps and
-    comparisons. It repeats exactly for the same input and options and grows with
-    time, but the time for one unit differs between problems."""
+    comparisons. It repeats exactly for the same input and options, with any number
+    of `threads`. It grows with time, but the time for one unit differs between
+    problems."""
 
     @property
     def assigned(self) -> int:
@@ -97,8 +98,9 @@ class NamedAssignment(Generic[_Resource, _Job, _Option]):
     """The load placed on each capacity."""
     work: int
     """The work done, in the unit of `max_work`: a count of search steps and
-    comparisons. It repeats exactly for the same input and options and grows with
-    time, but the time for one unit differs between problems."""
+    comparisons. It repeats exactly for the same input and options, with any number
+    of `threads`. It grows with time, but the time for one unit differs between
+    problems."""
 
     @property
     def assigned(self) -> int:
@@ -148,9 +150,10 @@ def assign(
 
     With lists, an option lists the load it puts on each capacity. With names,
     an option maps resources to loads, and one it leaves out has load 0.
-    `timeout` counts seconds. Past it, or past `max_work` units of the
-    search's work, `ErgodisLimitError` is raised, and its `best` is the best
-    plan found so far. A plan found so far that assigns every job is returned
+    `timeout` counts seconds. Past it, past `max_work` units of the search's
+    work, or when the search needs more memory than there is,
+    `ErgodisLimitError` is raised, and its `best` is the best plan found so
+    far. A plan found so far that assigns every job is returned
     as the answer instead.
 
     `positive_grading` gives each capacity a weight from 1 up, in the form of
@@ -242,6 +245,7 @@ def select(
     groups: Mapping[_Group, Mapping[_Option, _Choice]],
     *,
     check: bool = True,
+    timeout: float | None = None,
 ) -> NamedSelection[_Group, _Option]: ...
 
 
@@ -251,30 +255,45 @@ def select(
     groups: Mapping[_Group, Mapping[_Option, _Choice]],
     *,
     check: bool = True,
+    timeout: float | None = None,
 ) -> tuple[NamedSelection[_Group, _Option], ...]: ...
 
 
 @overload
 def select(
-    budget: SupportsIndex, groups: _List[_List[_Choice]], *, check: bool = True
+    budget: SupportsIndex,
+    groups: _List[_List[_Choice]],
+    *,
+    check: bool = True,
+    timeout: float | None = None,
 ) -> Selection: ...
 
 
 @overload
 def select(
-    budget: _List[SupportsIndex], groups: _List[_List[_Choice]], *, check: bool = True
+    budget: _List[SupportsIndex],
+    groups: _List[_List[_Choice]],
+    *,
+    check: bool = True,
+    timeout: float | None = None,
 ) -> tuple[Selection, ...]: ...
 
 
-def select(budget: Any, groups: Any, *, check: bool = True) -> Any:
+def select(
+    budget: Any, groups: Any, *, check: bool = True, timeout: float | None = None
+) -> Any:
     """Choose at most one `(cost, value)` option per group for the greatest value.
 
     A value is one integer, or up to four with the most important first. Equal
     values prefer the smaller cost. Several budgets are alternatives: each gets
     its own answer, in order, from one preparation. `check=False` skips the
-    proofs, which take most of the time and memory on large problems.
+    proofs, which take most of the time on large problems.
+
+    `timeout` counts seconds. Past it, `ErgodisLimitError` is raised. When only
+    the check was left to do, its `best` has the answers in the form that
+    `select` returns, with `certificate_checked` false.
     """
-    request = _inputs.selection(budget, groups, check=check)
+    request = _inputs.selection(budget, groups, check=check, timeout=timeout)
 
     several = is_list(budget)
 
@@ -469,24 +488,29 @@ class LeastCosts(_Derived, Generic[_Label]):
 
 @overload
 def reachable(
-    rules: str, facts: Mapping[str, _Tuples[str]], *, support: bool = False
+    rules: str, facts: Mapping[str, _Tuples[str]], *, support: bool = False,
+    timeout: float | None = None,
 ) -> Reachable[str]: ...
 
 
 @overload
 def reachable(
-    rules: str, facts: Mapping[str, _Tuples[int]], *, support: bool = False
+    rules: str, facts: Mapping[str, _Tuples[int]], *, support: bool = False,
+    timeout: float | None = None,
 ) -> Reachable[int]: ...
 
 
-def reachable(rules: str, facts: Any, *, support: bool = False) -> Any:
+def reachable(
+    rules: str, facts: Any, *, support: bool = False, timeout: float | None = None
+) -> Any:
     """Derive every fact that follows from `rules`, such as `p(y) :- p(x), e(x, y).`
 
-    A program can have at most 32 labels. Integer labels need not be
-    consecutive. `support` asks for a certificate that names a rule for each
-    derived fact.
+    A program can have at most 1024 labels, and fewer if its rules have three
+    variables. Integer labels need not be consecutive. `support` asks for a
+    certificate that names a rule for each derived fact. `timeout` counts
+    seconds; once they have passed, `ErgodisLimitError` is raised.
     """
-    request = _inputs.program(rules, facts, costs=False, support=support)
+    request = _inputs.program(rules, facts, costs=False, support=support, timeout=timeout)
     return ask("reachable", request, lambda reply: Reachable[Any](reply, _tuples))
 
 
@@ -496,24 +520,29 @@ def _tuples(facts: list[list[Any]]) -> set[tuple[Any, ...]]:
 
 @overload
 def least_costs(
-    rules: str, facts: Mapping[str, _Costs[str]], *, support: bool = False
+    rules: str, facts: Mapping[str, _Costs[str]], *, support: bool = False,
+    timeout: float | None = None,
 ) -> LeastCosts[str]: ...
 
 
 @overload
 def least_costs(
-    rules: str, facts: Mapping[str, _Costs[int]], *, support: bool = False
+    rules: str, facts: Mapping[str, _Costs[int]], *, support: bool = False,
+    timeout: float | None = None,
 ) -> LeastCosts[int]: ...
 
 
-def least_costs(rules: str, facts: Any, *, support: bool = False) -> Any:
+def least_costs(
+    rules: str, facts: Any, *, support: bool = False, timeout: float | None = None
+) -> Any:
     """Derive the least cost of every fact; a rule adds the costs of its conditions.
 
-    A program can have at most 32 labels. Integer labels need not be
-    consecutive. `support` asks for a certificate that names a rule for each
-    derived fact.
+    A program can have at most 1024 labels, and fewer if its rules have three
+    variables. Integer labels need not be consecutive. `support` asks for a
+    certificate that names a rule for each derived fact. `timeout` counts
+    seconds; once they have passed, `ErgodisLimitError` is raised.
     """
-    request = _inputs.program(rules, facts, costs=True, support=support)
+    request = _inputs.program(rules, facts, costs=True, support=support, timeout=timeout)
     return ask("least-costs", request, lambda reply: LeastCosts[Any](reply, _costs))
 
 

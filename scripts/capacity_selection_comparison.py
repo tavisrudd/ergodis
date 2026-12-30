@@ -11,14 +11,16 @@ difference between two stops of the same program on the same input:
   `build` minus `load` (admission, allocation and one full build, which
   answers every budget up to the capacity); one query is `query` with 1001
   answers minus `query` with one, over 1000. With certificate retention,
-  emission of the dense certificate is `emit` minus `query`.
+  emission of the dense certificate is `emit` minus `query`. A table that
+  witness retention refuses for its size keeps checkpoints, as `select` does.
 - CP-SAT and CBC (`scripts/capacity_selection_control.py`): model build is
   `build` minus `load`, the solve with witness read-back is `solve` minus
   `build`.
 
 Every completed answer's witness is replayed against the instance, and all
 optimal arms must agree on the score vector and load. `summary` reduces the
-raw lines to medians and prints the Markdown table.
+raw lines to medians and prints the Markdown table. Of several raw files over
+the same instances, a later one replaces the arms that it ran again.
 """
 
 import argparse
@@ -86,8 +88,10 @@ def measure(command, cpu, memory, timeout):
 
 def ergodis_runs(binary, path, capacity):
     base = [binary, "file", path, capacity, capacity]
-    witness = [("load", base + ["witness", "load", 1]), ("build", base + ["witness", "build", 1]),
-               ("query", base + ["witness", "query", 1]), ("query1001", base + ["witness", "query", 1001])]
+    admitted = subprocess.run([str(part) for part in base + ["witness", "new", 1]], capture_output=True, text=True, check=True)
+    kept = "checkpoints" if json.loads(admitted.stdout).get("refused") == "WorkspaceLimit" else "witness"
+    witness = [("load", base + [kept, "load", 1]), ("build", base + [kept, "build", 1]),
+               ("query", base + [kept, "query", 1]), ("query1001", base + [kept, "query", 1001])]
     certificate = [("build", base + ["certificate", "build", 1]), ("query", base + ["certificate", "query", 1]),
                    ("emit", base + ["certificate", "emit", 1])]
     return {"ergodis": witness, "ergodis-certificate": certificate}
@@ -120,7 +124,7 @@ def run(args):
                         "cbc": control_runs(args.python, path, capacity, "cbc", args.limit)}
                 if item["name"] in long_names:
                     arms[f"cp-sat-{args.long_limit:g}s"] = control_runs(args.python, path, capacity, "cp-sat", args.long_limit, ("solve",))
-                names = list(arms)
+                names = [name for name in arms if args.arms is None or name in args.arms.split(",")]
                 shift = (repeat + index) % len(names)
                 for arm in names[shift:] + names[:shift]:
                     for stop, command in arms[arm]:
@@ -145,9 +149,23 @@ def median(values):
     return statistics.median(values) if values else None
 
 
-def summarise(lines):
-    host = next(line for line in lines if line["kind"] == "host")
-    runs = [line for line in lines if line["kind"] == "run"]
+def merged(files):
+    """The header of every raw file, and the runs of the last file with each instance and arm."""
+    headers, runs = [], {}
+    for path in files:
+        lines = [json.loads(line) for line in path.read_text().splitlines()]
+        headers += [line for line in lines if line["kind"] == "host"]
+        mine = {}
+        for line in lines:
+            if line["kind"] == "run":
+                mine.setdefault((line["instance"], line["arm"]), []).append(line)
+        runs.update(mine)
+    assert all(header["instances"] == headers[0]["instances"] for header in headers), "the files differ in their instances"
+    return headers, [line for arm in runs.values() for line in arm]
+
+
+def summarise(headers, runs):
+    host = headers[0]
     rows = {}
     for item in host["instances"]:
         name = item["name"]
@@ -215,7 +233,8 @@ def summarise(lines):
         row["answer"] = json.loads(distinct.pop()) if distinct else None
         row["agreeing_arms"] = sorted(answers)
         rows[name] = row
-    return {"host": {key: host[key] for key in ("date", "cpu", "memory", "limit_s", "long_limit_s", "host")},
+    hosts = [{key: header[key] for key in ("date", "cpu", "memory", "limit_s", "long_limit_s", "host")} for header in headers]
+    return {"host": hosts[0], **({"later_hosts": hosts[1:]} if hosts[1:] else {}),
             "load_1m": [min(r["load_1m"] for r in runs), max(r["load_1m"] for r in runs)], "rows": rows}
 
 
@@ -292,15 +311,16 @@ def main():
     runner.add_argument("--long-limit", type=float, default=300.0)
     runner.add_argument("--long-instances", default="")
     runner.add_argument("--timeout", type=int, default=900)
+    runner.add_argument("--arms", help="comma-separated arms to run, such as ergodis,ergodis-certificate; all by default")
     summary = sub.add_parser("summary")
-    summary.add_argument("raw_jsonl", type=Path)
+    summary.add_argument("raw_jsonl", type=Path, nargs="+")
     summary.add_argument("--output", type=Path)
     summary.add_argument("--details", action="store_true", help="also print stage, control and certificate tables")
     args = parser.parse_args()
     if args.command == "run":
         run(args)
         return
-    result = summarise([json.loads(line) for line in args.raw_jsonl.read_text().splitlines()])
+    result = summarise(*merged(args.raw_jsonl))
     if args.output:
         args.output.write_text(json.dumps(result, indent=1) + "\n")
     print(table(result))

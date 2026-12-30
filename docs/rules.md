@@ -5,43 +5,8 @@ least-costs` finds the least cost of each. An independent checker accepts a
 certificate of the whole answer before it is printed, so a fact that is missing
 from the answer does not follow.
 
-## Limits
-
-The solver holds every possible tuple in memory, so it suits small sets of
-labels. The limits a program meets first are:
-
-| Limit | Value |
-| :--- | :--- |
-| Different labels in the facts and rules | 32 |
-| Possible tuples of all relations together | 4095 |
-| Arguments of a relation | 3 |
-| Conditions of a rule | 2 |
-| Variables of a rule | 3 |
-| Rules | 128 |
-| Relations | 32 |
-| Numeric document of the program | 1048576 bytes |
-
-Every relation can hold each combination of labels: with L labels, a relation
-with n arguments has L^n possible tuples. The sum over all relations, those in
-the facts and those the rules derive, must be at most 4095. One relation with 3 arguments therefore
-allows at most 15 labels (15^3 = 3375), and so does one with 3 arguments beside
-one with 2. Two relations with 3 arguments, as when one is derived from the
-other, allow at most 12 (2 × 12^3 = 3456).
-
-The numeric document is the `program` in the answer, described
-[below](#check-the-answer-yourself). It holds every fact as often as it was
-given, and only repeats can make it too long: a program within the other limits
-has at most 4095 different facts, which always fit. A fact takes at least 37
-bytes, so at most 28332 facts without arguments fit, and fewer with arguments or longer
-relation names. Above 65536 facts, the error gives their number instead of the bytes.
-Give each fact once, with its least cost. In Python, pass a `set` of tuples.
-
-The work is limited too. Each rule tries L^v choices of labels, where v is its
-number of variables; all rules together may try at most 65536, and these choices
-times the possible tuples plus 2 must stay within 16777216. This allows the two
-`path` rules below at most 24 labels. The error of a program beyond a limit says
-how many labels fit its rules. For larger Boolean programs, use the
-[Datalog evaluator](datalog-and-ide-analysis.md).
+A program can have at most 1024 different labels and 262144 facts, and
+[often fewer labels](#limits).
 
 ## Find what follows
 
@@ -72,6 +37,43 @@ all the ways to derive it. `relations` is then:
 Costs are integers from 0 to 4294967294. When a fact is given twice, the smaller
 cost counts. A least cost above that range is an error, never a missing fact.
 
+## Limits
+
+| Limit | Value |
+| :--- | :--- |
+| Different labels in the facts and rules | 1024 |
+| Facts, counting each repeat | 262144 |
+| Variables of a rule | 3 |
+| Conditions of a rule | 2 |
+| Arguments of a relation | 3 |
+| Rules | 128 |
+| Relations | 32 |
+
+Rules with more variables, and relations with more arguments, allow fewer labels:
+
+| Program | Most labels |
+| :--- | :--- |
+| Distances from one place, as in [least costs](#find-least-costs) above | 1023 |
+| All paths of a graph, as in the two `path` rules above | 644 |
+| One relation with 3 arguments | 101 |
+| Two relations with 3 arguments | 80 |
+
+For example, the `path` rules answer for a graph of 600 nodes with up to 262144
+edges. The error of a program beyond a limit says how many labels fit its rules.
+
+Two sums decide this. With L labels, a relation with n arguments has L^n possible
+tuples. The solver keeps a value for each, at most 1048575 for all relations
+together. A rule with v variables is tried for L^v choices of labels, at most
+268435456 for all rules together. This also limits the time, whatever the costs are: the largest programs took up to
+about 8 seconds on a laptop, and up to 12 in the npm package. `--timeout SECONDS`, or
+`timeout=` in Python, stops earlier with an error. In npm, stop a Worker. For larger
+Boolean programs, use the [Datalog evaluator](datalog-and-ide-analysis.md).
+
+The facts of an answer can take at most 268435456 bytes, with their labels. Each
+fact repeats the text of its labels, so this limits long ones: 644 nodes that all
+reach each other can have labels of about 300 characters. With longer texts, use
+integers as labels and look up the texts afterwards.
+
 ## Write rules
 
 `dist(y) :- dist(x), road(x, y).` says that `dist(y)` holds if `dist(x)` and
@@ -100,7 +102,7 @@ cost counts. A least cost above that range is an error, never a missing fact.
 
 `program` is the numeric document that was solved, in the form that
 `ergodis rules-cert` reads, and `certificate` is the certificate for it. `program` is printed without
-spaces, because that command reads at most 1048576 bytes. Each label number in
+spaces, because that command reads at most 33554432 bytes. Each label number in
 them, counted from 0, is a position in `labels`. With `--support`, the
 certificate names a rule for each derived fact.
 [Finite weighted rule contracts](rule-contract.md) describes both documents.
@@ -110,4 +112,6 @@ Mistakes in the input are listed on standard error with a stable
 in a rule count lines and columns in the rule text.
 
 In Rust, `ergodis::rule_io::reachable` and `least_costs` take the bytes of the
-document. They need the `rules` feature, which `cli` includes.
+document. They need the `rules` feature, which `cli` includes. To check a
+certificate without the solver, use `verify` and `verify_support` of
+`ergodis_verify::unlisted`.

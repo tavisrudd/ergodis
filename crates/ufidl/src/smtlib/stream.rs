@@ -6,13 +6,12 @@
 //! script given whole. A command runs when its closing bracket arrives; its
 //! responses go to the caller before the next command is read.
 
-use super::explain;
 use super::lower::{Carry, Lowering};
 use super::reader::{CommandEnds, ReadError, ReadErrorCode, Reader, NONE};
 use super::refusal::{Refusal, SmtError};
 use super::symbols::POOL;
 use super::{Commands, SmtCheck, SmtSession};
-use ergodis_report::Diagnostic;
+use ergodis_report::{Diagnostic, SCRIPT};
 
 /// Whether a stream takes more text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +35,8 @@ pub enum SmtFlow {
 /// A mistake or a limit stops the script, as it does in
 /// [`SmtSession::run_script`]; the stream then takes no more text. Unlike
 /// there, the commands before a mistake in reading run first, because they
-/// arrived before it.
+/// arrived before it, and the error of a script given in parts has only its
+/// first mistake, because the text after it may still have to arrive.
 pub struct SmtStream<'s> {
     session: &'s mut SmtSession,
     /// The text so far.
@@ -62,6 +62,9 @@ pub struct SmtStream<'s> {
     /// Whether the whole text came in one part, so that its expansion
     /// allowance is that of the whole script, as when it is read at once.
     whole: bool,
+    /// Whether the text was given to [`SmtStream::end`] alone. Only then does
+    /// an error list more than the first mistake.
+    at_once: bool,
 }
 
 impl SmtSession {
@@ -81,6 +84,7 @@ impl SmtSession {
             output: String::new(),
             ended: false,
             whole: false,
+            at_once: false,
         }
     }
 }
@@ -120,7 +124,8 @@ impl SmtStream<'_> {
         if self.ended {
             return Ok(SmtFlow::Exited);
         }
-        match self.text.is_empty() {
+        self.at_once = self.text.is_empty();
+        match self.at_once {
             // A text given whole is kept as it is.
             true => self.text = last,
             false => self.text.extend_from_slice(&last),
@@ -172,7 +177,7 @@ impl SmtStream<'_> {
         match (flow, not_text) {
             (Ok(SmtFlow::More), Some(at)) => {
                 self.ended = true;
-                let diagnostic = Diagnostic::not_utf8("not-text", "script", &self.text, at);
+                let diagnostic = Diagnostic::not_utf8("not-text", SCRIPT, &self.text, at);
                 let mut report: ergodis_report::Report = diagnostic.into();
                 report.output = self.output.clone();
                 Err(SmtError {
@@ -261,16 +266,11 @@ impl SmtStream<'_> {
         };
         let session = &mut *self.session;
         let ran = session.run_commands(&self.rd, &mut low, commands, &mut print, on_check);
-        let ran = ran.map_err(|(command, e)| {
-            let script = as_text(src);
-            let mut report = explain::refused(&self.rd, script, session, &low, command, &e);
-            report.output = self.output.clone();
-            SmtError {
-                reason: e.reason,
-                offset: Some(low.offset(low.marked(e.node))),
-                report,
-                excerpt_end: explain::range(&self.rd, script, command).end as u32,
-            }
+        // Where reading stopped, nothing is certain of the commands before.
+        let all = self.at_once && read.is_ok() && end == self.text.len();
+        let ran = ran.map_err(|stop| {
+            let (script, output) = (as_text(src), self.output.clone());
+            session.refused(&self.rd, script, &mut low, stop, output, all)
         });
         // As in `run_script_with`, definitions made by a failed command stay.
         let pending = low.take_pending();

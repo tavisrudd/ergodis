@@ -2,7 +2,8 @@
 //!
 //! Usage: `allocation_surface_bench <surface|count> <iterations>`,
 //! `allocation_surface_bench score <pairs|ladder> <priority> <witness|certificate> <iterations>`
-//! or `allocation_surface_bench file <path> <maximum> <budget> <witness|certificate> <stop> <queries>`.
+//! or `allocation_surface_bench file <path> <maximum> <budget> <retention> <stop> <queries>`, where
+//! the retention may also be `checkpoints`.
 //!
 //! Prepares one deterministic instance outside the measured loop, then runs
 //! `iterations` rounds of a full `reset_build` and `advance_build` followed by
@@ -18,8 +19,12 @@
 //! each option's load and k scores, whitespace separated) and stops after a
 //! cumulative stage: `load` (read and validate), `new` (admit and allocate
 //! the surface for every budget up to `maximum`), `build` (one full build),
-//! `query` (`queries` answers for `budget`, each with its witness) or `emit`
-//! (one query, then its dense certificate into a presized buffer). Comparing
+//! `query` (`queries` answers for `budget`, each with its witness; a surface
+//! that keeps checkpoints builds its choices again for each) or `emit`
+//! (one query, then its dense certificate into a presized buffer), `record`
+//! (one query, then `queries` certificates as records in memory), `check` (one
+//! such record, then `queries` checks of it by the verifier) or `prove`
+//! (one query, then a second build that the verifier checks). Comparing
 //! the user-space instructions of two stops or query counts gives a stage's
 //! cost. Clocks stop at the in-memory result; the JSON line printed after the
 //! last stage carries the answer, the witness (`u32::MAX` for no option) and
@@ -38,6 +43,7 @@ use ergodis::allocation_surface::{AllocationSource, ScoreRetention, ScoreSurface
 use ergodis::selection_dense::Payload;
 use ergodis_certificate_codec::SliceSink;
 use ergodis_contract::capacity_selection::Instance;
+use ergodis_verify::capacity_selection::{check, Claim};
 
 const FAMILIES: usize = 64;
 const OPTIONS: usize = 3;
@@ -113,6 +119,7 @@ fn retention(name: Option<String>) -> ScoreRetention {
     match name.as_deref() {
         Some("witness") => ScoreRetention::Witness,
         Some("certificate") => ScoreRetention::Certificate,
+        Some("checkpoints") => ScoreRetention::Checkpoints,
         _ => panic!("unknown retention"),
     }
 }
@@ -169,19 +176,57 @@ fn file(mut args: impl Iterator<Item = String>) {
             stage("build", clock);
             extra += &format!(",\"transitions\":{}", surface.transitions());
         }
-        if stop == "query" || stop == "emit" {
+        let mut load = [0];
+        if ["query", "emit", "record", "check", "prove"].contains(&stop.as_str()) {
+            let mut query = || {
+                let budgets = [black_box(budget)];
+                let repeated =
+                    surface.answers(&budgets, &mut score, &mut load, &mut choices, |_| true);
+                black_box(repeated.expect("query"))
+            };
             let clock = Instant::now();
-            let load = surface
-                .query(budget, &mut score, &mut choices)
-                .expect("query");
+            let repeated = query();
             stage("query", clock);
             let clock = Instant::now();
-            for _ in 1..queries {
-                black_box(surface.query(black_box(budget), &mut score, &mut choices))
-                    .expect("query");
+            for _ in 1..if ["record", "check"].contains(&stop.as_str()) {
+                1
+            } else {
+                queries
+            } {
+                query();
             }
             stage("query_repeat", clock);
-            extra += &format!(",\"score\":{score:?},\"load\":{load},\"witness\":{choices:?}");
+            extra += &format!(",\"repeated\":{repeated},\"score\":{score:?}");
+            extra += &format!(",\"load\":{},\"witness\":{choices:?}", load[0]);
+        }
+        if stop == "record" {
+            let payload = Payload::new(&surface, &instance, budget).expect("certificate");
+            let clock = Instant::now();
+            for _ in 0..queries {
+                black_box(payload.certificate()).expect("record");
+            }
+            stage("record", clock);
+        }
+        if stop == "check" {
+            let payload = Payload::new(&surface, &instance, budget).expect("certificate");
+            let certificate = payload.certificate().expect("record");
+            let clock = Instant::now();
+            for _ in 0..queries {
+                black_box(check(&instance, black_box(&certificate))).expect("proof");
+            }
+            stage("check", clock);
+        }
+        if stop == "prove" {
+            let claim = Claim {
+                budget,
+                score: &score,
+                load: load[0].into(),
+                witness: &choices,
+            };
+            let clock = Instant::now();
+            let proved = surface.prove(&instance, &[claim], |_| true).expect("proof");
+            stage("prove", clock);
+            extra += &format!(",\"proved\":{}", proved.len());
         }
         if stop == "emit" {
             let mut buffer = vec![0u8; shape.certificate_bytes];

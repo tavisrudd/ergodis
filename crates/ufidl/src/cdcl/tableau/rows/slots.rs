@@ -45,6 +45,8 @@ pub(super) struct Pool<E> {
     /// fill and empty again, such as the rows of a column that becomes
     /// basic, would otherwise keep their peak room and exhaust the pool.
     trim: bool,
+    /// Whether a list or its entries did not fit.
+    pub(super) refused: bool,
 }
 
 impl<E: Entries> Pool<E> {
@@ -57,11 +59,14 @@ impl<E: Entries> Pool<E> {
             entries,
             max_len,
             trim,
+            refused: false,
         }
     }
 
-    pub(super) fn reserved_bytes(&self) -> usize {
-        self.spans.capacity() * (size_of::<Span>() + size_of::<u32>())
+    /// Bytes [`Pool::new`] reserves for `max_lists` lists, apart from the
+    /// entries.
+    pub(super) fn bytes_for(max_lists: usize) -> usize {
+        max_lists * (size_of::<Span>() + size_of::<u32>())
     }
 
     pub(super) fn len(&self) -> usize {
@@ -84,6 +89,7 @@ impl<E: Entries> Pool<E> {
     /// Add an empty list with room for `cap` entries.
     pub(super) fn add(&mut self, cap: u32) -> Result<usize, Stop> {
         if !self.can_add() {
+            self.refused = true;
             return Err(Stop::Exhausted);
         }
         let start = self.take_slots(cap)?;
@@ -124,6 +130,7 @@ impl<E: Entries> Pool<E> {
         if self.entries.len() + cap as usize > self.entries.capacity() {
             self.compact();
             if self.entries.len() + cap as usize > self.entries.capacity() {
+                self.refused = true;
                 return Err(Stop::Exhausted);
             }
         }

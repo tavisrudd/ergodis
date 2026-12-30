@@ -32,6 +32,25 @@ fn recurrence_matches_horner_and_rewinds_without_recompiling() {
 }
 
 #[test]
+fn only_prime_moduli_are_accepted() {
+    // 65521 is the largest 16-bit prime, so its square has no small factor.
+    for modulus in [0, 1, 4, 65_521 * 65_521] {
+        assert_eq!(
+            PrimePolynomialRecurrence::compile(modulus, &[]).unwrap_err(),
+            PrimePolynomialError::NotPrime,
+            "{modulus}"
+        );
+    }
+    // 4294967291 is the largest 32-bit prime.
+    for modulus in [2, 4_294_967_291] {
+        assert!(
+            PrimePolynomialRecurrence::compile(modulus, &[1]).is_ok(),
+            "{modulus}"
+        );
+    }
+}
+
+#[test]
 fn constant_and_zero_functions_have_one_cell_recurrences() {
     for coefficients in [&[][..], &[0][..], &[5][..]] {
         let mut recurrence = PrimePolynomialRecurrence::compile(7, coefficients).unwrap();

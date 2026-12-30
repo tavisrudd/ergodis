@@ -14,7 +14,7 @@ fn entries(rows: &Rows, r: usize) -> Vec<(u32, i64)> {
 #[test]
 fn rows_move_and_compact_within_the_pool() {
     // Three rows of two entries in a pool of 13 slots.
-    let mut rows = Rows::with_capacity(3, 13, 16, 16);
+    let mut rows = Rows::with_capacity(3, 13, 16, 16).expect("memory");
     for r in 0..3u32 {
         let i = rows.add(10 + r, 2).expect("room");
         rows.push(i, r, ExactRat::from_i64(1)).expect("room");
@@ -40,7 +40,7 @@ fn rows_move_and_compact_within_the_pool() {
 
 #[test]
 fn removal_and_zero_dropping_keep_the_other_entries() {
-    let mut rows = Rows::with_capacity(1, 4, 16, 16);
+    let mut rows = Rows::with_capacity(1, 4, 16, 16).expect("memory");
     let r = rows.add(0, 4).expect("room");
     for (c, v) in [(1, 1), (2, 0), (3, 3), (4, 0)] {
         rows.push(r, c, ExactRat::from_i64(v)).expect("room");
@@ -54,7 +54,7 @@ fn removal_and_zero_dropping_keep_the_other_entries() {
 
 #[test]
 fn rows_grow_to_their_maximum_length_and_no_further() {
-    let mut rows = Rows::with_capacity(1, 64, 5, 16);
+    let mut rows = Rows::with_capacity(1, 64, 5, 16).expect("memory");
     let r = rows.add(0, 3).expect("room");
     // Doubling would give 6 slots; the row never holds more than 5.
     rows.reserve(r, 4).expect("room");
@@ -117,7 +117,7 @@ fn column_lists_follow_random_row_operations_through_compaction() {
     let mut rng = crate::test_cnf::XorShift(0x5851_f42d_4c95_7f2d);
     let (mut compactions, mut unlisted) = (0, 0);
     for _ in 0..50 {
-        let mut rows = Rows::with_capacity(n_rows, 40, n_cols, n_cols as usize);
+        let mut rows = Rows::with_capacity(n_rows, 40, n_cols, n_cols as usize).expect("memory");
         for r in 0..n_rows {
             rows.add(100 + r as u32, 1).expect("room");
         }
@@ -166,7 +166,7 @@ fn columns_that_fill_and_empty_do_not_exhaust_the_list_pool() {
     // column does before it becomes basic. Its list's peak room, kept by
     // every column, would need 200 * 8 slots against 128 in the pool.
     let (n_rows, n_cols) = (8, 200u32);
-    let mut rows = Rows::with_capacity(n_rows, 64, n_cols, n_cols as usize);
+    let mut rows = Rows::with_capacity(n_rows, 64, n_cols, n_cols as usize).expect("memory");
     for r in 0..n_rows {
         rows.add(1000 + r as u32, 1).expect("room");
     }
@@ -186,9 +186,15 @@ fn columns_that_fill_and_empty_do_not_exhaust_the_list_pool() {
 #[test]
 #[should_panic(expected = "row entry beyond its reserved slots")]
 fn an_entry_past_the_reserved_slots_panics_instead_of_overwriting() {
-    let mut rows = Rows::with_capacity(2, 8, 4, 16);
+    let mut rows = Rows::with_capacity(2, 8, 4, 16).expect("memory");
     let r = rows.add(0, 1).expect("room");
     rows.add(1, 1).expect("room");
     rows.push(r, 1, ExactRat::from_i64(1)).expect("room");
     rows.push(r, 2, ExactRat::from_i64(1)).expect("room");
+}
+
+#[test]
+fn entries_that_the_system_refuses_give_no_rows() {
+    // 2^61 bytes of column numbers.
+    assert!(Rows::with_capacity(1, 1 << 59, 16, 16).is_none());
 }

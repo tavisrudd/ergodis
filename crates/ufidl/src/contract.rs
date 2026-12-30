@@ -2,6 +2,7 @@
 
 use crate::rat::ExactRat;
 use num_bigint::BigInt;
+use num_integer::Integer;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -367,7 +368,8 @@ pub enum UnknownReason {
     Timeout,
     /// The clauses and proofs the search learned passed its memory limit.
     Memory,
-    /// The search had to split an integer beyond [`MAX_BOUND_ABS`].
+    /// The search needed splits beyond 64 bits more often, or further out,
+    /// than it makes them.
     IntegerRange,
     /// A fixed capacity of the search ran out: the room in the simplex
     /// tableau or the clause arena, a branch or pivot limit, the size of an
@@ -446,50 +448,61 @@ impl RefinementVc {
         max_terms: usize,
         max_nodes: usize,
     ) -> Result<FormulaSize, Invalid> {
-        if self.terms.len() > max_terms {
-            return Err(Invalid::Terms(self.terms.len()));
-        }
-        if !matches!(self.terms.first(), Some(TermDef::Zero)) {
-            return Err(ill_formed("Term 0 must be TermDef::Zero").into());
-        }
-        let n = self.terms.len() as u32;
-        for (idx, term) in self.terms.iter().enumerate() {
-            match term {
-                TermDef::Zero if idx != 0 => {
-                    return Err(ill_formed("TermDef::Zero is allowed only at index 0").into());
+        let formulas = self.assumptions.iter().chain([&self.goal]);
+        validated_parts(&self.terms, formulas, max_terms, max_nodes)
+    }
+}
+
+/// [`RefinementVc::validated_within`] for an input of `terms` and `formulas`
+/// that is not built yet.
+pub(crate) fn validated_parts<'a>(
+    terms: &[TermDef],
+    formulas: impl Iterator<Item = &'a Formula>,
+    max_terms: usize,
+    max_nodes: usize,
+) -> Result<FormulaSize, Invalid> {
+    if terms.len() > max_terms {
+        return Err(Invalid::Terms(terms.len()));
+    }
+    if !matches!(terms.first(), Some(TermDef::Zero)) {
+        return Err(ill_formed("Term 0 must be TermDef::Zero").into());
+    }
+    let n = terms.len() as u32;
+    for (idx, term) in terms.iter().enumerate() {
+        match term {
+            TermDef::Zero if idx != 0 => {
+                return Err(ill_formed("TermDef::Zero is allowed only at index 0").into());
+            }
+            TermDef::App { func, args, .. } => {
+                if func.is_empty() {
+                    return Err(
+                        ill_formed(&format!("App term {idx} has empty function name")).into(),
+                    );
                 }
-                TermDef::App { func, args, .. } => {
-                    if func.is_empty() {
-                        return Err(
-                            ill_formed(&format!("App term {idx} has empty function name")).into(),
-                        );
-                    }
-                    if args.is_empty() || args.len() > MAX_APP_ARITY {
-                        return Err(UfidlError(format!(
-                            "App term {idx} arity {} out of bounds (1..={MAX_APP_ARITY})",
-                            args.len()
+                if args.is_empty() || args.len() > MAX_APP_ARITY {
+                    return Err(UfidlError(format!(
+                        "App term {idx} arity {} out of bounds (1..={MAX_APP_ARITY})",
+                        args.len()
+                    ))
+                    .into());
+                }
+                for &arg in args {
+                    if arg >= idx as u32 {
+                        return Err(ill_formed(&format!(
+                            "App term {idx} argument {arg} must refer to an earlier term"
                         ))
                         .into());
                     }
-                    for &arg in args {
-                        if arg >= idx as u32 {
-                            return Err(ill_formed(&format!(
-                                "App term {idx} argument {arg} must refer to an earlier term"
-                            ))
-                            .into());
-                        }
-                    }
                 }
-                _ => {}
             }
+            _ => {}
         }
-        let mut size = FormulaSize::default();
-        for f in &self.assumptions {
-            validate_formula(f, n, max_nodes, 1, &mut size)?;
-        }
-        validate_formula(&self.goal, n, max_nodes, 1, &mut size)?;
-        Ok(size)
     }
+    let mut size = FormulaSize::default();
+    for f in formulas {
+        validate_formula(f, n, max_nodes, 1, &mut size)?;
+    }
+    Ok(size)
 }
 
 /// Validate `f` at nesting `depth`, counting it into `size`.
@@ -623,11 +636,9 @@ pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> Option<(Vec<(u32,
     if canon.is_empty() {
         return Some((canon, bound));
     }
-    let mut g: u64 = 0;
-    for &(_, c) in &canon {
-        let a = c.unsigned_abs();
-        g = if g == 0 { a } else { gcd_u64(g, a) };
-    }
+    let g = canon
+        .iter()
+        .fold(0u64, |g, &(_, c)| g.gcd(&c.unsigned_abs()));
     // `g` is `2^63` only when every coefficient is `i64::MIN`, which
     // validation refuses; such a form is left as it is.
     let Ok(gi) = i64::try_from(g) else {
@@ -638,15 +649,6 @@ pub fn gcd_tighten_linear(terms: &[(u32, i64)], bound: i64) -> Option<(Vec<(u32,
     }
     let tightened: Vec<(u32, i64)> = canon.into_iter().map(|(t, c)| (t, c / gi)).collect();
     Some((tightened, bound.div_euclid(gi)))
-}
-
-fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
-    while b != 0 {
-        let t = a % b;
-        a = b;
-        b = t;
-    }
-    a
 }
 
 /// Convert a [`Formula`] to negation normal form over `True`, `False`, `Atom`, `And`, `Or`.

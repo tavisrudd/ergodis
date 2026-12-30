@@ -67,7 +67,9 @@ the original demand IDs without duplicates; their counts sum to J. Totals
 equal assignment loads. Pruned-state count equals W. Layer starts begin at
 zero when present, are nondecreasing and at most W. No trace/layer boundaries
 are permitted without a layout; legacy mode has no layout. No recorded
-witness is dropped when a limit is reached: encoding refuses instead.
+witness is dropped when a limit is reached: encoding refuses instead. It also
+refuses a result with count-bound deletions, and an answer of the depth-first
+search, because the format has no place for what proves them.
 
 ## Projection and source replay
 

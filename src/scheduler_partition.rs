@@ -415,7 +415,7 @@ fn fit<const R: usize>(
                 best_numerator = numerator;
                 best_prices = snapped;
             }
-            if u32::from(state.fixed) + (best_numerator / DUAL_DENOMINATOR) as u32 <= target {
+            if i64::from(state.fixed) + best_numerator / DUAL_DENOMINATOR <= i64::from(target) {
                 break;
             }
         }

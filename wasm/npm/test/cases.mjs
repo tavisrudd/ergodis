@@ -100,7 +100,9 @@ export const answers = [
     checks: [{ answer: "sat", model: JSON.parse('{"__proto__": 1, "on": true, "x": 7}') }, { answer: "unsat" }],
     answers: ["sat", "unsat"],
   }],
-  ["a check may stop undecided", "smt", ["(declare-const x Int)(assert (= (* 2 x) 18446744073709551617))(check-sat)"],
+  // y is 2^62 and z is 2^124, so x would be 2^123 + 1/2.
+  ["a check may stop undecided", "smt", ["(declare-const x Int)(declare-const y Int)(declare-const z Int)" +
+    "(assert (= y 4611686018427387904))(assert (= z (* 4611686018427387904 y)))(assert (< z (* 2 x) (+ z 2)))(check-sat)"],
     { output: "unknown\n", checks: [{ answer: "unknown", reason: "integer-range" }], answers: ["unknown"] }],
   ["model integers may be bigints", "smt", [`(declare-const x Int)(assert (= x ${BIG}))(check-sat)`, { bigint: true }],
     { output: "sat\n", checks: [{ answer: "sat", model: { x: BIG } }], answers: ["sat"] }],
@@ -143,8 +145,11 @@ export const mistakes = [
     '[not-an-integer] jobs["build"]["fast"]["gpu"] must be an integer, not null\n  = help: leave out a capacity the option does not use',
     ["jobs", "build", "fast", "gpu"])],
   ["assign", [[NaN], []], type("[not-an-integer] capacities[0] must be an integer, not NaN", ["capacities", 0])],
-  ["assign", [[2 ** 53], []], type("[inexact-number] capacities[0] is 9007199254740992, which JavaScript may have rounded\n" +
-    "  = help: numbers above 9007199254740991 must be bigints, such as 9007199254740993n", ["capacities", 0])],
+  // No capacity can be so large, so a bigint would be refused too.
+  ["assign", [[2 ** 53], []], input("[number-range] capacities[0] is 9007199254740992, " +
+    "but a capacity must be from 0 to 4294967295", ["capacities", 0])],
+  ["assign", [[1], [], { maxWork: 2 ** 53 }], type("[inexact-number] maxWork is 9007199254740992, which JavaScript may have rounded\n" +
+    "  = help: numbers above 9007199254740991 must be bigints, such as 9007199254740993n", ["maxWork"])],
   ["assign", [5, []], type("[not-a-list] capacities must be a list of integers or named integers, not 5", ["capacities"])],
   ["assign", ["54", []], type('[not-a-list] capacities must be a list of integers or named integers, not the text "54"', ["capacities"])],
   ["assign", [new Set([5, 4]), [[[1, 0]]]], type("[not-a-list] capacities must be a list, but a set has no order\n" +
@@ -259,7 +264,18 @@ export const mistakes = [
   ["select", [5, [[{ csot: 3, value: 5 }]]], input('[missing-field] groups[0][0] has no "cost"\n  = expected: a { cost, value } object\n' +
     '  = guess: did you mean "cost" where it has "csot"?', ["groups", 0, 0])],
   ["select", [5, [[{ load: 3, value: 5 }]]], input('[missing-field] groups[0][0] has no "cost"\n  = expected: a { cost, value } object', ["groups", 0, 0])],
+  ["smt", ["\uFEFF(check-sat)"], input("[unexpected-character] script starts with a byte order mark\n" +
+    '  = help: leave it out: script.replace("\\uFEFF", "")', null, { line: 1, column: 1 })],
+  ["smt", ["problem.smt2"], input("[command-shape] script is the name of a file, not its text\n" +
+    '  = found: "problem.smt2"\n  = help: read the file first, in Node with readFileSync(path, "utf8")', null, { line: 1, column: 1 })],
+  ["smt", ["\n my file.smt2\n"], input("[command-shape] script is the name of a file, not its text\n" +
+    '  = found: "my file.smt2"\n  = help: read the file first, in Node with readFileSync(path, "utf8")', null, { line: 2, column: 2 })],
   ["smt", ["(check-sat)\n\u{1f600} \ud800"], input("[not-text] script contains half of a surrogate pair at line 2, column 3", null, { line: 2, column: 3 })],
+  // A line of a script ends at a line feed, a carriage return or both.
+  ...["\n", "\r", "\r\n"].map((end) => ["smt", [`(check-sat)${end}${end}\u{1f600} \ud800`],
+    input("[not-text] script contains half of a surrogate pair at line 3, column 3", null, { line: 3, column: 3 })]),
+  ["smt", ["\r\r\n my file.smt2\r"], input("[command-shape] script is the name of a file, not its text\n" +
+    '  = found: "my file.smt2"\n  = help: read the file first, in Node with readFileSync(path, "utf8")', null, { line: 3, column: 2 })],
   ["select", [1, [[{ cost: 1, value: BIG }]]], input("[bigint-needed] a total value is 9007199254740993, which a JavaScript number cannot hold exactly\n" +
     "  = help: pass { bigint: true }")],
   ["smt", [`(declare-const x Int)(assert (= x ${BIG}))(check-sat)`], input(
@@ -294,6 +310,7 @@ export const mistakes = [
     message: "[max-work] stopped at maxWork, 0; the best plan found assigns 2 of 3 jobs\n" +
       "  = help: work on a finished assignment shows how much a similar problem takes",
     best: { assigned: 2, allAssigned: false, choices: [1, 0, null], totalLoads: [2, 2], work: 2 },
+    atMost: 3,
   }],
   ["assign", [{ a: 3, b: 3 },
     Object.fromEntries(["x", "y", "z"].map((job) => [job, { p: { a: 2 }, q: { b: 2 } }])), { maxWork: 0 }], {

@@ -91,15 +91,22 @@ fn emission_into_a_presized_sink_allocates_nothing() {
         let surface = case.surface(maximum);
         let instance = case.instance();
         let mut buffer = vec![0; surface.shape().certificate_bytes];
+        let payloads: Vec<_> = (0..=maximum)
+            .map(|budget| Payload::new(&surface, &instance, budget).unwrap())
+            .collect();
         let (_, events) = test_alloc::measure_current_thread_allocations(|| {
             let guard = test_alloc::HotLoopAllocationGuard::enter();
-            for budget in 0..=maximum {
-                let payload = Payload::new(&surface, &instance, budget).unwrap();
-                let (receipt, _) = SliceSink::new(&mut buffer).finish(&payload).unwrap();
+            for payload in &payloads {
+                let (receipt, _) = SliceSink::new(&mut buffer).finish(payload).unwrap();
                 assert!(receipt.total_bytes as usize <= surface.shape().certificate_bytes);
             }
             drop(guard);
         });
         assert_eq!(events, test_alloc::AllocationEvents::default());
     }
+}
+
+#[test]
+fn a_payload_is_small_enough_for_the_stack_at_any_number_of_groups() {
+    assert!(std::mem::size_of::<Payload>() <= 256);
 }

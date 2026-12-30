@@ -1,5 +1,47 @@
-//! Deterministic signed renaming and source-clause transport for CNF replays.
+//! A plain reader of CNF fixtures, and signed renaming and source-clause transport for replays.
+use ergodis_sat::outcome::ParseError;
 use std::fmt::Write;
+
+/// Visit each clause of a fixture as written, with its duplicate literals and tautologies, and
+/// return the header's variables and clauses.
+///
+/// Test expectations read their fixtures with this reader, so they do not depend on the
+/// scanner under test. It has no limits; `consume` runs before a later error is found.
+pub fn scan_dimacs_clauses<E: From<ParseError>>(
+    input: &[u8],
+    mut consume: impl FnMut(&mut [i32]) -> Result<(), E>,
+) -> Result<(u32, u32), E> {
+    let malformed = || ParseError::Malformed { dimensions: None };
+    let text = std::str::from_utf8(input).map_err(|_| malformed())?;
+    let mut tokens = text
+        .lines()
+        .filter(|line| !line.starts_with('c'))
+        .flat_map(str::split_ascii_whitespace);
+    if (tokens.next(), tokens.next()) != (Some("p"), Some("cnf")) {
+        return Err(malformed().into());
+    }
+    let mut count = || tokens.next().and_then(|token| token.parse::<u32>().ok());
+    let (variables, clauses) = count().zip(count()).ok_or_else(malformed)?;
+    let mut clause = Vec::new();
+    let mut read = 0;
+    for token in tokens {
+        let literal: i32 = token.parse().map_err(|_| malformed())?;
+        if literal.unsigned_abs() > variables {
+            return Err(malformed().into());
+        }
+        if literal != 0 {
+            clause.push(literal);
+            continue;
+        }
+        consume(&mut clause)?;
+        clause.clear();
+        read += 1;
+    }
+    if !clause.is_empty() || read != clauses {
+        return Err(malformed().into());
+    }
+    Ok((variables, clauses))
+}
 
 pub struct Presentation {
     names: Vec<i32>,
@@ -54,18 +96,12 @@ impl Presentation {
         self.ordinals[ordinal as usize]
     }
     /// Rename raw fixture clauses without discarding duplicate occurrences or tautologies.
-    pub fn encode_source(
-        &self,
-        source: &[u8],
-    ) -> Result<Vec<u8>, ergodis_sat::outcome::ParseError> {
+    pub fn encode_source(&self, source: &[u8]) -> Result<Vec<u8>, ParseError> {
         let mut clauses = Vec::new();
-        let dimensions = ergodis_sat::cnf::scan_dimacs_clauses::<ergodis_sat::outcome::ParseError>(
-            source,
-            |raw| {
-                clauses.push(raw.to_vec());
-                Ok(())
-            },
-        )?;
+        let dimensions = scan_dimacs_clauses::<ParseError>(source, |raw| {
+            clauses.push(raw.to_vec());
+            Ok(())
+        })?;
         assert_eq!(
             dimensions,
             (self.names.len() as u32, self.order.len() as u32)

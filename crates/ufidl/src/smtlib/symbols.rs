@@ -26,7 +26,7 @@ pub(super) const MAX_SCOPES: usize = 1 << 20;
 /// Tag of a node id that indexes the template pool rather than the reader.
 pub(super) const POOL: u32 = 1 << 31;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Meaning {
     Free,
     Const {
@@ -44,37 +44,40 @@ pub(super) enum Meaning {
     Def(Value),
     /// A `define-fun` with parameters: index into [`Templates::macros`].
     Macro(u32),
+    /// The `:named` label of a formula. Only its name is kept, which nothing
+    /// else can then have; a formula cannot use it.
+    Label,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Entry {
     meaning: Meaning,
     /// The uninterpreted sort the name also declares (a separate namespace).
     sort: Option<u32>,
 }
 
-/// What a declaration replaced. A name's meaning and its sort come and go
-/// apart: either can be global while the other leaves scope.
-#[derive(Debug)]
+/// What a declaration replaced. A name's meaning and its sort can be declared
+/// in different scopes, so they come and go apart.
+#[derive(Clone, Debug, PartialEq)]
 enum Replaced {
     Meaning(Meaning),
     Sort(Option<u32>),
 }
 
 /// Where a name's latest declaration starts.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Declared {
     script: u32,
     offset: u32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Scope {
     trail: usize,
     assertions: usize,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Symbols {
     /// Session id of each spelling; identity is by bytes.
     ids: HashMap<Box<[u8]>, u32>,
@@ -180,6 +183,59 @@ impl Symbols {
         named.filter_map(|(entry, name)| entry.sort.map(|_| &**name))
     }
 
+    /// The number of types declared so far, in scope or not.
+    pub(super) fn type_count(&self) -> usize {
+        self.sorts.len()
+    }
+
+    /// The names of the types declared after the first `count`.
+    pub(super) fn type_names(&self, count: usize) -> impl Iterator<Item = u32> + '_ {
+        self.sorts[count..].iter().map(|&(name, _)| name)
+    }
+
+    /// The names whose declarations the open levels hold, from the one at `from`
+    /// on.
+    pub(super) fn held(&self, from: usize) -> impl ExactSizeIterator<Item = u32> + '_ {
+        self.trail[from..].iter().map(|&(name, _)| name)
+    }
+
+    /// Where the names of each open level start among those of [`Symbols::held`].
+    pub(super) fn level_starts(&self) -> impl Iterator<Item = usize> + '_ {
+        self.scopes.iter().map(|scope| scope.trail)
+    }
+
+    /// The names of constants and functions that the current script declared.
+    pub(super) fn declared_here(&self) -> impl Iterator<Item = u32> + '_ {
+        (0..self.names.len() as u32).filter(|&sym| self.declared_at(sym).is_some())
+    }
+
+    /// The number of names met so far.
+    pub(super) fn count(&self) -> usize {
+        self.names.len()
+    }
+
+    /// Estimated bytes of a copy of this table that gains `more` names of
+    /// `length` bytes together.
+    pub(super) fn bytes(&self, more: usize, length: usize) -> usize {
+        use std::mem::size_of;
+        // Each spelling is held twice. The map keeps one slot in eight free, and
+        // up to half after it has grown.
+        let names: usize = self.names.iter().map(|name| 2 * name.len()).sum();
+        let name = 2 * size_of::<(Box<[u8]>, u32)>()
+            + size_of::<Box<str>>()
+            + size_of::<Entry>()
+            + size_of::<Option<Declared>>();
+        let signatures: usize = self.signatures.iter().map(|s| size_of_val(&**s)).sum();
+        names
+            + 2 * length
+            + (self.names.len() + more) * name
+            + self.sorts.len() * size_of::<(u32, Declared)>()
+            + self.signatures.len() * size_of::<Box<[Sort]>>()
+            + signatures
+            + self.trail.len() * size_of::<(u32, Replaced)>()
+            + self.scopes.len() * size_of::<Scope>()
+    }
+
     /// `sort` as SMT-LIB 2 writes it.
     pub(super) fn sort_name(&self, sort: Sort) -> Symbol<'_> {
         Symbol(match sort {
@@ -279,7 +335,6 @@ impl Symbols {
         if count > (MAX_SCOPES - self.scopes.len()) as u64 {
             return Err(Refusal::ScopeCapacity);
         }
-        self.started |= count > 0;
         for _ in 0..count {
             self.scopes.push(Scope {
                 trail: self.trail.len(),

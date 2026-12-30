@@ -42,7 +42,7 @@ derivative, which an optimizer at the boundary of the simplex needs.
 
 `examples/phasor_moments.rs` runs all three on a small walk:
 
-```text
+```sh
 cargo run --release --example phasor_moments
 ```
 
@@ -140,7 +140,7 @@ the polynomial by direct expansion. It writes
 `tests/fixtures/phasor_moment_cases.json`, which
 `tests/phasor_moments_python_parity.rs` replays:
 
-```text
+```sh
 python3 -I python/phasor_moments_oracle.py --check
 cargo test --test codes phasor_moments
 ```

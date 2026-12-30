@@ -20,14 +20,14 @@ formats, and the current limits.
 Take `append` on non-empty lists with the measure `len`, in Liquid Haskell
 syntax:
 
-```
+```text
 append :: xs:{v:[a] | len v >= 1} -> ys:{v:[a] | len v >= 1} -> {v:[a] | len v >= 2}
 ```
 
 with the specification `len(append(xs, ys)) == len(xs) + len(ys)`. The
 obligation for the result is
 
-```
+```text
 len(xs) >= 1  &&  len(ys) >= 1  &&  len(append(xs, ys)) == len(xs) + len(ys)
   =>  len(append(xs, ys)) >= 2
 ```
@@ -145,7 +145,7 @@ The first branch of the `append` VC has three difference bounds and two
 linear bounds, so the simplex runs over all five and refutes the branch
 directly. The proof is one Farkas combination, each multiplier 1:
 
-```
+```text
  len(append(xs, ys))                      <=  1    (negated goal)
 -len(xs)                                  <= -1    (assumption)
 -len(ys)                                  <= -1    (assumption)

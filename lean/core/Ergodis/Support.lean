@@ -1,11 +1,14 @@
-import Ergodis.Contract
+import Ergodis.LeastCost
 
 /-!
 # One-pass kernel-checked support certificates (zero Mathlib)
 
 Checks a proposed valuation `values`, derivation ranks `ranks`, and rule
 witness indices `witnesses` in a single pass over coordinates and rules — no
-`k`-round matrix replay, no `maxRecDepth` blowup.
+`k`-round matrix replay, no `maxRecDepth` blowup. A last scan of the rules refuses
+a valuation in which a derivable fact is infinite only because its cost does not
+fit, so an accepted certificate gives exact least costs over the unbounded
+natural numbers.
 -/
 
 namespace Ergodis
@@ -42,14 +45,16 @@ private def checkCoordSupport {n : Nat} (P : Program n)
           decide (getNat ranks r.right.val < rank) &&
           v.val == (costAdd inp (costMul (getCost values r.left.val) (getCost values r.right.val))).val)
 
-/-- One-pass Boolean checker for a support certificate. -/
+/-- One-pass Boolean checker for a support certificate. The last condition refuses
+a program in which a derivable fact has a least cost of `infinityVal` or more. -/
 def checkSupport {n : Nat} (P : Program n)
     (values : List Cost) (ranks witnesses : List Nat) : Bool :=
   values.length == n &&
   ranks.length == n &&
   witnesses.length == n &&
   P.rules.all (checkRuleClosed values) &&
-  (List.finRange n).all (checkCoordSupport P values ranks witnesses)
+  (List.finRange n).all (checkCoordSupport P values ranks witnesses) &&
+  noHiddenCost P (listState values)
 
 private theorem checkSupport_closed {n : Nat} (P : Program n)
     (values : List Cost) (ranks witnesses : List Nat)
@@ -57,7 +62,7 @@ private theorem checkSupport_closed {n : Nat} (P : Program n)
     IsClosed P (listState values) := by
   unfold checkSupport at h
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨_, _⟩, _⟩, hrules⟩, hcoords⟩ := h
+  obtain ⟨⟨⟨⟨⟨_, _⟩, _⟩, hrules⟩, hcoords⟩, _⟩ := h
   constructor
   · intro i
     have hi := hcoords i (List.mem_finRange i)
@@ -77,7 +82,7 @@ private theorem checkSupport_least_aux {n : Nat} (P : Program n)
     ∀ k : Nat, ∀ i : Fin n, getNat ranks i.val ≤ k → InfoLe (listState values i) (w i) := by
   unfold checkSupport at h
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, hcoords⟩ := h
+  obtain ⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, hcoords⟩, _⟩ := h
   intro k
   induction k with
   | zero =>
@@ -138,7 +143,9 @@ private theorem checkSupport_least_aux {n : Nat} (P : Program n)
             rw [hval]
             exact costAdd_least (hw.1 i) hprod
 
-/-- Main soundness theorem: if `checkSupport` returns `true`, `listState values` is the least closed state. -/
+/-- Soundness over the bounded costs: if `checkSupport` returns `true`,
+`listState values` is the least closed state. The bounded statement does not say
+what an infinite value means; `checkSupport_leastCost` does. -/
 theorem checkSupport_sound {n : Nat} (P : Program n)
     (values : List Cost) (ranks witnesses : List Nat)
     (h : checkSupport P values ranks witnesses = true) :
@@ -147,6 +154,33 @@ theorem checkSupport_sound {n : Nat} (P : Program n)
   intro w hw i
   exact checkSupport_least_aux P values ranks witnesses h w hw (getNat ranks i.val) i (Nat.le_refl _)
 
+/-- Main soundness theorem. If `checkSupport` returns `true`, then for every coordinate:
+a finite value is exactly the least cost of a derivation, with costs added as
+ordinary natural numbers and no upper limit; and an infinite value means that the
+coordinate has no derivation at all, at any cost. -/
+theorem checkSupport_leastCost {n : Nat} (P : Program n)
+    (values : List Cost) (ranks witnesses : List Nat)
+    (h : checkSupport P values ranks witnesses = true) :
+    IsLeastCost P (listState values) := by
+  refine (checkSupport_sound P values ranks witnesses h).leastCost ?_
+  unfold checkSupport at h
+  simp only [Bool.and_eq_true] at h
+  exact h.2
+
+/-- No certificate is accepted for a program that has a derivable coordinate whose
+every derivation costs `infinityVal` or more. -/
+theorem checkSupport_refuses {n : Nat} (P : Program n) {i : Fin n} {c : Nat}
+    (derivable : Derives P i c) (large : ∀ d, Derives P i d → infinityVal ≤ d)
+    (values : List Cost) (ranks witnesses : List Nat) :
+    checkSupport P values ranks witnesses = false := by
+  refine Bool.eq_false_iff.mpr fun h => ?_
+  have exact := checkSupport_leastCost P values ranks witnesses h i
+  by_cases inf : (listState values i).val = infinityVal
+  · exact exact.1 inf c derivable
+  · have := large _ (exact.2 inf).1
+    have := (listState values i).isLt
+    omega
+
 /-- A kernel-checked solution for `P` backed by a one-pass support certificate. -/
 structure SupportedSolution {n : Nat} (P : Program n) where
   values : List Cost
@@ -154,8 +188,17 @@ structure SupportedSolution {n : Nat} (P : Program n) where
   witnesses : List Nat
   checked : checkSupport P values ranks witnesses = true
 
+/-- The values of a checked solution are the least closed state of the bounded costs.
+This statement alone does not say what an infinite value means;
+`SupportedSolution.leastCost` does. -/
 theorem SupportedSolution.least {n : Nat} {P : Program n} (s : SupportedSolution P) :
     IsLeastClosed P (listState s.values) :=
   checkSupport_sound P s.values s.ranks s.witnesses s.checked
+
+/-- The values of a checked solution are exact least costs, and infinite means that
+no derivation exists. -/
+theorem SupportedSolution.leastCost {n : Nat} {P : Program n} (s : SupportedSolution P) :
+    IsLeastCost P (listState s.values) :=
+  checkSupport_leastCost P s.values s.ranks s.witnesses s.checked
 
 end Ergodis

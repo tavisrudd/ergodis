@@ -1,10 +1,9 @@
+use super::css_io::write_create_new;
 use anyhow::{bail, Context, Result};
 use ergodis::{BinaryKernelSearchWorkspace, BinaryKernelTrialOptions, CompiledBinaryKernelSearch};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::OpenOptions;
-use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -249,19 +248,10 @@ pub(super) fn run(args: Args) -> Result<()> {
         witness_replayed,
         result,
     };
-    super::write_json_line(&evidence)?;
-    if let Some(path) = &args.evidence {
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .with_context(|| format!("creating evidence file {}", path.display()))?;
-        let mut sink = BufWriter::new(file);
-        serde_json::to_writer(&mut sink, &evidence)?;
-        sink.write_all(b"\n")?;
-        sink.flush()?;
-    }
-    Ok(())
+    let saved = args.evidence.map_or(Ok(()), |path| {
+        write_create_new(&path, "creating evidence file", &evidence)
+    });
+    super::write_saved_json_line(&evidence, saved)
 }
 
 #[cfg(test)]

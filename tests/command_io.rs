@@ -1,6 +1,8 @@
 //! Where the command reads its input, and what it does when its output or its
 //! errors cannot be written.
 
+#[cfg(unix)]
+use crate::cli::example;
 use crate::cli::run_with_input;
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
@@ -8,7 +10,7 @@ use std::process::{Command, Stdio};
 const JOBS: &str = r#"{"capacities": [1], "jobs": [[[1]], [[1]]]}"#;
 
 /// A small input of each command that takes `FILE`, and a piece of its answer.
-const DOCUMENTS: [(&str, &str, &str); 5] = [
+const DOCUMENTS: [(&str, &str, &str); 6] = [
     ("assign", JOBS, "\"assigned\": 1"),
     (
         "select",
@@ -25,6 +27,7 @@ const DOCUMENTS: [(&str, &str, &str); 5] = [
         r#"{"rules": "p(x) :- e(x).", "facts": {"e": [{"tuple": ["a"], "cost": 2}]}}"#,
         "\"cost\": 2",
     ),
+    ("sat", "p cnf 1 1\n1 0\n", "s SATISFIABLE\nv 1 0\n"),
     ("smt", "(check-sat)", "sat\n"),
 ];
 
@@ -151,6 +154,321 @@ fn an_answer_that_cannot_be_written_is_an_error_with_a_code() {
     let codes = report["diagnostics"].as_array().unwrap();
     let codes: Vec<_> = codes.iter().map(|one| one["code"].as_str()).collect();
     assert_eq!(codes, [Some("max-work"), Some("unwritable-output")]);
+}
+
+/// One run of each subcommand that prints an answer, with its files in `directory`.
+#[cfg(unix)]
+fn runs_with_an_answer(directory: &std::path::Path) -> Vec<Vec<String>> {
+    let file = |name: &str| directory.join(name).to_str().unwrap().to_owned();
+    let mut runs = Vec::new();
+    for (command, document, _) in DOCUMENTS {
+        std::fs::write(file(command), document).unwrap();
+        runs.push(vec![command.to_owned(), file(command)]);
+    }
+    runs.push(
+        ["smt", "--format=json", &file("smt")]
+            .map(str::to_owned)
+            .into(),
+    );
+    for (command, name) in [
+        ("schedule", "schedule.json"),
+        ("compose", "compose.json"),
+        ("transfer", "f4-scalar-separation.json"),
+        ("transfer-subspace", "transfer-subspace.json"),
+        ("transfer-tower", "transfer-tower.json"),
+        ("demo-app", "repair-dag.json"),
+        ("hall", "hall-projective-q11.json"),
+        ("verify-hall", "hall-projective-q11.json"),
+    ] {
+        let input = example(name).to_str().unwrap().to_owned();
+        runs.push(vec![command.to_owned(), "--input".to_owned(), input]);
+    }
+    // `verify-hall` reads a certificate that `hall` writes.
+    let mut writes = runs[runs.len() - 2].clone();
+    writes.extend(["--certificate".to_owned(), file("hall.bin")]);
+    runs.last_mut().unwrap().extend_from_slice(&writes[3..]);
+    // The rule p(x) :- e(x), and one fact of e.
+    let terms = json!([{"variable": "x"}]);
+    let program = json!({
+        "schema": "finite-min-plus-rules.v1", "semiring": "bounded-min-plus-u32",
+        "stability": 0, "domain": 1, "symmetries": [],
+        "relations": [{"name": "p", "arity": 1, "input": false},
+                      {"name": "e", "arity": 1, "input": true}],
+        "facts": [{"relation": "e", "tuple": [0], "cost": 2}],
+        "rules": [{"head": {"relation": "p", "terms": terms},
+                   "body": [{"relation": "e", "terms": terms}]}],
+    });
+    let code = json!({"label": "pair", "coordinate_count": 2, "generators": [[0, 1]]});
+    let css = json!({
+        "label": "logical", "coordinate_count": 3, "physical_checks": [[0, 1]],
+        "logical_observations": [[2]], "anchors": [0, 1, 2], "maximum_weight": 3,
+    });
+    for (command, document) in [
+        ("rules-cert", program),
+        ("binary-linear-distance", code),
+        ("css-distance", css),
+    ] {
+        std::fs::write(file(command), document.to_string()).unwrap();
+        runs.push(
+            [command, "--input", &file(command)]
+                .map(str::to_owned)
+                .into(),
+        );
+    }
+    let mut shard = runs.last().unwrap().clone();
+    shard.extend(["--shard-index=0", "--shard-count=1", "--evidence"].map(str::to_owned));
+    shard.push(file("shard"));
+    runs.push(
+        ["css-distance-shard-ledger", &file("shard")]
+            .map(str::to_owned)
+            .into(),
+    );
+    runs.push(
+        ["bench-kernels", "scheduler-flat-small", "1"]
+            .map(str::to_owned)
+            .into(),
+    );
+    if cfg!(feature = "parallel") {
+        let input = file("css-distance");
+        let search = [
+            "css-distance-random",
+            "--trials=1",
+            "--target-weight=3",
+            "--input",
+            &input,
+        ];
+        runs.push(search.map(str::to_owned).into());
+    }
+    for arguments in [writes, shard] {
+        let made = Command::new(env!("CARGO_BIN_EXE_ergodis"))
+            .args(&arguments)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{arguments:?}: {made:?}");
+    }
+    runs
+}
+
+/// The subcommands that `ergodis --help` lists.
+#[cfg(unix)]
+fn listed_subcommands() -> std::collections::BTreeSet<String> {
+    let (_, help, _) = run_with_input(&["--help"], "");
+    let list = help
+        .split("Commands:\n")
+        .nth(1)
+        .unwrap()
+        .split("\n\n")
+        .next()
+        .unwrap();
+    // A name has two spaces before it; a wrapped description has more.
+    let names = list.lines().filter_map(|line| line.strip_prefix("  "));
+    let names = names.filter(|line| !line.starts_with(' '));
+    names
+        .map(|line| line.split(' ').next().unwrap().to_owned())
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn an_answer_without_a_reader_is_an_error_in_every_subcommand() {
+    let directory = tempfile::tempdir().unwrap();
+    let runs = runs_with_an_answer(directory.path());
+    let mut tested: std::collections::BTreeSet<_> = runs.iter().map(|run| run[0].clone()).collect();
+    // These two write a file and print nothing.
+    tested.extend(["css-automorphism", "css-isomorphism", "help"].map(str::to_owned));
+    assert_eq!(tested, listed_subcommands());
+    for arguments in &runs {
+        let program = env!("CARGO_BIN_EXE_ergodis");
+        let answered = Command::new(program).args(arguments).output().unwrap();
+        assert!(answered.status.success(), "{arguments:?}: {answered:?}");
+        assert!(!answered.stdout.is_empty(), "{arguments:?}");
+
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let broken = Command::new(program)
+            .args(arguments)
+            .stdout(writer)
+            .output()
+            .unwrap();
+        let mut shell = Command::new("sh");
+        shell
+            .args(["-c", "exec \"$0\" \"$@\" >&-", program])
+            .args(arguments);
+        let closed = shell.output().unwrap();
+        for (output, reason) in [
+            (broken, "Broken pipe"),
+            (closed, "standard output is closed"),
+        ] {
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert_eq!(output.status.code(), Some(1), "{arguments:?}: {stderr}");
+            assert!(
+                stderr.contains("failed to write"),
+                "{arguments:?}: {stderr}"
+            );
+            assert!(stderr.contains(reason), "{arguments:?}: {stderr}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lost_answer_does_not_lose_the_files_of_the_run() {
+    let directory = tempfile::tempdir().unwrap();
+    runs_with_an_answer(directory.path());
+    let file = |name: &str| directory.path().join(name).to_str().unwrap().to_owned();
+    std::fs::write(file("two.smt2"), "(check-sat)(assert false)(check-sat)").unwrap();
+    std::fs::create_dir(file("certificates")).unwrap();
+    let hall = example("hall-projective-q11.json");
+    let formula = file("sat");
+    let (code, css, shard) = (
+        file("binary-linear-distance"),
+        file("css-distance"),
+        file("shard"),
+    );
+    let mut runs = vec![
+        (
+            vec!["binary-linear-distance", "--input", &code, "--evidence"],
+            "code",
+        ),
+        (vec!["css-distance", "--input", &css, "--evidence"], "css"),
+        (
+            vec!["css-distance-shard-ledger", &shard, "--output"],
+            "ledger",
+        ),
+        (
+            vec!["hall", "--input", hall.to_str().unwrap(), "--certificate"],
+            "certificate",
+        ),
+        (vec!["sat", &formula, "--proof"], "proof"),
+    ];
+    if cfg!(feature = "parallel") {
+        let options = [
+            "--trials=1",
+            "--target-weight=3",
+            "--input",
+            &css,
+            "--evidence",
+        ];
+        runs.push(([&["css-distance-random"], &options[..]].concat(), "random"));
+    }
+    let closed = |arguments: &[&str]| {
+        let mut shell = Command::new("sh");
+        let program = env!("CARGO_BIN_EXE_ergodis");
+        shell
+            .args(["-c", "exec \"$0\" \"$@\" >&-", program])
+            .args(arguments);
+        let output = shell.output().unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{arguments:?}: {stderr}");
+        assert!(
+            stderr.contains("standard output is closed"),
+            "{arguments:?}: {stderr}"
+        );
+        stderr
+    };
+    for (arguments, name) in &runs {
+        let path = file(name);
+        let arguments = [&arguments[..], &[&path]].concat();
+        closed(&arguments);
+        assert!(std::fs::metadata(&path).unwrap().len() > 0, "{arguments:?}");
+        // The file exists now, so it cannot be created, and both losses are told. `hall` and
+        // `sat` then give no answer.
+        if !["hall", "sat"].contains(&arguments[0]) {
+            assert!(closed(&arguments).contains(&path), "{arguments:?}");
+            // With a reader, the record is printed although the file failed.
+            let (code, stdout, stderr) = run_with_input(&arguments, "");
+            assert_eq!(code, Some(1), "{arguments:?}");
+            assert!(
+                serde_json::from_str::<Value>(&stdout).is_ok(),
+                "{arguments:?}"
+            );
+            assert!(stderr.contains(&path), "{arguments:?}: {stderr}");
+        }
+    }
+    let certificates = file("certificates");
+    closed(&["smt", &file("two.smt2"), "--dense-out", &certificates]);
+    assert_eq!(std::fs::read_dir(&certificates).unwrap().count(), 2);
+}
+
+/// A datagram socket keeps each write apart, so the first one is seen alone.
+#[cfg(unix)]
+#[test]
+fn a_document_is_one_write_and_an_smt_answer_is_one_write() {
+    use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+    let directory = tempfile::tempdir().unwrap();
+    for arguments in runs_with_an_answer(directory.path()) {
+        let whole = Command::new(env!("CARGO_BIN_EXE_ergodis"))
+            .args(&arguments)
+            .output()
+            .unwrap();
+        let (reader, writer) = UnixDatagram::pair().unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ergodis"))
+            .args(&arguments)
+            .stdout(OwnedFd::from(writer))
+            .spawn()
+            .unwrap();
+        let mut first = vec![0; 1 << 17];
+        let length = reader.recv(&mut first).unwrap();
+        assert!(first[..length].ends_with(b"\n"), "{arguments:?}");
+        // A time in a record may have fewer digits in one run than in the other.
+        let shorter = whole.stdout.len() - whole.stdout.len() / 4;
+        assert!(
+            length >= shorter,
+            "{arguments:?}: {length} of {}",
+            whole.stdout.len()
+        );
+        assert!(child.wait().unwrap().success(), "{arguments:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_closed_standard_output_matters_only_to_an_answer() {
+    let run = |script: &str| {
+        let mut shell = Command::new("sh");
+        shell
+            .args(["-c", script, env!("CARGO_BIN_EXE_ergodis")])
+            .output()
+            .unwrap()
+    };
+    let silent = run("echo '(declare-const x Int)' | \"$0\" smt >&-");
+    assert_eq!(
+        (silent.status.code(), silent.stderr.as_slice()),
+        (Some(0), &b""[..])
+    );
+    let discarded = run("echo '(check-sat)' | \"$0\" smt >/dev/null");
+    assert_eq!(
+        (discarded.status.code(), discarded.stderr.as_slice()),
+        (Some(0), &b""[..])
+    );
+    let closed = run("echo '(check-sat)' | \"$0\" smt >&-");
+    assert_eq!(closed.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(closed.stderr).unwrap(),
+        "error[unwritable-output]: failed to write the answers: standard output is closed\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_certificate_file_and_a_lost_answer_are_both_reported() {
+    let directory = tempfile::tempdir().unwrap();
+    // A directory in the place of the first certificate file.
+    std::fs::create_dir(directory.path().join("check-0.dense")).unwrap();
+    let result = Command::new("sh")
+        .args([
+            "-c",
+            "echo '(check-sat)' | \"$0\" smt --dense-out \"$1\" >&-",
+        ])
+        .arg(env!("CARGO_BIN_EXE_ergodis"))
+        .arg(directory.path())
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let text = String::from_utf8(result.stderr).unwrap();
+    let file = text.find("check-0.dense").expect(&text);
+    let answer = text.find("standard output is closed").expect(&text);
+    assert!(file < answer, "{text}");
 }
 
 #[cfg(target_os = "linux")]

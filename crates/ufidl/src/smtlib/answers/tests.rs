@@ -152,27 +152,52 @@ fn unknown(reason: &str) -> Value {
 }
 
 #[test]
-fn a_split_needs_its_lower_side_within_64_bits() {
+fn a_split_can_lie_on_both_sides_of_64_bits() {
     // `x` is half of an odd number, so it has no value. The search shows that
-    // by a split into the integers on each side of the half.
-    for (twice, inside) in [
-        ("1999999999999", true),         // 999999999999 and 10^12
-        ("2000000000001", true),         // 10^12 and 1000000000001
-        ("(- 2000000000001)", true),     // -1000000000001 and -10^12
-        ("18446744073709551613", true),  // 2^63 - 2 and 2^63 - 1
-        ("18446744073709551615", true),  // 2^63 - 1 and 2^63
-        ("18446744073709551617", false), // 2^63 and 2^63 + 1
-        ("36893488147419103233", false), // 2^64 and 2^64 + 1
+    // by a split into the integers on each side of the half, on the equation
+    // around `x` or, without one, on `x` alone.
+    for (below, twice, above) in [
+        // 999999999999 and 10^12
+        ("1999999999998", "1999999999999", "2000000000000"),
+        // 10^12 and 1000000000001
+        ("2000000000000", "2000000000001", "2000000000002"),
+        // -1000000000001 and -10^12
+        (
+            "(- 2000000000002)",
+            "(- 2000000000001)",
+            "(- 2000000000000)",
+        ),
+        // 2^63 - 2 and 2^63 - 1
+        (
+            "18446744073709551612",
+            "18446744073709551613",
+            "18446744073709551614",
+        ),
+        // 2^63 - 1 and 2^63
+        (
+            "18446744073709551614",
+            "18446744073709551615",
+            "18446744073709551616",
+        ),
+        // 2^63 and 2^63 + 1
+        (
+            "18446744073709551616",
+            "18446744073709551617",
+            "18446744073709551618",
+        ),
+        // 2^64 and 2^64 + 1
+        (
+            "36893488147419103232",
+            "36893488147419103233",
+            "36893488147419103234",
+        ),
     ] {
-        let script = format!("(declare-const x Int)(assert (= (* 2 x) {twice}))(check-sat)");
-        match inside {
-            true => answers(
-                &script,
-                "unsat\n",
-                json!([{ "answer": "unsat", "certificate_checked": true }]),
-            ),
-            false => answers(&script, "unknown\n", unknown("integer-range")),
-        }
+        let unsat = json!([{ "answer": "unsat", "certificate_checked": true }]);
+        let script = |f: String| format!("(declare-const x Int)(assert {f})(check-sat)");
+        let equation = script(format!("(= (* 2 x) {twice})"));
+        answers(&equation, "unsat\n", unsat.clone());
+        let between = script(format!("(< {below} (* 2 x) {above})"));
+        answers(&between, "unsat\n", unsat);
     }
 }
 
@@ -194,6 +219,131 @@ fn a_small_fraction_of_huge_numbers_is_split() {
         "unsat\n",
         json!([{ "answer": "unsat", "certificate_checked": true }]),
     );
+}
+
+/// The answer and reason of the one check of `script`, its certificate
+/// checked, under limits that only memory sets.
+fn answer_of(script: &str) -> (Value, Value) {
+    let limits = crate::SolveLimits::governed_with(Some(1 << 30), None);
+    let (document, error) = run(script, SmtOptions::new(limits));
+    assert_eq!(error, None);
+    let check = &document["checks"][0];
+    (check["answer"].clone(), check["reason"].clone())
+}
+
+#[test]
+fn scripts_that_fill_the_first_tableau_are_decided() {
+    let declare = |n: usize| -> String {
+        (0..n)
+            .map(|i| format!("(declare-const x{i} Int)"))
+            .collect()
+    };
+    let chain = |n: usize, link: &dyn Fn(usize) -> String| {
+        let links: String = (0..n).map(|i| format!("(assert {})", link(i))).collect();
+        declare(n + 1) + &links + "(check-sat)"
+    };
+    let sat = (json!("sat"), Value::Null);
+    // The simplex tableau first has room for 2^20 row entries, which these
+    // sizes fill, each the last to fit and the first past it.
+    for n in [164, 165, 200] {
+        let xs: String = (0..n).map(|i| format!(" x{i}")).collect();
+        let script = declare(n) + &format!("(assert (distinct{xs}))(check-sat)");
+        assert_eq!(answer_of(&script), sat, "distinct {n}");
+    }
+    for n in [1_292, 1_293, 2_000] {
+        let script = chain(n, &|i| format!("(not (= x{i} x{}))", i + 1));
+        assert_eq!(answer_of(&script), sat, "chain of {n}");
+    }
+    let script = chain(1_293, &|i| {
+        format!("(or (< x{i} x{0}) (> x{i} (+ x{0} 3)))", i + 1)
+    });
+    assert_eq!(answer_of(&script), sat);
+    // `x{i} + y < x{i+1}`, which `y = 0` and `x{i} = i` satisfy, has rows of
+    // three terms. They fill the second tableau as well.
+    let script = chain(2_299, &|i| match i {
+        0 => "(<= y 0)".to_owned(),
+        _ => format!("(< (+ x{i} y) x{})", i + 1),
+    });
+    let script = format!("(declare-const y Int){script}");
+    assert_eq!(answer_of(&script), sat);
+}
+
+#[test]
+fn a_time_limit_ends_a_search_whose_tableau_has_grown() {
+    // Each constant is at most the next less 1 or less 6, closed into a cycle
+    // that is one too short, so each decision breaks one bound of a long
+    // chain and most need no pivot. Without a limit this takes many seconds.
+    let n = 1_500;
+    let mut script: String = (0..n)
+        .map(|i| format!("(declare-const x{i} Int)"))
+        .collect();
+    for i in 0..n - 1 {
+        let next = i + 1;
+        script += &format!("(assert (or (<= x{i} (+ x{next} (- 1))) (<= x{i} (+ x{next} (- 6)))))");
+    }
+    script += &format!("(assert (<= x{} (+ x0 {})))(check-sat)", n - 1, n - 2);
+    let time = std::time::Duration::from_millis(1_500);
+    let limits = crate::SolveLimits::governed_with(Some(1 << 30), Some(time));
+    let start = std::time::Instant::now();
+    let (document, error) = run(&script, SmtOptions::new(limits));
+    // An optimized build can finish within the time.
+    if document["checks"] != unknown("timeout") {
+        assert_eq!(document["checks"][0]["answer"], "unsat");
+    }
+    assert_eq!(error, None);
+    // Far more than a stop needs on a busy machine, far less than the search.
+    assert!(start.elapsed() < 5 * time, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_wide_search_takes_turns_between_equations_and_single_terms() {
+    // Z3 5.5.0 answers `sat`. Splits on the free forms of the
+    // equations alone go on without end here, and splits on single terms
+    // alone do in the equations of the other tests.
+    let script = "(declare-const x0 Int)(declare-const x1 Int)(declare-const x2 Int)
+        (declare-const x3 Int)(declare-fun f (Int) Int)
+        (assert (>= (+ (* (- 4563354) x0) (* 54 x3) (* (- 10907738294502) (f x0))
+          (* (- 3606) (f x3))) (- 8485543109981720550)))
+        (assert (< (+ (* (- 3) x0) (* 635650828896 x1) (* 151874383540 x2) (* 5 x3)
+          (* 0 (f x3)) (* (- 3) x0)) (- 4294967294)))
+        (assert (<= (+ (* 0 x0) (* (- 2) x1) (* 18371121850962 x2) (* (- 14) x3)
+          (* 291863985132 (f x0))) (+ (+ (* 1498 x0) (* 716412 x1) (* (- 4) (f x0))
+          (* (- 2) (f x3))) (- 15))))
+        (assert (= (+ (* (- 654954477307) x0) (* (- 969488) x2) x3 (* 1 (f x0))
+          (* 588397166170 (f x3))) (- 4611686018427387905)))
+        (assert (= (f x3) (ite (> (+ (* 1 x0) (* 1 x1) (* (- 2) x3) (* (- 1) (f x0)))
+          (+ (+ (* (- 221164200315) x0) (* 0 x1) (* (- 7985238241730) x2)
+            (* (- 5193500106614) x3) (* (- 791) (f x0)) (* (- 158584237221) (f x3))
+            (* (- 221164200315) x0)) 22))
+          x3 (- 4611686018427387906))))
+        (check-sat)";
+    let time = std::time::Duration::from_secs(60);
+    let limits = crate::SolveLimits::governed_with(Some(1 << 30), Some(time));
+    let (document, _) = run(script, SmtOptions::new(limits));
+    assert_eq!(document["checks"][0]["answer"], "sat");
+}
+
+#[test]
+fn a_number_past_the_width_of_the_search_ends_it_early() {
+    let past = num_bigint::BigInt::from(1u8) << 1024usize;
+    let within = &past - 1;
+    let equals = |n: &dyn std::fmt::Display| format!("(declare-const x Int)(assert (= x {n}))");
+    let sat = (json!("sat"), Value::Null);
+    assert_eq!(answer_of(&(equals(&within) + "(check-sat)")), sat);
+    let capacity = (json!("unknown"), json!("capacity"));
+    let long = "9".repeat(10_000);
+    for script in [equals(&past), equals(&long)] {
+        assert_eq!(answer_of(&(script + "(check-sat)")), capacity);
+    }
+    // A refutation that does not need the number is still found.
+    let unsat = (json!("unsat"), Value::Null);
+    for rest in [
+        "(assert (< (+ y z) 5))(assert (> y 3))(assert (> z 3))".to_owned(),
+        format!("(assert (= x (- {long} 1)))"),
+    ] {
+        let script = format!("(declare-const y Int)(declare-const z Int){rest}(check-sat)");
+        assert_eq!(answer_of(&(equals(&long) + &script)), unsat, "{rest}");
+    }
 }
 
 #[test]

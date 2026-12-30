@@ -6,7 +6,8 @@ Boolean reachability. The wire format, the admitted carriers, the budgets and
 the certificate records are `ergodis-contract`, which a producer builds
 against and which depends on nothing else in the workspace. The independent
 `ergodis-verify::grounded` checker reconstructs the equations from the
-caller's source and replays the result over that carrier. The direct evaluator
+caller's source and replays the result over that carrier, and
+`ergodis-verify::unlisted` checks larger programs. The direct evaluator
 is in `ergodis-rules`; the separate `ergodis-rules-module` package provides its
 coarse native/WASM module ABI. The evaluator retains the Rust descriptor paths
 `ergodis_rules::provider_descriptor()` and
@@ -16,7 +17,7 @@ standalone provider should now build or load `ergodis-rules-module`.
 
 For example, the recursive rule
 
-```text
+```prolog
 dist(y) :- dist(x), edge(x,y).
 ```
 
@@ -153,12 +154,21 @@ for every declared permutation and refuse a claim that fails with
 failure. This provider still does not use symmetries to quotient or accelerate
 execution.
 
-Version-one admission limits are a 1 MiB source, domain at most 32, at most
+Two admissions read this format. `rule_contract::ground` lists every product; it
+serves incremental updates, declared symmetries and the module interface below. Its
+limits are a 1 MiB source, domain at most 32, at most
 32 relations, arity at most three, at most 128 source rules, at most three
 variables per rule, 4,096 scalar slots, 65,536 grounded products, eight symmetry
 generators, and at most 16,777,216 product checks for N+1 complete scans (the
 producer needs at most `min(N, M + 1) ≤ N` of them). All
 these bounds are admission conditions; exceeding them returns a refusal.
+
+`unlisted::admit` keeps the rules as atoms instead. It has the same slots, product
+numbers and source identity, and its limits are a 32 MiB source, 262,144 facts,
+domain at most 1,024, 1,048,576 scalar slots and 268,435,456 products, with the same
+limits on relations, arity, rules and variables. It refuses declared symmetries.
+`certify::certify`, and with it `ergodis rules-cert`, `reachable` and `least-costs`,
+uses it for the programs that `ground` finds too large.
 
 ## Evaluation and Certificate
 
@@ -259,25 +269,97 @@ Lean module `WeightedRules.Support` proves the statement and checks the same
 min-plus certificates by kernel reduction. A raw scalar program can be admitted through `from_scalars`,
 which expresses it as a source over one unary relation with constant-only rules.
 
+### Checking without a list of products
+
+`ergodis_verify::unlisted` checks both kinds of certificate for programs that are
+too large to list. It reads the caller's source and the certificate. From the source
+it takes the admitted atoms, the input value of each slot and the source identity.
+It works out the slots of each product, and the product that a witness number
+names, with its own arithmetic. It takes nothing else from the evaluator: it
+computes the rounds of a value certificate itself, and it checks each rank and
+witness of a support certificate.
+
+It accepts when three things hold for the claimed values `v`.
+
+1. *Closed.* `v` absorbs every input, and for every product of every rule `v` of the
+   output absorbs `v` of the left factor times `v` of the right factor. The pass
+   visits every choice of labels for the variables of every rule. It skips a run of
+   choices only when they share a factor whose value is zero, because each product is
+   then zero.
+2. *Derived.* Every value that is not zero equals its input, or equals a product whose
+   factors were derived before it. For a value certificate the checker finds these
+   derivations round by round, starting from the inputs. For a support certificate it
+   checks that the named product has this output and this value, and that both factors
+   have smaller ranks.
+3. *Nothing hidden.* No product has two factors that are present and an output that is
+   absent.
+
+These give exact least costs. By induction on a derivation of a fact, using the first
+condition at each step, no derivation costs less than the claimed value. By induction
+on the round or the rank, using the second, each value that is not zero is the cost of
+some derivation. So each finite value is the least cost. Suppose that a fact with an
+infinite value had a derivation. Follow the absent facts down it to one whose own
+factors are all present. It is not an input, since the first condition gives an input
+its value. So it is the output of a product with two present factors, which the third
+condition excludes. A fact that is left out therefore has no derivation at any cost,
+and a least cost of 4294967295 or more is refused with `Error::CostLimit`.
+
+The search for derivations in the second condition can only refuse: a product that it
+overlooked would leave a value without a derivation. The rounds that it counts are
+those of the replay above. A value is reached in the round after the later of its
+factors, for the product that allows the earliest round. The certificate must claim at
+least that many rounds and at most `min(N, M + 1)`. Each product is visited a bounded
+number of times, once in the first condition and at most twice in the second, whatever
+the costs and the number of rounds. The first two conditions are those of the support
+certificate that the Lean module `WeightedRules.Support` treats; the Rust code is not
+itself verified.
+
+The evaluator for these programs, `ergodis_rules::ordered`, settles facts in order of
+cost and then of the height of their derivation, so it also tries each product at most
+twice. On programs that both admit, its value certificate equals that of
+`WeightedRulePlan`. Its support certificate can name another derivation of the same
+cost.
+
 The claim concerns the supplied finite equations over the bounded carrier.
 `u32::MAX` is infinity and finite sums saturate there. The native checkers also
 refuse a result in which a sum saturated and hid a derivable fact, so the values
-they accept are the exact least costs. The Lean statements are about the bounded
-carrier alone: they do not include this check, and a Lean proof that a cost is
-infinite does not say that the fact is underivable. The Lean contract states scalar
-laws, monotone polynomial semantics, lowering commutation, symmetry invariance
-and finite-certificate leastness. Its concrete bounded min-plus example checks
-the same 21-coordinate distance system by kernel reduction. This does not
-formally verify the Rust parser, JSON codec, grounding implementation or C ABI.
-A complete bijection between ground relation tuples and scalar coordinates,
-together with an explicit source-step commutation proof, transports certificate
-leastness to the source relation semantics.
+they accept are the exact least costs.
+
+Both Lean packages prove that this check is enough. Their `IsLeastCost` adds costs
+as natural numbers with no upper limit. It says that a finite value is exactly the
+least cost of a derivation, and that an infinite value means the fact has no
+derivation at any cost.
+
+- In the package without Mathlib (`lean/core`), the check is part of
+  `checkSupport`. `Ergodis.checkSupport_leastCost` proves `IsLeastCost` for every
+  accepted certificate, and `Ergodis.checkSupport_refuses` proves that no
+  certificate is accepted for a program with a fact over the limit. The tactic
+  `by ergodis` proves goals of the form `IsLeastCost P (listState values)`.
+- In `WeightedRules`, the certificate checkers and `IsLeastFixed` remain
+  statements about the bounded carrier, where infinite alone does not mean
+  underivable. The check is the separate function `noHiddenCost`, and
+  `WeightedRules.IsLeastFixed.leastCost` proves `IsLeastCost` from the two
+  together. `ergodis_solution`, `ergodis_improvement` and
+  `ergodis_support_solution` refuse values that fail the check.
+
+Both packages also prove, as `hidden_of_scan`, that the check fails only when some
+derivable fact really is reported as infinite.
+
+The Lean contract states scalar laws, monotone polynomial semantics, lowering
+commutation, symmetry invariance and finite-certificate leastness. Its concrete
+bounded min-plus example checks the same 21-coordinate distance system by kernel
+reduction. This does not formally verify the Rust parser, JSON codec, grounding
+implementation or C ABI. A complete bijection between ground relation tuples and
+scalar coordinates, together with an explicit source-step commutation proof,
+transports certificate leastness to the source relation semantics.
 
 The formal terminal declarations are `WeightedRules.certificate_least`,
 `WeightedRules.boundedMinPlus_zero_stable`, `WeightedRules.boundedMinus`,
-`WeightedRules.distance_least`, `WeightedRules.distance_values` and
-`WeightedRules.relational_certificate_least`, in `WeightedRules.Contract`,
-`WeightedRules.BoundedMinPlus` and `WeightedRules.Relations`.
+`WeightedRules.distance_least`, `WeightedRules.distance_values`,
+`WeightedRules.relational_certificate_least` and
+`WeightedRules.IsLeastFixed.leastCost`, in `WeightedRules.Contract`,
+`WeightedRules.BoundedMinPlus`, `WeightedRules.Relations` and
+`WeightedRules.LeastCost`.
 
 ## Portable Provider
 

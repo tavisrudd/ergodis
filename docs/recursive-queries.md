@@ -31,9 +31,10 @@ changes nothing ([the largest cost](rule-contract.md#the-largest-cost)).
 
 This is the mathematical argument for the admission bound. The runtime also
 enforces the bound and independently checks each concrete certificate; it does
-not rely on an unbounded convergence loop. The generic N-round theorem has not
-been formalized in the Lean companion. Its reflection theorem checks the actual
-bounded iterate and fixedness for the supplied formal program.
+not rely on an unbounded convergence loop. The Lean companion proves the N-round
+bound for every program, as `WeightedRules.boundedMinPlus_iterate_fixed`. Its
+certificate checker separately checks the iterate and fixedness for the supplied
+formal program.
 
 The runtime certificate uses `rounds = scalar_count`, including after an
 incremental update. `work.propagation_rounds` instead counts the producer's work
@@ -51,7 +52,7 @@ supplied catalogue. A fork contributes a directed parent-run to child-run edge
 of cost one; an update within a run contributes no fork edge. The recursive
 query is:
 
-```text
+```prolog
 depth(y) :- depth(x), fork(x, y).
 depth(origin) = 0.
 ```
@@ -76,7 +77,7 @@ a storage or transport protocol.
 
 Replay native observations through a real WASM module:
 
-```text
+```sh
 nix develop path:./nix -c cargo run --locked -p ergodis-runtime --example recursive_replay > /tmp/recursive-transcript.json
 nix develop path:./nix#wasm -c env RUSTFLAGS="-C linker=wasm-ld" wasm-pack build wasm --target nodejs --release --out-dir /tmp/ergodis-recursive-pkg -- --locked
 nix develop path:./nix#wasm -c node wasm/scripts/recursive-replay.mjs /tmp/ergodis-recursive-pkg /tmp/recursive-transcript.json

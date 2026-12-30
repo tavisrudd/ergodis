@@ -10,6 +10,10 @@ import {
 const MAX_SHOWN = 5;
 const UNITS = { capacity: "capacities" };
 const LARGEST = Number.MAX_SAFE_INTEGER;
+/** Integers whose range ends below `LARGEST`, so that a number beyond it is only too large. */
+const BOUNDED = new Set(["capacity", "load", "weight", "budget", "cost"]);
+/** A name of an SMT-LIB file. No script without a bracket has a command. */
+const FILE_NAME = /^[^();"|\n]+\.smt2?$/i;
 
 const kindOf = (value) => Object.prototype.toString.call(value).slice(8, -1);
 
@@ -35,6 +39,14 @@ function described(value) {
   if (Array.isArray(value)) return "a list";
   const kind = kindOf(value);
   return kind === "Object" ? "an object" : `${/^[AEIO]/.test(kind) ? "an" : "a"} ${kind}`;
+}
+
+/** The place in `script` of its part on one line from `start` to `end`. */
+function span(script, start, end) {
+  // A line of a script ends at a line feed, a carriage return or both.
+  const lines = script.slice(0, start).split(/\r\n|\r|\n/);
+  const [line, column] = [lines.length, [...lines.at(-1)].length + 1];
+  return { source: "script", line, column, end_line: line, end_column: column + [...script.slice(start, end)].length };
 }
 
 /** Reads the arguments of one call and collects every mistake in them. */
@@ -74,6 +86,7 @@ export class Reader {
   /** Return the text of an integer, refusing a number that may be rounded. */
   integer(value, unit, { form = "an integer", code = "not-an-integer", ...details } = {}) {
     if (typeof value === "bigint" || Number.isSafeInteger(value)) return String(value);
+    if (Number.isInteger(value) && BOUNDED.has(unit)) return String(BigInt(value));
     if (Number.isInteger(value)) {
       const [side, sign] = value < 0 ? ["below", "-"] : ["above", ""];
       this.#rounded(value, unit, `numbers ${side} ${sign}${LARGEST} must be bigints, ` +
@@ -351,13 +364,26 @@ export class Reader {
 
   /** Read a script, where half a character has a line and a column. */
   script(value) {
+    if (typeof value === "string" && value.startsWith("\uFEFF")) {
+      this.#add("input", "unexpected-character", "script starts with a byte order mark", {
+        place: span(value, 0, 1),
+        ...help('leave it out: script.replace("\\uFEFF", "")'),
+      });
+    } else if (typeof value === "string" && FILE_NAME.test(value.trim())) {
+      const name = shorten(JSON.stringify(value.trim()));
+      const start = value.search(/\S/);
+      this.#add("input", "command-shape", "script is the name of a file, not its text", {
+        place: span(value, start, start + value.trim().length), found: name,
+        ...help('read the file first, in Node with readFileSync(path, "utf8")'),
+      });
+    }
     const index = typeof value === "string" ? value.search(/\p{Surrogate}/u) : -1;
     if (index >= 0) {
-      const lines = value.slice(0, index).split("\n");
-      const [line, column] = [lines.length, [...lines.at(-1)].length + 1];
+      const place = span(value, index, index + 1);
+      const { line, column } = place;
       this.#add("input", "not-text",
         `script contains half of a surrogate pair at line ${line}, column ${column}`,
-        { place: { source: "script", line, column, end_line: line, end_column: column + 1 } });
+        { place });
     }
     return this.text("script", value);
   }

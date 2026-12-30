@@ -188,7 +188,7 @@ impl Writer {
                     1 => items.extend([":a", "\"b) ; (\"", ":c", "1.5", ":d"].map(Term::word)),
                     2 => items.extend([":a", "#b01", ":b", "#xF"].map(Term::word)),
                     _ => {
-                        items.extend([":named", "|a (note|", ":pattern"].map(Term::word));
+                        items.extend([":note", "|a (note|", ":pattern"].map(Term::word));
                         items.push(list(&["mod", "missing"], vec![Term::list(Vec::new())]));
                     }
                 }

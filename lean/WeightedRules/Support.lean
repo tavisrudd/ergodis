@@ -175,7 +175,9 @@ theorem checkSupportCertificate_sound (P : Program Cost n) (values : List Cost)
   simp only [checkSupportCertificate, Bool.and_eq_true] at accepted
   exact supported_least boundedMinPlus P (listState values) _ _ accepted.2
 
-/-- A valuation with an accepted support certificate. -/
+/-- A valuation with an accepted support certificate. An infinite value may be a
+derivable fact whose cost does not fit; `s.least.leastCost (by decide +kernel)`, from
+`WeightedRules.LeastCost`, proves that it means "no derivation". -/
 structure SupportedSolution {n : Nat} (P : Program Cost n) where
   values : List Cost
   ranks : List Nat

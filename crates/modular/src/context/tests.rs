@@ -124,7 +124,7 @@ fn inverse_times_series_is_one() {
     let mut rng = XorShift(23);
     for terms in [1, 2, 3, 31, 64, 65, 200, TERMS] {
         let mut series = random_residues(&field, &mut rng, terms + 5);
-        series[0] = field.to_montgomery(1 + rng.next() % 1000);
+        series[0] = field.to_montgomery(1 + rng.next_u64() % 1000);
         let mut inverse = vec![0u64; terms];
         context.inverse(&series, &mut inverse).unwrap();
         let product = reference_product(&field, &series, &inverse, terms);

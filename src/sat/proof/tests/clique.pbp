@@ -1,0 +1,8 @@
+pseudo-Boolean proof version 3.0
+f 17 ;
+pol 1 7 + 3 + 2 d 2 * 12 + 8 + 14 + 3 d ;
+pol 4 13 + 9 + 2 d 2 * 16 + 15 + 17 + 3 d ;
+pol 2 5 + 6 + 10 + 18 + 19 + ;
+output NONE ;
+conclusion UNSAT : 20 ;
+end pseudo-Boolean proof ;

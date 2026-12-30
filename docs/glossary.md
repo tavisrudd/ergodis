@@ -5,6 +5,17 @@ These terms name the objects used to describe a problem, discover and check a
 reduction, execute a solve, and retain its result. They describe supplied
 behavior, not support for other problem families or hosts.
 
+## Words on the package pages
+
+| Term | Meaning |
+|---|---|
+| **Capacity** | How much of a resource there is, such as 4 processors. |
+| **Load** | How much of a resource one option uses. |
+| **Budget** | In `select`, the most that the costs of the chosen options may add up to. |
+| **Label** | A text or a number that names one thing in the facts of rules, such as `"home"`. |
+| **Uninterpreted function** | A function with a name and argument types but no fixed meaning. It can have any values, but gives equal results for equal arguments. |
+| **`QF_UFLIA`** | The SMT-LIB name for statements without quantifiers (`QF`) about uninterpreted functions (`UF`) and linear integer arithmetic (`LIA`), in which variables are not multiplied with each other. |
+
 ## Problems, plans, and execution
 
 | Term | Meaning |
@@ -45,10 +56,6 @@ behavior, not support for other problem families or hosts.
 | **Heuristic** | A choice lacking the coverage justification required for a stronger claim. A heuristic execution may still use admitted reductions. |
 | **Query admission** | A check that a representation supports a requested observable and its assumptions. Rejection is not a negative answer to the query. |
 | **Admitted observable** | A readout checked to be constant on every class of a validated finite quotient. It reuses that quotient's declared transitions; it does not establish a different lowering. |
-
-Use qualified statements in place of bare **verified**, **exact**, **complete**,
-**safe**, or **trusted**. Name the claim, hypotheses, checker, and coverage that
-give the word meaning.
 
 ## Campaigns and service control
 
@@ -104,13 +111,7 @@ give the word meaning.
 | **Derivation certificate** | A derivation trace checked against the program and closed-world result. |
 | **Demand** | The supplied demand-driven semi-naive evaluation strategy, which restricts evaluation to tuples relevant to the query without changing the admitted rule semantics. |
 
-## Naming distinctions
-
-An identity is not a revision, path, timestamp, credential, or content hash. A
-cancellation request is not a completed cancellation. A stored certificate is
-not a successful verification. A repository acknowledgement is not permission
-to execute. A process restart is not campaign `Resume`, and checkpoint replay is
-not continuation from saved solver stacks.
+## Contracts and limits
 
 See [language semantics](language-semantics.md),
 [campaign semantics](campaign-semantics.md), [run records](run-records.md),

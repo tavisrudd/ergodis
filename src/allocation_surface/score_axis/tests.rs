@@ -2,6 +2,7 @@ use super::*;
 use crate::allocation_surface::AllocationSource;
 use ergodis_certificate_codec::SliceSink;
 use ergodis_contract::capacity_selection::{Certificate, Error, VERSION};
+use ergodis_test_alloc::stop_after;
 use ergodis_verify::capacity_selection::check;
 use std::cmp::Reverse;
 
@@ -9,7 +10,7 @@ const HALF: i64 = i64::MAX / 2 + 1;
 const RETENTIONS: [ScoreRetention; 2] = [ScoreRetention::Witness, ScoreRetention::Certificate];
 
 /// Owned flat arrays of one instance.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Case {
     priority: u32,
     offsets: Vec<u32>,
@@ -447,33 +448,33 @@ fn score_range_refusals() {
 
 #[test]
 fn work_limit_boundary() {
-    // 512 families of 128 undominated options: 2^31 transitions of 2 words at
-    // the maximum 32831, then one more.
+    // 512 families of 128 undominated options: 2^33 transitions of 2 words at
+    // the maximum 131327, then one more. The loads add up to 512 * 4 * 8128 +
+    // 128 * 1024 = 65536 * 256, and 65536 * (131328 - 256) = 2^33.
+    let retention = ScoreRetention::Checkpoints;
     let mut case = Case::new(1, &[]);
     for family in 0..512u32 {
-        let base = if family == 511 { 256 } else { 0 };
+        let base = match family {
+            510 => 1,
+            511 => 1023,
+            _ => 0,
+        };
         for option in 0..128 {
-            case.loads.push(base + option);
+            case.loads.push(base + 4 * option);
             case.scores.push(i64::from(option) + 1);
         }
         case.offsets.push(case.loads.len() as u32);
     }
-    let maximum = 32_831;
-    let shape = case.shape(maximum, ScoreRetention::Witness).unwrap();
-    assert_eq!((shape.cells, shape.updates), (32_832, 1 << 31));
+    let maximum = 131_327;
+    let shape = case.shape(maximum, retention).unwrap();
+    assert_eq!((shape.cells, shape.updates), (131_328, 1 << 33));
     let inert = case.with_option(3, maximum + 1, &[1 << 40]);
-    assert_eq!(
-        inert
-            .shape(maximum, ScoreRetention::Witness)
-            .unwrap()
-            .updates,
-        1 << 31
-    );
+    assert_eq!(inert.shape(maximum, retention).unwrap().updates, 1 << 33);
     let at = case.loads.len() - 128;
     case.loads[at] -= 1;
     for case in [&case, &case.with_option(3, maximum + 1, &[1 << 40])] {
         assert_eq!(
-            case.shape(maximum, ScoreRetention::Witness).map(|_| ()),
+            case.shape(maximum, retention).map(|_| ()),
             Err(SurfaceError::WorkLimit)
         );
     }
@@ -689,4 +690,486 @@ fn surface_certificates_pass_the_checker() {
         }
     }
     assert!(saturated > 0);
+}
+
+/// A bound above every value of the tests, with room to add to it.
+const POISON: i64 = i64::MAX / 4;
+
+impl ScoreSurface {
+    /// Overwrite the rows that a segment has to build before it reads them:
+    /// the layers that are not kept, and all choices. A walk that reads one of
+    /// these choices leaves the list of options.
+    pub(super) fn poison(&mut self) {
+        let len = (self.top as usize + 1) * (self.priority + 1);
+        self.values[self.layout.marks * len..].fill(POISON);
+        self.choices.fill(u8::MAX);
+    }
+}
+
+/// A built surface that keeps the choices of `segment` families.
+fn checkpointed(case: &Case, maximum: u32, segment: usize) -> ScoreSurface {
+    let instance = case.instance();
+    let mut admission = admit(&instance, maximum, ScoreRetention::Witness).unwrap();
+    admission.retention = ScoreRetention::Checkpoints;
+    admission.layout = Layout::checkpoints(case.families(), segment);
+    let mut surface = ScoreSurface::allocate(&instance, maximum, admission).unwrap();
+    surface.build();
+    surface
+}
+
+/// `answers` at `budgets`, one entry each, and the updates it repeated.
+fn batch(surface: &mut ScoreSurface, budgets: &[u32]) -> (Vec<Answer>, u64) {
+    let (k, n, count) = (surface.priority, surface.jobs(), budgets.len());
+    let (mut scores, mut loads) = (vec![0; count * k], vec![0; count]);
+    let mut choices = vec![0; count * n];
+    let repeated = surface
+        .answers(budgets, &mut scores, &mut loads, &mut choices, |_| true)
+        .unwrap();
+    let answers = (0..count).map(|i| {
+        let score = scores[i * k..][..k].to_vec();
+        (score, loads[i], choices[i * n..][..n].to_vec())
+    });
+    (answers.collect(), repeated)
+}
+
+#[test]
+fn every_segment_length_gives_the_enumerated_answers() {
+    let mut state = 0x1f83_d9ab_u32;
+    let mut random = |n: u32| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 8) % n
+    };
+    let mut banded = 0;
+    for trial in 0..60 {
+        let case = random_case(trial, &mut random);
+        let (n, maximum) = (case.families(), random(24));
+        let expected = enumerate(&case, maximum);
+        for segment in 1..=n.max(1) {
+            let mut surface = checkpointed(&case, maximum, segment);
+            let kept = surface.layout.marks * (surface.top as usize + 1) * (surface.priority + 1);
+            let layers = surface.values[..kept].to_vec();
+            let updates = surface.transitions();
+            let mut ask = |budgets: &[u32]| {
+                let (found, repeated) = batch(&mut surface, budgets);
+                let wanted: Vec<_> = budgets
+                    .iter()
+                    .map(|&b| expected[b as usize].clone())
+                    .collect();
+                assert_eq!(
+                    found, wanted,
+                    "trial {trial}, segment {segment}, {budgets:?}"
+                );
+                // The kept layers are written again with what they held.
+                assert_eq!(surface.values[..kept], layers);
+                assert_eq!(surface.transitions(), updates);
+                assert!(repeated <= updates);
+                banded += usize::from(repeated < updates);
+            };
+            for budget in 0..=maximum {
+                ask(&[budget]);
+            }
+            let several: Vec<_> = (0..3).map(|_| random(maximum + 1)).collect();
+            ask(&several);
+            ask(&(0..=maximum).rev().collect::<Vec<_>>());
+            ask(&[]);
+        }
+    }
+    assert!(banded > 0);
+}
+
+#[test]
+fn a_rebuild_covers_only_what_a_walk_can_reach() {
+    // Eight groups with one option of cost 2 and value 1, in segments of four,
+    // at budget 100: the table has capacities 0 to 8 in units of 2, and each
+    // group's build updates 8 of them. All eight options fit. The walk is at 8
+    // before the first segment, whose layers are needed from 5, 6, 7 and 8, and
+    // at 4 before the second, whose layers are needed from 1, 2, 3 and 4.
+    let case = Case::singles(1, &[(2, &[1][..]); 8]);
+    let mut surface = checkpointed(&case, 100, 4);
+    assert_eq!((surface.top, surface.transitions()), (8, 64));
+    let (found, repeated) = batch(&mut surface, &[100]);
+    assert_eq!(found, [(vec![8], 16, vec![0; 8])]);
+    assert_eq!(repeated, 2 * (4 + 3 + 2 + 1));
+    // With budget 0 beside it, everything up to its capacity is needed.
+    let (found, repeated) = batch(&mut surface, &[0, 100]);
+    assert_eq!(found[0], (vec![0], 0, vec![NONE; 8]));
+    assert_eq!(repeated, 4 * 8 + 4 * 4);
+}
+
+#[test]
+fn answers_check_their_buffers_and_agree_with_every_retention() {
+    let case = Case::new(1, &[&[(3, &[5]), (4, &[6])], &[(4, &[7])], &[(2, &[3])]]);
+    let whole = RETENTIONS.map(|r| ScoreSurface::new(&case.instance(), 7, r).unwrap());
+    for mut surface in whole.into_iter().chain([checkpointed(&case, 7, 2)]) {
+        surface.build();
+        // From the first hand example.
+        let (found, _) = batch(&mut surface, &[5, 7]);
+        assert_eq!(found[0], (vec![8], 5, vec![0, NONE, 0]));
+        assert_eq!(found[1], (vec![12], 7, vec![0, 0, NONE]));
+        let mut refusal = |budget, scores, loads, choices| {
+            let (mut s, mut l, mut c) = (vec![0; scores], vec![0; loads], vec![0; choices]);
+            surface
+                .answers(&[budget], &mut s, &mut l, &mut c, |_| true)
+                .err()
+        };
+        assert_eq!(refusal(7, 1, 1, 3), None);
+        for (budget, scores, loads, choices) in
+            [(8, 1, 1, 3), (7, 2, 1, 3), (7, 1, 0, 3), (7, 1, 1, 2)]
+        {
+            let found = refusal(budget, scores, loads, choices);
+            assert_eq!(found, Some(SurfaceError::Shape));
+        }
+        surface.reset_build();
+        surface.advance_build(2);
+        let mut row = [0; 3];
+        let found = surface.answers(&[7], &mut [0], &mut [0], &mut row, |_| true);
+        assert_eq!(found, Err(SurfaceError::NotBuilt));
+    }
+    // `query` refuses the retention, also where the whole table is kept.
+    let instance = case.instance();
+    let mut whole = ScoreSurface::new(&instance, 7, ScoreRetention::Checkpoints).unwrap();
+    whole.build();
+    assert_eq!(whole.layout.marks, 0);
+    for surface in [checkpointed(&case, 7, 2), whole] {
+        let found = surface.query(7, &mut [0], &mut [0; 3]);
+        assert_eq!(found, Err(SurfaceError::Unsupported));
+    }
+}
+
+#[test]
+fn building_and_walking_checkpoints_allocates_nothing() {
+    let options: [(u32, &[i64]); 5] = [(3, &[5]), (4, &[6]), (4, &[7]), (2, &[3]), (1, &[1])];
+    let mut surface = checkpointed(&Case::singles(1, &options), 11, 2);
+    let (mut scores, mut loads, mut choices) = ([0; 3], [0; 3], [0; 15]);
+    let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+        for _ in 0..3 {
+            surface.build();
+            surface
+                .answers(&[11, 4, 7], &mut scores, &mut loads, &mut choices, |_| true)
+                .unwrap();
+        }
+    });
+    assert_eq!(events, ergodis_test_alloc::AllocationEvents::default());
+}
+
+#[test]
+fn checkpoints_are_limited_by_bytes() {
+    let checkpoints = ScoreRetention::Checkpoints;
+    // 4096 families: 256 choices, 16 + 1 kept layers and 2 others of two words,
+    // 560 bytes for each capacity, and 2 options of 24 bytes and 8 bytes for
+    // each family. 268435456 - 4096 * 56 = 268206080 holds 478939 capacities.
+    let shape = shape_at(4096, 478_938, checkpoints).unwrap();
+    assert_eq!(shape.workspace_bytes, 4096 * 56 + 478_939 * 560);
+    assert_eq!((shape.cells, shape.certificate_bytes), (478_939, 0));
+    assert_eq!(
+        shape_at(4096, 478_939, checkpoints).map(|_| ()),
+        Err(SurfaceError::WorkspaceLimit)
+    );
+    // For few families all choices take less: a byte and two layers.
+    let shape = shape_at(1, 7_000_000, checkpoints).unwrap();
+    assert_eq!(shape.workspace_bytes, 56 + 33 * 7_000_001);
+}
+
+/// The claims that `answers` stand for at budgets `0..`.
+fn claims(answers: &[Answer]) -> Vec<Claim<'_>> {
+    let budgets = (0..).zip(answers);
+    budgets
+        .map(|(budget, (score, load, witness))| Claim {
+            budget,
+            score,
+            load: (*load).into(),
+            witness,
+        })
+        .collect()
+}
+
+#[test]
+fn a_second_build_proves_the_answers_of_every_layout() {
+    let mut state = 0x5be0_cd19_u32;
+    let mut random = |n: u32| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 8) % n
+    };
+    for trial in 0..40 {
+        let case = random_case(trial, &mut random);
+        let (n, maximum) = (case.families(), random(20));
+        let instance = case.instance();
+        let expected = enumerate(&case, maximum);
+        let whole = RETENTIONS.map(|r| ScoreSurface::new(&instance, maximum, r).unwrap());
+        let segments = [1, 2, n.max(1)].map(|segment| checkpointed(&case, maximum, segment));
+        for mut surface in whole.into_iter().chain(segments) {
+            let checked = surface
+                .prove(&instance, &claims(&expected), |_| true)
+                .unwrap();
+            for (checked, (score, load, witness)) in checked.iter().zip(&expected) {
+                assert_eq!(checked.score(), score);
+                assert_eq!(
+                    (checked.load(), checked.witness()),
+                    (u64::from(*load), &witness[..])
+                );
+            }
+            // The surface is built again and answers as before.
+            assert_eq!(surface.transitions(), surface.shape().updates);
+            let budgets: Vec<_> = (0..=maximum).collect();
+            assert_eq!(batch(&mut surface, &budgets).0, expected);
+        }
+    }
+}
+
+#[test]
+fn claims_that_are_not_the_answers_are_not_proved() {
+    // Costs 3 and 2 with values 5 and 3: at budget 4 the first alone is best,
+    // and at budget 5 both fit.
+    let case = Case::singles(1, &[(3, &[5]), (2, &[3])]);
+    let instance = case.instance();
+    let mut surface = checkpointed(&case, 5, 1);
+    let mut verdict = |budget, value: i64, load, witness: [u32; 2]| {
+        let claim = Claim {
+            budget,
+            score: &[value],
+            load,
+            witness: &witness,
+        };
+        surface.prove(&instance, &[claim], |_| true).err()
+    };
+    assert_eq!(verdict(4, 5, 3, [0, NONE]), None);
+    assert_eq!(verdict(5, 8, 5, [0, 0]), None);
+    for (budget, value, load, witness, reason) in [
+        (4, 3, 2, [NONE, 0], Error::Witness), // fits, but is not the best
+        (4, 8, 5, [0, 0], Error::Witness),    // the best at budget 5, too dear here
+        (4, 6, 3, [0, NONE], Error::Witness), // a value the choices do not reach
+        (5, 5, 3, [0, NONE], Error::Witness), // the best at budget 4 only
+        (6, 8, 5, [0, 0], Error::Binding),    // above the surface's maximum
+    ] {
+        assert_eq!(verdict(budget, value, load, witness), Some(reason));
+    }
+    // Another instance with other loads, scores or shape is not proved.
+    for other in [
+        Case::singles(1, &[(2, &[5]), (2, &[3])]),
+        Case::singles(1, &[(3, &[5]), (2, &[4])]),
+        Case::singles(1, &[(3, &[5])]),
+        Case::singles(2, &[(3, &[5, 0]), (2, &[3, 0])]),
+    ] {
+        let answers = enumerate(&other, 5);
+        let instance = other.instance();
+        let found = surface.prove(&instance, &claims(&answers), |_| true);
+        assert!(found.is_err(), "{other:?}");
+    }
+}
+
+#[test]
+fn memory_refused_to_a_certificate_is_an_error() {
+    use crate::scheduler_dominance::tests::with_refusals;
+    use crate::selection_dense::Payload;
+    let case = Case::singles(1, &[(3, &[5]), (2, &[3])]);
+    let instance = case.instance();
+    let mut surface = ScoreSurface::new(&instance, 5, ScoreRetention::Certificate).unwrap();
+    surface.build();
+    let payload = || Payload::new(&surface, &instance, 5);
+    let built = payload().unwrap();
+    // The witness and the layer counts, then the breakpoints and their values.
+    for list in [1, 2] {
+        let (found, _) = with_refusals(list, || payload().err());
+        assert_eq!(found, Some(SurfaceError::MemoryRefused));
+        let (found, _) = with_refusals(list, || built.certificate().err());
+        assert_eq!(found, Some(SurfaceError::MemoryRefused));
+    }
+    let (found, _) = with_refusals(4, || payload().and_then(|payload| payload.certificate()));
+    assert_eq!(found.err(), Some(SurfaceError::MemoryRefused));
+}
+
+#[test]
+fn a_proof_allocates_as_often_for_many_families_as_for_few() {
+    let allocations = |families: usize| {
+        let case = Case::singles(1, &vec![(2, &[1][..]); families]);
+        let instance = case.instance();
+        let mut surface = checkpointed(&case, 9, 2);
+        // Four options of cost 2 fit; the last ones are the smallest choice.
+        let mut witness = vec![NONE; families];
+        witness[families.saturating_sub(4)..].fill(0);
+        let taken = families.min(4) as u32;
+        let answer = [(vec![i64::from(taken)], 2 * taken, witness)];
+        let claim = Claim {
+            budget: 9,
+            ..claims(&answer)[0]
+        };
+        let (_, events) = ergodis_test_alloc::measure_current_thread_allocations(|| {
+            assert_eq!(
+                surface.prove(&instance, &[claim], |_| true).unwrap().len(),
+                1
+            );
+        });
+        events
+    };
+    let few = allocations(3);
+    // Two lists of the maker, the verifier's walks, its two and its result.
+    assert_eq!((few.allocations, few.reallocations), (6, 0));
+    assert_eq!(allocations(300), few);
+}
+
+/// Stop `work` at each of its questions in turn, and return their number once
+/// it ends without a stop. `stopped` looks at what each stop returned.
+fn at_every_stop<T, E: std::fmt::Debug>(
+    mut work: impl FnMut(&mut dyn FnMut(u64) -> bool) -> Result<T, E>,
+    mut stopped: impl FnMut(E),
+) -> usize {
+    (0..)
+        .find(|&questions| {
+            work(&mut stop_after(questions))
+                .map_err(&mut stopped)
+                .is_ok()
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_build_asks_before_each_option() {
+    // From the first hand example: two options that both stay, one and one, and
+    // a group without any, at capacities 0 to 7.
+    let case = Case::new(
+        1,
+        &[&[(3, &[5]), (4, &[6])], &[(4, &[7])], &[(2, &[3])], &[]],
+    );
+    let mut surface = ScoreSurface::new(&case.instance(), 7, ScoreRetention::Witness).unwrap();
+    let mut asked = vec![];
+    let built = surface.build_while(|work| {
+        asked.push(work);
+        true
+    });
+    assert_eq!((built, asked), (Ok(()), vec![8; 5]));
+    let stops = at_every_stop(
+        |proceed| surface.build_while(proceed),
+        |error| assert_eq!(error, SurfaceError::Stopped),
+    );
+    assert_eq!(stops, 5);
+}
+
+#[test]
+fn a_stop_leaves_no_table_and_a_new_build_answers() {
+    let mut state = 0x6a09_e667_u32;
+    let mut random = |n: u32| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 8) % n
+    };
+    let mut walks = 0;
+    for trial in 0..12 {
+        let case = random_case(trial, &mut random);
+        let (n, k) = (case.families(), case.priority as usize);
+        let instance = case.instance();
+        let expected = enumerate(&case, 12);
+        let budgets: Vec<_> = (0..=12).collect();
+        let whole = ScoreSurface::new(&instance, 12, ScoreRetention::Witness).unwrap();
+        for surface in [
+            whole,
+            checkpointed(&case, 12, 1),
+            checkpointed(&case, 12, 2),
+        ] {
+            let surface = std::cell::RefCell::new(surface);
+            // Nothing can be read after a stop. A new build answers as ever.
+            let unbuilt = || {
+                let mut surface = surface.borrow_mut();
+                assert_eq!(surface.load(12), Err(SurfaceError::NotBuilt));
+                assert_eq!((surface.completed_jobs(), surface.transitions()), (0, 0));
+                surface.advance_build(n);
+                assert_eq!(batch(&mut surface, &budgets).0, expected, "trial {trial}");
+            };
+            at_every_stop(
+                |proceed| surface.borrow_mut().build_while(proceed),
+                |error| {
+                    assert_eq!(error, SurfaceError::Stopped);
+                    unbuilt();
+                },
+            );
+            let (mut scores, mut loads) = (vec![0; 13 * k], [0; 13]);
+            let mut choices = vec![0; 13 * n];
+            walks += at_every_stop(
+                |proceed| {
+                    let mut surface = surface.borrow_mut();
+                    surface.answers(&budgets, &mut scores, &mut loads, &mut choices, proceed)
+                },
+                |error| {
+                    assert_eq!(error, SurfaceError::Stopped);
+                    unbuilt();
+                },
+            );
+            at_every_stop(
+                |proceed| {
+                    let mut surface = surface.borrow_mut();
+                    let proved = surface.prove(&instance, &claims(&expected), proceed);
+                    proved.map(|checked| assert_eq!(checked.len(), 13))
+                },
+                |error| {
+                    assert_eq!(error, Error::Stopped);
+                    let mut surface = surface.borrow_mut();
+                    surface.build();
+                    assert_eq!(batch(&mut surface, &budgets).0, expected, "trial {trial}");
+                },
+            );
+        }
+    }
+    assert!(walks > 0);
+}
+
+#[test]
+fn a_panic_of_the_caller_leaves_no_table() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    // The first hand example, three times over, and its answers at budget 5
+    // and at budget 7, which leave the later groups out.
+    let groups: [&[(u32, &[i64])]; 3] = [&[(3, &[5]), (4, &[6])], &[(4, &[7])], &[(2, &[3])]];
+    let case = Case::new(1, &groups.repeat(3));
+    let instance = case.instance();
+    let expected = enumerate(&case, 7);
+    let budgets: Vec<_> = (0..=7).collect();
+    let panic_after = |questions| {
+        let mut proceed = stop_after(questions);
+        move |work| {
+            assert!(proceed(work), "a panic for the test");
+            true
+        }
+    };
+    let whole = ScoreSurface::new(&instance, 7, ScoreRetention::Witness).unwrap();
+    let mut panics = [0; 3];
+    for mut surface in [whole, checkpointed(&case, 7, 1), checkpointed(&case, 7, 2)] {
+        let (mut scores, mut loads, mut choices) = ([0; 8], [0; 8], [0; 72]);
+        for (stage, count) in panics.iter_mut().enumerate() {
+            for questions in 0.. {
+                surface.build();
+                let proceed = panic_after(questions);
+                let work = AssertUnwindSafe(|| match stage {
+                    0 => surface.build_while(proceed).unwrap(),
+                    1 => {
+                        let found = surface.answers(
+                            &budgets,
+                            &mut scores,
+                            &mut loads,
+                            &mut choices,
+                            proceed,
+                        );
+                        found.map(drop).unwrap();
+                    }
+                    _ => drop(
+                        surface
+                            .prove(&instance, &claims(&expected), proceed)
+                            .unwrap(),
+                    ),
+                });
+                if catch_unwind(work).is_ok() {
+                    break;
+                }
+                *count += 1;
+                // A proof may be stopped when its table is whole again.
+                if stage == 2 && surface.load(7).is_ok() {
+                    assert_eq!(batch(&mut surface, &budgets).0, expected);
+                    continue;
+                }
+                assert_eq!(surface.load(7), Err(SurfaceError::NotBuilt));
+                assert!(surface.completed_jobs() < 9);
+                // Going on without a reset must not make a wrong table.
+                if surface.advance_build(9) {
+                    assert_eq!(batch(&mut surface, &budgets).0, expected);
+                }
+            }
+        }
+    }
+    assert!(panics.iter().all(|&count| count > 9), "{panics:?}");
 }

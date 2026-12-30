@@ -1,4 +1,5 @@
 use super::*;
+use crate::scheduler::tests::{brute_force_repairs, machine_problem, split_mix, Machines};
 
 mod fit_reference;
 
@@ -635,4 +636,244 @@ fn seeded_fits_preserve_float_points_seed_order_and_certified_results() {
             }
         }
     }
+}
+
+/// The whole-problem bound of `families` fitted above a plan of `plan`
+/// demands.
+fn fitted_bound(capacities: &[u32], families: &[Vec<Vec<u32>>], plan: u32) -> u32 {
+    let bound = SuffixBound::fit_above(capacities, families, plan, 1024).unwrap();
+    let again = SuffixBound::over(
+        bound.multipliers(),
+        bound.denominator(),
+        capacities,
+        families,
+    )
+    .unwrap();
+    let most = again.bound_over(bound.denominator(), capacities, 0);
+    assert_eq!(bound.bound(capacities, 0), most);
+    most
+}
+
+#[test]
+fn a_fit_reaches_prices_far_from_its_start() {
+    // Thirty jobs for 24 people who each take one: the price of a person must
+    // pass 5/6 before the bound falls to 24.
+    let person = |index| (0..24).map(|other| u32::from(other == index)).collect();
+    let options: Vec<Vec<u32>> = (0..24).map(person).collect();
+    for plan in [20, 23, 24] {
+        assert_eq!(fitted_bound(&[1; 24], &vec![options.clone(); 30], plan), 24);
+    }
+}
+
+#[test]
+fn a_fitted_bound_does_not_depend_on_the_unit_of_a_resource() {
+    // Eleven jobs of 2 and 3 units on two machines of 10 and 15: ten units
+    // of either resource pay for five jobs, so ten fit.
+    for unit in [1, 1_000, 1 << 20, 200_000_000] {
+        let job = vec![vec![2 * unit, 3, 0, 0], vec![0, 0, 2 * unit, 3]];
+        let capacities = [10 * unit, 15, 10 * unit, 15];
+        assert_eq!(fitted_bound(&capacities, &vec![job; 11], 9), 10, "{unit}");
+    }
+    // Capacities of 2^32 - 1, which hold three jobs of a third each.
+    let third = u32::MAX / 3;
+    let job = vec![vec![third, 0], vec![0, third]];
+    assert_eq!(fitted_bound(&[u32::MAX; 2], &vec![job; 8], 5), 6);
+}
+
+#[test]
+fn a_fit_without_demands_or_resources_bounds_the_demands() {
+    assert_eq!(fitted_bound(&[], &[], 0), 0);
+    assert_eq!(fitted_bound(&[], &[vec![vec![]], vec![vec![]]], 1), 2);
+    assert_eq!(fitted_bound(&[4], &[vec![], vec![vec![1]]], 0), 1);
+    // A resource without capacity has no option that loads it.
+    assert_eq!(fitted_bound(&[0, 3], &vec![vec![vec![0, 1]]; 5], 2), 3);
+    let wide = vec![1; MAX_BOUND_RESOURCES + 1];
+    assert!(matches!(
+        SuffixBound::fit_above(&wide, &[], 0, 1),
+        Err(BoundError::TooLarge)
+    ));
+}
+
+/// The whole-problem bound of a grouped fit above a plan of `plan` demands.
+fn grouped_bound(capacities: &[u32], families: &[Vec<Vec<u32>>], plan: u32) -> Option<u32> {
+    let bound = SuffixBound::fit_grouped(capacities, families, plan, 1 << 20)?;
+    Some(bound.bound(capacities, 0))
+}
+
+#[test]
+fn a_grouped_fit_prices_equal_machines_alike() {
+    // Four machines of 10 and 21 hold 40 and 84 units. At 4 units a job, the
+    // first resource pays for ten of the fifteen jobs.
+    let on = |machine: usize| {
+        let mut option = vec![0; 8];
+        option[2 * machine..][..2].copy_from_slice(&[4, 7]);
+        option
+    };
+    let families = vec![(0..4).map(on).collect::<Vec<_>>(); 15];
+    let capacities = [10, 21].repeat(4);
+    assert_eq!(grouped_bound(&capacities, &families, 8), Some(10));
+    let bound = SuffixBound::fit_grouped(&capacities, &families, 8, 1 << 20).unwrap();
+    for machine in bound.multipliers().chunks(2) {
+        assert_eq!(machine, &bound.multipliers()[..2]);
+    }
+}
+
+#[test]
+fn resources_look_equal_only_when_every_job_loads_them_alike() {
+    let group = |capacities: &[u32], families: &[Vec<Vec<u32>>]| {
+        resources_that_look_equal(capacities, families).0
+    };
+    let equal = vec![vec![vec![2, 0], vec![0, 2]], vec![vec![1, 0], vec![0, 1]]];
+    assert_eq!(group(&[5, 5], &equal), [0, 0]);
+    assert_eq!(group(&[5, 6], &equal), [0, 1]);
+    let mut other_load = equal.clone();
+    other_load[1][1][1] = 2;
+    assert_eq!(group(&[5, 5], &other_load), [0, 1]);
+    let mut barred = equal.clone();
+    barred[1].pop();
+    assert_eq!(group(&[5, 5], &barred), [0, 1]);
+    // Equal sums of other loads.
+    let other_split = vec![vec![vec![1, 2], vec![3, 2]]];
+    assert_eq!(group(&[5, 5], &other_split), [0, 1]);
+    // Two machines of two resources, whose capacities are all equal.
+    let pairs = vec![vec![vec![2, 1, 0, 0], vec![0, 0, 2, 1]]];
+    assert_eq!(group(&[5; 4], &pairs), [0, 1, 0, 1]);
+    assert_eq!(grouped_bound(&[5, 6], &equal, 0), None);
+    assert_eq!(grouped_bound(&[], &[], 0), None);
+}
+
+#[test]
+fn resources_grouped_wrongly_still_give_a_valid_bound() {
+    for seed in 0..90 {
+        let kind = [Machines::Equal, Machines::NearlyEqual, Machines::Unequal][seed as usize % 3];
+        let (capacities, families) = machine_problem(seed, kind);
+        let optimum = brute_force_repairs(&capacities, &families) as u32;
+        let mut state = seed;
+        for _ in 0..4 {
+            let count = 1 + split_mix(&mut state) as usize % capacities.len();
+            let groups: Vec<usize> = (capacities.iter())
+                .map(|_| split_mix(&mut state) as usize % count)
+                .collect();
+            for work in [1, 10_000] {
+                let bound = SuffixBound::fit_in_groups(
+                    &capacities,
+                    &families,
+                    &groups,
+                    count,
+                    optimum.saturating_sub(1),
+                    work,
+                )
+                .unwrap();
+                assert!(bound.bound(&capacities, 0) >= optimum, "{seed} {groups:?}");
+                let replay = |plan| {
+                    let (prices, denominator) = (bound.multipliers(), bound.denominator());
+                    replay_exhaustion(&capacities, &families, plan, prices, denominator)
+                };
+                assert!(replay(optimum).is_ok());
+                assert!(optimum == 0 || replay(optimum - 1).is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_grouped_fit_gives_up_when_capacities_together_pass_32_bits() {
+    // Each machine holds three jobs of a third of it.
+    for (capacity, bound) in [
+        (u32::MAX / 2, Some(6)),
+        (u32::MAX / 2 + 1, None),
+        (u32::MAX, None),
+    ] {
+        let third = capacity / 3;
+        let families = vec![vec![vec![third, 0], vec![0, third]]; 8];
+        assert_eq!(grouped_bound(&[capacity; 2], &families, 5), bound);
+    }
+    // So do the loads of an option that does not fit.
+    let families = vec![vec![vec![u32::MAX, u32::MAX]]; 2];
+    assert_eq!(grouped_bound(&[1, 1], &families, 0), None);
+}
+
+#[test]
+fn bounds_over_different_denominators_are_compared_exactly() {
+    let families = vec![vec![vec![1]]; 4];
+    let bound =
+        |price, denominator| SuffixBound::over(&[price], denominator, &[3], &families).unwrap();
+    // Prices of 1, 1/2 and 3/4 allow 3, 3 1/2 and 3 1/4 jobs.
+    let (whole, half, more) = (bound(2, 2), bound(1, 2), bound(3, 4));
+    assert!(whole.is_lower_than(&half, &[3]) && !half.is_lower_than(&whole, &[3]));
+    assert!(more.is_lower_than(&half, &[3]) && whole.is_lower_than(&more, &[3]));
+    assert!(!bound(1, 2).is_lower_than(&bound(2, 4), &[3]));
+}
+
+#[test]
+fn a_search_counts_right_when_the_bound_passes_32_bits() {
+    // Every demand is free, so all three fit. The price of the capacity alone
+    // allows twice 2^32 demands.
+    let families = vec![vec![vec![0_u32]]; 3];
+    let capacities = [u32::MAX];
+    let dual = LagrangianDual::from_multipliers(&[2 * DUAL_DENOMINATOR], &families).unwrap();
+    assert_eq!(dual.bound(&capacities, 0), u32::MAX);
+    let mut workspace = BoundWorkspace::new();
+    prepare(&capacities, &families, &dual, &mut workspace);
+    let nodes = search::<0, false>(&capacities, &dual, &mut workspace);
+    let answer = finish(&capacities, &families, dual, &workspace, nodes);
+    assert_eq!(answer.repaired_count(), 3);
+}
+
+#[test]
+fn no_price_makes_a_replay_accept_a_plan_that_is_too_small() {
+    // Three demands without a load all fit, whatever the prices.
+    let families = vec![vec![vec![0_u32]]; 3];
+    let prices = [
+        (0, 1),
+        (1, 1),
+        (2, 1),
+        (1 << 30, 1),
+        (1024, 1024),
+        (i64::MAX, 1),
+        (i64::MAX, i64::MAX),
+        (1, i64::MAX),
+    ];
+    for (price, denominator) in prices {
+        let replay = |plan| replay_exhaustion(&[u32::MAX], &families, plan, &[price], denominator);
+        for plan in 0..3 {
+            let larger = plan + 1;
+            let refused = Err(BoundReplayError::LargerPlan { larger, plan });
+            assert_eq!(replay(plan), refused, "{price} / {denominator}");
+        }
+        assert!(replay(3).is_ok(), "{price} / {denominator}");
+    }
+}
+
+#[test]
+fn a_replay_refuses_prices_and_loads_that_state_no_bound() {
+    let families = [vec![vec![1_u32]]];
+    let refusal = |multipliers: &[i64], denominator, families: &[Vec<Vec<u32>>]| {
+        replay_exhaustion(&[1], families, 1, multipliers, denominator).unwrap_err()
+    };
+    let dual = BoundReplayError::Dual;
+    let wide = [vec![vec![1, 1]]];
+    assert_eq!(
+        refusal(&[1, 1], 1, &families),
+        dual(BoundError::MultiplierWidth)
+    );
+    assert_eq!(
+        refusal(&[-1], 1, &families),
+        dual(BoundError::NegativeMultiplier)
+    );
+    assert_eq!(
+        refusal(&[1], 0, &families),
+        dual(BoundError::ArithmeticRange)
+    );
+    assert_eq!(refusal(&[1], 1, &wide), dual(BoundError::Malformed));
+}
+
+#[test]
+fn a_replay_allocates_nothing_while_it_tries_plans() {
+    let families = vec![vec![vec![3, 1], vec![1, 3]]; 8];
+    let (tried, events) = ergodis_test_alloc::measure_allocations(|| {
+        replay_exhaustion(&[10, 10], &families, 5, &[1, 1], 8).unwrap()
+    });
+    assert!(tried > 100);
+    assert_eq!(events, Default::default());
 }

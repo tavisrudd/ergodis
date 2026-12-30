@@ -267,9 +267,10 @@ pub use residual_hitting::{
     verify_residual_hitting_refutation, ResidualHittingError, ResidualHittingWorkspace,
 };
 pub use scheduler::{
-    maximum_parallel_repairs, CapacityCut, ParallelRepairResult, PositiveGradingCertificate,
-    RepairSupportChoice, ScheduleLimits, SchedulerError, StoppedPlan, WeightedParallelRepairResult,
-    WeightedRepairProblem, WeightedRepairWorkspace, WeightedSchedulerBackend,
+    maximum_parallel_repairs, CapacityCut, CountBoundReplay, ParallelRepairResult,
+    PositiveGradingCertificate, RepairSupportChoice, ScheduleLimits, SchedulerError, StoppedPlan,
+    WeightedParallelRepairResult, WeightedRepairProblem, WeightedRepairWorkspace,
+    WeightedSchedulerBackend,
 };
 pub use scheduler_bound::{
     solve_certified, solve_certified_with_workspace, verify_certificate, BoundChoice, BoundError,

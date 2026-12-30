@@ -85,6 +85,30 @@ fn every_split_of_a_script_gives_its_answers_and_errors() {
     }
 }
 
+/// A script prints the same error whatever ends its lines, also when a pipe
+/// delivers the two characters of one line end apart.
+#[test]
+fn every_kind_of_line_end_prints_the_same_error() {
+    let shown = |(_, error): (_, Option<(SmtError, Vec<u8>)>)| {
+        let (error, text) = error?;
+        Some(shown(&error, &text))
+    };
+    let mut errors = 0;
+    let guessed = "(check-sat)\n(assert (> x 1)\n(check-sat)";
+    for script in SCRIPTS.iter().chain([&guessed]) {
+        let expected = shown(streamed(script.as_bytes(), 0));
+        errors += usize::from(expected.is_some());
+        for end in ["\r\n", "\r"] {
+            let script = script.replace('\n', end);
+            for size in [0, 1, 2, 3] {
+                let found = shown(streamed(script.as_bytes(), size));
+                assert_eq!(found, expected, "{script:?} in parts of {size}");
+            }
+        }
+    }
+    assert!(errors > 10, "{errors}");
+}
+
 #[test]
 fn a_whole_script_answers_as_run_script_does() {
     for script in SCRIPTS {

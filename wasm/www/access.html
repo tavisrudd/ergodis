@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ergodis · Prove who cannot reach production</title>
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="highlight.css">
   <link rel="stylesheet" href="showcase.css">
 </head>
 <body><main class="page">
@@ -15,7 +16,7 @@
 
   <section class="demo" aria-labelledby="audit-heading">
     <h2 id="audit-heading">Audit a system against its policy</h2>
-    <pre class="rules" aria-label="The four rules"><code>member(U, G)     :- in_group(U, G).
+    <pre class="rules" aria-label="The four rules"><code class="language-datalog">member(U, G)     :- in_group(U, G).
 member(U, G)     :- member(U, H), subgroup(H, G).
 can_access(U, X) :- member(U, G), role_of(G, R), grants(R, X).
 can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
@@ -53,7 +54,7 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
   <section class="demo" aria-labelledby="fix-heading">
     <h2 id="fix-heading">Fix it with the smallest change</h2>
     <p>Eight candidate edits could close the production-database violations: take a group out of another, take a role from a group or an account, or stop a role granting the database. A fix must remove every violation and keep every access right the company needs: on-call responders reach the database and its logs, the SRE and database teams reach the database, contractors reach source code and staging, and the reporting account reaches the warehouse. Evolve proposes edit sets from the scores of those already tried. Each one is evaluated with a fifth rule that collects the required rights still held, its certificate is checked, and a rejection names what the certificate shows.</p>
-    <pre class="rules" aria-label="The fifth rule"><code>kept(U, X) :- required(U, X), can_access(U, X).</code></pre>
+    <pre class="rules" aria-label="The fifth rule"><code class="language-datalog">kept(U, X) :- required(U, X), can_access(U, X).</code></pre>
     <dl class="figures" aria-live="polite">
       <div><dt>edit sets evaluated and checked</dt><dd id="fix-trials">…</dd></div>
       <div><dt>single edits that fix it</dt><dd id="fix-singles" class="bad">…</dd></div>
@@ -71,7 +72,7 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
   <section class="demo" aria-labelledby="route-heading">
     <h2 id="route-heading">The cheapest route, defined recursively</h2>
     <p>Reaching a system is one question; how cheaply an attacker can reach it is another. Estimate the hours each step takes, from a phished laptop through the network, and the cheapest effort to every system is a minimum defined in terms of itself. The graph has cycles: hosts that reach each other. Ergodis evaluates the rule with the public <code>RecursiveSession</code>, checks the values with an independent verifier before it commits them, and keeps them current as the graph changes.</p>
-    <pre class="rules" aria-label="The recursive rule"><code>cost(laptop) = 0.
+    <pre class="rules" aria-label="The recursive rule"><code class="language-datalog">cost(laptop) = 0.
 cost(Y) = min over X of cost(X) + step(X, Y).</code></pre>
     <div class="primary-actions"><button id="cut" type="button" disabled>Rotate the deploy key pasted in the wiki</button></div>
     <dl class="figures" aria-live="polite">

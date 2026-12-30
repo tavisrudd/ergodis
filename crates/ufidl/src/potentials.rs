@@ -152,12 +152,21 @@ impl Potentials {
     /// with a negative cycle shows one among its parent edges within as
     /// many passes as it has nodes, plus one.
     pub(crate) fn solve(&mut self, max_passes: u32) -> Solved {
+        self.solve_until(max_passes, || false)
+    }
+
+    /// [`Potentials::solve`], which gives up when `stop` says so between two
+    /// passes.
+    pub(crate) fn solve_until(&mut self, max_passes: u32, stop: impl Fn() -> bool) -> Solved {
         self.index();
         self.dist.fill(0);
         self.parent.fill(NO_EDGE);
         for _ in 0..max_passes {
             if let Some(found) = self.order_pass() {
                 return found;
+            }
+            if stop() {
+                return Solved::GaveUp;
             }
             if !self.relax_in_order() {
                 return Solved::GaveUp;

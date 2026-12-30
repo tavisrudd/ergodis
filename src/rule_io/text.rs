@@ -2,10 +2,8 @@
 //! what a rule is.
 
 use super::{explain, limit, over, Diagnostic, Kind, Report};
-use ergodis_contract::rule_contract::{parse_rules, Atom, Rule, Term, MAX_BYTES};
+use ergodis_contract::rule_contract::{parse_rules, Atom, Rule, Term, MAX_BYTES, MAX_RULES};
 use std::collections::BTreeSet;
-
-const MAX_RULES: usize = 128;
 
 pub(super) fn variables(atom: &Atom) -> impl Iterator<Item = &str> {
     atom.terms.iter().filter_map(|term| match term {

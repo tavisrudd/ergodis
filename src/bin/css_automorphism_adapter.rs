@@ -294,7 +294,7 @@ pub(super) fn run(args: Args) -> Result<()> {
         bail!("automorphism proposal is incompatible with the CSS input");
     }
     if let Some(path) = &args.proposal_out {
-        write_create_new(path, &proposal)?;
+        write_create_new(path, "creating", &proposal)?;
     }
 
     let mut retained = problem.coordinate_generators;
@@ -340,7 +340,7 @@ pub(super) fn run(args: Args) -> Result<()> {
             verifier: "exact-physical-and-observable-row-spaces",
         })?,
     );
-    write_create_new(&args.output, &document)
+    write_create_new(&args.output, "creating", &document)
 }
 
 #[cfg(test)]

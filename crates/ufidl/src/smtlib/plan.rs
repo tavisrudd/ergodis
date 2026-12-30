@@ -254,6 +254,14 @@ pub(super) struct Routed {
     pub(super) portfolio: bool,
 }
 
+impl Routed {
+    /// The searches that run at once, each with its own normal form and
+    /// clauses.
+    pub(super) fn searches(&self) -> usize {
+        1 + usize::from(self.race)
+    }
+}
+
 /// How a check of `class` is decided under the caller's `options`. With
 /// routing off, or for a class that sets nothing, the caller's settings
 /// stand. A congruence mode the caller pinned stays, and the caller's race

@@ -2,7 +2,7 @@
 //! that marks the part at fault. Everything here runs after the failure, on
 //! the nodes the reader already built.
 
-mod commands;
+pub(super) mod commands;
 mod terms;
 mod types;
 
@@ -15,7 +15,7 @@ use super::symbols::{Symbols, MAX_SCOPES, POOL};
 use super::{LastModel, SmtSession};
 use crate::cdcl::NO_THREAD;
 use crate::contract::{MAX_APP_ARITY, MAX_FORMULA_NODES, MAX_TERMS};
-use ergodis_report::{shorten, Diagnostic, Kind, LimitValue, Report, Span, MAX_QUOTED};
+use ergodis_report::{shorten, Diagnostic, Kind, LimitValue, Report, Span, MAX_QUOTED, SCRIPT};
 use std::ops::Range;
 
 /// The integers the solver computes with.
@@ -27,8 +27,14 @@ const TERMS: &str =
 const ONLY_EARLIER: &str =
     "a defined function can use only functions declared or defined before it";
 
+/// How the help that declares an unknown name starts.
+pub(super) const DECLARE: &str = "declare it first";
+
+/// How the help that rewrites a `div` or `mod` starts.
+pub(super) const DIVISION: &str = "declare integers q and r";
+
 fn place(script: &str, range: Range<usize>) -> Span {
-    Span::new("script", script, range)
+    Span::new(SCRIPT, script, range)
 }
 
 /// A limit of this many of something.
@@ -68,6 +74,11 @@ pub(super) fn unread(rd: &Reader, script: &str, error: ReadError) -> Report {
         ReadErrorCode::UnterminatedString => {
             let message = "this string has no closing `\"`".into();
             mistake("unclosed-string", message, 1).label("opened here")
+        }
+        ReadErrorCode::InvalidByte if at == 0 && first == '\u{feff}' => {
+            let message = "the script starts with a byte order mark".into();
+            mistake("unexpected-character", message, first.len_utf8())
+                .help("save the file as UTF-8 without a byte order mark")
         }
         ReadErrorCode::InvalidByte => {
             let message = format!("`{first}` has no meaning in SMT-LIB");
@@ -113,11 +124,12 @@ fn likely_end(rd: &Reader, script: &str, open: u32) -> Option<usize> {
     let mut end = open;
     for id in rd.starting_at(open) + 1..rd.node_count() as u32 {
         let start = rd.node(id).start as usize;
-        if script.as_bytes()[start - 1] == b'\n' && rd.kind(id) == NodeKind::List {
+        let first = matches!(script.as_bytes()[start - 1], b'\n' | b'\r');
+        if first && rd.kind(id) == NodeKind::List {
             let head = script[start + 1..]
                 .split([' ', '\t', '\r', '\n', '(', ')'])
                 .next();
-            let one_line = !script[open as usize..end as usize].contains('\n');
+            let one_line = !script[open as usize..end as usize].contains(['\n', '\r']);
             let line = place(script, open as usize..open as usize).line;
             return (one_line && head.is_some_and(is_command)).then_some(line);
         }
@@ -159,12 +171,11 @@ pub(super) fn refused(
         low,
         command,
         node,
-        in_body: body.is_some(),
         text: &script[range.clone()],
     };
     // Only what is applied can be such a form, and not the name of a binding.
     let applied = part.position().filter(|at| at.role == Role::Head);
-    if let Some(at) = applied.filter(|_| names && !known && !part.in_body) {
+    if let Some(at) = applied.filter(|_| names && !known) {
         if let Some(diagnostic) = part.special_form(at) {
             return diagnostic.into();
         }
@@ -264,8 +275,6 @@ struct Part<'a> {
     /// Its node, unless it is in the body of a function that an earlier script
     /// defines.
     node: Option<u32>,
-    /// Whether it is in the body of a defined function, reached by a use.
-    in_body: bool,
     text: &'a str,
 }
 
@@ -300,9 +309,15 @@ impl Part<'_> {
                     "declare-sort" => syms.type_declared_at(sym),
                     _ => syms.declared_at(sym),
                 });
-                self.beside(again, first, "declared here")
+                // A label earlier in the same command is not declared yet.
+                let label = || self.label(self.node?, name);
+                match first.is_none().then(label).flatten() {
+                    Some(label) => self.next_to(again, label, "declared here"),
+                    None => self.beside(again, first, "declared here"),
+                }
             }
             Refusal::Repeated(name) => self.repeated(name),
+            Refusal::LabelledLocal(name) => self.labelled(name),
             Refusal::UnsupportedOperator(name) => {
                 let message = format!("`{}` is not supported", word(name));
                 let refused = unsupported("unsupported-operator", message);
@@ -349,19 +364,10 @@ impl Part<'_> {
             .label("only allowed before the first declaration, definition, assertion or `push`")
             .help("move this command to the top of the script"),
             Refusal::RecursiveDefinition(name) => {
-                let name = symbol(name);
-                match self.in_body {
-                    false => input(
-                        "recursive-definition",
-                        format!("`{name}` is defined in terms of itself"),
-                    )
+                let message = format!("`{}` is defined in terms of itself", symbol(name));
+                input("recursive-definition", message)
                     .label("used inside its own definition")
-                    .help(ONLY_EARLIER),
-                    true => input(
-                        "recursive-definition",
-                        format!("`{name}` was defined again after a function that uses it"),
-                    ),
-                }
+                    .help(ONLY_EARLIER)
             }
             Refusal::ExpansionCapacity => over(
                 "expansion",
@@ -465,7 +471,7 @@ fn command_at(rd: &Reader, at: u32) -> Option<u32> {
 }
 
 /// The nodes inside the brackets at node `list`, and none for another node.
-fn items(rd: &Reader, list: u32) -> impl Iterator<Item = u32> + '_ {
+pub(super) fn items(rd: &Reader, list: u32) -> impl Iterator<Item = u32> + '_ {
     let some = |id| Some(id).filter(|&id| id != NONE);
     let first = some(list).filter(|&list| rd.kind(list) == NodeKind::List);
     let first = first.and_then(|list| some(rd.node(list).data));
@@ -485,8 +491,10 @@ fn one_line(rd: &Reader, script: &str, id: u32) -> String {
             b';' => {
                 text.truncate(text.trim_end().len());
                 text.push(' ');
-                let comment = script[start..end].find('\n');
-                start = comment.map_or(end, |length| start + length + 1);
+                let comment = script[start..end].find(['\n', '\r']);
+                start = comment.map_or(end, |length| start + length);
+                let both = script[start..end].starts_with("\r\n");
+                start = (start + 1 + usize::from(both)).min(end);
                 continue;
             }
             b')' => start + 1,

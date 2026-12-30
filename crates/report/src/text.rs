@@ -1,7 +1,7 @@
 //! The text form: a first line that is complete without the rest, then the
 //! place, the marked lines and the notes.
 
-use crate::{Diagnostic, Key, Place, Report, Span};
+use crate::{line_starts, Diagnostic, Key, Place, Report, Span};
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -246,14 +246,16 @@ fn excerpt(out: &mut String, source: &str, marks: &[Mark], gutter: usize, color:
     let mut previous = None;
     for on_line in marks.chunk_by(|a, b| a.0.line == b.0.line) {
         let line = on_line[0].0.line;
-        let Some(text) = source.split('\n').nth(line - 1) else {
+        let mut starts = std::iter::once(0).chain(line_starts(on_line[0].0.source, source));
+        let Some(start) = starts.nth(line - 1) else {
             continue;
         };
+        let text = &source[start..starts.next().unwrap_or(source.len())];
         if previous.is_some_and(|previous| line > previous + 1) {
             let _ = write!(out, "\n{:gutter$}...", "");
         }
         previous = Some(line);
-        let text = text.trim_end_matches('\r');
+        let text = text.trim_end_matches(['\n', '\r']);
         let length = text.chars().count();
         let end = |span: &Span| match span.end_line == line {
             true => (span.end_column - 1).min(length),

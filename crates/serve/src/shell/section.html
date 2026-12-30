@@ -4,51 +4,59 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ergodis</title>
 <style>
-  /* Hierarchy: group heading, then indented page rows, then a muted summary. */
-  .eg-group { font: 650 var(--eg-fs-h2)/1.25 var(--eg-font); color: var(--eg-text); margin: 40px 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--eg-border); }
-  .eg-pages { list-style: none; margin: 0 0 0 18px; padding: 0; }
-  .eg-pages a { display: grid; grid-template-columns: minmax(0, 17em) minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--eg-border); color: var(--eg-text) !important; text-decoration: none !important; }
-  .eg-pages a:hover strong { color: var(--eg-accent); }
-  .eg-pages strong { font: 600 var(--eg-fs-body)/1.35 var(--eg-font); }
-  .eg-pages span { color: var(--eg-muted); font-size: var(--eg-fs-small); line-height: 1.45; }
-  .eg-pages em { font-style: normal; color: var(--eg-muted); }
-  .eg-group + .eg-pages, .eg-lede + .eg-pages { margin-top: 0; }
-  /* The group named in the address (#anchor) is highlighted. */
-  .eg-group { scroll-margin-top: 72px; }
-  .eg-group.is-target { color: var(--eg-accent); border-bottom-color: var(--eg-accent); }
-  .eg-group.is-target + .eg-pages { margin-left: 6px; padding-left: 12px; border-left: 3px solid var(--eg-accent); background: color-mix(in srgb, var(--eg-accent) 6%, transparent); border-radius: 0 6px 6px 0; }
-  @media (max-width: 700px) { .eg-pages { margin-left: 10px; } .eg-pages a { grid-template-columns: 1fr; gap: 2px; } .eg-pages em { display: none; } }
+  /* A jump list of groups, then each group as a ruled chapter of rows. */
+  .eg-jumps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .6em 2rem; border-block: 1px solid var(--eg-border); padding: 1em 0; margin: 0 0 1rem; font: var(--eg-fs-meta)/1.45 var(--eg-mono); }
+  .eg-jumps a { display: flex; justify-content: space-between; align-items: baseline; gap: .6em; }
+  .eg-jumps small { color: var(--eg-muted); font-size: var(--eg-fs-label); }
+  .eg-group { font: 400 var(--eg-fs-h2)/1.08 var(--eg-font); margin: clamp(32px, 3.5vw, 48px) 0 .7em; padding-top: .8em; border-top: 1px solid var(--eg-bad); scroll-margin-top: 12px; }
+  .eg-pages { list-style: none; margin: 0; padding: 0; }
+  .eg-pages a { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: .15rem 2rem; align-items: baseline; padding: .75em 0; border-top: 1px solid var(--eg-border); text-decoration: none !important; }
+  .eg-pages li:last-child a { border-bottom: 1px solid var(--eg-border); }
+  .eg-pages a:hover { background: var(--eg-accent-soft); }
+  .eg-pages strong { font-weight: 400; font-size: 1.1875rem; line-height: 1.3; }
+  .eg-pages a:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+  .eg-pages span { text-wrap: pretty; color: var(--eg-text); font-size: var(--eg-fs-small); line-height: 1.4; }
+  /* The group named in the address (#anchor). */
+  .eg-group.is-target { color: var(--eg-accent); }
+  @media (max-width: 700px) { .eg-pages a { grid-template-columns: 1fr; } .eg-pages span { color: var(--eg-muted); } }
 </style>
 </head>
 <body class="eg-page">
 <main class="eg-main" id="main"><p class="eg-empty">Loading…</p></main>
 <script type="module">
 const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+// Markup, so that the public site can drop the parts it marks installed-only.
 const ABOUT = {
   campaigns: 'Native campaign runs you start and follow, live or after the fact.',
   demos: 'Live examples you can run in your browser. Start at the top and read in order: each chapter poses one problem, solves it in front of you, and shows how the answer was found and checked.',
   examples: 'Worked examples you can run in the browser, from a first exact solve to full application workloads and races.',
-  library: 'Saved work you can open, check and continue: run bundles and campaign sessions.',
+  library: 'Saved work you can open, check and continue: run bundles<span data-installed-only> and campaign sessions</span>.',
 };
-/** Consecutive pages sharing a group, in navigation order. */
-const groups = pages => pages.reduce((out, p) => { const g = p.group ?? ''; if (out.at(-1)?.[0] === g) out.at(-1)[1].push(p); else out.push([g, [p]]); return out; }, []);
+/** Pages by group, in the order each group first appears in the navigation. */
+const groups = pages => [...Map.groupBy(pages, p => p.group ?? '')];
 const id = location.pathname.split('/').filter(Boolean).pop();
 const main = document.getElementById('main');
 const nav = await (await fetch('/api/nav', {cache: 'no-store'})).json();
 const section = nav.sections.find(s => s.id === id);
+// A site's own page for the section replaces this list, anchors included. The
+// address is built from the present one, which may sit under a base path.
+if (section?.pages.some(p => !p.group && p.route === `/${id}`)) location.replace(location.pathname.replace(/\/sections\/[^/]+\/?(index\.html)?$/, `/${id}`) + location.hash);
 const title = section?.title ?? id.replace(/^./, c => c.toUpperCase());
 document.title = `${title} · Ergodis`;
-let html = `<h1>${escape(title)}</h1><p class="eg-lede">${escape(ABOUT[id] ?? '')}</p>`;
+const slug = group => group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const named = section ? groups(section.pages).filter(([group]) => group) : [];
+let html = `<h1>${escape(title)}</h1>${ABOUT[id] ? `<p class="eg-lede">${ABOUT[id]}</p>` : ''}`;
+if (named.length > 2) html += `<nav class="eg-jumps" aria-label="Groups">${named.map(([group, pages]) => `<a href="#${escape(slug(group))}">${escape(group)}<small>${pages.length}</small></a>`).join('')}</nav>`;
 html += section
-  ? groups(section.pages).map(([group, pages]) => `${group ? `<h2 class="eg-group" id="${escape(group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))}">${escape(group)}</h2>` : ''}<ul class="eg-pages">${pages.map(p => `<li><a href="${p.route}"><strong>${escape(p.title)}</strong><span>${escape(p.summary)}</span><em aria-hidden="true">→</em></a></li>`).join('')}</ul>`).join('')
+  ? groups(section.pages).map(([group, pages]) => `${group ? `<h2 class="eg-group" id="${escape(slug(group))}">${escape(group)}</h2>` : ''}<ul class="eg-pages">${pages.map(p => `<li><a href="${escape(p.route)}"><strong>${escape(p.title)}</strong><span>${escape(p.summary)}</span></a></li>`).join('')}</ul>`).join('')
   : '<p class="eg-empty">Nothing is installed in this section yet.</p>';
 if (id === 'campaigns') {
   const {runs} = await (await fetch('/api/runs', {cache: 'no-store'})).json().catch(() => ({runs: []}));
   const view = nav.run_views[0];
   const href = r => view ? view.route.replace('{run}', encodeURIComponent(r.id)) : `/runs/${encodeURIComponent(r.id)}`;
   const recent = [...runs].sort((a, b) => Number(b.live) - Number(a.live) || b.id.localeCompare(a.id)).slice(0, 6);
-  if (recent.length) html += `<section class="eg-section" style="margin-top:28px"><header><h2>Recent runs</h2><p>Live runs first.</p></header><div class="eg-scroll">
-    <table class="eg-table"><thead><tr><th>Run</th><th>Problem</th><th>State</th></tr></thead><tbody>${recent.map(r => `<tr><td><a class="eg-mono" href="${href(r)}">${escape(r.id)}</a></td><td>${escape(r.problem)}</td><td><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span></td></tr>`).join('')}</tbody></table>
+  if (recent.length) html += `<section class="eg-section" style="margin-top:48px"><header><h2>Recent runs</h2><p>Live runs first.</p></header><div class="eg-scroll">
+    <table class="eg-table"><thead><tr><th>Run</th><th>Problem</th><th>State</th></tr></thead><tbody>${recent.map(r => `<tr><td><a class="eg-mono" href="${escape(href(r))}">${escape(r.id)}</a></td><td>${escape(r.problem)}</td><td><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span></td></tr>`).join('')}</tbody></table>
     <p style="margin:12px 0 0"><a href="/runs/">All ${runs.length} runs →</a></p></div></section>`;
 }
 main.innerHTML = html;

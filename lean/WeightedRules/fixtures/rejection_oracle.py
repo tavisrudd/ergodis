@@ -1,7 +1,9 @@
 """Deliberately invalid oracle responses for the Lean rejection controls.
 
 These are adversarial data, not certificates. The zero-valued self-loop is fixed
-but unsupported; accepting it would violate leastness in information order.
+but unsupported; accepting it would violate leastness in information order. The
+mode "hidden" answers for two coordinates, where the second is the first added to
+itself: the bounded equations hold, but the infinite value hides a cost of 2^32.
 """
 import json
 import sys
@@ -23,6 +25,9 @@ if len(sys.argv) == 3 and sys.argv[2] == "support":
         response["ranks"] = []
     elif mode == "cycle":
         pass
+    elif mode == "hidden":
+        response.update(scalar_count=2, values=[2**31, 2**32 - 1], ranks=[0, 0],
+                        witnesses=[0, 0])
     elif mode == "hang":
         import time
         time.sleep(30)
@@ -49,6 +54,8 @@ elif mode == "valid":
     response["values"] = [2**32 - 1]
 elif mode == "unsupported":
     pass
+elif mode == "hidden":
+    response.update(scalar_count=2, values=[2**31, 2**32 - 1])
 else:
     raise ValueError("unknown rejection control")
 print(json.dumps(response))

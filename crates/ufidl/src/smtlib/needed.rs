@@ -41,6 +41,8 @@ pub(super) struct Needed {
     pub(super) definitions: Vec<bool>,
     /// Whether one of them defines a wide term.
     pub(super) wide: bool,
+    /// The unit and its radix powers that the check defines, in order.
+    pub(super) powers: Vec<u32>,
     /// The formulas read to find them.
     #[cfg(test)]
     pub(super) read: usize,
@@ -86,6 +88,7 @@ impl SmtSession {
         let mut needed = Needed {
             definitions: vec![false; self.definitions.len()],
             wide: false,
+            powers: Vec::new(),
             #[cfg(test)]
             read: 0,
         };
@@ -100,11 +103,11 @@ impl SmtSession {
             each_term(f, &mut open, |t| name(t, &mut terms));
         }
         // A wide check also needs the units its splits are written with.
-        let mut units = self.existing_wide_units();
+        let mut units = self.unit_powers();
         loop {
             if terms.is_empty() {
                 match units.take() {
-                    Some(u) if needed.wide => [u.unit, u.power].map(|t| name(t, &mut terms)),
+                    Some(u) if needed.wide => u[..2].iter().for_each(|&t| name(t, &mut terms)),
                     _ => break,
                 };
             }
@@ -125,6 +128,12 @@ impl SmtSession {
                 i = earlier[i as usize];
             }
         }
+        // Each power's definition names the one before it, so the powers
+        // defined are the first ones.
+        let powers = self.unit_powers().unwrap_or_default().iter().copied();
+        needed
+            .powers
+            .extend(powers.take_while(|&t| named[t as usize]));
         needed
     }
 

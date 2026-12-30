@@ -319,7 +319,7 @@ fn verifier_rejects_tampered_farkas_proof() {
 #[test]
 fn differential_fuzz_200_random_uflia_vcs_all_independently_verified() {
     let mut rng = XorShift(0x5EED_CAFE_1602_BEEF);
-    let mut next_u64 = || rng.next();
+    let mut next_u64 = || rng.next_u64();
 
     let mut valid_count = 0usize;
     let mut invalid_count = 0usize;

@@ -37,6 +37,19 @@ struct ManifestFile {
     setup: Option<String>,
     #[serde(default)]
     problems: BTreeMap<String, ProblemFile>,
+    #[serde(default)]
+    trails: BTreeMap<String, Trail>,
+    #[serde(default)]
+    redirects: BTreeMap<String, String>,
+}
+
+/// Where a page belongs when no shown section lists it, for its breadcrumbs.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trail {
+    pub section: Section,
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 /// Display text for a native run's problem identifier.
@@ -242,6 +255,11 @@ pub struct Site {
     pub setup: Option<String>,
     /// Display titles for native run problem identifiers.
     pub problems: BTreeMap<String, Problem>,
+    /// Places for pages outside the shown sections, by route.
+    pub trails: BTreeMap<String, Trail>,
+    /// Where each replaced address leads: old route to new route, which may
+    /// name a part of the new page with a fragment.
+    pub redirects: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -427,6 +445,15 @@ impl Site {
                 shell: page.shell,
             });
         }
+        for (from, to) in &file.redirects {
+            for route in [from, to] {
+                let parsed =
+                    Route::parse(route).with_context(|| format!("redirect {from:?} to {to:?}"))?;
+                if parsed.has_params() || !route.bytes().all(|b| b.is_ascii_graphic()) {
+                    bail!("redirect {from:?} to {to:?} must name two fixed addresses");
+                }
+            }
+        }
         let mut problems = BTreeMap::new();
         for (id, problem) in file.problems {
             if id.is_empty() || problem.title.trim().is_empty() {
@@ -517,6 +544,8 @@ impl Site {
             }),
             setup: file.setup,
             problems,
+            trails: file.trails,
+            redirects: file.redirects,
             root,
         })
     }

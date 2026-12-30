@@ -18,6 +18,10 @@
 
 #[path = "negative_control_tier/record.rs"]
 mod record;
+#[path = "driver_support/rss.rs"]
+mod rss;
+
+use rss::peak_rss_kib;
 
 use ergodis::{
     scheduler_dense::{PartitionPayload, RootPayload},
@@ -295,19 +299,6 @@ fn emit(row: &str) {
     println!("{value}");
 }
 
-fn peak_rss_kib() -> u64 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmHWM:"))
-                .and_then(|value| value.split_whitespace().next().map(str::to_owned))
-        })
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0)
-}
-
 fn subset_sum_bounds() -> BoundedSubsetSumBounds {
     BoundedSubsetSumBounds {
         maximum_items: MAX_SUBSET_SUM_ITEMS,
@@ -509,8 +500,9 @@ fn solve_instance(
             };
             match problem {
                 Ok(mut problem) => {
-                    // The dominance relation is selectable so one binary
-                    // can serve both sides of an in-process A/B.
+                    // The dominance relation is selectable, so that one binary
+                    // can compare them. `legacy` is the exact relation without
+                    // records.
                     problem.set_dominance_mode(
                         match std::env::var("ERGODIS_DOMINANCE_MODE").as_deref() {
                             Ok("legacy") => DominanceMode::Legacy,

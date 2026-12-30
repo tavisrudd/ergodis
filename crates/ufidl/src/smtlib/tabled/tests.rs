@@ -309,7 +309,7 @@ fn a_passed_deadline_answers_unknown_while_enumerating_or_proving() {
         route: plan::Route::Tabled,
         ..plan::route(&plan::CLASSES[0], &SmtOptions::default())
     };
-    let (ended, ..) = SmtSession::new(SmtOptions::new(limits)).decide(&vc, routed);
+    let (ended, ..) = SmtSession::new(SmtOptions::new(limits)).decide(&vc, Ok(size(&vc)), routed);
     assert_eq!(ended.unwrap().unknown, Some(UnknownReason::Timeout));
     let kernel = Setup::new(&vc, size(&vc), u64::MAX).expect("read within budget");
     let mut work = Work::new(&kernel);

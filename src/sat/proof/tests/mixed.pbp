@@ -1,0 +1,62 @@
+pseudo-Boolean proof version 3.0
+f 11 ;
+pbc 1 x1 >= 1 : subproof
+rup >= 1 : 2 12 ;
+qed pbc : 13 ;
+pbc 1 ~x1 >= 0 : subproof
+rup >= 1 : 2 15 ;
+qed pbc : 16 ;
+red 1 x1 1 x2 2 ~y1 >= 2 : y1 -> 0 : subproof
+qed red ;
+red 1 ~x1 1 ~x2 1 y1 >= 1 : y1 -> 1 : subproof
+qed red ;
+pbc 1 x1 1 x2 2 ~y1 >= 2 : subproof
+rup 1 x1 >= 1 : ~ 4 19 22 ;
+rup 1 ~x1 >= 1 : ~ 3 21 22 ;
+rup >= 1 : 23 24 ;
+qed pbc : 25 ;
+pbc 1 ~x1 1 ~x2 2 y1 >= 2 : subproof
+rup 1 x1 >= 1 : ~ 4 19 27 ;
+rup 1 ~x1 >= 1 : ~ 3 21 27 ;
+rup >= 1 : 28 29 ;
+qed pbc : 30 ;
+red 1 x2 1 x3 1 x4 2 ~y2 >= 2 : y2 -> 0 : subproof
+qed red ;
+red 1 ~x2 1 ~x3 1 ~x4 2 y2 >= 2 : y2 -> 1 : subproof
+qed red ;
+pbc 1 x2 1 x3 1 x4 2 ~y2 >= 2 : subproof
+rup 1 x2 1 x3 >= 1 : ~ 5 33 36 ;
+rup 1 ~x2 1 x3 >= 1 : ~ 7 35 36 ;
+rup 1 x2 1 ~x3 >= 1 : ~ 8 35 36 ;
+rup 1 ~x2 1 ~x3 >= 1 : ~ 6 35 36 ;
+rup 1 x2 >= 1 : ~ 37 39 ;
+rup 1 ~x2 >= 1 : ~ 38 40 ;
+rup >= 1 : 41 42 ;
+qed pbc : 43 ;
+pbc 1 ~x2 1 ~x3 1 ~x4 2 y2 >= 3 : subproof
+rup 1 x2 1 x3 >= 1 : ~ 5 33 45 ;
+rup 1 ~x2 1 x3 >= 1 : ~ 7 35 45 ;
+rup 1 x2 1 ~x3 >= 1 : ~ 8 35 45 ;
+rup 1 ~x2 1 ~x3 >= 1 : ~ 6 35 45 ;
+rup 1 x2 >= 1 : ~ 46 48 ;
+rup 1 ~x2 >= 1 : ~ 47 49 ;
+rup >= 1 : 50 51 ;
+qed pbc : 52 ;
+red 1 x3 1 x4 2 ~y3 >= 2 : y3 -> 0 : subproof
+qed red ;
+red 1 ~x3 1 ~x4 1 y3 >= 1 : y3 -> 1 : subproof
+qed red ;
+pbc 1 x3 1 x4 2 ~y3 >= 2 : subproof
+rup 1 x3 >= 1 : ~ 11 55 58 ;
+rup 1 ~x3 >= 1 : ~ 9 57 58 ;
+rup >= 1 : 59 60 ;
+qed pbc : 61 ;
+pbc 1 ~x3 1 ~x4 2 y3 >= 2 : subproof
+rup 1 x3 >= 1 : ~ 11 55 63 ;
+rup 1 ~x3 >= 1 : ~ 9 57 63 ;
+rup >= 1 : 64 65 ;
+qed pbc : 66 ;
+pol 14 26 + 44 + 62 + 2 d 17 31 + 53 + 67 + 2 d + ;
+output NONE ;
+conclusion UNSAT : 68 ;
+end pseudo-Boolean proof ;

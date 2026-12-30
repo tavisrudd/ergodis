@@ -14,7 +14,7 @@ const code = text => escape(text).replace(/`([^`]+)`/g, '<code>$1</code>');
 const kib = bytes => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KiB`;
 const json = async url => { const r = await fetch(url, {cache: 'no-store'}); if (!r.ok) throw Error(`${url}: HTTP ${r.status}`); return r.json(); };
 
-const [nav, {roots, runs}] = await Promise.all([json('/api/nav'), json('/api/runs').catch(() => ({roots: [], runs: []}))]);
+const [nav, {runs}] = await Promise.all([json('/api/nav'), json('/api/runs').catch(() => ({runs: []}))]);
 const ordered = [...runs].sort((a, b) => Number(b.live) - Number(a.live) || b.id.localeCompare(a.id));
 const lead = ordered[0];
 // Sites may title problem identifiers; the raw identifier stays visible as a fact.
@@ -33,17 +33,16 @@ if (lead) {
       <p class="eg-lede">${nav.problems?.[lead.problem]?.summary ? `${escape(nav.problems[lead.problem].summary)} ` : ''}A native campaign run. Open its views to see what it found and how; runs started under the configured run directories appear here automatically.</p>
     </div>
     <div class="eg-actions">
-      <a class="eg-button primary" href="${first.href}"><strong>${escape(first.title)} →</strong><span>${escape(first.summary)}</span></a>
-      ${rest.map(v => `<a class="eg-button" href="${v.href}"><strong>${escape(v.title)}</strong><span>${escape(v.summary)}</span></a>`).join('')}
+      <a class="eg-button primary" href="${escape(first.href)}"><strong>${escape(first.title)} →</strong><span>${escape(first.summary)}</span></a>
+      ${rest.map(v => `<a class="eg-button" href="${escape(v.href)}"><strong>${escape(v.title)}</strong><span>${escape(v.summary)}</span></a>`).join('')}
     </div>
   </section>`;
   const others = ordered.slice(1, 7);
   if (others.length) html += `<section aria-label="Other runs"><div class="eg-index">${others.map(r => `
-    <a href="${views(r)[0].href}"><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span><strong class="eg-mono" style="font-size:14px">${escape(r.id)}</strong><span>${escape(problemTitle(r) ?? r.problem)} · ${kib(r.ledger_bytes)} ledger</span></a>`).join('')}</div>
+    <a href="${escape(views(r)[0].href)}"><span class="eg-tag${r.live ? ' live' : ''}">${r.live ? 'Live' : 'Stopped'}</span><strong class="eg-mono">${escape(r.id)}</strong><span>${escape(problemTitle(r) ?? r.problem)} · ${kib(r.ledger_bytes)} ledger</span></a>`).join('')}</div>
     ${ordered.length > 7 ? `<p style="margin:12px 0 0"><a href="/runs/">All ${ordered.length} runs →</a></p>` : ''}</section>`;
 } else {
-  html += `<section class="eg-lead"><div><h1>No native runs yet</h1>
-    <p class="eg-lede">${roots.length ? `Nothing found under ${roots.map(r => `<code>${escape(r)}</code>`).join(', ')}. Start a campaign there, or open a browser workload below.` : 'Start the server with <code>--runs DIR</code> or set <code>ERGODIS_RUN_ROOT</code> to follow native campaigns. Browser workloads below need no setup.'}</p></div></section>`;
+  html += '<h1>Ergodis</h1>';
 }
 // Every page by section; demos and examples, the largest sections, spread across columns by group.
 const cols = [];
@@ -56,7 +55,7 @@ for (const section of nav.sections) {
     col.pages.push(page);
   }
 }
-html += `<nav class="eg-toc" aria-label="All pages">${cols.map(c => `<div><h2><a href="${c.href}" style="color:inherit">${escape(c.title)}</a></h2>${c.pages.map(p => `<a href="${p.route}"><strong>${escape(p.title)}</strong><span>${escape(p.summary)}</span></a>`).join('')}</div>`).join('')}</nav>`;
+html += `<nav class="eg-toc" aria-label="All pages">${cols.map(c => `<div><h2><a href="${escape(c.href)}" style="color:inherit">${escape(c.title)}</a></h2>${c.pages.map(p => `<a href="${escape(p.route)}"><strong>${escape(p.title)}</strong><span>${escape(p.summary)}</span></a>`).join('')}</div>`).join('')}</nav>`;
 document.getElementById('main').innerHTML = html;
 </script>
 </body>

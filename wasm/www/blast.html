@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ergodis · Blast radius of a vulnerable dependency</title>
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="highlight.css">
   <link rel="stylesheet" href="showcase.css">
 <style>.rollout-layout .selection{min-width:0}.schedule-comparison{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}.schedule-comparison>div{min-width:0}.task[data-critical="true"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}.plan-controls{display:flex;gap:8px;flex-wrap:wrap}#resource-effect{min-height:6em}#critical-chain{overflow-wrap:anywhere}@media(max-width:650px){.schedule-comparison{grid-template-columns:1fr}}</style></head>
 <body><main class="page">
@@ -15,7 +16,7 @@
 
   <section class="demo" aria-labelledby="pick-heading">
     <h2 id="pick-heading">Mark a package vulnerable</h2>
-    <pre class="rules" aria-label="The two rules"><code>affected(P) :- vulnerable(P).
+    <pre class="rules" aria-label="The two rules"><code class="language-datalog">affected(P) :- vulnerable(P).
 affected(P) :- depends(P, Q), affected(Q).</code></pre>
     <div class="control-row pick-row">
       <label for="pick">Package <input id="pick" type="search" list="package-names" autocomplete="off" spellcheck="false" placeholder="Type a package name"></label>
@@ -39,11 +40,15 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
     <p>Finding the affected packages is a graph query. Deciding when to rebuild and redeploy them is a scheduling problem: dependencies must finish first, and build runners and deployment slots are limited. Each task takes one round in this generated example. Choose resources on the grid, then compare ordinary ready-task scheduling with Ergodis's plan.</p>
     <p>Ergodis prepares every resource budget together. A lower bound can prove a plan shortest before search is needed; otherwise the worker searches within its declared limits. Select a cell to inspect both schedules, the dependency chain and the effect of one extra runner or deployment slot. A replay proves a schedule valid; a matching lower bound or completed exact search establishes optimality.</p>
     <p>Each team owns a framework, <span id="team-libraries">its libraries</span> and the selected services. Affected packages are rebuilt after their affected dependencies; services are deployed after rebuilding.</p>
+    <div class="sliders">
     <div class="control-row">
       <label for="teams">Teams <input id="teams" type="range" min="0" max="2" step="1" value="0"></label>
       <output id="teams-value" for="teams">1</output>
+    </div>
+    <div class="control-row">
       <label for="services">Services each team deploys <input id="services" type="range" min="0" max="8" step="1" value="2"></label>
       <output id="services-value" for="services">6</output>
+    </div>
     </div>
     <dl class="figures" aria-live="polite">
       <div><dt id="fig-rebuild-label">of the team's packages to rebuild</dt><dd id="fig-rebuild">…</dd></div>

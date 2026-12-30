@@ -1,5 +1,5 @@
 use super::*;
-use crate::outcome::Dimensions;
+use crate::outcome::{Dimensions, Shape};
 
 #[test]
 fn visitor_preserves_original_clauses_and_header_counts() {
@@ -65,13 +65,39 @@ fn visitor_rejects_malformed_input_and_excess_width() {
     assert!(matches!(
         scan_dimacs_clauses::<ParseError>(input.as_bytes(), |_| Ok(())),
         Err(ParseError::Refused {
-            refusal: Refusal::Capacity {
-                resource: Resource::ClauseWidth,
-                limit: 1024
-            },
+            refusal: Refusal::NotApplicable(Shape::Width),
             dimensions: None
         })
     ));
+    let text = Cnf::parse(input.as_bytes(), SOURCE_CAP).err().unwrap();
+    assert_eq!(
+        text.to_string(),
+        "not applicable: a clause or word is too wide"
+    );
+}
+
+#[test]
+fn literal_magnitude_is_checked_before_consuming_a_clause() {
+    for literal in [i32::MIN, -2, 2, i32::MAX] {
+        let input = format!("p cnf 1 1\n{literal} 0\n");
+        let mut consumed = false;
+        let result = scan_dimacs_clauses::<ParseError>(input.as_bytes(), |_| {
+            consumed = true;
+            Ok(())
+        });
+        assert!(matches!(result, Err(ParseError::SYNTAX)), "{literal}");
+        assert!(!consumed);
+    }
+    for literal in [-1, 1] {
+        let input = format!("p cnf 1 1\n{literal} 0\n");
+        let mut observed = Vec::new();
+        let result = scan_dimacs_clauses::<ParseError>(input.as_bytes(), |clause| {
+            observed.extend_from_slice(clause);
+            Ok(())
+        });
+        assert_eq!(result, Ok((1, 1)));
+        assert_eq!(observed, [literal]);
+    }
 }
 
 #[test]
@@ -368,7 +394,7 @@ fn lexical_facts_include_comments_and_keep_eof_token_boundaries() {
 
 #[test]
 fn body_errors_carry_header_dimensions_through_both_entries() {
-    let width = Refusal::capacity(Resource::ClauseWidth, 1024);
+    let width = Refusal::NotApplicable(Shape::Width);
     let refused_suffix = format!("p cnf 1 2\n{}0\nx 0\n", "1 ".repeat(1025));
     for (input, dimensions, expected) in [
         // Too short for the claimed terminators: scanned without reservation.

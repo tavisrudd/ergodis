@@ -866,6 +866,7 @@ fn extension_multiply(
     encoded as u8
 }
 
+// Not `ergodis_modular::primality::is_prime_u64`: `Prime::VALID_MODULUS` needs a const fn.
 const fn is_prime(value: u8) -> bool {
     if value < 2 {
         return false;

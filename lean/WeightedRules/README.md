@@ -225,8 +225,20 @@ Costs belong to `Fin 4294967296`; addition saturates at the infinity sentinel
 cost order. In particular, a zero-valued self-loop can satisfy its equation
 without any derivation from facts; the replay checker rejects that valuation.
 The numerical cost of a least information fixed point need not be the smallest
-among all unsupported algebraic fixed points. No unbounded-integer optimum or
-path witness is asserted.
+among all unsupported algebraic fixed points. No path witness is asserted.
+
+Least fixedness is a statement about these bounded costs. In it, an infinite value
+can be a fact with no derivation or a derivable fact whose cost is 4294967295 or
+more. `WeightedRules.LeastCost` separates the two. `IsLeastCost` adds costs as
+natural numbers with no upper limit: a finite value is exactly the least cost of a
+derivation, and an infinite value means that no derivation exists.
+`IsLeastFixed.leastCost` proves it for every least fixed valuation that passes the
+scan `noHiddenCost`, for example with `s.least.leastCost (by decide +kernel)` for a
+checked solution `s`. The external entry points `ergodis_solution`,
+`ergodis_improvement` and `ergodis_support_solution` refuse values that fail this
+scan. A solution built without them, such as `iteratedCheckedSolution`, has only
+the bounded meaning until the scan is applied. `LeastCostChecks` holds the cases
+just below, at and above the limit.
 
 JSON schema, dimensions, cost ranges and source-identity encoding are checked
 before elaborating proof literals. The source hash is not a Lean proof of source

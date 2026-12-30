@@ -97,7 +97,9 @@ def IsClosed {n : Nat} (P : Program n) (v : State n) : Prop :=
   (∀ i : Fin n, InfoLe (P.inputs i) (v i)) ∧
   (∀ r ∈ P.rules, InfoLe (costMul (v r.left) (v r.right)) (v r.output))
 
-/-- A state is the least closed state in the information order. -/
+/-- A state is the least closed state in the information order. This concerns the
+bounded costs: an infinite value may be a derivable fact whose cost does not fit.
+`IsLeastCost` is the statement without that exception. -/
 def IsLeastClosed {n : Nat} (P : Program n) (v : State n) : Prop :=
   IsClosed P v ∧ ∀ w : State n, IsClosed P w → StateLe v w
 

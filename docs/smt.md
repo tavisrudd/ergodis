@@ -26,30 +26,6 @@ The command reads the script from a file named as `ergodis smt problem.smt2` or
 `ergodis smt --input problem.smt2`, or from standard input without either; giving
 both forms is a usage error.
 
-A command or term outside this part stops the script with an error that marks
-it. The answers before it are kept: the command prints them, and the packages
-keep them in the error's `output`.
-
-The command runs each command as soon as its closing bracket arrives, and prints
-and flushes each answer at once. A program can drive it over a pipe like
-`z3 -in`, sending one command and reading its answer before it sends the next,
-and an interrupted run keeps the answers it has printed. A mistake in the text
-itself, such as a bracket that is never closed, stops the script there, after the
-commands before it have run. An error gives its place as a line and column
-counted from the start of the input, and the excerpt it quotes ends with the
-command that stopped the script. Each answer depends only on the commands before
-it, so a script gives the same answers and errors from a file and through a pipe,
-however its text is split, with one exception: the limit on expanding functions
-made with `define-fun` grows with the text received, so a script sent through a
-pipe may reach it earlier than the same script read from a file (the error
-[`expansion`](errors.md#expansion)).
-
-With `--format json`, the command reads the whole script first, as the packages
-do: a mistake in the text stops it before any command runs, and the JSON document
-is printed once, when the script ends. With `--dense-out`, it also reads the
-whole script before it runs the first command, because each dense certificate
-names the script by a hash of all its text.
-
 ## What `smt` accepts
 
 | Command | What it does |
@@ -85,7 +61,8 @@ The types are `Int`, `Bool` and types declared with `declare-sort`. The terms ar
 - `+`, `-` and `*`, where every factor of `*` but one is a fixed number:
   `(* 3 x)` and `(* (+ 1 2) (- x y))` work, `(* x y)` does not.
 - Applications of declared functions, `let`, and annotations such as
-  `(! (> x 0) :named a)`, whose names have no further use.
+  `(! (> x 0) :named a)`, whose labels are not supported in other formulas. A
+  labelled expression cannot use a name bound by a `let` around it, or a parameter.
 
 These are refused, with a way to write the same thing where there is one:
 
@@ -106,12 +83,7 @@ These are refused, with a way to write the same thing where there is one:
 | `forall`, `exists` | To prove that a statement always holds, assert its opposite for new constants: `unsat` means that it follows |
 | `Real`, `String`, `Array`, `BitVec`, floating point, `/`, `to_real`, `to_int`, `is_int` | Nothing; scale fractions to integers where the problem allows |
 
-The rewrite of `div` and `mod` needs a fixed positive divisor. The error of each
-refused part names it. For `xor`, `abs`, `div`, `mod`, negative numbers, whole decimals,
-`forall`, `exists`, `get-value`, `check-sat-assuming`, `define-const`, `reset`,
-`reset-assertions`, `echo`, `get-info` and `get-option` it also gives the rewrite
-where one applies; for the others, such as `define-sort` and `declare-datatypes`,
-only this table does.
+The rewrite of `div` and `mod` needs a fixed positive divisor.
 
 ## Integers beyond 64 bits
 
@@ -124,10 +96,11 @@ has parts beyond 64 bits is split like any other. These limits remain:
   denominator, below 2^1024 in magnitude, which is about 1.8 × 10^308. A check in
   which a value of a constant, a sum or a step between them passes that answers
   `unknown` with the reason `capacity`.
-- The search splits a fractional value only where the integer below it fits
-  in 64 bits, from -2^63 to 2^63 - 1. A check that needs to split beyond
-  answers `unknown` with the reason `integer-range`, and the script goes on
-  with its next command.
+- The search splits a fractional value outside the range from -2^63 to 2^63 - 1
+  only a few times, and only up to a size that grows with the longest number in
+  the check. Linear equations around the value can give a split of any size. A
+  check that needs more answers `unknown` with the reason `integer-range`, and
+  the script goes on with its next command.
 - A value whose fraction has parts beyond 64 bits and that its row cannot
   split is split at most a fixed number of times; the check then answers
   `unknown` with the reason `capacity`.
@@ -161,22 +134,54 @@ and two constants are equal exactly when their labels are.
 
 `unknown` means that the solver stopped without deciding; it is not `unsat`. The
 `reason` says why. The command gives it only with `--format json`; its text output
-says `unknown` alone, as SMT-LIB does.
+says `unknown` alone, as SMT-LIB does. Without a time limit, a hard check can run for
+minutes or longer before it stops for another reason.
 
 | Reason | What happened, and what to do |
 | :--- | :--- |
 | `timeout` | The time given with `--timeout` or `timeout=` ran out. Give more time, or none. JavaScript has no time limit and never gives this reason. |
-| `memory` | The clauses and proofs the search learned would have passed their limit: three quarters of the memory available when the run started, or 1 GiB where the system does not report available memory, as on macOS and in JavaScript. With `--race`, each search has half. Free memory, or narrow the problem with bounds or with smaller checks between `push` and `pop`. |
-| `integer-range` | The search needed to split an integer beyond the 64-bit range, from -2^63 to 2^63 - 1. Assert bounds within that range on the integer constants, if the problem allows them. Bounds cannot help where the statements themselves force a value out of the range, as 63 doublings from 1 do, which reach 2^63: use a smaller unit or fewer steps. |
-| `capacity` | A fixed capacity of the search stopped it: the number of branches or simplex pivots, the room for learned clauses or in the simplex tableau, the size of an exact fraction, or the number of splits of a value whose parts go beyond 64 bits. Easy scripts of moderate size can meet it, as described below. Please [report the script](https://github.com/tavisrudd/ergodis/issues). |
+| `memory` | The simplex tableau, or the clauses and proofs the search learned, would have passed the limit on them, or the system refused the memory for them. The limit is three quarters of [the memory available](#memory-of-a-run) when the run started, or 1 GiB where the system does not report available memory, as on macOS and in JavaScript. With `--race`, each search has half. Free memory, or narrow the problem with bounds or with smaller checks between `push` and `pop`. |
+| `integer-range` | The search needed to split an integer beyond the 64-bit range, from -2^63 to 2^63 - 1, more often or further out than it does. Assert bounds within that range on the integer constants, if the problem allows them. Bounds cannot help where the statements themselves force a value out of the range, as 63 doublings from 1 do, which reach 2^63: use a smaller unit or fewer steps. |
+| `capacity` | A fixed capacity of the search stopped it: the number of branches or simplex pivots, the room for learned clauses or in the simplex tableau, the size of an exact fraction, or the number of splits of a value whose parts go beyond 64 bits. Please [report the script](https://github.com/tavisrudd/ergodis/issues). |
 | `not-recorded` | A check ran two searches and they stopped for different reasons. If one ran out of time, more time can help. Otherwise, please [report the script](https://github.com/tavisrudd/ergodis/issues). |
 
-A fixed capacity can end a check of moderate size that is easy to answer. One `distinct` of 165 constants without other statements answers `unknown`
-with the reason `capacity`, and so does a chain of 1,293 statements such as
-`(not (= x0 x1))` or `(or (< x0 x1) (< x1 x0))`. Bounds on the constants, such as
-`(<= 0 x0 10000)`, can help: with them, the `distinct` and the chain of `not` are
-decided. Otherwise split the problem into smaller checks, or use another solver such
-as Z3.
+## Errors, pipes and files
+
+A command or term that `smt` does not accept stops the script with an error that marks
+it. The answers before it are kept: the command prints them, and the packages
+keep them in the error's `output`.
+
+After the first mistake no check is solved and nothing more is printed, but the
+commands left are searched for more mistakes. The error lists up to five and counts
+the rest; if the time limit ends the search, a last entry with the code `timeout` says
+so in place of the number. It leaves out any that correcting an earlier one could remove, such
+as a use of a name whose declaration failed, so the corrected script can show others.
+An unknown name that is like one left open this way is listed without advice. A limit
+is reported alone, and with a mistake in the text itself, such as a missing bracket,
+one mistake is reported. From a pipe only the first is reported, because a program
+that waits for the error has not ended its input. Several are listed for a named
+file, a file redirected to standard input, `--format json`, `--dense-out` and the
+packages.
+
+The command runs each command as soon as its closing bracket arrives, and prints
+and flushes each answer at once. A program can drive it over a pipe like
+`z3 -in`, sending one command and reading its answer before it sends the next,
+and an interrupted run keeps the answers it has printed. A mistake in the text
+itself, such as a bracket that is never closed, stops the script there, after the
+commands before it have run. An error gives its place as a line and column
+counted from the start of the input, where a line feed, a carriage return or both
+together end a line, and the excerpt it quotes ends with the last command it reports. Each answer depends only on the commands before
+it, so a script gives the same answers and the same first error from a file and
+through a pipe, however its text is split, with one exception: the limit on
+expanding functions made with `define-fun` grows with the text received, so a script
+sent through a pipe may reach it earlier than the same script read from a file (the
+error [`expansion`](errors.md#expansion)).
+
+With `--format json`, the command reads the whole script first, as the packages
+do: a mistake in the text stops it before any command runs, and the JSON document
+is printed once, when the script ends. With `--dense-out`, it also reads the
+whole script before it runs the first command, because each dense certificate
+names the script by a hash of all its text.
 
 ## Time limits
 
@@ -199,20 +204,30 @@ before the first command runs, as with `--timeout 0`, and when not all of the te
 been read from a pipe, also when its writer is only waiting for an answer. The answers
 already printed stay.
 
-The clock is read while commands are lowered, and throughout a check: while its
-formulas are encoded, while the search is set up, and every few steps of the
-search and of its arithmetic. A run therefore ends within about a tenth of a
-second of the time, also on the largest files of the SMT-LIB `QF_UFLIA`
-benchmarks, of up to 17 MB. Passing over the rest of a script takes longer when
-it has many checks, because each answer is still printed: 20 MB with 435,000
-checks ended 0.5 to 1.3 seconds late. One command is read and lowered whole, so
-a script with a single very large command can end later by the time that command
-takes. Integers of thousands of digits do not delay the end of a check, but
-reading one with a million digits takes about a second. A check that starts just
-before the time first copies the script's formulas, which on those 17 MB files
-takes up to about 0.2 s more.
+A run usually ends within about a tenth of a second of the time, or a few tenths on
+scripts of 17 MB. It can end later by the time that one very large command takes to read,
+and by a second or so on a script with hundreds of thousands of checks, whose answers are
+still printed.
 
-## Memory of several runs at once
+## Memory of a run
+
+On Linux the memory available to a run is the least of three figures, read when it
+starts:
+
+- the free memory of the machine;
+- the room left under the memory limit of its container or control group (cgroup v2),
+  and of the groups above that one, where file cache counts as room, since the system
+  gives it back;
+- the room left under a limit on its address space, as `ulimit -v` sets.
+
+A check whose formulas alone need more than the limit stops the script with the error
+[`memory`](errors.md#memory). One that reaches the limit later answers `unknown`, and
+the script goes on. The limit rests on estimates and does not cover the reading of the
+script, so a run can still end without an answer when its memory is small for the
+script. With `--race` this happens sooner, since two searches start at once. With
+`--format json` the answers of earlier checks are then lost.
+
+### Several runs at once
 
 Each run may use three quarters of the memory that is free when it starts, and does
 not know of the others. Several large checks at once, in threads, processes or

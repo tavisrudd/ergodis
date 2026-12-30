@@ -206,6 +206,10 @@ enum Frame {
         count: u32,
         body_sort: Option<Sort>,
     },
+    /// Leave a labelled term, and set [`Lowering::closed`] back to `outer`.
+    Unlabel {
+        outer: u32,
+    },
 }
 
 /// An open application of a template.
@@ -237,6 +241,9 @@ pub(super) struct Lowering<'a> {
     /// Innermost visible binding of each session symbol id, or [`NONE`].
     env: Vec<u32>,
     bound: Vec<Value>,
+    /// How many of the open bindings were open before the innermost labelled
+    /// term around the one at hand, which may not use them.
+    closed: u32,
     /// `(symbol, previous env entry)` per open binding, parallel to `bound`.
     shadow: Vec<(u32, u32)>,
     /// The open template applications, the one in the script first.
@@ -255,7 +262,15 @@ pub(super) struct Lowering<'a> {
     /// constant comparisons ([`super::SmtOptions::simplify`]).
     simplify: bool,
     scratch: Vec<u32>,
+    /// The nodes of the `:named` labels in the term lowered last, outside the
+    /// templates it applies.
+    labels: Vec<u32>,
     pending: Vec<Definition>,
+    /// See [`Lowering::take_undecided`].
+    undecided: bool,
+    /// Whether each template may be refused where it is used, known only while
+    /// terms are checked after a mistake.
+    refusable: Vec<bool>,
 }
 
 /// What lowering keeps between the parts of one script that is read as it
@@ -307,6 +322,7 @@ impl<'a> Lowering<'a> {
             sym_map,
             env: Vec::new(),
             bound: Vec::new(),
+            closed: 0,
             shadow: Vec::new(),
             barriers: Vec::new(),
             frames: Vec::new(),
@@ -316,7 +332,10 @@ impl<'a> Lowering<'a> {
             deadline,
             simplify,
             scratch: Vec::new(),
+            labels: Vec::new(),
             pending: Vec::new(),
+            undecided: false,
+            refusable: Vec::new(),
         }
     }
 
@@ -363,7 +382,7 @@ impl<'a> Lowering<'a> {
         // The walk visits each node of the body once and expands no
         // template, so it is not charged to the expansion budget.
         let budget = std::mem::replace(&mut self.budget, u64::MAX);
-        let checked = self.run::<true>(sess, body);
+        let checked = self.run::<true, false>(sess, body);
         self.budget = budget;
         match checked {
             Ok(value) => self.expect_sort(&sess.syms, &value, sort, "define-fun body", body),
@@ -466,6 +485,100 @@ impl<'a> Lowering<'a> {
             body,
         });
         self.templates.macros.len() as u32 - 1
+    }
+
+    /// Keep only the signature of a template that is never expanded, and
+    /// return its index. `body` is a reader node.
+    pub(super) fn add_signature(
+        &mut self,
+        syms: &mut Symbols,
+        name: u32,
+        params: Vec<(u32, Sort)>,
+        sort: Sort,
+        body: u32,
+    ) -> u32 {
+        let refusable = self.is_refusable(syms, &params, body);
+        self.refusable.push(refusable);
+        self.templates.macros.push(Template {
+            name,
+            params,
+            sort,
+            body: NONE,
+        });
+        self.templates.macros.len() as u32 - 1
+    }
+
+    /// Find which templates of the session may be refused where they are used,
+    /// before terms are only checked. Each body is read once.
+    pub(super) fn find_refusable(&mut self, syms: &mut Symbols) {
+        for index in 0..self.templates.macros.len() {
+            let Template { params, body, .. } = &self.templates.macros[index];
+            let (params, body) = (params.clone(), *body);
+            let refusable = self.is_refusable(syms, &params, body);
+            self.refusable.push(refusable);
+        }
+    }
+
+    /// Whether lowering may refuse the body at node `body`, whose names and
+    /// sorts were right where it was defined: it has an operator that is not
+    /// supported, a product of parts that are not numbers, a template that may
+    /// be refused, or a name that has no meaning now, as after `pop`.
+    fn is_refusable(&mut self, syms: &mut Symbols, params: &[(u32, Sort)], body: u32) -> bool {
+        let end = self.node(body).end;
+        let last = match body & POOL {
+            0 => self.rd.node_count() as u32,
+            _ => self.templates.nodes.len() as u32 | POOL,
+        };
+        let inside = |&id: &u32| id == body || self.node(id).start < end;
+        let nodes: Vec<u32> = (body..last).take_while(inside).collect();
+        nodes.into_iter().any(|id| {
+            if self.kind(id) == NodeKind::List && self.node(id).data != NONE {
+                let items = self.children(self.node(id).data);
+                let open = |&&id: &&u32| self.kind(id) != NodeKind::Numeral;
+                let factors = items[1..].iter().filter(open).count();
+                let head = self.symbol(syms, items[0]);
+                return factors > 1 && head.is_ok_and(|sym| syms.name(sym) == "*");
+            }
+            let Ok(sym) = self.symbol(syms, id) else {
+                return false;
+            };
+            match syms.meaning(sym) {
+                Meaning::Macro(index) => self.refusable.get(*index as usize) != Some(&false),
+                Meaning::Free => {
+                    let name = syms.name(sym);
+                    let supported = is_reserved(name) && !matches!(name, "div" | "mod" | "abs");
+                    !supported && params.iter().all(|&(param, _)| param != sym)
+                }
+                _ => false,
+            }
+        })
+    }
+
+    pub(super) fn template_count(&self) -> usize {
+        self.templates.macros.len()
+    }
+
+    /// Forget the signatures added after the first `count` templates.
+    pub(super) fn forget_templates(&mut self, count: usize) {
+        self.refusable.clear();
+        self.templates.macros.truncate(count);
+    }
+
+    /// The names that the application where lowering stopped rests on: the
+    /// templates open there, and every name in the body of the innermost one.
+    pub(super) fn expanded_names(&self) -> Vec<u32> {
+        let template = |open: &Barrier| &self.templates.macros[open.template as usize];
+        let mut names: Vec<u32> = self.barriers.iter().map(|b| template(b).name).collect();
+        if let Some(open) = self.barriers.last() {
+            let first = template(open).body;
+            let end = self.node(first).end;
+            // The body is copied without gaps, so its nodes start before its end.
+            let nodes = (first..self.templates.nodes.len() as u32 | POOL)
+                .take_while(|&id| self.node(id).start < end);
+            let symbols = nodes.filter(|&id| self.kind(id) == NodeKind::Symbol);
+            names.extend(symbols.map(|id| self.node(id).data));
+        }
+        names
     }
 
     fn node(&self, id: u32) -> Node {
@@ -789,25 +902,46 @@ impl<'a> Lowering<'a> {
         Ok(v)
     }
 
-    /// Lower the term at `root` without recursion.
-    pub(super) fn lower(&mut self, sess: &mut SmtSession, root: u32) -> Result<Value, Refused> {
+    /// Lower the term at `root` without recursion. With `CHECK`, only look
+    /// for a mistake in it, as [`Lowering::run`] does for one that is used. The
+    /// check expands no template, so it is not charged to the expansion budget.
+    #[inline(always)]
+    pub(super) fn lower<const CHECK: bool>(
+        &mut self,
+        sess: &mut SmtSession,
+        root: u32,
+    ) -> Result<Value, Refused> {
         self.reset();
-        self.run::<false>(sess, root)
+        if CHECK {
+            let budget = std::mem::replace(&mut self.budget, u64::MAX);
+            let checked = self.run::<true, true>(sess, root);
+            self.budget = budget;
+            return checked;
+        }
+        self.run::<false, true>(sess, root)
     }
 
     /// Clear what an earlier term, perhaps refused, left open.
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
         self.unwind(0);
+        self.closed = 0;
         self.barriers.clear();
         self.frames.clear();
         self.values.clear();
         self.depths.clear();
+        self.labels.clear();
+    }
+
+    /// The labels that the term lowered last gives.
+    pub(super) fn take_labels(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.labels)
     }
 
     /// Lower the term at `root` under the open bindings. With `CHECK`, only
     /// check it: the result is a placeholder of its sort, and the session
-    /// gains no terms or definitions.
-    fn run<const CHECK: bool>(
+    /// gains no terms or definitions. A term that is `USED`, and not kept as a
+    /// template, is also checked for what lowering would refuse in it.
+    fn run<const CHECK: bool, const USED: bool>(
         &mut self,
         sess: &mut SmtSession,
         root: u32,
@@ -834,8 +968,12 @@ impl<'a> Lowering<'a> {
                     // reads them, so no vector is split off for them.
                     let base = self.depths.len() - argc as usize;
                     let applied = if CHECK {
+                        let value = match USED {
+                            true => self.applicable(sess, op, sort, first, node)?,
+                            false => Value::placeholder(sort),
+                        };
                         self.values.truncate(first);
-                        Some((Value::placeholder(sort), 0))
+                        Some((value, 0))
                     } else {
                         let args = self.values.split_off(first);
                         self.apply(sess, op, sort, args, base, node)?
@@ -871,9 +1009,10 @@ impl<'a> Lowering<'a> {
                 Frame::End { count, body_sort } => {
                     self.unwind(self.bound.len() - count as usize);
                     if let Some(sort) = body_sort {
-                        self.end_template(sess, sort)?;
+                        self.end_template(sess, sort);
                     }
                 }
+                Frame::Unlabel { outer } => self.closed = outer,
             }
         }
         self.depths.clear();
@@ -883,17 +1022,84 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    /// Close the template barrier and keep a body of its declared sort. A
-    /// body checked when it was defined has another sort only if a name it
-    /// uses left scope and was declared again.
+    /// The refusal of `op`, a `div`, `mod` or `abs`, at node `node`.
     #[cold]
     #[inline(never)]
-    fn end_template(&mut self, sess: &mut SmtSession, sort: Sort) -> Result<(), Refused> {
-        let open = self.barriers.last().expect("an open template");
-        let body = self.templates.macros[open.template as usize].body;
-        let value = self.values.last().expect("body value");
-        // A refusal leaves the application open, for its report.
-        self.expect_sort(&sess.syms, value, sort, "define-fun body", body)?;
+    fn unsupported(&self, op: Op, node: u32) -> Refused {
+        let name = match op {
+            Op::Div => "div",
+            Op::Mod => "mod",
+            _ => "abs",
+        };
+        let head = self.node(node).data;
+        self.at(Refusal::UnsupportedOperator(name.into()), head)
+    }
+
+    /// Stand in for [`Lowering::apply`] of `op` to the values from `first` on:
+    /// refuse what it is certain to refuse, and give a placeholder. An integer
+    /// one is a constant or a term where the result is certainly fixed or not,
+    /// and the term [`NONE`] where only computing it would tell.
+    fn applicable(
+        &mut self,
+        sess: &SmtSession,
+        op: Op,
+        sort: Sort,
+        first: usize,
+        node: u32,
+    ) -> Result<Value, Refused> {
+        let args = &self.values[first..];
+        let open = |l: &LinearExpr| l.single_term() == Some(NONE);
+        let fixed = |value: &Value| match value {
+            Value::I(l) => l.is_constant() || (!open(l) && sess.wide_value(l).is_some()),
+            _ => false,
+        };
+        match op {
+            Op::Div | Op::Mod | Op::Abs => return Err(self.unsupported(op, node)),
+            Op::Mul if args.iter().filter(|value| !fixed(value)).count() > 1 => {
+                let open = |value: &Value| matches!(value, Value::I(l) if open(l));
+                // A factor 0 would remove the others.
+                let digit = |&digit: &u8| digit != b'0';
+                let nonzero = |id: u32| {
+                    self.kind(id) == NodeKind::Numeral && self.numeral_bytes(id).iter().any(digit)
+                };
+                let factors = self.children(self.node(node).data);
+                let mut factors = args.iter().zip(&factors[1..]);
+                if factors.all(|(value, &id)| match fixed(value) {
+                    true => nonzero(id),
+                    false => !open(value),
+                }) {
+                    return Err(self.at(Refusal::Nonlinear, node));
+                }
+                self.undecided = true;
+            }
+            Op::Macro(m) => self.undecided |= self.refusable[m as usize],
+            _ => {}
+        }
+        if sort != Sort::Int {
+            return Ok(Value::placeholder(sort));
+        }
+        Ok(match op {
+            Op::Func(..) | Op::Ite => Value::of_term(sort, sess.unknown_term()),
+            Op::Add | Op::Sub | Op::Mul if self.values[first..].iter().all(fixed) => {
+                Value::placeholder(sort)
+            }
+            _ => Value::of_term(sort, NONE),
+        })
+    }
+
+    /// Whether a term checked since the last call has a product or a defined
+    /// function that may be refused, so that no later mistake in its command is
+    /// certain.
+    pub(super) fn take_undecided(&mut self) -> bool {
+        std::mem::take(&mut self.undecided)
+    }
+
+    /// Close the template barrier and keep the body, whose sort was checked
+    /// when it was defined.
+    #[cold]
+    #[inline(never)]
+    fn end_template(&mut self, sess: &mut SmtSession, sort: Sort) {
+        debug_assert_eq!(self.values.last().map(Value::sort), Some(sort));
         if let Some(key) = self.barriers.pop().and_then(|open| open.key) {
             let mut value = self.values.pop().expect("checked body value");
             let depth = if matches!(&value, Value::B(f) if !is_literal(f)) {
@@ -910,7 +1116,6 @@ impl<'a> Lowering<'a> {
             sess.template_values.insert(key, (value.clone(), depth));
             self.values.push(value);
         }
-        Ok(())
     }
 
     fn eval<const CHECK: bool>(&mut self, sess: &mut SmtSession, id: u32) -> Result<(), Refused> {
@@ -982,13 +1187,26 @@ impl<'a> Lowering<'a> {
                         // one value.
                         let mut a = self.node(first_arg).next;
                         let mut value = false;
+                        let labels = self.labels.len();
                         while a != NONE {
                             let keyword = self.kind(a) == NodeKind::Keyword;
                             if !keyword && !value {
                                 return Err(self.at(Refusal::Malformed("annotation"), a));
                             }
+                            let next = self.node(a).next;
+                            if next != NONE
+                                && self.kind(next) == NodeKind::Symbol
+                                && self.keyword_text(a) == b":named"
+                            {
+                                self.labels.push(next);
+                            }
                             value = keyword;
-                            a = self.node(a).next;
+                            a = next;
+                        }
+                        if self.labels.len() > labels && !self.bound.is_empty() {
+                            let outer = self.closed;
+                            self.frames.push(Frame::Unlabel { outer });
+                            self.closed = self.bound.len() as u32;
                         }
                         self.frames.push(Frame::Eval(first_arg));
                     }
@@ -1021,17 +1239,27 @@ impl<'a> Lowering<'a> {
         Ok(())
     }
 
-    /// The value a `let` or a template parameter visible here gives `sym`.
-    fn binding(&self, sym: u32) -> Option<&Value> {
+    /// The slot of the binding by a `let` or a template parameter visible here
+    /// that gives `sym` its value.
+    fn slot(&self, sym: u32) -> Option<u32> {
         let slot = *self.env.get(sym as usize)?;
         let visible = slot != NONE && slot as usize >= self.barriers.last().map_or(0, |b| b.depth);
-        visible.then(|| &self.bound[slot as usize])
+        visible.then_some(slot)
+    }
+
+    /// The value a `let` or a template parameter visible here gives `sym`.
+    fn binding(&self, sym: u32) -> Option<&Value> {
+        self.slot(sym).map(|slot| &self.bound[slot as usize])
     }
 
     fn resolve(&mut self, sess: &mut SmtSession, id: u32) -> Result<Value, Refused> {
         let sym = self.symbol(&mut sess.syms, id)?;
-        if let Some(v) = self.binding(sym) {
-            return Ok(v.clone());
+        if let Some(slot) = self.slot(sym) {
+            if slot < self.closed {
+                let name = sess.syms.name(sym);
+                return Err(self.at(Refusal::LabelledLocal(name.into()), id));
+            }
+            return Ok(self.bound[slot as usize].clone());
         }
         Ok(match sess.syms.meaning(sym) {
             Meaning::Const { term, sort } => Value::of_term(*sort, *term),
@@ -1346,15 +1574,7 @@ impl<'a> Lowering<'a> {
                 };
                 sess.wide_integer(value.map_err(at)?)
             }
-            Op::Div | Op::Mod | Op::Abs => {
-                let head = self.node(node).data;
-                let name = match op {
-                    Op::Div => "div",
-                    Op::Mod => "mod",
-                    _ => "abs",
-                };
-                return Err(self.at(Refusal::UnsupportedOperator(name.into()), head));
-            }
+            Op::Div | Op::Mod | Op::Abs => return Err(self.unsupported(op, node)),
             Op::Func(sym, _, _, slot) => {
                 if n > MAX_APP_ARITY {
                     return Err(self.overfull(&sess.syms, node, n));
@@ -1369,20 +1589,17 @@ impl<'a> Lowering<'a> {
                 Value::of_term(sort, app)
             }
             Op::Macro(m) => {
-                // A template body may apply only templates defined before it,
-                // so expansion cannot recurse.
+                // A template body applies only templates defined before it, so
+                // expansion cannot recurse.
                 if self.barriers.last().is_some_and(|b| m >= b.template) {
-                    let name = sess.syms.name(self.templates.macros[m as usize].name);
-                    return Err(at(Refusal::RecursiveDefinition(name.into())));
+                    return Err(at(internal("a template that applies a later one")));
                 }
                 let body = self.templates.macros[m as usize].body;
                 let args: Vec<_> = args.into_iter().map(|v| self.share(sess, v)).collect();
                 let key = (m, args);
                 let (args, key) = if self.simplify {
                     // Hits skip the body's census notes. Specialized classes
-                    // forbid bit::MACRO, except constant-false routing. Toggling
-                    // global declarations inside a scope can wrongly drop that
-                    // bit on pop; census restoration still needs repair.
+                    // forbid bit::MACRO, except constant-false routing.
                     if let Some((value, depth)) = sess.template_values.get(&key) {
                         return Ok(Some((value.clone(), *depth)));
                     }
@@ -1929,21 +2146,25 @@ fn build_comparison(
         };
         return Ok(if holds { Formula::True } else { Formula::False });
     }
-    // Now `lhs.coeffs <= -lhs.constant` corresponds to original `lhs <= rhs`.
+    // Over the integers, `d < 0` is `d + 1 <= 0` and `d > 0` is `d - 1 >= 0`.
+    let shift = match op {
+        Op::Lt => 1,
+        Op::Gt => -1,
+        _ => 0,
+    };
+    sess.wide_shift(&mut lhs, shift)?;
+    // Now `lhs.coeffs <= -lhs.constant` corresponds to the original
+    // `lhs <= rhs` or `lhs < rhs`.
     let bound = checked(lhs.constant.checked_neg())?;
-    let mut neg = lhs.clone();
-    neg.negate()?;
-    let neg_coeffs = neg.coeffs;
-    let below = || checked(bound.checked_sub(1));
-    let neg_bound = || checked(bound.checked_neg());
-    let neg_below = || checked(bound.checked_neg().and_then(|b| b.checked_sub(1)));
+    let bound_of_negation = lhs.constant;
 
     let mut le = |coeffs: &BTreeMap<u32, i64>, bound| sess.wide_le(coeffs, bound);
     Ok(match op {
-        Op::Le => le(&lhs.coeffs, bound)?,
-        Op::Lt => le(&lhs.coeffs, below()?)?,
-        Op::Ge => le(&neg_coeffs, neg_bound()?)?,
-        Op::Gt => le(&neg_coeffs, neg_below()?)?,
+        Op::Le | Op::Lt => le(&lhs.coeffs, bound)?,
+        Op::Ge | Op::Gt => {
+            lhs.negate()?;
+            le(&lhs.coeffs, bound_of_negation)?
+        }
         Op::Eq | Op::Distinct => {
             let pairs: Vec<(u32, i64)> = lhs
                 .coeffs
@@ -1974,14 +2195,17 @@ fn build_comparison(
                     _ => {}
                 }
             }
+            // `d = 0` is `d <= 0` and `-d <= 0`; `d != 0` is `d <= -1` or
+            // `-d <= -1`.
+            let gap = i64::from(matches!(op, Op::Distinct));
+            let below = |bound: i64| checked(bound.checked_sub(gap));
+            let first = le(&lhs.coeffs, below(bound)?)?;
+            lhs.negate()?;
+            let items = vec![first, le(&lhs.coeffs, below(bound_of_negation)?)?];
             if matches!(op, Op::Eq) {
-                Formula::And {
-                    items: vec![le(&lhs.coeffs, bound)?, le(&neg_coeffs, neg_bound()?)?],
-                }
+                Formula::And { items }
             } else {
-                Formula::Or {
-                    items: vec![le(&lhs.coeffs, below()?)?, le(&neg_coeffs, neg_below()?)?],
-                }
+                Formula::Or { items }
             }
         }
         _ => unreachable!(),

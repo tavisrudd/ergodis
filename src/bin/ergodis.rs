@@ -1,10 +1,12 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use ergodis::allocation_io::{assign_or_best, schedule, select, AssignStop, ScheduleOutput};
+use ergodis::allocation_io::{
+    assign_or_best, schedule, select_within, solve_checked, AssignStop, ScheduleOutput, SelectStop,
+};
 use ergodis::composition_io::{compose, FieldSpec, MatrixSpec};
 #[cfg(test)]
 use ergodis::composition_io::{ComposeInput, CostEntrySpec, CostTableSpec};
-use ergodis::rule_io::{least_costs, reachable, RuleAnswer, RuleRefusal};
+use ergodis::rule_io::{least_costs, reachable, stopped_after, RuleAnswer, RuleRefusal};
 use ergodis::{
     azure_lrc_12_2_2_counted, ceph_xor_repair_family, ceph_xor_repair_supports,
     compile_binary_rank_one, compile_binary_target_subspace, confinement_by_generators_field,
@@ -22,6 +24,9 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, IsTerminal, Read, Write};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 mod bench_kernels;
 mod binary_linear_distance;
@@ -33,10 +38,18 @@ mod css_distance_shard_ledger;
 #[path = "ergodis/css_io.rs"]
 mod css_io;
 mod css_isomorphism_adapter;
+#[path = "ergodis/demo_input.rs"]
+mod demo_input;
 #[path = "ergodis/parent_pipe.rs"]
 mod parent_pipe;
+#[path = "ergodis/rule_program.rs"]
+mod rule_program;
+#[path = "ergodis/sat_input.rs"]
+mod sat_input;
 #[path = "ergodis/smt_input.rs"]
 mod smt_input;
+#[path = "ergodis/standard_output.rs"]
+mod standard_output;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -118,20 +131,22 @@ enum Command {
     /// which no other assignment passes; `all_assigned`; the load on each
     /// capacity; and in `work` the work the search did: a count of search
     /// steps and comparisons. The count repeats exactly for the same input
-    /// and options and grows with time, but the time for one unit differs
-    /// between problems.
+    /// and options, with any number of threads. It grows with time, but the
+    /// time for one unit differs between problems.
     ///
     /// Mistakes in the input and limits are reported on standard error, with
     /// exit status 1 and nothing on standard output. When a limit stops the
     /// search, the best plan found so far is printed on standard output in
     /// the same form, still with exit status 1; another plan may assign more
-    /// jobs. A stopped search whose plan assigns every job has the answer, so
-    /// it prints that plan with exit status 0. A `schedule` document is
+    /// jobs, but it is proved that none assigns more than `at_most`. A stopped
+    /// search whose plan has that many jobs has the answer, so it prints that
+    /// plan with exit status 0. A `schedule` document is
     /// accepted too, with `families` for `jobs`.
     Assign {
         #[command(flatten)]
         input: InputFile,
-        /// Worker threads, up to 1024; one by default.
+        /// Worker threads, up to 1024; one by default. The answer, its `work`
+        /// and where `--max-work` stops the search do not depend on them.
         #[arg(long, allow_negative_numbers = true)]
         threads: Option<i128>,
         /// Work the search may do before it stops and prints the best plan
@@ -159,12 +174,14 @@ enum Command {
     /// `assign` solves the same problem with a shorter answer and precise errors.
     ///
     /// The answer's `work` counts the search steps and comparisons it took.
-    /// `backend` is `first-fit` when a plan made in one pass over the families
-    /// was shown optimal and nothing was searched, otherwise the recommended
-    /// backend, `sparse-pareto` or `dense-lattice`. A run stopped by
+    /// `backend` is `first-fit` when a plan made by adding demands while they
+    /// fit, and perhaps improved, was shown optimal and nothing was searched,
+    /// otherwise the recommended backend, `sparse-pareto` or `dense-lattice`. A run stopped by
     /// `--max-work` or `--timeout` prints `{"refused": LIMIT, "limit": N}`
     /// instead of an answer and exits with an error; LIMIT is `max-work` (N in
-    /// units of work) or `timeout` (N in milliseconds).
+    /// units of work) or `timeout` (N in milliseconds). It is `memory` when the
+    /// search needs more memory than there is (N in bytes, or left out when the
+    /// system refused it).
     Schedule {
         /// JSON input file, or '-' for standard input.
         #[arg(short, long, default_value = "-")]
@@ -202,29 +219,42 @@ enum Command {
     /// Each answer gives in `values` the greatest totals, the smallest `cost`
     /// that reaches them, and in `choices` the chosen option of each group,
     /// counted from 0, or null for none. `certificate_checked` is true when
-    /// the independent verifier accepted a certificate proving that answer
-    /// optimal, and false only with `--no-check`. `transitions_examined`
-    /// counts the table updates of the one build that answers every budget.
+    /// the independent verifier accepted a proof that the answer is optimal,
+    /// and false only with `--no-check` or after a stop at `--timeout`.
+    /// `transitions_examined` counts the table updates of the one build that
+    /// answers every budget. The check builds the table a second time, which
+    /// is not counted.
     ///
-    /// The table has one entry for each unit of budget in each group: at most
-    /// 2000000 entries for each group and 32000000 for all groups, and at most
-    /// 2^32 table updates divided by the number of values plus one. A budget
-    /// in fine units, such as cents, meets these limits quickly. A coarser
+    /// There may be 65535 groups. The table has one entry for each unit of
+    /// budget in each group, and may need 256 MiB and 2^34 updates divided by
+    /// the number of values plus one. The check may make 2^33 comparisons:
+    /// at most the budget plus 1 plus the number of budgets, times the number
+    /// of options and groups. A budget in fine units, such as cents, meets
+    /// these limits quickly. A coarser
     /// unit for the costs and the budget, such as whole dollars, makes the
     /// table smaller: round each cost up and the budget down, so that every
     /// answer stays within the real budget. The best choice for the rounded
     /// costs may differ from the best for the exact ones.
     ///
     /// Mistakes in the input and limits are reported on standard error, with
-    /// exit status 1 and nothing on standard output. A limit states its
-    /// number and what the problem needs.
+    /// exit status 1 and nothing on standard output, except after a stop at
+    /// `--timeout`. A limit states its number and what the problem needs.
     Select {
         #[command(flatten)]
         input: InputFile,
-        /// Answer without producing and checking certificates, which take
-        /// most of the time and memory on large problems.
+        /// Answer without making and checking proofs, which take most of the
+        /// time on large problems.
         #[arg(long)]
         no_check: bool,
+        /// Seconds the solve may take, from the moment the input is read.
+        /// Stopped before its answers are found, it prints none. Stopped
+        /// during the check, it prints them with `certificate_checked` false.
+        /// Both are errors, with exit status 1. The clock is read between
+        /// slices of the work on the table and of the check, not while the
+        /// table is prepared, which can take half a second for a million
+        /// options.
+        #[arg(long, allow_negative_numbers = true)]
+        timeout: Option<f64>,
         /// How to print an error.
         #[arg(long, value_enum, default_value_t)]
         error_format: ErrorFormat,
@@ -300,6 +330,44 @@ enum Command {
         #[arg(long)]
         support: bool,
     },
+    /// Solve a parity, pigeonhole or clique formula in DIMACS CNF, and check the answer.
+    ///
+    /// `sat` solves two kinds of formulas; for any other, use a general SAT
+    /// solver such as Kissat or CaDiCaL. A parity formula consists of
+    /// constraints that an even, or an odd, number of up to eight variables be
+    /// true, each written as all of its clauses. A pigeonhole or clique formula
+    /// has a part in which more clauses compete than there are choices for them,
+    /// where one clause for each pair says that two do not make the same choice.
+    /// Such a formula is unsatisfiable; the search can miss it.
+    ///
+    /// The answer is `s SATISFIABLE` and a value for every variable on `v`
+    /// lines, `s UNSATISFIABLE`, or `s UNKNOWN` with the reason on standard
+    /// error. Read the `s` line, not the exit status: the status is 0 for all
+    /// three answers, where other SAT solvers use 10 and 20.
+    ///
+    /// A model is checked against every clause, and a refutation against the
+    /// clauses it cites, before the answer is printed. A formula has at most
+    /// 64 MiB of text, and solving it may take 512 MiB of memory. A parity
+    /// formula has at most 65534 variables and 65535 constraints.
+    ///
+    /// Mistakes in the file are reported on standard error, with exit status 1
+    /// and nothing on standard output.
+    Sat {
+        #[command(flatten)]
+        input: InputFile,
+        /// Write a proof of the answer to the new file `PROOF`, for the verified
+        /// checker CakePB.
+        ///
+        /// The proof is text in VeriPB's pseudo-Boolean format, version 3.0. It
+        /// can be more than ten times as large as the formula. It is written
+        /// before the answer is printed. A file that exists is an error, and
+        /// `s UNKNOWN` writes no file.
+        #[arg(long, value_name = "PROOF")]
+        proof: Option<PathBuf>,
+        /// How to print an error. The reason of `s UNKNOWN` is always text.
+        #[arg(long, value_enum, default_value_t)]
+        error_format: ErrorFormat,
+    },
     /// Run an incremental SMT-LIB2 (`QF_UFLIA`) script using the CDCL(T) solver and verifier.
     ///
     /// The search has no fixed branch budget. A check that stops without
@@ -325,6 +393,9 @@ enum Command {
     /// A mistake or a limit in a command stops the script. The answers before
     /// it are printed, then an error on standard error that marks the place,
     /// counting lines from the start of the input, and the exit status is 1.
+    /// After a mistake nothing more is solved, but the rest of the script is
+    /// searched for others: the error lists up to five and counts the rest. A
+    /// script from a pipe gets only its first.
     ///
     /// With `--format json` or `--dense-out` the whole script is read first.
     /// With `--format json` the answers are data, printed when it ends:
@@ -431,6 +502,10 @@ struct RuleOptions {
     /// Return the certificate that names a rule for each derived fact.
     #[arg(long)]
     support: bool,
+    /// Seconds to find and check the answer once the input is read. When they
+    /// have passed, the command stops with an error and prints no answer.
+    #[arg(long, allow_negative_numbers = true)]
+    timeout: Option<f64>,
     /// How to print an error.
     #[arg(long, value_enum, default_value_t)]
     error_format: ErrorFormat,
@@ -845,31 +920,76 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
 }
 
 fn write_json<T: Serialize>(value: &T) -> Result<()> {
-    write_document(|out| serde_json::to_writer_pretty(out, value))
+    write_document(false, |out| serde_json::to_writer_pretty(out, value))
 }
 
-/// [`write_json`] on one line.
-fn write_json_line<T: Serialize>(value: &T) -> Result<()> {
-    write_document(|out| serde_json::to_writer(out, value))
+/// [`write_json`] for a document that the report of a failure follows, which
+/// [`fail`] prints.
+fn write_json_before_failure<T: Serialize>(value: &T) -> Result<()> {
+    write_document(true, |out| serde_json::to_writer_pretty(out, value))
+}
+
+/// Whether [`write_document`] held back a line end.
+static LINE_END_HELD: AtomicBool = AtomicBool::new(false);
+
+/// Print a record on one line after the files that also hold it; `saved` is
+/// how writing them went. A failed file does not lose the record, and a
+/// failed standard output does not lose the files.
+fn write_saved_json_line<T: Serialize>(value: &T, saved: Result<()>) -> Result<()> {
+    let printed = write_document(saved.is_err(), |out| serde_json::to_writer(out, value));
+    match (saved, printed) {
+        (Err(file), Err(output)) => Err(anyhow::anyhow!("{file:#}; {output:#}")),
+        (saved, printed) => saved.and(printed),
+    }
 }
 
 /// Write one document and a newline to standard output, all of it before this
 /// returns, so that a failed write is an error here.
+///
+/// A caller that watches this process with `--parent-pipe` can lose its exit
+/// status, and would take a document for a finished answer if the process
+/// were killed before the report of the failure that `fails` announces. For
+/// such a caller the line end is held back until the report is written, so a
+/// document without one is not an answer.
 fn write_document(
-    document: impl FnOnce(&mut io::StdoutLock<'_>) -> serde_json::Result<()>,
+    fails: bool,
+    document: impl FnOnce(&mut dyn Write) -> serde_json::Result<()>,
 ) -> Result<()> {
-    let mut out = io::stdout().lock();
+    let held = fails && parent_pipe::is_watched();
+    let mut out = standard_output::buffered();
     document(&mut out)
         .map_err(io::Error::from)
-        .and_then(|()| writeln!(out))
+        .and_then(|()| if held { Ok(()) } else { writeln!(out) })
         .and_then(|()| out.flush())
-        .context("failed to write JSON output")
+        .context("failed to write JSON output")?;
+    if held {
+        LINE_END_HELD.store(true, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+/// Write one line of text to standard output, as [`write_document`] does.
+fn write_line(line: std::fmt::Arguments<'_>) -> Result<()> {
+    let mut out = standard_output::lock();
+    writeln!(out, "{line}")
+        .and_then(|()| out.flush())
+        .context("failed to write the output")
 }
 
 /// Print a line on standard error. When even that cannot be written there is no
 /// place left to say so; the exit status still tells.
 fn complain(line: &str) {
     let _ = writeln!(io::stderr(), "{line}");
+}
+
+/// Print why the run failed on standard error, and exit with status 1.
+fn fail(reason: &str) -> ! {
+    complain(reason);
+    if LINE_END_HELD.load(Ordering::Relaxed) {
+        // The document is whole without it, and the report is out.
+        let _ = write_line(format_args!(""));
+    }
+    std::process::exit(1)
 }
 
 fn label_costs(entries: &[Option<CoefficientWitness>]) -> Vec<LabelCostOutput> {
@@ -1255,9 +1375,7 @@ fn transfer_tower(input: TransferTowerInput, parallel: bool) -> Result<TransferT
 }
 
 fn application_schedule_output(problem: WeightedRepairProblem) -> Result<Value> {
-    let answer = problem
-        .solve_adaptive()
-        .context("failed to solve application scheduler")?;
+    let answer = solve_checked(&problem).context("failed to solve application scheduler")?;
     serde_json::to_value(ScheduleOutput::new(&problem, &answer))
         .context("failed to serialize application schedule")
 }
@@ -1268,6 +1386,8 @@ fn node_span_output<F: FiniteField>(
     target: MatrixSpec,
     state_budget: usize,
 ) -> Result<Value> {
+    generator.check("generator", F::ORDER)?;
+    target.check("target", F::ORDER)?;
     let generator = generator.into_matrix_field::<F>()?;
     let target = target.into_matrix_field::<F>()?;
     let answer =
@@ -1285,6 +1405,7 @@ fn node_span_output<F: FiniteField>(
 }
 
 fn application(input: ApplicationInput) -> Result<Value> {
+    demo_input::check(&input)?;
     match input {
         ApplicationInput::CephXor {
             coordinate_count,
@@ -1364,7 +1485,7 @@ fn application(input: ApplicationInput) -> Result<Value> {
                                 demand_count,
                                 frontier_budget,
                             )?;
-                            let answer = aggregated.problem.solve_adaptive()?;
+                            let answer = solve_checked(&aggregated.problem)?;
                             let options = aggregated
                                 .options
                                 .iter()
@@ -1667,13 +1788,44 @@ fn answer_rules(
     options: RuleOptions,
 ) -> Result<()> {
     let format = options.error_format;
-    let document = match read_reported(options.input.path()) {
-        Ok(document) => document,
-        Err(report) => return stop(report, &[], format),
-    };
-    match solve(&document, options.support) {
-        Ok(answer) => write_or_report(&answer, format),
-        Err(refusal) => stop(refusal.report, refusal.source.as_bytes(), format),
+    let support = options.support;
+    let answer = reported_timeout(options.timeout).and_then(|timeout| {
+        let document = read_reported(options.input.path())?;
+        match timeout {
+            None => Ok(solve(&document, support)),
+            Some(timeout) => within(timeout, move || solve(&document, support)),
+        }
+    });
+    match answer {
+        Ok(Ok(answer)) => write_or_report(&answer, format),
+        Ok(Err(refusal)) => stop(refusal.report, refusal.source.as_bytes(), format),
+        Err(report) => stop(report, &[], format),
+    }
+}
+
+/// Run `solve` on a thread of its own and wait for it no longer than `timeout`.
+/// The command exits after the report, which ends the thread.
+fn within<T: Send + 'static>(
+    timeout: Duration,
+    solve: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Report> {
+    if timeout.is_zero() {
+        return Err(stopped_after(timeout));
+    }
+    let (sender, receiver) = mpsc::channel();
+    let solver = std::thread::Builder::new().spawn(move || sender.send(solve()));
+    let solver = solver.map_err(|_| {
+        let message = "the system did not start a thread for the timeout";
+        Diagnostic::new(Kind::Fault, "threads-unavailable", message)
+    })?;
+    match receiver.recv_timeout(timeout) {
+        Ok(answer) => Ok(answer),
+        Err(RecvTimeoutError::Timeout) => Err(stopped_after(timeout)),
+        // Only a panic drops the sender before it is used.
+        Err(RecvTimeoutError::Disconnected) => match solver.join() {
+            Err(panic) => std::panic::resume_unwind(panic),
+            Ok(_) => Err(Report::fault("the solver sent no answer")),
+        },
     }
 }
 
@@ -1688,8 +1840,27 @@ fn stop(report: Report, input: &[u8], format: ErrorFormat) -> Result<()> {
             report.spelled(flag).text(Some(&input), color)
         }
     };
-    complain(&text);
-    std::process::exit(1)
+    fail(&text)
+}
+
+/// Print what a stopped command found, if anything, and [`stop`].
+fn stop_with<T: Serialize>(
+    found: Option<T>,
+    mut report: Report,
+    input: &[u8],
+    format: ErrorFormat,
+) -> Result<()> {
+    // A result that is lost is reported after the limit.
+    if let Some(Err(error)) = found.map(|found| write_json_before_failure(&found)) {
+        report.diagnostics.extend(unwritten(&error).diagnostics);
+    }
+    stop(report, input, format)
+}
+
+/// Ends a command that reports only a fault of the solver in this way; any
+/// other `error` goes to the caller.
+fn stop_on_fault(error: anyhow::Error) -> Result<()> {
+    stop(error.downcast::<Report>()?, &[], ErrorFormat::Text)
 }
 
 /// The command's spelling of a solver option.
@@ -1724,7 +1895,7 @@ fn at_least(option: &'static str, valid: bool, shown: &str, least: &str) -> Resu
 const MAX_THREADS: u64 = 1024;
 
 /// The `--timeout` of a command that reports its errors.
-fn reported_timeout(timeout: Option<f64>) -> Result<Option<std::time::Duration>, Report> {
+fn reported_timeout(timeout: Option<f64>) -> Result<Option<Duration>, Report> {
     let seconds = timeout.unwrap_or_default();
     let least = match seconds.is_finite() {
         true => "0 or more seconds",
@@ -1733,7 +1904,7 @@ fn reported_timeout(timeout: Option<f64>) -> Result<Option<std::time::Duration>,
     let valid = seconds >= 0.0 && seconds.is_finite();
     at_least("timeout", valid, &seconds.to_string(), least)?;
     // A time too long to count sets no limit.
-    Ok(timeout.and_then(|seconds| std::time::Duration::try_from_secs_f64(seconds).ok()))
+    Ok(timeout.and_then(|seconds| Duration::try_from_secs_f64(seconds).ok()))
 }
 
 /// The time limit of `smt`, once `--threads` is also found in range.
@@ -1741,7 +1912,7 @@ fn smt_timeout(
     threads: Option<i128>,
     race: bool,
     timeout: Option<f64>,
-) -> Result<Option<std::time::Duration>, Report> {
+) -> Result<Option<Duration>, Report> {
     let count = threads.unwrap_or(2);
     at_least("threads", count > 0, &count.to_string(), "1 or more")?;
     let least = "2 or more with --race";
@@ -1802,8 +1973,13 @@ fn verify_hall(input: HallInput, certificate: &Path) -> Result<Value> {
     Ok(json!({"verified": true}))
 }
 
-fn main() -> Result<()> {
-    let cli = Cli::parse();
+fn main() {
+    if let Err(error) = run(Cli::parse()) {
+        fail(&format!("Error: {error:?}"));
+    }
+}
+
+fn run(cli: Cli) -> Result<()> {
     if let Some(descriptor) = cli.parent_pipe {
         parent_pipe::watch(descriptor)?;
     }
@@ -1869,12 +2045,8 @@ fn main() -> Result<()> {
             });
             match answer {
                 Ok(answer) => write_or_report(&answer, error_format),
-                Err(AssignStop { mut report, best }) => {
-                    // A plan that is lost is reported after the limit.
-                    if let Some(Err(error)) = best.map(|best| write_json(&best)) {
-                        report.diagnostics.extend(unwritten(&error).diagnostics);
-                    }
-                    stop(report, &document, error_format)
+                Err(AssignStop { report, best }) => {
+                    stop_with(best, report, &document, error_format)
                 }
             }
         }
@@ -1894,28 +2066,44 @@ fn main() -> Result<()> {
                 timeout,
             };
             let input = read_json(&input)?;
-            match run_with_threads(parallel, threads, || schedule(&input, parallel, limits))? {
-                Ok(output) => write_json(&output),
-                Err(refusal) => {
-                    write_json(&refusal)?;
-                    bail!(
-                        "the schedule search stopped at its --{} limit",
-                        refusal.refused
-                    )
+            let answer = run_with_threads(parallel, threads, || schedule(&input, parallel, limits));
+            match answer {
+                Err(error) => stop_on_fault(error),
+                Ok(Ok(output)) => write_json(&output),
+                Ok(Err(refusal)) => {
+                    write_json_before_failure(&refusal)?;
+                    match refusal.refused {
+                        "memory" => bail!("the schedule search stopped for want of memory"),
+                        limit => bail!("the schedule search stopped at its --{limit} limit"),
+                    }
                 }
             }
         }
         Command::Select {
             input,
             no_check,
+            timeout,
             error_format,
-        } => match read_reported(input.path()) {
-            Ok(document) => answer_or_report(select(&document, !no_check), &document, error_format),
-            Err(report) => answer_or_report::<()>(Err(report), &[], error_format),
-        },
+        } => {
+            let prepared = reported_timeout(timeout)
+                .and_then(|timeout| Ok((timeout, read_reported(input.path())?)));
+            let (timeout, document) = match prepared {
+                Ok(prepared) => prepared,
+                Err(report) => return stop(report, &[], error_format),
+            };
+            match select_within(&document, !no_check, timeout) {
+                Ok(answer) => write_or_report(&answer, error_format),
+                Err(SelectStop { report, best }) => {
+                    stop_with(best, report, &document, error_format)
+                }
+            }
+        }
         Command::DemoApp { input } => {
             let input = read_json(&input)?;
-            write_json(&application(input)?)
+            match application(input) {
+                Ok(output) => write_json(&output),
+                Err(error) => stop_on_fault(error),
+            }
         }
         Command::Hall { input, certificate } => {
             let input = read_json(&input)?;
@@ -1929,8 +2117,14 @@ fn main() -> Result<()> {
         Command::LeastCosts(options) => answer_rules(least_costs, options),
         Command::RulesCert { input, support } => {
             let program = read_input_bytes(&input)?;
-            write_json(&ergodis_rules::certify::certify_json(&program, support)?)
+            let certificate = ergodis_rules::certify::certify_json(&program, support);
+            write_json(&certificate.map_err(|error| rule_program::explained(&program, error))?)
         }
+        Command::Sat {
+            input,
+            proof,
+            error_format,
+        } => sat_input::run(input.path(), proof.as_deref(), error_format),
         Command::Smt {
             input,
             timeout,
@@ -1986,7 +2180,7 @@ fn main() -> Result<()> {
                     if let Some(checks) = tally.checks {
                         let output = String::new();
                         let empty = SmtResult::<JsonInteger> { output, checks };
-                        lost = write_json(&empty).err();
+                        lost = write_json_before_failure(&empty).err();
                     }
                     let mut report = unwritten(&error);
                     let lost = lost.iter().flat_map(|error| unwritten(error).diagnostics);
@@ -2019,7 +2213,14 @@ fn main() -> Result<()> {
             let (result, unwritten_answers, output) = if json {
                 let result = session.run_script_with(&script, &mut |check| tally.record(check));
                 let checks = tally.checks.take().unwrap_or_default();
-                let lost = write_json(&SmtResult::new(&result, checks)).err();
+                let document = SmtResult::new(&result, checks);
+                let failed =
+                    result.is_err() || tally.dense_error.is_some() || tally.wide_model.is_some();
+                let lost = match failed {
+                    true => write_json_before_failure(&document),
+                    false => write_json(&document),
+                }
+                .err();
                 let output = match &result {
                     Ok(lines) => lines.iter().map(|line| format!("{line}\n")).collect(),
                     Err(error) => error.report.output.clone(),
@@ -2042,6 +2243,10 @@ fn main() -> Result<()> {
                 // The answers the script gave stand; the command printed them
                 // as they were decided.
                 e.output = output;
+                // An answer that could not be written is reported after it.
+                if let Some(lost) = unwritten_answers {
+                    e.diagnostics.extend(unwritten(&lost).diagnostics);
+                }
                 return stop(e, &[], error_format);
             }
             // With a deadline the process ends next without dropping the
@@ -2120,7 +2325,7 @@ fn stopped(error: ergodis_ufidl::SmtError, text: &[u8]) -> SmtStop {
 /// arrives, printing each response at once. Returns how the script ended,
 /// the error of an answer that could not be written, and the responses
 /// printed. The run stops at the first error in writing, since no one reads
-/// the answers after it.
+/// the answers after it, unless it also writes certificates.
 fn stream_smt(
     session: &mut ergodis_ufidl::SmtSession,
     arrival: &mut smt_input::Arrival,
@@ -2129,7 +2334,8 @@ fn stream_smt(
 ) -> (Result<(), SmtStop>, Option<io::Error>, String) {
     use ergodis_ufidl::SmtFlow;
     let mut stream = session.stream();
-    let mut out = io::stdout().lock();
+    let dense = tally.dense.is_some();
+    let mut out = standard_output::lock();
     // The first failure to write a response; none is written after it.
     let failed_write = std::cell::RefCell::new(None);
     // Each response is flushed as soon as it is made, so a reader of a pipe
@@ -2140,7 +2346,8 @@ fn stream_smt(
         if failed_write.is_none() {
             *failed_write = writeln!(out, "{line}").and_then(|()| out.flush()).err();
         }
-        failed_write.is_none()
+        // The certificates that --dense-out asks for do not need a reader.
+        failed_write.is_none() || dense
     };
     let mut record = |check: &ergodis_ufidl::SmtCheck<'_>| tally.record(check);
     let result = loop {

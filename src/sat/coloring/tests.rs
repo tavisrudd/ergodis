@@ -197,16 +197,19 @@ fn signed_recovery_accepts_all_small_phases_after_id_reversal() {
         let n = vertices * k;
         for phase in 0..1usize << n {
             let mut text = format!("p cnf {} {}\n", n, vertices + edges.len() * k);
-            ergodis_sat::cnf::scan_dimacs_clauses::<StructuredSatError>(source.as_slice(), |row| {
-                for &v in row.iter() {
-                    let atom = v.unsigned_abs() as usize;
-                    let image =
-                        (n + 1 - atom) as i32 * if phase >> (atom - 1) & 1 == 0 { 1 } else { -1 };
-                    text.push_str(&format!("{} ", image * v.signum()));
-                }
-                text.push_str("0\n");
-                Ok(())
-            })
+            ergodis_sat_test_support::scan_dimacs_clauses::<StructuredSatError>(
+                source.as_slice(),
+                |row| {
+                    for &v in row.iter() {
+                        let atom = v.unsigned_abs() as usize;
+                        let image = (n + 1 - atom) as i32
+                            * if phase >> (atom - 1) & 1 == 0 { 1 } else { -1 };
+                        text.push_str(&format!("{} ", image * v.signum()));
+                    }
+                    text.push_str("0\n");
+                    Ok(())
+                },
+            )
             .unwrap();
             let proof = recover(text.as_bytes(), Limits::default())
                 .unwrap()
@@ -239,12 +242,15 @@ fn equal_shape_sat_controls_refuse_recognition_and_map_replay() {
     let text = String::from_utf8(bytes).unwrap();
     for replacement in ["-2 -4 0", "1 -4 0"] {
         let changed = text.replacen("-1 -4 0", replacement, 1);
-        ergodis_sat::cnf::scan_dimacs_clauses::<StructuredSatError>(changed.as_bytes(), |row| {
-            assert!(row
-                .iter()
-                .any(|&v| [1, 4, 9, 11].contains(&v.abs()) == (v > 0)));
-            Ok(())
-        })
+        ergodis_sat_test_support::scan_dimacs_clauses::<StructuredSatError>(
+            changed.as_bytes(),
+            |row| {
+                assert!(row
+                    .iter()
+                    .any(|&v| [1, 4, 9, 11].contains(&v.abs()) == (v > 0)));
+                Ok(())
+            },
+        )
         .unwrap();
         assert!(recover(changed.as_bytes(), Limits::default()).is_err());
         assert!(verify(changed.as_bytes(), &proof, Limits::default()).is_err());

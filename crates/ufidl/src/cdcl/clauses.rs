@@ -14,20 +14,27 @@ pub(super) struct ClauseRef(NonZeroU32);
 
 const _: () = assert!(std::mem::size_of::<Option<ClauseRef>>() == 4);
 
-/// Bytes of capacity `vec` adds to hold `more` more elements, and with
-/// `apply` the growth itself: none while they fit, else it doubles, but by
-/// no more than `room` bytes beyond what they need.
-fn grow<T>(vec: &mut Vec<T>, more: usize, room: usize, apply: bool) -> usize {
-    let (len, cap) = (vec.len(), vec.capacity());
-    let need = len + more;
+/// Capacity to give `vec` so that it holds `more` more elements: what it has
+/// while they fit, else twice that, but by no more than `room` bytes beyond
+/// what they need.
+fn target<T>(vec: &Vec<T>, more: usize, room: usize) -> usize {
+    let (need, cap) = (vec.len() + more, vec.capacity());
     if need <= cap {
-        return 0;
+        return cap;
     }
-    let target = need.max(cap + cap.min(room / std::mem::size_of::<T>()));
-    if apply {
-        vec.reserve_exact(target - len);
-    }
-    (target - cap) * std::mem::size_of::<T>()
+    need.max(cap + cap.min(room / std::mem::size_of::<T>()))
+}
+
+/// Bytes of capacity [`reserve`] adds.
+fn growth<T>(vec: &Vec<T>, more: usize, room: usize) -> usize {
+    (target(vec, more, room) - vec.capacity()) * std::mem::size_of::<T>()
+}
+
+/// Grow `vec` to its [`target`]; `false` when the system refuses the memory.
+#[must_use]
+fn reserve<T>(vec: &mut Vec<T>, more: usize, room: usize) -> bool {
+    let target = target(vec, more, room);
+    target == vec.capacity() || vec.try_reserve_exact(target - vec.len()).is_ok()
 }
 
 /// Every stored clause, back to back in one array as its length followed
@@ -58,9 +65,15 @@ impl ClauseArena {
     }
 
     /// Bytes of capacity storing a clause of `len` literals adds within
-    /// `room` bytes, and with `apply` the growth itself; see [`grow`].
-    pub(super) fn grow(&mut self, len: usize, room: usize, apply: bool) -> usize {
-        grow(&mut self.words, len + 1, room, apply)
+    /// `room` bytes; see [`target`].
+    pub(super) fn growth(&self, len: usize, room: usize) -> usize {
+        growth(&self.words, len + 1, room)
+    }
+
+    /// Add that capacity; `false` when the system refuses the memory.
+    #[must_use]
+    pub(super) fn reserve(&mut self, len: usize, room: usize) -> bool {
+        reserve(&mut self.words, len + 1, room)
     }
 
     /// Bytes the arena's words take, without spare capacity.
@@ -75,16 +88,15 @@ impl ClauseArena {
     }
 
     /// Store `clause` and name it, or `None` when it would start past the
-    /// arena's largest offset or its length would not fit in a `u32`. The
-    /// arena grows as [`ClauseArena::grow`] does without a budget, unless
-    /// that has already made room.
+    /// arena's largest offset or its length would not fit in a `u32`.
+    /// [`ClauseArena::reserve`] makes room for it first; without that the
+    /// arena grows as a vector does.
     pub(super) fn push(&mut self, clause: &[Lit]) -> Option<ClauseRef> {
         let len = u32::try_from(clause.len()).ok()?;
         let offset = u32::try_from(self.words.len())
             .ok()
             .filter(|&o| o <= self.max_offset)?;
         let c = ClauseRef(NonZeroU32::new(offset)?);
-        grow(&mut self.words, clause.len() + 1, usize::MAX, true);
         self.words.push(len);
         self.words.extend_from_slice(clause);
         Some(c)
@@ -116,21 +128,33 @@ pub(super) struct ClauseTrace {
 }
 
 impl ClauseTrace {
-    /// Bytes of capacity appending a clause of `len` literals adds within
-    /// `room` bytes, and with `apply` the growth itself; see [`grow`].
-    pub(super) fn grow(&mut self, len: usize, room: usize, apply: bool) -> usize {
-        // The lengths keep room for their own least growth.
-        let lens_least = grow(&mut self.lens, 1, 0, false);
-        let lits = grow(&mut self.lits, len, room.saturating_sub(lens_least), apply);
-        lits + grow(&mut self.lens, 1, room.saturating_sub(lits), apply)
+    /// The room for the literals when `room` is left for a clause: the
+    /// lengths keep room for their own least growth.
+    fn lits_room(&self, room: usize) -> usize {
+        room.saturating_sub(growth(&self.lens, 1, 0))
     }
 
-    /// Append `clause`, growing as [`ClauseTrace::grow`] does without a
-    /// budget unless that has already made room. A clause holds at most one
-    /// literal per variable, so its length fits in a `u32`.
+    /// Bytes of capacity appending a clause of `len` literals adds within
+    /// `room` bytes; see [`target`].
+    pub(super) fn growth(&self, len: usize, room: usize) -> usize {
+        let lits = growth(&self.lits, len, self.lits_room(room));
+        lits + growth(&self.lens, 1, room.saturating_sub(lits))
+    }
+
+    /// Add that capacity; `false` when the system refuses the memory.
+    #[must_use]
+    pub(super) fn reserve(&mut self, len: usize, room: usize) -> bool {
+        let lits_room = self.lits_room(room);
+        let lits = growth(&self.lits, len, lits_room);
+        reserve(&mut self.lits, len, lits_room)
+            && reserve(&mut self.lens, 1, room.saturating_sub(lits))
+    }
+
+    /// Append `clause`. [`ClauseTrace::reserve`] makes room for it first;
+    /// without that the trace grows as a vector does. A clause holds at most
+    /// one literal per variable, so its length fits in a `u32`.
     pub(super) fn push(&mut self, clause: &[Lit]) {
         debug_assert!(u32::try_from(clause.len()).is_ok());
-        self.grow(clause.len(), usize::MAX, true);
         self.lits.extend_from_slice(clause);
         self.lens.push(clause.len() as u32);
     }

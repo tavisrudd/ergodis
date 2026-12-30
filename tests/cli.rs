@@ -450,6 +450,68 @@ pub fn run_with_input(
     )
 }
 
+/// The command with `arguments`, a file among them, and at most `kib` KiB of
+/// address space. It writes no core dump.
+#[cfg(target_os = "linux")]
+pub fn within_address_space(kib: u32, arguments: &[&std::ffi::OsStr]) -> std::process::Output {
+    Command::new("sh")
+        .args(["-c", "ulimit -c 0; ulimit -v \"$0\"; exec \"$@\""])
+        .args([&kib.to_string(), env!("CARGO_BIN_EXE_ergodis")])
+        .args(arguments)
+        .output()
+        .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn select_reports_memory_that_the_system_refuses() {
+    // A table of two layers of cells of 16 bytes and ten rows of one byte a
+    // cell; its check needs 40 bytes a cell more, half of them for the verifier.
+    let selection = |budget: u32| {
+        let groups: Vec<_> = (1..=10)
+            .map(|i| json!([{"cost": 1, "value": 1}, {"cost": budget / 2 + i, "value": 9}]))
+            .collect();
+        input_file(
+            "select.json",
+            &json!({"budget": budget, "groups": groups}).to_string(),
+        )
+    };
+    // Twenty options of 24 bytes and ten groups of 8.
+    let bytes = 1_100_001 * (16 * 2 + 10) + 20 * 24 + 10 * 8;
+    let table = format!(
+        "error[memory]: the system refused the memory for the table, which needs {bytes} bytes\n"
+    );
+    for (budget, options, message, help) in [
+        (
+            1_100_000,
+            &["--no-check"][..],
+            table.as_str(),
+            "more memory for the process helps too",
+        ),
+        (
+            600_000,
+            &[][..],
+            "error[certificate-memory]: the system refused the memory for the proof of this answer\n",
+            "pass --no-check for the same answer without a checked proof",
+        ),
+    ] {
+        let (_directory, path) = selection(budget);
+        let mut arguments: Vec<&std::ffi::OsStr> = vec!["select".as_ref(), path.as_ref()];
+        arguments.extend(options.iter().map(std::ffi::OsStr::new));
+        let refused = within_address_space(60_000, &arguments);
+        let errors = String::from_utf8(refused.stderr).unwrap();
+        assert_eq!(
+            (refused.status.code(), &refused.stdout[..]),
+            (Some(1), &b""[..]),
+            "{errors}"
+        );
+        assert!(errors.starts_with(message), "{errors}");
+        assert!(errors.contains(help), "{errors}");
+        let given = within_address_space(400_000, &arguments);
+        assert_eq!(given.status.code(), Some(0));
+    }
+}
+
 /// An `assign` document that runs for many seconds: sixty jobs of two
 /// options each on sixty-five capacities. That is more resources than the
 /// count bound accepts, so the frontier search runs without it.
@@ -468,7 +530,7 @@ fn long_assign_document() -> String {
 }
 
 /// A file of `text` that lives as long as the returned directory.
-fn input_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+pub fn input_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join(name);
     std::fs::write(&path, text).unwrap();
@@ -658,6 +720,30 @@ fn select_cli_answers_each_budget_and_reports_the_check() {
             ])
         );
     }
+}
+
+#[test]
+fn a_timeout_stops_a_long_selection_and_leaves_a_short_one_as_it_is() {
+    let input = std::fs::read_to_string(example("select.json")).unwrap();
+    let plain = run_with_input(&["select"], &input);
+    assert_eq!(plain.0, Some(0));
+    assert_eq!(
+        run_with_input(&["select", "--timeout", "600"], &input),
+        plain
+    );
+    // 1200 million updates from a small document, so that the time ends in the
+    // build and not while the document is read.
+    let options: Vec<_> = (0..200)
+        .map(|i| serde_json::json!({"cost": 75 * i + 1, "value": i + 1}))
+        .collect();
+    let input = serde_json::json!({"budget": 300_000, "groups": vec![options; 20]}).to_string();
+    let start = std::time::Instant::now();
+    let (code, stdout, stderr) = run_with_input(&["select", "--timeout", "0.3"], &input);
+    assert!(start.elapsed() < std::time::Duration::from_secs(20));
+    assert_eq!((code, stdout.as_str()), (Some(1), ""));
+    let expected = "error[timeout]: stopped after the timeout of 0.3 seconds, before the \
+                    answer was found\n";
+    assert!(stderr.starts_with(expected), "{stderr}");
 }
 
 #[test]
@@ -936,8 +1022,9 @@ fn help_states_the_select_limits_and_the_smt_unknown_reasons() {
     };
     let select = help("select");
     for words in [
-        "2000000 entries for each group",
-        "32000000 for all groups",
+        "65535 groups",
+        "256 MiB",
+        "2^33 comparisons",
         "round each cost up",
     ] {
         assert!(select.contains(words), "{words}: {select}");

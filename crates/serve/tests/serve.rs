@@ -144,7 +144,8 @@ impl Fixture {
   ],
   "preload": {"module": "/preload.mjs"},
   "lan_prelude": {"module": "/lan.mjs"},
-  "problems": {"fixture problem": {"title": "Fixture problem", "summary": "A titled problem"}}
+  "problems": {"fixture problem": {"title": "Fixture problem", "summary": "A titled problem"}},
+  "trails": {"/page": {"section": "demos", "group": "Start here"}}
 }"#,
         );
         let run = root.join("runs/first/run");
@@ -217,6 +218,10 @@ fn a_hidden_section_leaves_the_navigation_but_its_pages_are_still_served() {
         .map(|section| section["id"].as_str().unwrap())
         .collect();
     assert_eq!(sections, ["campaigns", "demos", "library"]);
+    assert_eq!(
+        nav["trails"],
+        serde_json::json!([{"route": "/page", "title": "Page", "section": "demos", "group": "Start here"}])
+    );
     assert_eq!(get(address, "/page", &[]).status, 200);
 }
 
@@ -245,6 +250,7 @@ fn navigation_lists_core_and_site_pages_and_reports_missing_modules() {
         .map(|section| section["id"].as_str().unwrap())
         .collect();
     assert_eq!(sections, ["campaigns", "demos", "examples", "library"]);
+    assert_eq!(nav["trails"][0]["route"], "/page", "listed or not");
     assert_eq!(nav["run_views"][0]["route"], "/view/{run}");
     assert_eq!(
         nav["problems"]["fixture problem"]["title"],
@@ -571,6 +577,24 @@ fn a_problem_titled_by_two_sites_is_refused() {
 }
 
 #[test]
+fn a_site_may_bring_its_own_front_page() {
+    let fixture = Fixture::new();
+    let other = fixture.path("other");
+    write(&other.join("front.html"), "<title>Front</title>");
+    write(
+        &other.join("site.json"),
+        r#"{"schema":"ergodis-site-v1","name":"other","title":"Other","pages":[{"route":"/","file":"front.html","title":"Front","summary":"The front page"}]}"#,
+    );
+    let mut config = fixture.config("127.0.0.1");
+    config.sites.push(other);
+    let address = Server::bind(config).unwrap().spawn();
+    assert!(get(address, "/", &[]).body.contains("<title>Front</title>"));
+    assert!(get(address, "/runs/", &[])
+        .body
+        .contains("<h1>Native runs</h1>"));
+}
+
+#[test]
 fn an_empty_problem_title_is_refused() {
     let fixture = Fixture::new();
     let other = fixture.path("other");
@@ -585,4 +609,142 @@ fn an_empty_problem_title_is_refused() {
         .err()
         .expect("an empty title is refused");
     assert!(format!("{error:#}").contains("non-empty"), "{error:#}");
+}
+
+#[test]
+fn shell_fonts_are_served_with_their_licences() {
+    let fixture = Fixture::new();
+    let address = fixture.serve();
+    let css = get(address, "/_shell/shell.css", &[]).body;
+    let named: Vec<&str> = css
+        .split('"')
+        .filter(|part| part.starts_with("/_shell/fonts/"))
+        .collect();
+    for text in ["NOTICE.txt", "OFL-STIXTwo.txt", "OFL-ErgodisMono.txt"] {
+        assert!(named.iter().any(|path| path.ends_with(text)), "{text}");
+    }
+    for path in named {
+        assert_eq!(get(address, path, &[]).status, 200, "{path}");
+    }
+}
+
+#[test]
+fn every_shell_page_serves_its_own_content() {
+    let fixture = Fixture::new();
+    let address = fixture.serve();
+    let run = get(address, "/api/runs", &[]).body;
+    let run: serde_json::Value = serde_json::from_str(&run).unwrap();
+    let run = format!("/runs/{}", run["runs"][0]["id"].as_str().unwrap());
+    for (path, content) in [
+        ("/", "<title>Ergodis workspace</title>"),
+        ("/runs/", "<h1>Native runs</h1>"),
+        (run.as_str(), "<tbody id=\"ledger\">"),
+        ("/sections/demos", "class=\"eg-jumps\""),
+    ] {
+        let page = get(address, path, &[]);
+        assert_eq!(page.status, 200, "{path}");
+        assert_eq!(
+            page.header("Content-Type"),
+            Some("text/html; charset=utf-8"),
+            "{path}"
+        );
+        assert!(page.body.contains(content), "{path}");
+        assert!(page.body.contains("/_shell/shell.js"), "{path}");
+    }
+    for (path, content_type) in [
+        ("/_shell/shell.css", "text/css; charset=utf-8"),
+        ("/_shell/shell.js", "text/javascript; charset=utf-8"),
+    ] {
+        let file = get(address, path, &[]);
+        assert_eq!(file.header("Content-Type"), Some(content_type), "{path}");
+    }
+}
+
+/// A second site whose manifest holds these fields after its name and title.
+fn with_site(fixture: &Fixture, fields: &str) -> Config {
+    let other = fixture.path("other");
+    write(
+        &other.join("site.json"),
+        &format!(r#"{{"schema":"ergodis-site-v1","name":"other","title":"Other",{fields}}}"#),
+    );
+    let mut config = fixture.config("127.0.0.1");
+    config.sites.push(other);
+    config
+}
+
+#[test]
+fn replaced_addresses_lead_to_their_new_pages() {
+    let fixture = Fixture::new();
+    write(&fixture.path("wasm/www/repair.html"), "old repair");
+    let config = with_site(
+        &fixture,
+        r#""redirects": {"/first": "/tour", "/core/repair.html": "/tour", "/core/index.html": "/page#part"}"#,
+    );
+    let address = Server::bind(config).unwrap().spawn();
+    for (path, location) in [
+        ("/first", "/tour"),
+        ("/first?a=1&b=2", "/tour?a=1&b=2"),
+        ("/first?a=\rb", "/tour"),
+        ("/core/repair.html", "/tour"),
+        ("/core/index.html", "/page#part"),
+        ("/core/?a=1", "/page?a=1#part"),
+    ] {
+        let reply = get(address, path, &[]);
+        assert_eq!(reply.status, 302, "{path}");
+        assert_eq!(reply.header("Location"), Some(location), "{path}");
+        assert_eq!(reply.header("Cache-Control"), Some("no-store"), "{path}");
+    }
+    assert_eq!(get(address, "/core/client.js", &[]).status, 200);
+    let nav = get(address, "/api/nav", &[]).body;
+    assert!(!nav.contains("/core/repair.html") && nav.contains("/core/budgets.html"));
+    // Without the site, the package keeps its own page.
+    let alone = fixture.serve();
+    let page = get(alone, "/core/repair.html", &[]);
+    assert!(page.status == 200 && page.body.ends_with("old repair"));
+}
+
+#[test]
+fn a_redirect_that_hides_a_page_or_leads_to_none_is_refused() {
+    let fixture = Fixture::new();
+    for (from, to, reason) in [
+        ("/page", "/tour", "also listed as a page"),
+        ("/fixed.json", "/tour", "claimed by both"),
+        ("/api/nav", "/tour", "reserved"),
+        ("/", "/tour", "reserved"),
+        ("/core/client.js", "/tour", "reserved"),
+        ("/first", "/missing", "no page /missing"),
+        ("/first", "/missing#part", "no page /missing"),
+        ("/first", "/first", "redirects again"),
+        ("/first", "https://example.org/", "absolute path"),
+        ("/first", "//example.org/", "absolute path"),
+        ("/first/{run}", "/tour", "fixed addresses"),
+    ] {
+        let config = with_site(&fixture, &format!(r#""redirects": {{"{from}": "{to}"}}"#));
+        let error = format!("{:#}", Server::bind(config).err().expect(from));
+        assert!(error.contains(reason) && error.contains(from), "{error}");
+    }
+}
+
+#[test]
+fn a_site_may_place_a_core_page() {
+    let fixture = Fixture::new();
+    let config = with_site(
+        &fixture,
+        r#""pages": [{"route": "/core/access.html", "title": "Placed", "section": "demos", "group": "Start here"}]"#,
+    );
+    let address = Server::bind(config).unwrap().spawn();
+    let nav: serde_json::Value = serde_json::from_str(&get(address, "/api/nav", &[]).body).unwrap();
+    let listed: Vec<(&str, &str)> = nav["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|section| {
+            let id = section["id"].as_str().unwrap();
+            let pages = section["pages"].as_array().unwrap().iter();
+            pages
+                .filter(|page| page["route"] == "/core/access.html")
+                .map(move |page| (id, page["title"].as_str().unwrap()))
+        })
+        .collect();
+    assert_eq!(listed, [("demos", "Placed")]);
 }

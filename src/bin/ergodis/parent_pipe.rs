@@ -11,9 +11,18 @@
 use anyhow::{Context, Result};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The exit status when the caller has gone; no one is left to read it.
 const CALLER_GONE: i32 = 125;
+
+/// Whether [`watch`] has started.
+static WATCHED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a caller runs this process as its child and watches it.
+pub(crate) fn is_watched() -> bool {
+    WATCHED.load(Ordering::Relaxed)
+}
 
 /// Start a thread that exits the process once the pipe at `descriptor` is closed.
 pub(crate) fn watch(descriptor: u32) -> Result<()> {
@@ -22,6 +31,7 @@ pub(crate) fn watch(descriptor: u32) -> Result<()> {
         .name("parent-pipe".into())
         .spawn(move || wait_for_close(pipe))
         .context("failed to start the thread that watches --parent-pipe")?;
+    WATCHED.store(true, Ordering::Relaxed);
     Ok(())
 }
 

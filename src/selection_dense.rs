@@ -2,7 +2,7 @@
 //! format `capacity-selection.le.v1`; the byte layout is in
 //! `docs/capacity-selection-certificates.md`. Framing and decoding confer no
 //! authority: `ergodis_verify::capacity_selection::check` does.
-use crate::allocation_surface::{ScoreSurface, SurfaceError};
+use crate::allocation_surface::{room, ScoreSurface, SurfaceError};
 use crate::dense_fields::{count, read32, write32};
 use ergodis_certificate_codec::{
     DecodeLimits, DecoderRegistration, DensePayload, Error, Header, JsonWriter, PayloadReader,
@@ -25,9 +25,9 @@ pub(crate) fn payload_bytes(priority: u64, families: u64, breakpoints: u64) -> u
 }
 
 /// The certificate of one budget, borrowed from a built surface that retains
-/// every layer. Emission writes the query's answer and each layer's
-/// breakpoints up to the top capacity without allocating; the layer counts
-/// live in the payload itself, about 16 KiB on the caller's stack.
+/// every layer. It holds the query's answer and each layer's count of
+/// breakpoints, so that emission, which writes them and the breakpoints up to
+/// the top capacity, allocates nothing.
 pub struct Payload<'a> {
     surface: &'a ScoreSurface,
     source: [u8; 32],
@@ -36,7 +36,10 @@ pub struct Payload<'a> {
     divisor: u32,
     top: u32,
     breakpoints: u32,
-    layers: [u32; MAX_FAMILIES + 1],
+    load: u32,
+    score: Vec<i64>,
+    witness: Vec<u32>,
+    layers: Vec<u32>,
 }
 
 impl<'a> Payload<'a> {
@@ -44,57 +47,58 @@ impl<'a> Payload<'a> {
     /// prepared from `instance`: only the instance's shape is checked, and a
     /// certificate emitted against another instance of that shape names that
     /// instance's identity and fails checking. Refuses as `ScoreSurface::query`
-    /// does, and `Unsupported` for a surface prepared with witness retention,
-    /// before any byte is written.
+    /// does, `Unsupported` for a surface prepared with another retention than
+    /// `Certificate`, and `MemoryRefused` when the system does not give the
+    /// memory for its lists, before any byte is written.
     pub fn new(
         surface: &'a ScoreSurface,
         instance: &Instance,
         budget: u32,
     ) -> std::result::Result<Self, SurfaceError> {
         let (divisor, top) = surface.certificate_top(instance, budget)?;
+        let (priority, n) = (instance.priority() as usize, surface.jobs());
+        let (mut score, mut witness) = (vec![0; priority], room(n)?);
+        witness.resize(n, 0);
+        let load = surface.query(budget, &mut score, &mut witness)?;
         let mut payload = Self {
             surface,
             source: instance.source_identity(budget),
-            priority: instance.priority() as usize,
+            priority,
             budget,
             divisor,
             top,
             breakpoints: 0,
-            layers: [0; MAX_FAMILIES + 1],
+            load,
+            score,
+            witness,
+            layers: room(n + 1)?,
         };
         // Admission bounds the payload by `MAX_BYTES`, so the counts fit.
-        for j in 0..=surface.jobs() {
-            payload.layers[j] = payload.layer(j).count() as u32;
-            payload.breakpoints += payload.layers[j];
+        for j in 0..=n {
+            let count = payload.layer(j).count() as u32;
+            payload.layers.push(count);
+            payload.breakpoints += count;
         }
         Ok(payload)
     }
-    /// Layer `j`'s breakpoints: each capacity whose bound differs from the
-    /// one below it, with that bound.
+    /// Layer `j`'s breakpoints up to the top capacity.
     fn layer(&self, j: usize) -> impl Iterator<Item = (u32, &'a [i64])> {
-        let cells = (self.top as usize + 1) * (self.priority + 1);
-        let rows = self.surface.bounds(j)[..cells].chunks_exact(self.priority + 1);
-        let previous = std::iter::once(None).chain(rows.clone().map(Some));
-        rows.zip(previous)
-            .enumerate()
-            .filter(|(_, (row, before))| Some(*row) != *before)
-            .map(|(t, (row, _))| (t as u32, row))
+        self.surface.breakpoints(j, self.top)
     }
 }
 
 impl Payload<'_> {
     /// The record `from_bytes` decodes from this payload's artifact, built
-    /// without encoding one.
+    /// without encoding one. Refuses `MemoryRefused` when the system does not
+    /// give the memory for it.
     pub fn certificate(&self) -> std::result::Result<Certificate, SurfaceError> {
         let (k, n) = (self.priority, self.surface.jobs());
-        let (mut score, mut witness) = (vec![0; k], vec![0; n]);
-        let load = self.surface.query(self.budget, &mut score, &mut witness)?;
         let points = self.breakpoints as usize;
-        let mut times = Vec::with_capacity(points);
-        let mut values = Vec::with_capacity(points * (k + 1));
+        let mut times = room(points)?;
+        let mut values = room(points * (k + 1))?;
         for (t, row) in (0..=n).flat_map(|j| self.layer(j)) {
             times.push(t);
-            values.extend_from_slice(row);
+            values.extend(row.iter().copied());
         }
         Ok(Certificate {
             source_id: self.source,
@@ -104,12 +108,12 @@ impl Payload<'_> {
             budget: self.budget,
             divisor: self.divisor,
             top: self.top,
-            load: load.into(),
+            load: self.load.into(),
             breakpoints: self.breakpoints,
             reserved: 0,
-            score,
-            witness,
-            layers: self.layers[..=n].to_vec(),
+            score: self.score.clone(),
+            witness: self.witness.clone(),
+            layers: self.layers.clone(),
             times,
             values,
         })
@@ -129,19 +133,13 @@ impl DensePayload for Payload<'_> {
     }
     fn encode_body<W: Write + ?Sized>(&self, w: &mut PayloadWriter<'_, W>) -> Result<()> {
         let (k, n) = (self.priority, self.surface.jobs());
-        let mut score = [0i64; MAX_PRIORITY as usize];
-        let mut witness = [0u32; MAX_FAMILIES];
-        let load = self
-            .surface
-            .query(self.budget, &mut score[..k], &mut witness[..n])
-            .map_err(|_| Error::NonCanonical("selection query"))?;
         let (budget, divisor, top) = (self.budget, self.divisor, self.top);
         write32(w, &[VERSION, k as u32, n as u32, budget, divisor, top])?;
-        w.u64(u64::from(load))?;
+        w.u64(self.load.into())?;
         write32(w, &[self.breakpoints, 0])?;
-        score[..k].iter().try_for_each(|&s| w.i64(s))?;
-        write32(w, &witness[..n])?;
-        write32(w, &self.layers[..=n])?;
+        self.score.iter().try_for_each(|&s| w.i64(s))?;
+        write32(w, &self.witness)?;
+        write32(w, &self.layers)?;
         for j in 0..=n {
             for (t, row) in self.layer(j) {
                 w.u32(t)?;

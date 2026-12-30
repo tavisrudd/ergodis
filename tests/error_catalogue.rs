@@ -1,5 +1,5 @@
-//! Every error of `assign`, `select`, `smt`, `reachable` and `least-costs`, as text and as JSON, exactly as
-//! `fixtures/error_catalogue.txt` lists it, and the examples of
+//! Every error of `assign`, `select`, `sat`, `smt`, `reachable` and `least-costs`, as text and
+//! as JSON, exactly as `fixtures/error_catalogue.txt` lists it, and the examples of
 //! `docs/errors.md`.
 use serde_json::{json, Value};
 
@@ -27,9 +27,6 @@ fn generated(name: &str) -> Vec<u8> {
             let name = "\u{9b}\u{7f}\u{61c}{0}{option}";
             return format!("{{\"capacities\": [1], \"jobs\": [], \"{name}\": 1}}").into();
         }
-        "@wide-groups" => {
-            json!({"budget": 2_000_000, "groups": [[option(1, 1)], [option(2_000_000, 1)]]})
-        }
         "@uneven" => json!({"capacities": [5, 4], "jobs": [vec![[1, 1, 1]; 41]]}),
         "@wrong-everywhere" => {
             let jobs: Vec<_> = (1..18).map(|load| json!([[-load]])).collect();
@@ -43,15 +40,19 @@ fn generated(name: &str) -> Vec<u8> {
             json!({"capacities": [20, 21, 22], "jobs": jobs})
         }
         "@wide-group" => json!({"budget": 5, "groups": [vec![option(1, 1); 256]]}),
-        "@many-groups" => json!({"budget": 10, "groups": vec![[option(1, 1)]; 5000]}),
+        "@many-groups" => json!({"budget": 10, "groups": vec![[option(1, 1)]; 70_000]}),
         "@many-budgets" => {
             let budgets: Vec<_> = (0..3000).collect();
             json!({"budget": budgets, "groups": vec![[option(1, 1)]; 400]})
         }
         "@large-values" => json!({"budget": 5, "groups": vec![[option(1, 1 << 62)]; 3]}),
-        "@busy-table" => table(1_900_000, 3000, |i| i % 911 + 997),
-        "@wide-table" => table(1_900_000, 20, |i| 100_003 + i),
-        "@large-proof" => table(100_000, 300, |i| 50_000 + i),
+        "@busy-table" => table(1_900_000, 5000, |i| i % 911 + 997),
+        "@wide-table" => table(6_000_000, 20, |i| 1_000_003 + i),
+        "@large-proof" => {
+            let mut groups = vec![vec![option(500_000, 1); 255]; 16];
+            groups.push(vec![option(1, 1)]);
+            json!({"budget": 2_097_151, "groups": groups})
+        }
         "@nested" => return "(".repeat(1_100_000).into(),
         "@latin-1-script" => return b"(declare-const |caf\xe9| Int)".into(),
         "@many-arguments" => {
@@ -73,12 +74,12 @@ fn generated(name: &str) -> Vec<u8> {
             }
             return (script + "(assert (= (d39 1) 0))").into();
         }
-        "@33-labels" => {
-            let facts: Vec<_> = (0..33).map(|label| [label]).collect();
+        "@1025-labels" => {
+            let facts: Vec<_> = (0..1025).map(|label| [label]).collect();
             rules("p(x) :- e(x).", json!({"e": facts}))
         }
-        "@40-labels" => {
-            let facts: Vec<_> = (0..39).map(|label| [label, label + 1]).collect();
+        "@2000-labels" => {
+            let facts: Vec<_> = (0..1999).map(|label| [label, label + 1]).collect();
             let text = "path(x, y) :- edge(x, y).\npath(x, z) :- path(x, y), edge(y, z).";
             rules(text, json!({"edge": facts}))
         }
@@ -87,27 +88,37 @@ fn generated(name: &str) -> Vec<u8> {
             let facts = (1..33).map(|i| (format!("e{i}"), json!([])));
             rules(&text, Value::Object(facts.collect()))
         }
-        "@65537-facts" => {
+        "@262145-facts" => {
             let fact = json!({"tuple": ["a"], "cost": 1});
-            rules("p(x) :- e(x).", json!({"e": vec![fact; 65537]}))
+            rules("p(x) :- e(x).", json!({"e": vec![fact; 262_145]}))
         }
         "@repeated-facts" => {
-            let facts: Vec<_> = (0..30000).map(|i| [i % 20, (i + 1) % 20]).collect();
+            let facts: Vec<_> = (0..262_145).map(|i| [i % 20, (i + 1) % 20]).collect();
             rules("p(x) :- e(x, y).", json!({"e": facts}))
         }
         "@wide-relation" => {
-            let facts: Vec<_> = (0..32).map(|label| [label; 3]).collect();
+            let facts: Vec<_> = (0..200).map(|label| [label; 3]).collect();
             rules("p(x) :- link(x, y, z).", json!({"link": facts}))
         }
         "@closure" => {
-            let facts: Vec<_> = (0..24).map(|label| [label, label + 1]).collect();
+            let facts: Vec<_> = (0..699).map(|label| [label, label + 1]).collect();
             let text = "path(x, y) :- edge(x, y).\npath(x, z) :- path(x, y), edge(y, z).";
             rules(text, json!({"edge": facts}))
         }
         "@many-choices" => {
-            let facts: Vec<_> = (0..14).map(|label| [label, label + 1]).collect();
+            let facts: Vec<_> = (0..239).map(|label| [label, label + 1]).collect();
             let text = "p(x) :- e(x, y), p(z). ".repeat(20);
             rules(&text, json!({"e": facts}))
+        }
+        "@long-labels" => {
+            // 17 labels of 500000 characters, or 500002 bytes in JSON.
+            let label = |node: usize| format!("{}{:02}", "x".repeat(499_998), node % 17);
+            let facts: Vec<_> = (0..17).map(|node| [label(node), label(node + 1)]).collect();
+            let text = "path(x, y) :- edge(x, y).\npath(x, z) :- path(x, y), edge(y, z).";
+            // path has 17 * 17 facts and edge 17, each of 2 * 500002 + 4 bytes
+            // with its brackets and commas. With the bracket that opens each
+            // list, and the labels once more, that is 314502484 bytes.
+            rules(text, json!({"edge": facts}))
         }
         "@long-rules" => rules(&" ".repeat((1 << 20) + 1), json!({})),
         "@129-rules" => rules(&"p(x) :- e(x). ".repeat(129), json!({"e": []})),
@@ -127,7 +138,8 @@ fn every_catalogue_entry_prints_its_exact_text_and_json() {
             continue; // Without that feature, two threads are already too many.
         }
         let (text, json) = report.split_once("\n--- json\n").unwrap();
-        // A stopped assign prints its best plan on standard output.
+        // A stopped assign prints its best plan on standard output, and a
+        // stopped check of a selection its answers.
         let (json, plan) = match json.split_once("\n--- stdout\n") {
             Some((json, plan)) => (json, Some(format!("{}\n", plan.trim_end()))),
             None => (json, None),
@@ -198,7 +210,7 @@ fn assert_best_plan(document: &[u8], printed: &str, jobs: u64) {
 
 #[test]
 fn an_unreadable_file_is_reported_like_any_mistake() {
-    for command in ["assign", "select", "smt", "reachable", "least-costs"] {
+    for command in ["assign", "select", "sat", "smt", "reachable", "least-costs"] {
         let arguments = [command, "--input", "/no/such/file", "--error-format=json"];
         let (code, stdout, stderr) = run_with_input(&arguments, "");
         assert_eq!((code, stdout.as_str()), (Some(1), ""));

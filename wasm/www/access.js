@@ -4,9 +4,11 @@ import { ACCOUNTS, CATEGORIES, EDITS, LADDER, RESOURCES, TYPES, allowedBy, categ
 import { DatalogClient, hex, sourceForm } from './datalog-client.js';
 import { CUT, INFINITY, AccessWorker, STEPS, SYSTEMS, TARGET, cheapestRoute, costs, dijkstra, source as escalationSource } from './escalation-model.js';
 import { renderEngines } from './engines.js';
+import { highlightAll } from './highlight.js';
 import { ladder } from './ladder.js';
 
 const $ = id => document.getElementById(id);
+highlightAll();
 const ms = value => value < 10 ? `${value.toFixed(1)} ms` : `${Math.round(value).toLocaleString('en-US')} ms`;
 const count = n => n.toLocaleString('en-US');
 const plural = (n, word, many = `${word}s`) => `${count(n)} ${n === 1 ? word : many}`;

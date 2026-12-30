@@ -33,6 +33,9 @@ pub enum Refusal {
     /// A name that one `let` binds twice, or one `define-fun` gives to two
     /// parameters.
     Repeated(Box<str>),
+    /// A `:named` label on a term that uses this name of a `let` or a
+    /// parameter around it.
+    LabelledLocal(Box<str>),
     /// `:global-declarations` set after a declaration, a definition, an
     /// assertion or a `push`.
     LateGlobalDeclarations,
@@ -55,8 +58,7 @@ pub enum Refusal {
     PopUnderflow,
     /// `push` beyond the most assertion levels a session holds.
     ScopeCapacity,
-    /// A `define-fun` that uses its own name, or a template that reaches a
-    /// later one.
+    /// A `define-fun` that uses its own name.
     RecursiveDefinition(Box<str>),
     /// Template expansion exceeding the lowering work bound.
     ExpansionCapacity,
@@ -108,8 +110,7 @@ impl From<Invalid> for Refusal {
 pub struct SortMismatch {
     /// The construct that requires `expected`.
     pub context: &'static str,
-    /// The sorts as SMT-LIB 2 writes them. They are equal when a sort's name
-    /// was declared again after `pop`: the two are different sorts.
+    /// The sorts as SMT-LIB 2 writes them.
     pub expected: Box<str>,
     pub found: Box<str>,
     /// The function or operator whose argument was refused.
@@ -167,12 +168,14 @@ pub struct SmtError {
     /// Byte offset of the part at fault, when known. For a mistake inside the
     /// body of a defined function, it is that of the application that uses it.
     pub offset: Option<u32>,
-    /// What to tell the person who wrote the script. Its `output` holds what
+    /// What to tell the person who wrote the script: `reason` first, then, when
+    /// the script was given whole, the mistakes of the commands after it that
+    /// correcting an earlier one cannot remove. Its `output` holds what
     /// the script printed before it was refused, each response followed by a
     /// newline. [`Report::text`] marks the lines when it is given the script.
     pub report: Report,
-    /// The end of the script to give [`Report::text`]: the end of the
-    /// command that stopped it, or of the item that holds a mistake in
+    /// The end of the script to give [`Report::text`]: the end of the last
+    /// command that the report shows, or of the item that holds a mistake in
     /// reading. The excerpt then shows the same text whether the rest of the
     /// script had arrived or not.
     pub excerpt_end: u32,

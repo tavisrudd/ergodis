@@ -405,19 +405,19 @@ specialized witness construction.
 
 See [BENCHMARKS.md](BENCHMARKS.md) for complete scales, control formulations,
 peak resident memory, replay commands, hardware flags, and crossover data.
-Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.3.1/evidence/benchmarks.json).
+Machine-readable results and hashes are in [benchmarks.json](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0/evidence/benchmarks.json).
 
 ## Try the main workflows
 
 Build the release binary from this directory:
 
-```text
+```sh
 cargo build --release
 ```
 
 The bundled four-element-field example demonstrates why labels matter:
 
-```text
+```sh
 target/release/ergodis transfer \
   --input examples/data/f4-scalar-separation.json
 ```
@@ -428,7 +428,7 @@ coefficient-level witnesses.
 
 Compile an explicit target subspace or a hierarchy:
 
-```text
+```sh
 target/release/ergodis transfer-subspace \
   --input examples/data/transfer-subspace.json
 
@@ -438,7 +438,7 @@ target/release/ergodis transfer-tower \
 
 Solve a capacitated allocation problem:
 
-```text
+```sh
 target/release/ergodis schedule \
   --input examples/data/schedule.json
 ```
@@ -448,7 +448,7 @@ capacity (a multiple-choice knapsack, with up to four score components ranked
 lexicographically) is `ergodis select`, which checks each answer's optimality
 certificate before printing it:
 
-```text
+```sh
 target/release/ergodis select \
   --input examples/data/select.json
 ```
@@ -459,7 +459,7 @@ scores, load and witness. The
 [allocation guide](docs/allocation-specializations.md) shows the JSON document
 and the calls, and the benchmark harness reads an instance file:
 
-```text
+```sh
 cargo run --release --example allocation_surface_bench -- \
   file <instance.txt> <maximum> <budget> witness query 1
 ```

@@ -19,6 +19,27 @@ pub struct MatrixSpec {
 }
 
 impl MatrixSpec {
+    /// Refuse data of the wrong length, or a number that is not below `order`,
+    /// the order of the field. `name` is the matrix's place in the document.
+    pub fn check(&self, name: &str, order: u8) -> Result<()> {
+        let Self { rows, cols, data } = self;
+        let needed = *rows as u128 * *cols as u128;
+        if data.len() as u128 != needed {
+            let numbers = counted(needed, "number", "numbers");
+            bail!(
+                "{name} is {rows} by {cols}, so its data needs {numbers}, not {}",
+                data.len()
+            );
+        }
+        if let Some(at) = data.iter().position(|&number| number >= order) {
+            bail!(
+                "{name}.data[{at}] is {}, but a number of this field must be below {order}",
+                data[at]
+            );
+        }
+        Ok(())
+    }
+
     pub fn into_matrix_field<F: FiniteField>(self) -> Result<Matrix> {
         Matrix::new_field::<F>(self.rows, self.cols, self.data)
             .context("invalid reduced matrix in input")
@@ -48,7 +69,34 @@ pub struct CostTableSpec {
     pub entries: Vec<CostEntrySpec>,
 }
 
+/// `count` and the word for it.
+pub fn counted(count: u128, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
 impl CostTableSpec {
+    fn check(&self, name: &str, order: u8) -> Result<()> {
+        if self.entries.is_empty() {
+            bail!(
+                "{name}.entries is an empty list, but a table needs the cost of at least one label"
+            );
+        }
+        for (index, CostEntrySpec { label, .. }) in self.entries.iter().enumerate() {
+            let place = format!("{name}.entries[{index}].label");
+            if (label.rows, label.cols) != (self.rows, self.cols) {
+                bail!(
+                    "{place} is {} by {}, but {name} is {} by {}",
+                    label.rows,
+                    label.cols,
+                    self.rows,
+                    self.cols
+                );
+            }
+            label.check(&place, order)?;
+        }
+        Ok(())
+    }
+
     pub fn into_table_field<F: FiniteField>(self) -> Result<CostTable> {
         let entries = self
             .entries
@@ -88,6 +136,80 @@ pub(crate) enum FieldSelection {
 }
 
 impl ComposeInput {
+    /// Refuse shapes that do not fit together. A block times a label adds up
+    /// to the target, so a block has a column for each row of a label.
+    fn check_shapes(&self) -> Result<()> {
+        let inner = &self.inner;
+        if let Some(table) = &self.target_inner {
+            if (table.rows, table.cols) != (inner.rows, inner.cols) {
+                bail!(
+                    "target_inner is {} by {}, but inner is {} by {}",
+                    table.rows,
+                    table.cols,
+                    inner.rows,
+                    inner.cols
+                );
+            }
+        }
+        let Some(first) = self.outer_blocks.first() else {
+            bail!("outer_blocks is an empty list, but at least one block is needed");
+        };
+        for (index, block) in self.outer_blocks.iter().enumerate() {
+            if block.cols != inner.rows {
+                bail!(
+                    "outer_blocks[{index}] has {}, but inner has {}; a block needs one column for each row of a label",
+                    counted(block.cols as u128, "column", "columns"),
+                    counted(inner.rows as u128, "row", "rows")
+                );
+            }
+            if block.rows != first.rows {
+                bail!(
+                    "outer_blocks[{index}] has {}, but outer_blocks[0] has {}",
+                    counted(block.rows as u128, "row", "rows"),
+                    first.rows
+                );
+            }
+        }
+        if let Some(block) = self
+            .target_block
+            .filter(|&block| block >= self.outer_blocks.len())
+        {
+            bail!(
+                "target_block is {block}, but there {} {}, counted from 0",
+                if self.outer_blocks.len() == 1 {
+                    "is"
+                } else {
+                    "are"
+                },
+                counted(
+                    self.outer_blocks.len() as u128,
+                    "outer block",
+                    "outer blocks"
+                )
+            );
+        }
+        if (self.target.rows, self.target.cols) != (first.rows, inner.cols) {
+            bail!(
+                "target is {} by {}, but it must be {} by {}: the rows of an outer block by the columns of inner",
+                self.target.rows, self.target.cols, first.rows, inner.cols
+            );
+        }
+        Ok(())
+    }
+
+    /// Refuse tables and matrices whose contents do not fit their shapes or
+    /// the field of `order` elements.
+    fn check_contents(&self, order: u8) -> Result<()> {
+        self.inner.check("inner", order)?;
+        if let Some(table) = &self.target_inner {
+            table.check("target_inner", order)?;
+        }
+        for (index, block) in self.outer_blocks.iter().enumerate() {
+            block.check(&format!("outer_blocks[{index}]"), order)?;
+        }
+        self.target.check("target", order)
+    }
+
     pub(crate) fn field_selection(&self) -> Result<FieldSelection> {
         match (&self.prime, &self.field) {
             (Some(_), Some(_)) => bail!("declare either 'prime' or 'field', not both"),
@@ -163,16 +285,7 @@ pub fn check_bounded(request: &ComposeInput) -> std::result::Result<(), String> 
     }
     let output_rows = request.outer_blocks[0].rows;
     check_matrix_size(output_rows, request.inner.cols)?;
-    if request.target.rows != output_rows || request.target.cols != request.inner.cols {
-        return Err("target shape does not match composition output".into());
-    }
-    if request
-        .outer_blocks
-        .iter()
-        .any(|block| block.rows != output_rows || block.cols != request.inner.rows)
-    {
-        return Err("outer block shape does not match composition geometry".into());
-    }
+    request.check_shapes().map_err(|error| error.to_string())?;
     check_matrix_size(request.target.rows, request.target.cols)?;
     Ok(())
 }
@@ -181,6 +294,8 @@ fn compose_for_field<F: FiniteField>(input: ComposeInput, parallel: bool) -> Res
     if input.target_inner.is_some() != input.target_block.is_some() {
         bail!("supply both target_inner and target_block, or neither");
     }
+    input.check_shapes()?;
+    input.check_contents(F::ORDER)?;
     let inner = input.inner.into_table_field::<F>()?;
     let target_inner = input
         .target_inner

@@ -1,6 +1,7 @@
 //! The examples of `docs/rules.md`, and the bundled documents, through the
 //! `reachable` and `least-costs` commands.
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 use crate::cli::{example, run_with_input};
 
@@ -52,4 +53,32 @@ fn the_printed_answer_keeps_large_labels_and_the_order_of_relations() {
     let start = r#"{"relations":{"z":[[9007199254740993]],"a":[[9007199254740993]]},"labels":[9007199254740993],"program":{"#;
     assert!(compact.starts_with(start), "{stdout}");
     assert!(stdout.contains("finite-boolean-support-certificate.v1"));
+}
+
+/// A dense graph with 500 nodes takes far longer than the timeout.
+#[test]
+fn a_timeout_stops_a_long_solve() {
+    let pairs = (0..500).flat_map(|from| (0..500).map(move |to| [from, to]));
+    let facts: Vec<_> = pairs.collect();
+    let rules = "path(x, y) :- edge(x, y). path(x, z) :- path(x, y), path(y, z).";
+    let document = json!({"rules": rules, "facts": {"edge": facts}}).to_string();
+    let start = Instant::now();
+    let (code, stdout, stderr) = run_with_input(&["reachable", "--timeout", "0.05"], document);
+    assert!(start.elapsed() < Duration::from_secs(20));
+    assert_eq!((code, stdout.as_str()), (Some(1), ""));
+    let expected = "error[timeout]: stopped after the timeout of 0.05 seconds, before";
+    assert!(stderr.starts_with(expected), "{stderr}");
+}
+
+#[test]
+fn an_answer_within_the_timeout_is_the_same() {
+    let document = std::fs::read_to_string(example("least-costs.json")).unwrap();
+    let plain = run_with_input(&["least-costs"], &document);
+    assert_eq!(plain.0, Some(0));
+    let timed = run_with_input(&["least-costs", "--timeout", "600"], &document);
+    assert_eq!(timed, plain);
+    let mistake = r#"{"rules": "p(x)", "facts": {}}"#;
+    let plain = run_with_input(&["reachable"], mistake);
+    let timed = run_with_input(&["reachable", "--timeout", "600"], mistake);
+    assert_eq!((timed, plain.0), (plain.clone(), Some(1)));
 }

@@ -22,6 +22,7 @@ pub mod min_plus_transition;
 pub mod ranked;
 pub(crate) mod ranked_completeness;
 pub mod support;
+pub mod unlisted;
 pub mod weighted;
 
 pub use datalog_store::DIRECT_LIMIT;
@@ -34,13 +35,13 @@ pub type ContentId = [u8; 32];
 
 /// Domain separation of the checker identity. It names the hashed list's
 /// composition, so a list that gains or loses a module takes a new tag.
-const IDENTITY_DOMAIN: &str = "ergodis/direct-binary-composition-check/v8";
+const IDENTITY_DOMAIN: &str = "ergodis/direct-binary-composition-check/v9";
 
 /// Every source file of this package, with the bytes each contributes to the
 /// implementation identity. `implementation_identity` hashes them in this
 /// order and `sources_are_complete` fails when `src/` holds a module the list
 /// does not name.
-const HASHED_SOURCES: [(&str, &[u8]); 16] = [
+const HASHED_SOURCES: [(&str, &[u8]); 17] = [
     ("lib.rs", include_bytes!("lib.rs")),
     (
         "binary_composition.rs",
@@ -57,6 +58,7 @@ const HASHED_SOURCES: [(&str, &[u8]); 16] = [
     ("finite_lowering.rs", include_bytes!("finite_lowering.rs")),
     ("grounded.rs", include_bytes!("grounded.rs")),
     ("support.rs", include_bytes!("support.rs")),
+    ("unlisted.rs", include_bytes!("unlisted.rs")),
     ("datalog_store.rs", include_bytes!("datalog_store.rs")),
     ("derivation.rs", include_bytes!("derivation.rs")),
     ("family.rs", include_bytes!("family.rs")),

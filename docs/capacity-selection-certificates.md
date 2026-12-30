@@ -32,7 +32,7 @@ implementation.
 |--------------|------------|---------------------------------------------------------|
 | 0            | 4          | Payload version, u32 = 1                                |
 | 4            | 4          | Priority count k, u32, 1 to 4                           |
-| 8            | 4          | Family count n, u32, at most 4096                       |
+| 8            | 4          | Family count n, u32, at most 65,535                     |
 | 12           | 4          | Budget c, u32                                           |
 | 16           | 4          | Divisor g, u32, at least 1                              |
 | 20           | 4          | Top capacity τ, u32, at most floor(c / g)               |
@@ -68,6 +68,39 @@ common divisor still proves the same claim. Checking allocates nothing and
 visits at most 256 choices times the breakpoints of two adjacent layers per
 layer.
 
+`check` has two steps, which a caller with several budgets uses separately.
+`check_bounds` tests everything except the answer and returns `CheckedBounds`,
+which borrows the instance and the certificate. Its `check_answer` then tests
+a score, load and witness at any budget b up to c: the witness must fit b,
+attain layer 0 at floor(b / g) with the claimed score and load, and leave no
+lower-ranked choice that reaches its remaining value. The layers hold at every
+capacity up to floor(c / g), and g divides every load that fits b, so they
+bound every selection within b. A budget above c is refused as `Binding`. The
+certificate's identity names c, so the certificate alone claims an answer only
+at c; `Checked::budget` reports the budget an answer was checked at. A bound
+that is loose at floor(b / g) refuses the answer there, even when `check`
+accepts the certificate at c.
+
+`RowCheck` makes the same tests without a certificate: it takes the claims first and
+then the layers one at a time, from the last to the first, and keeps a copy of
+one layer. It accepts the claims that `check_bounds` and `check_answer` accept
+from a certificate with these layers, g and τ. `finish` returns the accepted
+claims only after exactly n + 1 accepted layers. The instance itself takes the
+place of the source identity.
+
+`ergodis select` checks all of its answers with one `RowCheck`, at the largest
+budget requested. It builds the table a second time and gives the verifier each
+layer as it is made, so it writes and keeps no certificate, and its tables may be
+larger than those of a certificate file, which are limited to 256 MiB. An answer
+accepted at one budget is reused, without another check, at each smaller requested
+budget that its cost still
+fits. That is proved by the accepted answer: the selections that fit the
+smaller budget are a subset of those that fit the larger one, and the answer
+is in that subset, so it is still the best and still the smallest choice
+vector among the best. `certificate_checked` is true for both kinds of answer:
+the checker accepted this selection, at this budget or at a larger requested
+one from which this argument carries it down.
+
 ## Emission
 
 `Payload::new(surface, instance, budget)` refuses a partly built surface
@@ -90,7 +123,7 @@ tables than witness retention: `ScoreSurface::new` refuses with
 would exceed 256 MiB. In the
 [weighted selection benchmark](../BENCHMARKS.md#weighted-selection-under-one-capacity-against-cbc-and-cp-sat),
 tables of 1,000 families by 10,001 capacities with k = 1 emit certificates
-of 131 to 151 MB, at 1.9 to 2.1 G instructions per budget on top of the
+of 131 to 151 MB, at 1.27 to 1.37 G instructions per budget on top of the
 build. With certificate retention it refused the same tables with k = 2 or
 4, the 1,000-family tables with 25,001 capacities and the 4,096-family table
 with 5,001 capacities; witness retention answers all of them.
