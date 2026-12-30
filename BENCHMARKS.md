@@ -1349,9 +1349,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs1/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs1/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs1/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs2/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs2/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs2/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1442,10 +1442,10 @@ thread per solver. A CBC or CP-SAT session that reuses its model across
 budgets, other formulations, a C++ model build and more CP-SAT workers were
 not measured. CBC and CP-SAT ran on 14 December and Ergodis on 30 December
 2026, on the same instances and host. The
-[evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs1/evidence/capacity-selection-2026-12-14.md)
+[evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs2/evidence/capacity-selection-2026-12-14.md)
 gives the instance shapes, stage boundaries, solver parameters, host
 conditions, certificate costs and limitations, and
-[the second one](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs1/evidence/capacity-selection-2026-12-30.md) the later Ergodis runs.
+[the second one](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs2/evidence/capacity-selection-2026-12-30.md) the later Ergodis runs.
 
 ### Replay
 
@@ -1689,7 +1689,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs1/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs2/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 
