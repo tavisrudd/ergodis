@@ -1,5 +1,5 @@
 // One budget map for every two-resource surface on the Demos pages: a grid of
-// budgets shaded light to dark by how good each answer is, labelled axis
+// budgets shaded by how good each answer is, labelled axis
 // ticks, optional level lines with labels, optional numbers in large cells,
 // and a selection that follows the pointer, a tap or the arrow keys.
 //
@@ -15,7 +15,7 @@ const pct = value => `${(100 * value).toFixed(3)}%`;
  *
  * Options:
  * - columns, rows: grid size.
- * - shade(c, r): 0..1, darker is better.
+ * - shade(c, r): 0..1, the share of accent colour; 1 is the best answer.
  * - text(c, r): optional string drawn in the cell (only for small grids).
  * - gap(c, r): optional; a true value draws a dashed outline (an answer
  *   given as a range rather than one exact value).

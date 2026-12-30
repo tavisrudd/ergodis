@@ -7,18 +7,18 @@
   <title>Who is affected · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/affected/page.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page">
-  <nav data-tour></nav>
   <header class="question">
     <h1>A dependency is vulnerable. Which packages does it reach?</h1>
-    <p><strong>Problem class:</strong> recursive relational logic, the kind of query that Datalog engines such as Soufflé and SQL engines such as DuckDB answer. Ergodis also proves the answer complete. The demo generates a registry of <span id="intro-packages">a quarter of a million</span> packages, and two rules find every package that the vulnerable one reaches. A certificate proves every other package safe, and an independent check confirms it in your browser.</p>
+    <p>This page generates a registry of <span id="intro-packages">a quarter of a million</span> packages. Mark one as vulnerable, and Ergodis finds every package that depends on it, directly or through others. With the list comes a <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a> that every other package is safe from it.</p>
   </header>
 
   <section class="answer-part" aria-label="Mark a package vulnerable">
-    <pre class="rules" aria-label="The two rules"><code>affected(P) :- vulnerable(P).
+    <pre class="rules" aria-label="The two rules"><code class="language-datalog">affected(P) :- vulnerable(P).
 affected(P) :- depends(P, Q), affected(Q).</code></pre>
     <div class="control-row pick-row">
       <label for="pick">Vulnerable package <input id="pick" type="search" list="package-names" autocomplete="off" spellcheck="false" placeholder="Type a package name"></label>
@@ -35,27 +35,28 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
     <div class="dot-legend density-legend"><span><i data-s="v"></i>Holds the vulnerable package</span><span><i class="ramp" aria-hidden="true"></i>Share affected, none to all</span></div>
     <div id="field" class="field" aria-label="Packages by layer, most depended on first; each cell is a run of packages. Select a cell to explain one of them."></div>
     <div id="waves" class="waves" aria-label="Affected packages by length of their shortest chain"></div>
+    <p><a id="rollout-link" href="/ergodis/demos/budgets#rollout">Plan the rollout of a fix for this package →</a></p>
   </section>
 
   <details class="how" data-how="rules"><summary>How it is solved</summary></details>
 
   <section class="part demo" aria-labelledby="why-heading">
     <h2 id="why-heading">Why is a package affected?</h2>
-    <p>The certificate records, for every affected package, the rule and the facts that derive it. Following them gives a chain of dependencies down to the vulnerable package. Select a cell above or name any package.</p>
+    <p>The certificate records why each package is affected, as a chain of dependencies down to the vulnerable one. Select a cell above or name any package.</p>
     <div class="control-row"><label for="explain">Explain <input id="explain" type="search" list="package-names" autocomplete="off" spellcheck="false" placeholder="Type a package name"></label></div>
     <div id="chain" class="chain" aria-live="polite"></div>
   </section>
 
   <section class="part demo" aria-labelledby="check-heading">
-    <h2 id="check-heading">Check the certificate</h2>
-    <p>An independent checker that shares no code with the evaluator follows every derivation, then applies both rules to the claimed set and checks that every result is already in it. If it accepts, the list is exact: a package left off would be a rule result outside the set. The page then checks a forged copy that leaves one package out.</p>
+    <h2 id="check-heading">Could the list have missed a package?</h2>
+    <p>A checker that shares no code with the evaluator follows the reason recorded for each listed package. It then applies both rules to the list, which would turn up any package left out. The button checks the list, and then a forged copy with one package missing.</p>
     <div class="primary-actions"><button id="check" class="primary" type="button" disabled>Check the certificate</button></div>
     <div id="verdict" class="verdict-panel" aria-live="polite"></div>
   </section>
 
   <section class="part demo scaling" aria-labelledby="ladder-heading">
     <h2 id="ladder-heading">How does it scale in your browser?</h2>
-    <p>The page runs the same query on registries of growing size. Each registry is generated, evaluated and checked in its own worker, so the page stays usable.</p>
+    <p>The page runs the same query on registries of growing size.</p>
     <div class="ladder-controls"><button id="ladder-stop" type="button" disabled>Stop</button><p id="ladder-status" class="status" role="status">Waiting for the first answer…</p></div>
     <div id="ladder" class="ladder-wrap"></div>
     <p id="ladder-summary" class="status"></p>
@@ -64,25 +65,22 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
 
   <section class="part" aria-labelledby="compare-heading">
     <h2 id="compare-heading">Compared with other engines</h2>
-    <p>Other Datalog engines and databases return the same affected set, but none of them returns a certificate. Here is the same query run natively, outside the browser.</p>
+    <p><a class="term" href="/ergodis/demos/benchmark-method#term-souffle">Soufflé</a> and <a class="term" href="/ergodis/demos/benchmark-method#term-duckdb">DuckDB</a> find the same packages but return no certificate. This is the same query outside the browser, on a larger graph. The times leave out building the certificate.</p>
     <div class="claim" data-claim="datalog:blast" data-relation="same"></div>
-    <p>Every engine, size and thread count is on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
   </section>
 
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>A breadth-first search finds the same affected set, and this page runs one to confirm it. What Ergodis adds is the certificate that proves the rest safe.</li>
-      <li>The registry is generated. The <a href="/ergodis/demos/real-dependencies">real dependency data</a> chapter runs the same rules on npm and Debian graphs.</li>
-      <li>The evaluator accepts a prepared program source of at most 8 MiB. This registry's source is <span id="limit-bytes">a few MiB</span>, so a similar registry of more than about <span id="limit-packages">a third of a million</span> packages does not fit.</li>
-      <li>The evaluator sizes each derived relation before evaluation, up to 16,777,216 rows, and one instance's whole workspace stays within 64 MiB.</li>
-      <li>Here the check takes longer than the evaluation it confirms.</li>
-      <li>The page runs Ergodis compiled to WebAssembly, which is typically slower than the native builds measured on the Benchmarks page.</li>
+      <li>An ordinary graph search finds the same packages. Ergodis adds the certificate, which takes longer to check than the list takes to find.</li>
+      <li>The registry is made up. <a href="/ergodis/demos/real-dependencies">On real dependency data</a> uses npm and Debian packages.</li>
+      <li>In the browser, a registry like this one can have about <span id="limit-packages">a third of a million</span> packages at most.</li>
     </ul>
   </section>
 
   <footer data-tour-next></footer>
 </main>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/affected/app.js"></script>
 </body></html>

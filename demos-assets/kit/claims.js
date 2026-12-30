@@ -23,6 +23,11 @@
 //   sat:BASELINE    /core/sat-structured-comparison.json, BASELINE one of
 //                   `kissat`, `cadical`, `cryptominisat`; data-row is a
 //                   collection label.
+//   matched:second-solve  the `-warm` groups of the matched data as one
+//                   group: the same inputs solved again in a running
+//                   process. Shown on the Benchmarks page, never tallied.
+//   z3-scaling:QUERY  /core/datalog-z3-scaling.json, separate runs of the
+//                   datalog:QUERY inputs beside Z3. Never tallied.
 //   frobenius:published  /core/sat-frobenius-published.json: Ergodis on this
 //                   host beside Frobenius's published times from another
 //                   host. Shown on the Benchmarks page, never tallied.
@@ -51,35 +56,37 @@ export function formatRatio(r) {
 
 const GROUPS = {
   'application-operations': {family: 'applications', title: 'Application problems, one solver each', problem: 'one application problem per row, each against the standard solver for its kind'},
-  'root-certified-scheduling': {family: 'scheduling', title: 'Scheduling 18 demands with an optimality certificate', problem: 'scheduling 18 demands on shared resources, proved optimal'},
-  'integer-gap-scheduling': {family: 'scheduling', title: 'Scheduling with integer gaps between demands', problem: 'scheduling demands whose loads leave integer gaps, proved optimal'},
-  'capacity-selection': {family: 'scheduling', title: 'Weighted selection under one capacity', problem: 'choosing at most one option per family for the best score within one capacity (a multiple-choice knapsack), proved optimal'},
-  'subset-feasibility': {family: 'scheduling', title: 'Exact subset sum over 40 items', problem: 'choosing a subset of 40 items that hits an exact total'},
+  'root-certified-scheduling': {family: 'scheduling', title: 'Scheduling 18 demands, proved optimal', problem: 'scheduling 18 demands on shared resources, proved optimal'},
+  'integer-gap-scheduling': {family: 'scheduling', title: 'Harder schedules, proved optimal', problem: 'scheduling demands whose loads leave integer gaps, proved optimal'},
+  'capacity-selection': {family: 'scheduling', title: 'Best selection within one capacity', problem: 'choosing at most one option per family for the best score within one capacity (a multiple-choice knapsack), proved optimal'},
+  'subset-feasibility': {family: 'scheduling', title: 'Subset sum over 40 numbers', problem: 'choosing a subset of 40 items that hits an exact total'},
+  'second-solve': {family: 'scheduling', title: 'The same problems solved again in one process', problem: 'a second solve of the same problem in a process that is already running'},
   'precedence-budget-grid': {family: 'budgets', title: 'Shortest rollout schedule for all 16 budgets', problem: 'the shortest schedule for every one of 16 runner and slot budgets'},
-  'datalog-z3': {family: 'datalog', title: 'Positive Datalog, one thread each', problem: 'positive Datalog rules on generated graphs', clock: 'process'},
-  'datalog-threads': {family: 'datalog', title: 'Positive Datalog, each engine at its fastest thread count', problem: 'positive Datalog rules on generated graphs', clock: 'process'},
+  'datalog-z3': {family: 'datalog', title: 'Graph questions on one thread', problem: 'recursive questions about generated graphs', clock: 'process'},
+  'datalog-threads': {family: 'datalog', title: 'Graph questions at the fastest thread counts', problem: 'recursive questions about generated graphs', clock: 'process'},
   'access-complete-proofs': {family: 'access', title: 'Access audit at 10,000 accounts', problem: 'auditing who can reach a system through nested groups'},
-  'z3:applications-cold': {family: 'applications', title: 'Application problems against Z3, one query per process', problem: 'one application problem per row, solved once', clock: 'process'},
-  'z3:applications-batch': {family: 'applications', title: 'Application problems against Z3, eight queries per process', problem: 'one application problem per row, eight questions in one run', clock: 'process'},
-  'z3:weighted-choices': {family: 'scheduling', title: 'Repeated and graded choices against Z3', problem: 'choices with repeated or graded weights', clock: 'process'},
+  'z3:applications-cold': {family: 'applications', title: 'Application problems against Z3, one question per run', problem: 'one application problem per row, solved once', clock: 'process'},
+  'z3:applications-batch': {family: 'applications', title: 'Application problems against Z3, eight questions per run', problem: 'one application problem per row, eight questions in one run', clock: 'process'},
+  'z3:weighted-choices': {family: 'scheduling', title: 'Repeated and graded choices against Z3', problem: 'choices with repeated or graded weights', clock: 'operation'},
   'datalog:blast': {family: 'datalog', title: 'Who is affected when a core library is vulnerable', problem: 'every package affected by a vulnerable core library', clock: 'process'},
+  'z3-scaling:blast': {family: 'datalog', title: 'Who is affected, against Z3', problem: 'every package affected by a vulnerable core library', clock: 'process'},
   'datalog:blast_mid': {family: 'datalog', title: 'Who is affected when a framework is vulnerable', problem: 'every package affected by a vulnerable framework', clock: 'process'},
   'datalog:closure': {family: 'datalog', title: 'Every transitive dependency of every package', problem: 'the transitive dependencies of every package', clock: 'process'},
   'datalog:access': {family: 'access', title: 'Access audit as the organisation grows, timed from process start', problem: 'who can reach each system through nested groups', clock: 'process'},
   'access:access': {family: 'access', title: 'Access audit as the organisation grows', problem: 'who can reach each system through nested groups'},
-  'smt:qf-uflia': {family: 'smt', title: 'SMT-LIB QF_UFLIA against Z3, by benchmark family', problem: 'every file of the SMT-LIB 2025 QF_UFLIA set, decided with a checked certificate', unit: 'families'},
-  'sat:kissat': {family: 'sat', title: 'Structured SAT against Kissat 4.0.4, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
-  'sat:cadical': {family: 'sat', title: 'Structured SAT against CaDiCaL 3.0.0, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
-  'sat:cryptominisat': {family: 'sat', title: 'Structured SAT against CryptoMiniSat 5.11.21, by collection', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
-  'frobenius:published': {family: 'sat-published', title: 'Structured SAT against Frobenius’s published times, by collection', problem: 'parity and clique formulas the Ergodis examples decide, beside the times published for Frobenius on another host', unit: 'collections'},
-  'smt:qf-uflia-par2': {family: 'smt', title: 'SMT-LIB QF_UFLIA penalized average runtime (PAR-2), all 659 files', problem: 'penalized average runtime across all 659 SMT-LIB 2025 QF_UFLIA files, counting every timeout or refusal as 20 s', unit: 'rows'},
+  'smt:qf-uflia': {family: 'smt', title: 'SMT-LIB formulas against Z3, by family', problem: 'every file of the SMT-LIB 2025 QF_UFLIA set, decided with a checked certificate', unit: 'families'},
+  'sat:kissat': {family: 'sat', title: 'Structured SAT against Kissat', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
+  'sat:cadical': {family: 'sat', title: 'Structured SAT against CaDiCaL', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
+  'sat:cryptominisat': {family: 'sat', title: 'Structured SAT against CryptoMiniSat', problem: 'parity and clique formulas the Ergodis examples decide, each with a checked certificate', unit: 'collections'},
+  'frobenius:published': {family: 'sat-published', title: 'Frobenius’s published times, by collection', problem: 'parity and clique formulas the Ergodis examples decide, beside the times published for Frobenius on another host', unit: 'collections'},
+  'smt:qf-uflia-par2': {family: 'smt', title: 'Average time with a penalty for undecided formulas', problem: 'penalized average runtime across all 659 SMT-LIB 2025 QF_UFLIA files, counting every timeout or refusal as 20 s', unit: 'rows'},
 };
 
 export const FAMILIES = [
   {id: 'applications', title: 'Selected applications'},
   {id: 'scheduling', title: 'Scheduling and exact choices'},
-  {id: 'budgets', title: 'Rollout schedules for every runner and slot budget'},
-  {id: 'datalog', title: 'Positive Datalog over graphs'},
+  {id: 'budgets', title: 'Rollout schedules for every budget'},
+  {id: 'datalog', title: 'Recursive questions about graphs'},
   {id: 'access', title: 'Access audit'},
   {id: 'smt', title: 'SMT-LIB formulas'},
   {id: 'sat', title: 'Structured SAT formulas'},
@@ -115,7 +122,7 @@ export function humanRow(label) {
   if (label === '18 demands, original random loads') return '18 demands, random loads';
   if (label === '40 items, original subset') return '40 items';
   if (label === 'Repair DAG, 63 tasks') return 'Repair schedule, 63 dependent tasks';
-  if (label === 'QC-LDPC, lift 50,000' || label === 'Graph-code search, lift 50,000') return 'Quantum code search, lift 50,000';
+  if (label === 'QC-LDPC, lift 50,000' || label === 'Graph-code search, lift 50,000') return 'Sparse code search, lift 50,000';
   if (label === '10,000 accounts · 13,313 input facts') return '10,000 accounts, 13,313 input facts';
   return label;
 }
@@ -170,20 +177,26 @@ function statusText(arm, group) {
 }
 
 function normaliseMatched(data) {
-  return data.groups.map(g => {
-    const key = `matched:${g.id}`, m = meta(key);
-    const geometric = /^Geometric/.test(g.statistic || '');
-    return {
-      key, id: g.id, anchor: anchorOf(key), source: 'matched', ...m, clock: m.clock ?? 'operation',
-      statistic: geometric ? 'mean' : 'median', interval: geometric ? '95% confidence interval' : 'observed range',
-      note: g.note, statisticNote: g.statistic, limit: '5 s',
-      rows: g.rows.map(r => ({label: r.label, human: humanRow(r.label), arms: r.arms.map(a => ({
-        id: a.id, label: humanArm(a.label), status: a.status, ms: a.ms, interval: a.interval, note: a.note,
-        self: a.id !== 'ergodis' && a.id.startsWith('ergodis'), budgets: a.status !== 'ok' && Array.isArray(a.budgets_proved) ? a.budgets_proved : null,
-        checking: a.checking_ms_separate,
-      }))})),
-    };
-  });
+  const groups = data.groups.map(matchedGroup), warm = groups.filter(g => g.id.endsWith('-warm'));
+  if (!warm.length) return groups;
+  // The inputs are those of the first solves, so the tallies leave them out.
+  const key = 'matched:second-solve', kind = {'integer-gap-scheduling-warm': 'Schedule, ', 'subset-feasibility-warm': 'Subset sum, '};
+  return [...groups, {...warm[0], key, id: 'second-solve', anchor: anchorOf(key), ...meta(key), clock: 'operation', excluded: true,
+    rows: warm.flatMap(g => g.rows.map(r => ({...r, human: `${kind[g.id] ?? ''}${r.human}`})))}];
+}
+function matchedGroup(g) {
+  const key = `matched:${g.id}`, m = meta(key);
+  const geometric = /^Geometric/.test(g.statistic || '');
+  return {
+    key, id: g.id, anchor: anchorOf(key), source: 'matched', ...m, clock: m.clock ?? 'operation',
+    statistic: geometric ? 'mean' : 'median', interval: geometric ? '95% confidence interval' : 'observed range',
+    note: g.note, statisticNote: g.statistic, limit: '5 s',
+    rows: g.rows.map(r => ({label: r.label, human: humanRow(r.label), arms: r.arms.map(a => ({
+      id: a.id, label: humanArm(a.label), status: a.status, ms: a.ms, interval: a.interval, note: a.note,
+      self: a.id !== 'ergodis' && a.id.startsWith('ergodis'), budgets: a.status !== 'ok' && Array.isArray(a.budgets_proved) ? a.budgets_proved : null,
+      checking: a.checking_ms_separate,
+    }))})),
+  };
 }
 
 // "10-second process limit" or "process limit 15 seconds" in a group note.
@@ -364,8 +377,15 @@ function normaliseCapacity(data) {
 
 const SCALING_ARMS = {
   one: {ergodis: 'Ergodis', souffle_1: 'Soufflé 2.5, one thread', duckdb_1: 'DuckDB, one thread', z3: 'Z3 Datalog, one thread', lower_bound: 'Hand-written C search, one thread', ergodis_proof: 'Ergodis with complete proofs'},
-  best: {ergodis_n: 'Ergodis', souffle_n: 'Soufflé 2.5', duckdb_n: 'DuckDB', ergodis_proof_n: 'Ergodis with complete proofs'},
+  best: {ergodis_n: 'Ergodis', souffle_n: 'Soufflé 2.5', duckdb_n: 'DuckDB', z3_n: 'Z3 Datalog, one thread', ergodis_proof_n: 'Ergodis with complete proofs'},
 };
+/** The Ergodis and Z3 runs of the separate Z3 comparison, as scaling groups.
+ * Z3's Datalog engine has one thread, so both panels show the same Z3 times. */
+function z3ScalingGroups(data) {
+  const queries = Object.fromEntries(Object.entries(data.queries).filter(([q]) => GROUPS[`z3-scaling:${q}`]).map(([q, block]) => [q, {...block, rows: block.rows.map(r => ({...r,
+    engines: {ergodis: r.engines.ergodis_z3, ergodis_n: r.engines.ergodis_z3_n, z3: r.engines.z3, z3_n: r.engines.z3}}))}]));
+  return scalingGroups({...data, queries}, 'z3-scaling', 'mean').map(g => ({...g, excluded: true, ...(g.panel === 'best' ? {panelTitle: `Ergodis on ${[...new Set(g.rows.map(r => r.arms.find(a => a.id === 'ergodis').threads))].map(spell).join(' or ')} threads, Z3 on one`} : {})}));
+}
 function scalingGroups(data, source, statistic) {
   return Object.entries(data.queries ?? {}).flatMap(([query, block]) => {
     const rows = (block.rows ?? []).filter(r => r.engines).sort((a, b) => a.facts - b.facts);
@@ -398,9 +418,9 @@ function scalingGroups(data, source, statistic) {
  * `@threads` twin, when present, is shown and counted with it. */
 export const BENCHMARK_ORDER = [
   'matched:application-operations', 'z3:applications-cold', 'z3:applications-batch',
-  'matched:root-certified-scheduling', 'matched:integer-gap-scheduling', 'matched:subset-feasibility', 'capacity:selection', 'z3:weighted-choices',
+  'matched:root-certified-scheduling', 'matched:integer-gap-scheduling', 'matched:subset-feasibility', 'matched:second-solve', 'capacity:selection', 'z3:weighted-choices',
   'matched:precedence-budget-grid',
-  'matched:datalog-z3', 'matched:datalog-threads', 'datalog:blast', 'datalog:blast_mid', 'datalog:closure',
+  'matched:datalog-z3', 'matched:datalog-threads', 'datalog:blast', 'z3-scaling:blast', 'datalog:blast_mid', 'datalog:closure',
   'matched:access-complete-proofs', 'access:access',
   'smt:qf-uflia', 'smt:qf-uflia-par2',
   'sat:kissat', 'sat:cadical', 'sat:cryptominisat',
@@ -410,7 +430,8 @@ export const BENCHMARK_ORDER = [
 /** The results the tallies count for each group, in order: a group's compared
  * rows, or the per-formula list it shares with other groups (`tally`), which
  * is counted with the first group that carries it. An `excluded` group, such
- * as published times from another host, counts nothing. */
+ * as published times from another host or a second solve of counted inputs,
+ * counts nothing. */
 export function tallyResults(groups) {
   const seen = new Set();
   return groups.filter(g => !g.excluded).flatMap(g => {
@@ -444,6 +465,7 @@ export async function loadComparisons() {
     ['matched-solver-comparisons.json', normaliseMatched],
     ['matched-z3-comparisons.json', normaliseZ3],
     ['datalog-scaling.json', d => scalingGroups(d, 'datalog', 'mean')],
+    ['datalog-z3-scaling.json', z3ScalingGroups],
     ['access-operation-comparison.json', d => scalingGroups(d, 'access', 'median')],
     ['capacity-selection-comparison.json', normaliseCapacity],
     ['smtlib-z3-comparison.json', normaliseSmt],
@@ -530,12 +552,11 @@ const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** The verdict for one compared row, as HTML. */
 export function rowVerdict(c, group) {
-  const name = c.best ? escape(c.best.label) : '';
-  const stat = group.statistic === 'mean' ? 'mean' : 'median';
+  const name = c.best ? escape(c.best.label.replace(/^Python (.+), budget (\d+)$/, (_, solver, n) => `${solver}, ${NUMBER_WORDS[n] ?? n} ${+n === 1 ? 'thread' : 'threads'}`)) : '';
   switch (c.outcome) {
-    case 'win': return `<strong>Ergodis ${formatRatio(c.ratio)} faster</strong> than ${name}: ${formatMs(c.ours.ms)} against ${formatMs(c.best.ms)}.`;
+    case 'win': return `<strong>Ergodis is ${formatRatio(c.ratio)} faster</strong> than ${name}: ${formatMs(c.ours.ms)} against ${formatMs(c.best.ms)}.`;
     case 'loss': return `<strong>${name}${name.includes(',') ? ',' : ''} is ${formatRatio(c.ratio)} faster</strong> than Ergodis: ${formatMs(c.best.ms)} against ${formatMs(c.ours.ms)}.`;
-    case 'level': return `<strong>Level with ${name}</strong>: ${formatMs(c.ours.ms)} against ${formatMs(c.best.ms)}, and the measured spreads overlap, so neither ${stat} is a clear win.`;
+    case 'level': return `<strong>Level with ${name}</strong>: ${formatMs(c.ours.ms)} against ${formatMs(c.best.ms)}. Their measured ranges overlap.`;
     case 'only': return `<strong>Only Ergodis finished</strong>, in ${formatMs(c.ours.ms)}.`;
     case 'behind': return c.ours?.status === 'refused'
       ? `<strong>Ergodis refused</strong> (${escape(c.ours.note || 'unsupported input')}); ${name} took ${formatMs(c.best.ms)}.`
@@ -553,22 +574,20 @@ export function groupVerdict(group) {
   const s = summariseGroup(group);
   const n = group.rows.length;
   const plural = group.unit ?? 'inputs';
-  const singular = plural === 'families' ? 'family' : plural === 'collections' ? 'collection' : plural === 'rows' ? 'row' : 'input';
-  const parts = [];
-  if (s.wins.length) parts.push(`faster on ${s.wins.length === n ? (n === 1 ? `the ${singular}` : `all ${spell(n)} ${plural}`) : `${spell(s.wins.length)}`} (${ratioRange(s.winRange)})`);
-  if (s.only.length) parts.push(`the only finisher on ${spell(s.only.length)}`);
-  if (s.level.length) parts.push(`level on ${spell(s.level.length)}`);
-  if (s.losses.length) parts.push(`slower on ${spell(s.losses.length)} (${ratioRange(s.lossRange)} behind)`);
-  if (s.behind.length) {
-    const allRefused = s.behind.every(r => r.ours?.status === 'refused');
-    parts.push(`${allRefused ? 'refused' : 'unfinished'} on ${spell(s.behind.length)}`);
-  }
-  if (!parts.length) return 'No completed comparison.';
-  if (n === 1) return rowVerdict(s.results[0], group);
-  if (s.wins.length === n) return `Ergodis is ${parts[0]}.`;
-  const list = parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-  const none = s.none.length ? ` On ${spell(s.none.length)}, no solver completed.` : '';
-  return `Across ${spell(n)} ${plural}, Ergodis is ${list}.${none}`;
+  if (n === 1) return s.none.length ? 'No completed comparison.' : rowVerdict(s.results[0], group);
+  if (s.none.length === n) return 'No completed comparison.';
+  if (s.wins.length === n) return `Ergodis is faster on all ${spell(n)} ${plural} (${ratioRange(s.winRange)}).`;
+  // The first count names the inputs it is out of.
+  const parts = [], on = k => parts.length ? `on ${spell(k)}` : `on ${spell(k)} of ${spell(n)} ${plural}`;
+  if (s.wins.length) parts.push(`faster ${on(s.wins.length)} (${ratioRange(s.winRange)})`);
+  if (s.only.length) parts.push(`the only solver to finish ${on(s.only.length)}`);
+  if (s.level.length) parts.push(`level ${on(s.level.length)}`);
+  if (s.losses.length) parts.push(`slower ${on(s.losses.length)} (${ratioRange(s.lossRange)})`);
+  const sentences = [];
+  if (parts.length) sentences.push(`Ergodis is ${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}.`);
+  if (s.behind.length) sentences.push(`${parts.length ? 'It' : 'Ergodis'} ${s.behind.every(r => r.ours?.status === 'refused') ? 'refused' : 'did not finish'} ${spell(s.behind.length)}.`);
+  if (s.none.length) sentences.push(`On ${spell(s.none.length)}, no solver proved the full answer.`);
+  return sentences.join(' ');
 }
 
 function claimRow(group, wanted) {
@@ -593,8 +612,8 @@ function renderClaim(el, groups) {
     el.innerHTML = '<p class="claim-missing">Comparison unavailable.</p>';
     return;
   }
-  const link = `/ergodis/demos/benchmarks#${group.anchor}`;
-  const relation = related ? `<p class="claim-relation">Related problem: measured on ${escape(lower(group.problem))}, not on the example above.</p>` : '';
+  const link = `/ergodis/demos/benchmarks#${escape(group.anchor)}`;
+  const relation = related ? `<p class="claim-relation">Measured on a related problem, not on the example above.</p>` : '';
   const note = el.dataset.note ? `<p class="claim-note">${escape(el.dataset.note)}</p>` : '';
   let body;
   if (group.scaling) {
@@ -623,7 +642,7 @@ function renderClaim(el, groups) {
 }
 
 const STYLE = `
-.claim-block { border-left: 3px solid var(--c-accent); padding: .55rem .9rem; background: var(--c-surface); border-radius: 0 var(--c-radius) var(--c-radius) 0; max-width: 46rem; font-size: var(--c-fs-small); color: var(--c-text-2); }
+.claim-block { border-top: 1px solid var(--c-border); padding-top: .8rem; max-width: 80ch; font-size: var(--c-fs-small); line-height: 1.45; color: var(--c-text-2); }
 .claim-block p { margin: 0; }
 .claim-block p + p, .claim-block ul + p, .claim-block p + ul { margin-top: .3rem; }
 .claim-block .claim-lead { color: var(--c-text); }

@@ -1,0 +1,29 @@
+/* Colours for the token spans of highlight.js, from the workspace tokens, or
+   from theme.css where a page is served on its own. */
+:root {
+  --hl-k: var(--eg-accent, var(--c-accent)); --hl-f: var(--hl-k);
+  --hl-t: color-mix(in srgb, var(--eg-d3, var(--c-warn)) 85%, var(--eg-text, var(--c-text))); --hl-a: var(--hl-t);
+  --hl-v: var(--eg-text, var(--c-text));
+  --hl-s: var(--eg-bad, var(--c-bad));
+  --hl-n: var(--eg-warn, var(--c-warn));
+  --hl-c: var(--eg-muted, var(--c-muted));
+}
+.hl-k { color: var(--hl-k); }
+.hl-t { color: var(--hl-t); }
+.hl-f { color: var(--hl-f); }
+.hl-v { color: var(--hl-v); }
+.hl-s { color: var(--hl-s); }
+.hl-n { color: var(--hl-n); }
+.hl-a { color: var(--hl-a); }
+.hl-c { color: var(--hl-c); }
+
+/* Code being edited: the coloured copy under a text box with clear letters. */
+.hl-editor { position: relative; }
+.hl-editor > pre[aria-hidden] { position: absolute; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; pointer-events: none; }
+.hl-editor > pre > code { display: block; box-sizing: border-box; min-width: 100%; color: var(--hl-v); }
+.hl-editor > textarea:not([hidden]) { position: relative; display: block; background: transparent; color: transparent; caret-color: var(--hl-v); }
+.hl-editor > textarea::selection { background: color-mix(in srgb, var(--hl-k) 26%, transparent); color: transparent; }
+@media (forced-colors: active) {
+  .hl-editor > pre[aria-hidden] { display: none; }
+  .hl-editor > textarea:not([hidden]) { color: CanvasText; }
+}

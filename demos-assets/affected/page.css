@@ -1,9 +1,17 @@
 /* Who is affected: layout touches on top of showcase.css and the kit. */
-.answer-part { margin-top: .5rem; }
-.answer-part .figures { margin: .25rem 0 .5rem; }
-.part.demo { margin-top: 2.25rem; padding-top: 1.25rem; }
-/* The ladder's second series would be amber; use the teal series instead. */
-.ladder-wrap { --c-s2: var(--c-s4); }
-.primary-actions { margin: .75rem 0; }
+.answer-part > .rules { margin: 0 0 1.25rem; }
+.answer-part .figures { margin: 1.25rem 0 0; border-top: 1px solid var(--c-border); padding-top: 1.1rem; }
+.pick-row { gap: 1rem 1.5rem; margin: 0; }
+.pick-row > label { flex: 0 1 26rem; color: var(--c-muted); }
+.pick-row input { color: var(--c-text); }
+.density-legend { margin-top: 1.25rem; border-top: 1px solid var(--c-border); padding-top: 1.1rem; color: var(--c-muted); }
+.field { margin-top: 1rem; }
+.waves { margin-top: 1.75rem; border-top: 1px solid var(--c-border); padding-top: 1.1rem; }
+.waves h3 { margin: 0 0 .7rem; }
+.wave-bars { max-width: none; gap: 4px; }
+.part.demo { margin-top: clamp(32px, 3.5vw, 48px); padding-top: 1.25rem; }
+.steps { max-width: 44rem; }
+.chain-note { max-width: 75ch; line-height: 1.45; }
+.primary-actions { margin: 1rem 0; }
 /* Rules keep one rule per line and scroll sideways on narrow screens. */
 .rules { white-space: pre; }

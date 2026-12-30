@@ -56,7 +56,7 @@ export function reductionRace(variant, opts) {
     // needs, from the run's total down to none. Both arms share the total, so
     // they share the scale; the axis top is set once the plain run measures it.
     chart: {title: 'Derivations still to make', yScale: 'log', yMax: 1e6, yTicks: [0, 100, 1e4, 1e6], xMin: 0.0005, xMax: opts.cap ?? 4},
-    avoidedLabel: 'tuples written by expansion from admitted classes instead of derived',
+    avoidedLabel: 'results copied from a matching account instead of derived',
     async run(rec, signal) {
       const t0 = performance.now();
       const {organisation, source} = await import(this.model ?? '/ergodis/core/access-model.js');
@@ -96,7 +96,7 @@ export function reductionRace(variant, opts) {
         const refused = entities.trials.filter(x => !x.outcome.admitted);
         if (refused.length) events.push({key: 'refuted', kind: 'reduction-refuted', arm: 'evolved', t, y: full, refuted: true, data: {refused: refused.slice(0, 6), total: refused.length, trials: entities.trials.length},
           title: `Refuted: ${count(refused.length)} entity positions`,
-          text: `Evolve proposed ${count(entities.trials.length)} sets of entity positions from the rules and facts; the check refuted ${count(refused.length)}, each with a rule that would join or leak an entity.`});
+          text: `Evolve proposed ${count(entities.trials.length)} ways to treat accounts separately. The check refuted ${count(refused.length)}, each with a rule that would mix two accounts.`});
         ms.push(['entity search', found.ms]);
         if (symmetric) {
           // The search admits its best proposal with the cone check itself.
@@ -113,8 +113,8 @@ export function reductionRace(variant, opts) {
         events.push({key: 'admitted', kind: symmetric ? 'reduction-symmetry' : 'reduction-classes', arm: 'evolved', t, y: full, data: {admitted, positions: entities.best, features},
           title: symmetric ? `Proved: ${count(admitted.classes)} symmetric units` : `Proved: ${count(admitted.classes)} classes of accounts`,
           text: symmetric
-            ? `Proved safe: ${count(admitted.entities)} accounts fall into ${count(admitted.classes)} classes whose members are the same as their representative after renaming groups, each map checked on the account’s cone of groups, roles and grants.`
-            : `Proved safe: ${count(admitted.entities)} accounts fall into ${count(admitted.classes)} classes of accounts with the same memberships and roles, so each class derives its representative’s rows.`});
+            ? `Proved safe: ${count(admitted.entities)} accounts fall into ${count(admitted.classes)} classes. Within a class, renaming groups, roles and tools turns one account’s access into another’s.`
+            : `Proved safe: ${count(admitted.entities)} accounts fall into ${count(admitted.classes)} classes with the same groups and roles, so one account of each class is enough.`});
       }
       const reduced = call(OP.evaluateReduced, kindByte(variant)); t += reduced.ms / 1000;
       const avoided = full - reduced.result.evaluation.derived;
@@ -143,7 +143,7 @@ export function reductionRace(variant, opts) {
           if (forged.refused) events.push({key: 'forged', kind: 'reduction-forged', arm: 'evolved', t: events.at(-1).t + 1e-6, y: full, refuted: true,
             data: {refusal: forged.refusal, companion, member},
             title: `Refuted: ${names[member]} with ${names[companion]}`,
-            text: `Checked beside the race, outside its time: ${org.forge?.text ?? 'placing a database administrator in an ordinary squad member’s class'} is refused. ${refusalText(forged.refusal, names)}`});
+            text: `A test outside the timed race: ${org.forge?.text ?? 'placing a database administrator in an ordinary squad member’s class'} is refused. ${refusalText(forged.refusal, names)}`});
         }
       }
       for (const e of events) rec.event(e);
@@ -156,7 +156,7 @@ export function reductionRace(variant, opts) {
       const refused = raw.entities.trials.filter(x => !x.outcome.admitted).length;
       return {
         arms: {evolved: {t: raw.evolved.seconds, done: ok}, baseline: {t: raw.plain.seconds, done: raw.plain.check.accepted}},
-        payoffTail: `${raw.reuse ? 'This run reused the admitted reduction without searching or checking again. ' : ''}The reduced evaluation derived ${count(raw.evolved.reduced_derived)} tuples instead of ${count(raw.plain.derived)}; the expansion wrote all ${count(raw.evolved.expanded.derivations)} derivations over the original facts, and the core checker accepted both certificates with the same relations. Verification is unchanged, so it bounds the speed-up.`,
+        payoffTail: `${raw.reuse ? 'This run reused the classes from the first run without searching for them or proving them again. ' : ''}Ergodis derived ${count(raw.evolved.reduced_derived)} results instead of ${count(raw.plain.derived)} and copied the rest. Both sides then check a certificate for every account, which limits the time that can be saved.`,
         shortcuts: raw.reuse ? null : {proposed: raw.entities.trials.length, refuted: refused, safe: raw.entities.trials.length - refused, used: 1},
       };
     },
@@ -233,21 +233,20 @@ export function reductionPane(content, e, rec) {
     content.removed = `${count(admitted.entities - admitted.classes)} accounts evaluated through their representative`;
     content.equation = `member(u′, g) ⇔ member(u, g), can_access(u′, x) ⇔ can_access(u, x) for every u′ ≡ u<span class="eq-note">entity positions ${esc(positionsText(positions))}; u ≡ u′ when their memberships and roles agree</span>`;
     content.picture = classGrid(admitted.grid);
-    content.caption = `The first ${count(admitted.grid.class.length)} accounts, shaded by class; a dot marks a class representative, whose facts alone are evaluated.`;
-    content.text = ['The check proved two things: no rule joins two accounts or lets one meet a shared value, and every account in a class has exactly its representative’s memberships and roles. The evaluator runs on the representatives; the expansion copies each derivation to the other members and the core checker verifies the result.'];
+    content.caption = `The first ${count(admitted.grid.class.length)} accounts, shaded by class. A dot marks the one account of each class that is worked out.`;
+    content.text = ['The check proved that no rule mixes two accounts, and that every account in a class has the same groups and roles.'];
     content.certificate = {none: 'Certificate: the expanded derivation certificate over the original facts (in See the proof).'};
   } else if (e.kind === 'reduction-symmetry') {
-    const {admitted, features} = e.data, example = admitted.largest.find(c => c.mapped?.pairs.length);
+    const {admitted} = e.data, example = admitted.largest.find(c => c.mapped?.pairs.length);
     content.title = `${count(admitted.entities)} accounts, ${count(admitted.classes)} symmetric units`;
     content.removed = `${count(admitted.entities - admitted.classes)} accounts evaluated through a renamed representative`;
     if (example) {
       const shown = example.mapped.pairs.slice(0, 3).map(([a, b]) => `${esc(name(a))} ↦ ${esc(name(b))}`).join(', ');
       content.equation = `slice(u′) = τ(slice(u)), τ: ${shown}${example.mapped.pairs.length > 3 ? ', …' : ''}<span class="eq-note">u = ${esc(name(example.representative))}, u′ = ${esc(name(example.mapped.member))}; ${count(admitted.classes)} classes for ${count(admitted.entities)} accounts</span>`;
       content.picture = mapPicture(example.mapped.pairs, names);
-      content.caption = `The map τ for one member of the largest class (${count(example.size)} accounts): every group, role and grant the representative can reach has an image the member reaches, and back.`;
+      content.caption = `How the names of one account map to those of another in the largest class, which has ${count(example.size)} accounts.`;
     }
-    const renamed = example?.mapped.pairs.some(([a, b]) => a !== b && a >= rec.firstRole);
-    content.text = [...(renamed ? ['This map renames roles and systems as well as groups: the two accounts have the same structure of access, and the check covers every value either can reach.'] : []), `Evolve chose the proposer’s features (depth ${features?.best?.depth ?? '?'}, fixed positions ${features?.best?.fixed ?? 0}) by the class count they admit. The check proved, member by member, that τ is a bijection of the cone values carrying the representative’s memberships and cone facts onto the member’s in both directions.`];
+    content.text = ['For every account, the check proved that the renaming works in both directions and covers everything that either account can reach.'];
     content.after = [el('h3', 'pane-sub', 'Classes of the first accounts'), classGrid(admitted.grid)];
     content.certificate = {none: 'Certificate: the expanded derivation certificate over the original facts (in See the proof).'};
   } else if (e.kind === 'reduction-forged') {

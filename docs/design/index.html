@@ -7,14 +7,12 @@
   <title>Architecture &amp; Philosophy · Ergodis Docs</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+  <script type="module">import {highlightAll} from '/ergodis/core/highlight.js'; highlightAll();</script>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body>
 <main class="doc-page">
-  <div class="doc-meta">
-    <span>Source: <code>DESIGN.md</code> (snapshot of release v0.3.1, built 2026-12-30)</span>
-    <a href="https://github.com/tavisrudd/ergodis/blob/main/DESIGN.md" target="_blank" rel="noopener">View on GitHub ↗</a>
-  </div>
   <article class="doc-article">
 <h1 id="ergodis-architecture-and-design-philosophy">Ergodis architecture and design philosophy</h1>
 <p>Ergodis is an exact, structure-compiling solver and reasoning engine. Its public interfaces separate four jobs: describing a problem and proposing reductions, independently checking what a reduction or answer preserves, compiling an optimized executable representation, and running that kernel across native or WebAssembly hosts. This separation lets a frontend, discovery loop, or host change without changing the mathematical meaning of a solve.</p>
@@ -42,6 +40,10 @@
 <ul><li><a href="/ergodis/docs">README.md</a> introduces supported workflows and entry points.</li><li><a href="/ergodis/docs/optimization">OPTIMIZATION.md</a> explains the mathematical compiler model.</li><li><a href="https://github.com/tavisrudd/ergodis/blob/main/docs/language-semantics.md" target="_blank" rel="noopener">Language semantics</a> defines the portable check-and-solve language.</li><li><a href="https://github.com/tavisrudd/ergodis/blob/main/docs/campaign-semantics.md" target="_blank" rel="noopener">Campaign semantics</a> specifies campaign states, commands, coverage, and replay.</li><li><a href="/ergodis/docs/verification">Independent verification</a> describes the checker boundary.</li><li><a href="https://github.com/tavisrudd/ergodis/blob/main/docs/recursive-queries.md" target="_blank" rel="noopener">Recursive queries</a> and the <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/rule-contract.md" target="_blank" rel="noopener">finite weighted-rule contract</a> describe supplied rule evaluation.</li><li><a href="https://github.com/tavisrudd/ergodis/blob/main/docs/dev/contributor-boundaries.md" target="_blank" rel="noopener">Contributor boundaries</a> explains where public contributions belong and how public names should reflect their contracts.</li></ul>
 <p>The API documentation and tests specify detailed behavior and hard bounds. This guide explains how the shipped components divide responsibility.</p>
   </article>
+  <div class="doc-meta">
+    <span>Source: <code>DESIGN.md</code> (snapshot of the development tree after release v0.3.1, 2026-12-30)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/DESIGN.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
   <nav class="doc-pager" aria-label="Documentation navigation">
     <a class="doc-pager-prev" href="/ergodis/docs/agent-guide">← AI Agent Cheatsheet</a>
     <a class="doc-pager-next" href="/ergodis/docs/domain-case-studies">Tailoring to Domains →</a>

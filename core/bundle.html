@@ -8,13 +8,13 @@
   <title>Ergodis · Explore saved runs</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="bundle.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="page">
-  <nav class="walk-nav" aria-label="Ergodis pages"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li></ol><a class="tool" href="campaign.html">Campaign controls</a><span aria-current="page">Run bundles</span></nav>
+  <nav class="walk-nav" aria-label="Ergodis pages"><a class="brand" href="index.html">ergodis</a><ol><li><a href="index.html">Overview</a></li><li><a href="shortcut.html">Prove or refute a shortcut</a></li></ol><span aria-current="page">Run bundles</span></nav>
   <header>
     <h1>Inspect a run bundle.</h1>
     <p class="lede">This tool opens immutable run bundles produced by Ergodis integrations. It lets you inspect their contents, check supported evidence and keep a local copy.</p>
-    <p class="muted">New to Ergodis? <a href="index.html">See what Ergodis does</a>. Campaign checkpoints are opened in <a href="campaign.html">campaign controls</a>, not in this tool.</p>
+    <p class="muted">New to Ergodis? <a href="index.html">See what Ergodis does</a>.</p>
   </header>
   <div class="entry-grid">
     <section class="start-card" aria-labelledby="start-heading">

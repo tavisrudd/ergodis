@@ -4,130 +4,189 @@
 <script src="/ergodis/coi-serviceworker.js"></script>
 
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>What Ergodis is for · Ergodis</title>
+  <title>Ergodis: an exact solver that proves its answers</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/budgets/budgets.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/start/start.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page start-page">
-  <nav data-tour></nav>
-  <header class="question start-hero">
-    <h1>An exact, structure-compiling solver and reasoning engine in Rust, with independent verification.</h1>
-    <p>Ergodis is an exact solver and reasoning engine in Rust. It covers problems that are usually split across several kinds of tool: <strong>mixed-integer linear programming (MILP)</strong> and <strong>constraint programming</strong> solvers such as CP-SAT for discrete optimization and scheduling, <strong>Datalog</strong> engines for recursive graph queries and policy audits, and <strong>Boolean satisfiability (SAT)</strong> and <strong>satisfiability modulo theories (SMT)</strong> solvers for structured constraint problems. It also covers algebraic domains such as coding theory and quantum error correction. It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables and clauses, and proves every proposed shortcut safe before the search uses it. Each answer comes back in the original problem’s terms, with a certificate that an independent checker verifies.</p>
-    <div class="hero-actions">
-      <a class="hero-cta primary" href="/ergodis/demos/repair">Start the interactive tour →</a>
-      <a class="hero-cta" href="/ergodis/docs">Docs</a>
-      <a class="hero-cta" href="/ergodis/demos/how-it-works">Architecture &amp; pipeline</a>
-      <a class="hero-cta" href="/ergodis/demos/benchmarks">Benchmarks</a>
-      <a class="hero-cta" href="https://github.com/tavisrudd/ergodis" target="_blank" rel="noopener">GitHub ↗</a>
+  <div class="eg-fit">
+  <header class="start-hero">
+    <h1>An exact solver that finds the structure <em>and proves the answer</em></h1>
+    <div class="hero-text">
+      <p><strong>Ergodis</strong> is an exact solver and reasoning engine in Rust. It covers problems that are usually split across several kinds of tool: <strong><a class="term" href="/ergodis/demos/benchmark-method#term-sat">SAT</a></strong> and <strong><a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a></strong> solvers for logic, <strong><a class="term" href="/ergodis/demos/benchmark-method#term-datalog">Datalog</a></strong> engines for recursive graph queries, and <strong><a class="term" href="/ergodis/demos/benchmark-method#term-milp">MILP</a></strong> and <strong>constraint programming</strong> for optimization. It also handles coding theory and <strong>quantum error correction</strong>.</p>
+      <p>It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables, and proves each shortcut safe before using it. That is how it picks <a href="/ergodis/demos/repair">the cheapest of 10<sup>38</sup> repair plans</a> in milliseconds, in your browser. An independent checker verifies the <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificates</a> it returns.</p>
     </div>
+    <div class="hero-links"><a class="hero-start" href="/ergodis/demos/repair">Start the tour</a><a href="/ergodis/docs/getting-started">Install →</a><a href="/ergodis/demos/benchmarks">Benchmarks →</a><p>Command line, Python, Node and the browser</p></div>
   </header>
-
-  <section class="part arch-contrast" aria-labelledby="philosophy-heading">
-    <h2 id="philosophy-heading">Compile the structure first, then check every shortcut</h2>
-    <p class="arch-lede">General solvers accept broad inputs, but encoding a problem for them erases its algebraic and relational structure, which the search then spends exponential time rediscovering. Ergodis compiles that structure before the search, and keeps the code that <em>proposes</em> shortcuts separate from the independent checker that has <em>mathematical authority</em> over them.</p>
-    <figure class="arch-figure">
-      <svg class="arch-svg" viewBox="0 0 960 320" role="img" aria-labelledby="phil-svg-title phil-svg-desc">
-        <title id="phil-svg-title">Traditional flatten-and-search solvers vs. Ergodis structure compilation</title>
-        <desc id="phil-svg-desc">Top row shows traditional SAT, SMT, MILP, and CP-SAT solvers flattening structured problems into generic variables and clauses before exponential search. Bottom row shows Ergodis recognizing or evolving structure, checking reductions independently, running optimized compiled kernels, and returning a witness with a solver-free certificate.</desc>
-        <defs>
-          <marker id="phil-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-            <path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/>
-          </marker>
-        </defs>
-        <!-- Row 1: Traditional -->
-        <rect x="8" y="10" width="944" height="114" rx="10" class="svg-band-muted"/>
-        <text x="24" y="34" class="svg-band-title muted">Traditional solvers (SAT, SMT, MILP, CP-SAT)</text>
-        <g class="svg-row-muted">
-          <rect x="24" y="46" width="196" height="62" rx="7" class="svg-box-muted"/>
-          <text x="36" y="70" class="svg-h muted">Structured problem</text>
-          <text x="36" y="90" class="svg-p">Symmetry, parity, recursion</text>
-          <path d="M220 77 H252" class="svg-arrow muted" marker-end="url(#phil-arrow)"/>
-
-          <rect x="258" y="46" width="210" height="62" rx="7" class="svg-box-warn"/>
-          <text x="270" y="70" class="svg-h muted">Flatten to generic model</text>
-          <text x="270" y="90" class="svg-p">Structure is erased</text>
-          <path d="M468 77 H500" class="svg-arrow muted" marker-end="url(#phil-arrow)"/>
-
-          <rect x="506" y="46" width="206" height="62" rx="7" class="svg-box-warn"/>
-          <text x="518" y="70" class="svg-h muted">Exponential search</text>
-          <text x="518" y="90" class="svg-p">Rediscover structure live</text>
-          <path d="M712 77 H744" class="svg-arrow muted" marker-end="url(#phil-arrow)"/>
-
-          <rect x="750" y="46" width="186" height="62" rx="7" class="svg-box-muted"/>
-          <text x="762" y="70" class="svg-h muted">Answer</text>
-          <text x="762" y="90" class="svg-p">Must trust the solver</text>
-        </g>
-
-        <!-- Row 2: Ergodis -->
-        <rect x="8" y="140" width="944" height="170" rx="10" class="svg-band-accent"/>
-        <text x="24" y="164" class="svg-band-title">Ergodis (structure-compiling exact engine + solver-free verifier)</text>
-        <g class="svg-row-main">
-          <rect x="24" y="178" width="154" height="72" rx="7" class="svg-box"/>
-          <text x="34" y="201" class="svg-h">1. Structured input</text>
-          <text x="34" y="220" class="svg-p">Scheduling, Datalog,</text>
-          <text x="34" y="236" class="svg-p">SAT &amp; constraints</text>
-          <path d="M178 214 H202" class="svg-arrow" marker-end="url(#phil-arrow)"/>
-
-          <rect x="208" y="178" width="164" height="72" rx="7" class="svg-box"/>
-          <text x="218" y="201" class="svg-h">2. Recognize / Evolve</text>
-          <text x="218" y="220" class="svg-p">Propose quotients,</text>
-          <text x="218" y="236" class="svg-p">symmetries, surfaces</text>
-          <path d="M372 214 H396" class="svg-arrow" marker-end="url(#phil-arrow)"/>
-
-          <rect x="402" y="178" width="164" height="72" rx="7" class="svg-box-check"/>
-          <text x="412" y="201" class="svg-h">3. Independent check</text>
-          <text x="412" y="220" class="svg-p">Admit safe reduction</text>
-          <text x="412" y="236" class="svg-p">or refute with example</text>
-          <path d="M566 214 H590" class="svg-arrow" marker-end="url(#phil-arrow)"/>
-
-          <rect x="596" y="178" width="164" height="72" rx="7" class="svg-box"/>
-          <text x="606" y="201" class="svg-h">4. Compiled kernel</text>
-          <text x="606" y="220" class="svg-p">Optimized hot loops,</text>
-          <text x="606" y="236" class="svg-p">native + WASM</text>
-          <path d="M760 214 H784" class="svg-arrow" marker-end="url(#phil-arrow)"/>
-
-          <rect x="790" y="178" width="146" height="72" rx="7" class="svg-box-accent"/>
-          <text x="800" y="201" class="svg-h">5. Verified result</text>
-          <text x="800" y="220" class="svg-p">Original witness +</text>
-          <text x="800" y="236" class="svg-p">checked certificate</text>
-
-          <path d="M484 250 V278 H290 V256" class="svg-arrow-refute" marker-end="url(#phil-arrow)"/>
-          <text x="387" y="296" text-anchor="middle" class="svg-refute-label">Bad shortcut rejected with concrete counterexample</text>
-        </g>
+  <figure class="paths" aria-label="One problem, two paths. A general solver rewrites it in a standard form, searches that and returns an answer. Ergodis finds the structure, proves each shortcut safe, searches only what is left, and returns the answer with a certificate that a separate program checks.">
+    <div class="path-start">
+      <svg viewBox="0 0 300 150" aria-hidden="true">
+        <g transform="translate(-166 0)"><g class="im-line"><path d="M184 36L214 18M184 36L214 54M214 18L250 18M214 54L250 54M250 18L278 36"/></g>
+        <g class="im-node"><circle cx="184" cy="36" r="6"/><circle cx="214" cy="18" r="6"/><circle cx="214" cy="54" r="6"/><circle cx="250" cy="18" r="6"/><circle cx="250" cy="54" r="6"/><circle cx="278" cy="36" r="6"/></g></g>
+        <g transform="translate(164 0)"><g class="im-line"><path d="M14 14v48M14 62h116"/></g>
+        <g class="im-fill"><rect x="20" y="16" width="44" height="10"/><rect x="68" y="16" width="30" height="10"/><rect x="20" y="31" width="26" height="10"/><rect x="50" y="31" width="58" height="10"/><rect x="20" y="46" width="70" height="10"/></g></g>
+        <text x="14" y="112" class="im-code">x + y ≤ 7</text><text x="14" y="134" class="im-code">x &gt; y or z</text>
+        <g class="im-fill"><rect x="178" y="98" width="18" height="34"/><rect x="202" y="98" width="18" height="34"/><rect x="250" y="98" width="18" height="34"/></g>
+        <rect class="im-lost" x="226" y="98" width="18" height="34"/>
       </svg>
-    </figure>
+      <strong>Your problem</strong><span>Logic formulas, rules over graphs, optimization or codes</span>
+    </div>
+    <div class="path">
+      <p id="path-general">A general solver</p>
+      <ol aria-labelledby="path-general">
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><g class="pa-lines"><path d="M6 10h44M60 10h60M130 10h50"/><path d="M6 24h70M86 24h36M132 24h48"/><path d="M6 38h30M46 38h78M134 38h46"/><path d="M6 52h58M74 52h44M128 52h52"/><path d="M6 66h40M56 66h72M138 66h42"/><path d="M6 80h76M92 80h28M130 80h50"/><path d="M6 94h36M52 94h60M122 94h58"/></g></svg><strong>Rewrites it</strong><span>In a standard form, where repeats are harder to see</span></li>
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><g class="pa-all"><use href="#im-tile" x="0" y="0"/><use href="#im-tile" x="60" y="0"/><use href="#im-tile" x="120" y="0"/><use href="#im-tile" x="0" y="50"/><use href="#im-tile" x="60" y="50"/><use href="#im-tile" x="120" y="50"/></g></svg><strong>Searches</strong><span>And may go through each repeat again</span></li>
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><rect class="im-box" x="50" y="10" width="80" height="82"/><text x="90" y="57" class="im-word" text-anchor="middle">Answer</text></svg><strong>Answers</strong><span>Some solvers add a proof</span></li>
+      </ol>
+    </div>
+    <div class="path ours">
+      <p id="path-ergodis">Ergodis</p>
+      <ol aria-labelledby="path-ergodis">
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><g class="im-repeat"><use href="#im-tile" x="0" y="0"/><use href="#im-tile" x="120" y="0"/><use href="#im-tile" x="0" y="50"/><use href="#im-tile" x="60" y="50"/><use href="#im-tile" x="120" y="50"/></g><use class="pa-mark" href="#im-tile" x="60" y="0"/><rect class="pa-frame" x="60" y="0" width="60" height="50"/></svg><strong>Finds the structure</strong><span>Symmetries, repeats and equations</span></li>
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><g class="pa-pair"><use href="#im-tile" x="0" y="25"/><use href="#im-tile" x="0" y="25" transform="translate(180 0) scale(-1 1)"/></g><path class="pa-equal" d="M80 45h20M80 55h20"/></svg><strong>Proves it safe</strong><span>Or refutes it with an example</span></li>
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><g class="im-repeat"><use href="#im-tile" x="0" y="0"/><use href="#im-tile" x="120" y="0"/><use href="#im-tile" x="0" y="50"/><use href="#im-tile" x="60" y="50"/><use href="#im-tile" x="120" y="50"/></g><g class="im-once"><rect x="60" y="0" width="60" height="50"/><use href="#im-tile" x="60" y="0"/></g></svg><strong>Searches once</strong><span>Only the part that is left</span></li>
+        <li><svg viewBox="0 0 180 102" aria-hidden="true"><rect class="im-box" x="14" y="8" width="82" height="86"/><text x="55" y="36" class="im-word" text-anchor="middle">Answer</text><path class="im-rule" d="M14 48h82"/><path class="im-lines" d="M24 62h60M24 72h50M24 82h56"/><path class="im-arrow" d="M100 51h14"/><circle class="im-seal" cx="144" cy="51" r="26"/><path class="im-tick" d="M132 52l9 9l16 -18"/></svg><strong>Proves the answer</strong><span>A separate program checks the <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a></span></li>
+      </ol>
+    </div>
+    <svg class="path-defs" aria-hidden="true"><defs><g id="im-tile"><circle cx="12" cy="13" r="3"/><circle cx="28" cy="9" r="3"/><circle cx="46" cy="16" r="3"/><circle cx="19" cy="29" r="3"/><circle cx="38" cy="34" r="3"/><circle cx="51" cy="40" r="3"/><circle cx="10" cy="42" r="3"/><path d="M12 13L28 9L46 16M28 9L19 29L38 34L51 40M19 29L10 42"/></g></defs></svg>
+    <figcaption><a class="idea-link" href="/ergodis/demos/how-it-works">How Ergodis works</a></figcaption>
+  </figure>
+
+  </div>
+
+
+  <section class="part carousel" aria-labelledby="carousel-heading" aria-roledescription="carousel">
+    <header class="carousel-head">
+      <div>
+        <h2 id="carousel-heading">Try it now</h2>
+        <p>Each example runs Ergodis itself, compiled to WebAssembly, in this page.</p>
+      </div>
+      <div class="carousel-step" hidden><button type="button" data-step="-1" aria-label="Previous example">←</button><button type="button" data-step="1" aria-label="Next example">→</button></div>
+    </header>
+    <div class="carousel-tabs" role="tablist" aria-label="Examples" hidden></div>
+    <div class="slides">
+      <article class="slide" id="slide-graphs" aria-labelledby="slide-graphs-title">
+        <div>
+          <h3 id="slide-graphs-title">Rules over graphs</h3>
+          <p>One package turns out to be vulnerable. Which others depend on it, directly or through a chain? Click any square to choose the package.</p>
+          <button type="button" class="run">Find all affected</button>
+          <p class="wasm"><span>WebAssembly</span> <output>Ready to run in your browser</output></p>
+          <a class="deeper" href="/ergodis/demos/affected"><small>Explore deeper</small>Who is affected</a>
+        </div>
+        <div class="inset">
+          <svg id="packages" class="slide-art" viewBox="0 0 500 200" role="group" aria-label="A thousand generated packages, one square each"></svg>
+          <p id="packages-said" class="example-said">Each square is one of 1,000 generated packages.</p>
+        </div>
+      </article>
+      <article class="slide" id="slide-logic" aria-labelledby="slide-logic-title">
+        <div>
+          <h3 id="slide-logic-title">Logic and constraints</h3>
+          <p>Can these conditions on two whole numbers all hold at once? Tick the ones you want.</p>
+          <fieldset id="conditions" class="choices"><legend>Conditions</legend><label><input type="checkbox" checked><span>x + y = 12</span></label><label><input type="checkbox" checked><span>x &gt; 2y</span></label><label><input type="checkbox" checked><span>y ≥ 3</span></label><label><input type="checkbox"><span>x ≤ 8</span></label></fieldset>
+          <button type="button" class="run">Can they all hold?</button>
+          <p class="wasm"><span>WebAssembly</span> <output>Ready to run in your browser</output></p>
+          <a class="deeper" href="/ergodis/demos/liquid"><small>Explore deeper</small>Check a program’s promises</a>
+        </div>
+        <div class="inset">
+          <svg id="grid" class="slide-art" viewBox="0 -20 330 302" role="img" aria-label="A grid of x and y from 0 to 12, darker where more of the conditions hold"></svg>
+          <p id="grid-said" class="example-said"></p>
+        </div>
+      </article>
+      <article class="slide" id="slide-recovery" aria-labelledby="slide-recovery-title">
+        <div>
+          <h3 id="slide-recovery-title">Data recovery and codes</h3>
+          <p>A disk fails. What is the least you must read to rebuild its data? With 64 disks, there are more ways to choose than any computer could try.</p>
+          <fieldset id="disks" class="choices"><legend>Surviving disks</legend><label><input type="radio" name="disks" value="64" checked><span>64</span></label><label><input type="radio" name="disks" value="256"><span>256</span></label><label><input type="radio" name="disks" value="16"><span>16</span></label></fieldset>
+          <button type="button" class="run">Find the cheapest plan</button>
+          <p class="wasm"><span>WebAssembly</span> <output>Ready to run in your browser</output></p>
+          <a class="deeper" href="/ergodis/demos/repair"><small>Explore deeper</small>Rebuild a lost block</a>
+        </div>
+        <div class="inset">
+          <svg id="funnel" class="slide-art unsolved" viewBox="0 0 480 372" role="img" aria-label="A funnel from every possible plan, through the steps of the search, to the cheapest plan.">
+            <defs>
+              <pattern id="fn-dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.25" fill="currentColor"/></pattern>
+              <pattern id="fn-cells" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="6" height="6" fill="currentColor"/></pattern>
+            </defs>
+            <rect class="fn-all" x="0" y="0" width="480" height="126" fill="url(#fn-dots)"/>
+            <rect class="fn-ground" x="96" y="26" width="288" height="74"/>
+            <text class="fn-number" x="240" y="62" text-anchor="middle"><tspan id="recover-plans">3.4 × 10</tspan><tspan id="recover-power" class="fn-power" dy="-11">38</tspan></text>
+            <text class="fn-note" x="240" y="87" text-anchor="middle">possible ways to choose</text>
+            <path class="fn-side" d="M0 132 L168 186 M480 132 L312 186"/>
+            <text class="fn-note" x="240" y="158" text-anchor="middle">merge the repeats</text>
+            <rect class="fn-kept" x="168" y="190" width="144" height="56" fill="url(#fn-cells)"/>
+            <text class="fn-step" x="328" y="216" id="recover-steps">?</text>
+            <text class="fn-note" x="328" y="237">search steps</text>
+            <path class="fn-side" d="M168 252 L213 290 M312 252 L267 290"/>
+            <g id="recover-squares" class="fn-answer"></g>
+            <text class="fn-step" x="240" y="342" text-anchor="middle" id="recover-answer"></text>
+            <text class="fn-note fn-last" x="240" y="364" text-anchor="middle">no plan reads fewer</text>
+          </svg>
+        </div>
+      </article>
+      <article class="slide" id="slide-budgets" aria-labelledby="slide-budgets-title">
+        <div>
+          <h3 id="slide-budgets-title">Optimization</h3>
+          <p>How many waiting repairs can you finish tonight? It depends on the network and the disk time you can spend, so solve every combination.</p>
+          <fieldset id="waiting" class="choices"><legend>Repairs waiting</legend><label><input type="radio" name="waiting" value="240" checked><span>240</span></label><label><input type="radio" name="waiting" value="120"><span>120</span></label><label><input type="radio" name="waiting" value="60"><span>60</span></label></fieldset>
+          <button type="button" class="run">Solve all 2,856 budgets</button>
+          <p class="wasm"><span>WebAssembly</span> <output>Ready to run in your browser</output></p>
+          <a class="deeper" href="/ergodis/demos/budgets"><small>Explore deeper</small>Every budget at once</a>
+        </div>
+        <div class="inset">
+          <div id="budget-map" class="unsolved" role="group" aria-label="Repairs finished for each budget: stronger shading means more repairs"></div>
+          <output id="budget-pick" class="map-pick">Then point at the map to read any answer.</output>
+        </div>
+      </article>
+      <article class="slide" id="slide-evolve" aria-labelledby="slide-evolve-title">
+        <div>
+          <h3 id="slide-evolve-title">Shortcuts, proved or refuted</h3>
+          <p>A rule of thumb can make a search faster, or make it miss the best answer. Pick one for rebuilding a lost block, and Ergodis settles which it is.</p>
+          <fieldset id="rules" class="choices"><legend>Rule to test</legend><label><input type="radio" name="rules" value="0" checked><span>Never read global parity</span></label><label><input type="radio" name="rules" value="2"><span>Never read neighbour-stripe parity</span></label></fieldset>
+          <button type="button" class="run">Test this rule</button>
+          <p class="wasm"><span>WebAssembly</span> <output>Ready to run in your browser</output></p>
+          <a class="deeper" href="/ergodis/demos/evolve"><small>Explore deeper</small>Watch Evolve find its own</a>
+        </div>
+        <div class="inset">
+          <div id="verdict" class="rule-verdict"><strong>Safe or not?</strong><p>There are 65,536 ways to choose the reads. The rule is safe only if it never hides the best one.</p></div>
+        </div>
+      </article>
+    </div>
   </section>
 
   <section class="part" aria-labelledby="compare-heading">
-    <h2 id="compare-heading">How Ergodis compares to other tools</h2>
-    <p class="arch-lede">Ergodis runs on its own or in front of a general-purpose solver as a structure detector and compiler. It decides or collapses algebraic, symmetry and repeated-interface structure in milliseconds, and fails closed on the rest, so Gurobi, CP-SAT, Z3 or Kissat can handle any unstructured residual.</p>
-    <div class="table-scroll compare-wide"><table class="compare-matrix">
+    <header class="part-head">
+      <h2 id="compare-heading">How Ergodis compares to other tools</h2>
+      <p>Ergodis suits problems with structure that it can use. It refuses problems it does not support, and for those one of the other tools is the right choice.</p>
+    </header>
+    <div class="eg-fit">
+    <div class="compare-scroll" tabindex="0" role="region" aria-labelledby="compare-heading"><table class="compare-matrix">
       <thead>
         <tr>
-          <th scope="col">Capability</th>
+          <th scope="col">Task or feature</th>
           <th scope="col" class="col-ergodis">Ergodis</th>
-          <th scope="col">Gurobi / HiGHS<small>MILP</small></th>
-          <th scope="col">OR-Tools<small>CP-SAT</small></th>
-          <th scope="col">Z3<small>SMT</small></th>
-          <th scope="col">Kissat / CMS<small>SAT</small></th>
-          <th scope="col">Soufflé<small>Datalog</small></th>
-          <th scope="col">DuckDB<small>SQL</small></th>
+          <th scope="col"><a class="term" href="/ergodis/demos/benchmark-method#term-gurobi">Gurobi</a> / <a class="term" href="/ergodis/demos/benchmark-method#term-highs">HiGHS</a><small><a class="term" href="/ergodis/demos/benchmark-method#term-milp">MILP</a></small></th>
+          <th scope="col"><a class="term" href="/ergodis/demos/benchmark-method#term-or-tools">OR-Tools</a><small>CP-SAT</small></th>
+          <th scope="col"><a class="term" href="/ergodis/demos/benchmark-method#term-z3">Z3</a><small><a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a></small></th>
+          <th scope="col"><a class="term" href="/ergodis/demos/benchmark-method#term-kissat">Kissat</a> / <a class="term" href="/ergodis/demos/benchmark-method#term-cryptominisat">CMS</a><small><a class="term" href="/ergodis/demos/benchmark-method#term-sat">SAT</a></small></th>
+          <th scope="col"><a class="term" href="/ergodis/demos/benchmark-method#term-souffle">Soufflé</a><small><a class="term" href="/ergodis/demos/benchmark-method#term-datalog">Datalog</a></small></th>
+          <th scope="col"><a class="term" href="/ergodis/demos/benchmark-method#term-duckdb">DuckDB</a><small>SQL</small></th>
         </tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Discrete optimization &amp; resource scheduling</th><td class="col-ergodis yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="part-cell">◐</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Recursive relational logic (Datalog / min-plus)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="no">—</td><td class="yes">✓</td><td class="part-cell">◐</td></tr>
-        <tr><th scope="row">Structured SAT, parity &amp; constraint solving</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Compiles symmetries, spans &amp; quotients up front</th><td class="col-ergodis yes">✓</td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Prepare-once, query-many budget surfaces</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Solver-free certificates (incl. completeness)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="yes">✓<small>UNSAT</small></td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Checked adaptive shortcut discovery (Evolve)</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr class="boundary-row"><th scope="row">Continuous variables &amp; arbitrary side constraints</th><td class="col-ergodis no">—</td><td class="yes">✓</td><td class="yes">✓<small>int</small></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr class="boundary-row"><th scope="row">General unstructured CDCL SAT</th><td class="col-ergodis part-cell">◐<small>in progress</small></td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Recursive rules</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="no">—</td><td class="yes">✓</td><td class="part-cell">◐</td></tr>
+        <tr><th scope="row">Parity and other structured formulas</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Optimization and scheduling</th><td class="col-ergodis yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="part-cell">◐</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Uses symmetries and repeats before the search</th><td class="col-ergodis yes">✓</td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Prepares once, then answers every budget</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Finds new shortcuts and proves them safe</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Returns a proof or certificate</th><td class="col-ergodis part-cell">◐<small>own formats</small></td><td class="no">—</td><td class="part-cell">◐<small>pure SAT only</small></td><td class="yes">✓</td><td class="yes">✓<small>if no solution</small></td><td class="part-cell">◐<small>derivation trees</small></td><td class="no">—</td></tr>
+        <tr class="boundary-row"><th scope="row">Continuous variables, any side constraint</th><td class="col-ergodis no">—</td><td class="yes">✓</td><td class="part-cell">◐<small>integers only</small></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr class="boundary-row"><th scope="row">Any SAT formula</th><td class="col-ergodis no">—</td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
         <tr class="repeat-head">
-          <th scope="col">Capability</th>
+          <th scope="col">Task or feature</th>
           <th scope="col" class="col-ergodis">Ergodis</th>
           <th scope="col">Gurobi / HiGHS<small>MILP</small></th>
           <th scope="col">OR-Tools<small>CP-SAT</small></th>
@@ -136,125 +195,57 @@
           <th scope="col">Soufflé<small>Datalog</small></th>
           <th scope="col">DuckDB<small>SQL</small></th>
         </tr>
-        <tr><th scope="row">In-browser WebAssembly build<small>gzip-compressed .wasm</small></th><td class="col-ergodis yes">✓<small>0.77 MB¹</small></td><td class="part-cell">◐<small>HiGHS 1.35 MB²</small></td><td class="part-cell">◐<small>community, 2.65 MB³</small></td><td class="yes">✓<small>9.27 MB</small></td><td class="part-cell">◐<small>community CMS, 4.31 MB⁴</small></td><td class="part-cell">◐<small>source build only⁵</small></td><td class="yes">✓<small>7.64 MB</small></td></tr>
-        <tr><th scope="row">Callable as a Lean 4 tactic, proof checked by Lean</th><td class="col-ergodis yes">✓<small>weighted rules⁶</small></td><td class="no">—</td><td class="no">—</td><td class="no">—⁷</td><td class="no">—⁸</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Proof or certificate formats emitted</th><td class="col-ergodis yes">✓<small>own replayable formats⁹</small></td><td class="no">—</td><td class="part-cell">◐<small>LRAT, pure SAT¹⁰</small></td><td class="yes">✓<small>proof objects, DRAT</small></td><td class="yes">✓<small>DRAT / XLRUP¹¹</small></td><td class="part-cell">◐<small>provenance trees</small></td><td class="no">—</td></tr>
-        <tr><th scope="row">Input formats read</th><td class="col-ergodis part-cell">◐<small>JSON, SMT-LIB 2 subset¹²</small></td><td class="yes">✓<small>MPS, LP</small></td><td class="yes">✓<small>protobuf</small></td><td class="yes">✓<small>SMT-LIB 2</small></td><td class="yes">✓<small>DIMACS</small></td><td class="yes">✓<small>Datalog</small></td><td class="yes">✓<small>SQL</small></td></tr>
-        <tr><th scope="row">Incremental solving</th><td class="col-ergodis part-cell">◐<small>SMT push/pop, Datalog warm start</small></td><td class="yes">✓<small>warm start</small></td><td class="part-cell">◐<small>assumptions, hints</small></td><td class="yes">✓<small>push/pop, assumptions</small></td><td class="part-cell">◐<small>CMS assumptions</small></td><td class="no">—</td><td class="no">—</td></tr>
-        <tr><th scope="row">Multi-core parallel search</th><td class="col-ergodis part-cell">◐<small>per domain¹³</small></td><td class="yes">✓<small>Gurobi; HiGHS limited</small></td><td class="yes">✓<small>worker portfolio</small></td><td class="part-cell">◐<small>off by default</small></td><td class="part-cell">◐<small>CMS threads</small></td><td class="yes">✓<small>-j</small></td><td class="yes">✓</td></tr>
-        <tr><th scope="row">Optimization objectives</th><td class="col-ergodis part-cell">◐<small>min-plus, counts; not general linear</small></td><td class="yes">✓<small>linear, quadratic</small></td><td class="yes">✓<small>linear</small></td><td class="yes">✓<small>MaxSMT</small></td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Linear objectives</th><td class="col-ergodis part-cell">◐<small>least cost and counts</small></td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Reads a standard format</th><td class="col-ergodis part-cell">◐<small>part of SMT-LIB 2</small></td><td class="yes">✓<small>MPS, LP</small></td><td class="yes">✓<small>protobuf</small></td><td class="yes">✓<small>SMT-LIB 2</small></td><td class="yes">✓<small>DIMACS</small></td><td class="yes">✓<small>Datalog</small></td><td class="yes">✓<small>SQL</small></td></tr>
+        <tr><th scope="row">Continues from an earlier solve</th><td class="col-ergodis part-cell">◐<small>SMT and Datalog</small></td><td class="yes">✓</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="part-cell">◐<small>CMS</small></td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Searches on several cores</th><td class="col-ergodis part-cell">◐<small>some problems</small></td><td class="yes">✓<small>HiGHS limited</small></td><td class="yes">✓</td><td class="part-cell">◐<small>off by default</small></td><td class="part-cell">◐<small>CMS</small></td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><th scope="row">Runs in a browser</th><td class="col-ergodis yes">✓</td><td class="part-cell">◐<small>HiGHS</small></td><td class="part-cell">◐<small>community build</small></td><td class="yes">✓</td><td class="part-cell">◐<small>CMS, community</small></td><td class="part-cell">◐<small>from source</small></td><td class="yes">✓</td></tr>
         <tr><th scope="row">Licence</th><td class="col-ergodis">AGPL-3.0 / commercial</td><td>proprietary / MIT</td><td>Apache-2.0</td><td>MIT</td><td>MIT</td><td>UPL-1.0</td><td>MIT</td></tr>
-        <tr><th scope="row">Language bindings</th><td class="col-ergodis">Rust, Python, JS, Lean</td><td>C, Python, others</td><td>C++, Python, Java, C#</td><td>C, Python, JS, others</td><td>C, C++, Python</td><td>C++, CLI</td><td>C, Python, JS, others</td></tr>
       </tbody>
     </table></div>
-    <p class="compare-legend"><strong>✓</strong> primary strength · <strong>◐</strong> partial or via generic encoding · <strong>—</strong> outside scope (use the general solver directly). <a href="/ergodis/demos/benchmarks">See head-to-head benchmarks (wins and losses) →</a></p>
-    <p class="compare-notes"><small>Sizes are gzip-compressed (<code>gzip -9</code>) <code>.wasm</code> files measured in December 2026. ¹ The browser package; the Datalog provider module loads separately (0.52 MB). ² <code>highs</code> on npm, listed in the HiGHS documentation; Gurobi has none. ³ <code>or-tools-wasm</code> on npm, not published by Google. ⁴ <code>@sudoku-studio/cryptominisat</code> on npm; no Kissat build found. ⁵ An interpreter-only Emscripten build exists in the Soufflé repository; releases do not ship it. ⁶ <code>by ergodis</code> closes weighted-rule goals by kernel-checking a support certificate. ⁷ lean-smt replays cvc5 proofs; lean-auto calls Z3 without Lean-checked proofs. ⁸ Lean's <code>bv_decide</code> checks LRAT proofs from CaDiCaL. ⁹ Checked by <code>ergodis-verify</code> per domain; no DRAT or LRAT. ¹⁰ Only for pure SAT models. ¹¹ Kissat writes DRAT; CryptoMiniSat writes XLRUP. ¹² SMT-LIB 2 covers <code>QF_UFLIA</code>/<code>QF_UFIDL</code>; DIMACS is library-only. ¹³ Scheduling, composition, transfer towers and code distance, behind the <code>parallel</code> feature; browser builds are single-threaded.</small></p>
+    </div>
+    <p class="compare-legend"><strong>✓</strong> yes · <strong>◐</strong> in part, or by translating the problem · <strong>—</strong> no. <a href="/ergodis/docs#how-ergodis-compares-to-other-tools">Languages, build sizes and notes →</a></p>
   </section>
 
-  <section class="answers" aria-labelledby="answers-heading">
-    <h2 id="answers-heading">Three kinds of answer to one question</h2>
-    <p class="answers-q">A disk fails in a four-rack stripe with 65,536 possible read plans. The solver you pick decides what you can trust about the answer.</p>
+  <section class="part answers" aria-labelledby="answers-heading">
+    <header class="part-head">
+      <h2 id="answers-heading">Three kinds of answer to one question</h2>
+      <p>A disk has failed, and there are 65,536 ways to choose what to read to rebuild it. Which way reads least?</p>
+    </header>
     <ol class="answer-kinds">
-      <li><span class="kind">Heuristic</span><strong>Read 5 fragments</strong><p>It follows a rule of thumb (“never read global parity”) and finds a working plan, but misses the true optimum of 2.</p></li>
-      <li><span class="kind">Exact solver</span><strong>Read 2. No plan uses fewer.</strong><p>It proves optimality over every plan, but you must trust the solver implementation.</p></li>
-      <li class="ours"><span class="kind">Ergodis</span><strong>Read 2. Here is the certificate.</strong><p>It returns a compact record that a small, independent checker verifies, so you do not have to trust the solver.</p></li>
+      <li><span class="kind">Rule of thumb</span><strong>Read 5 fragments</strong><p>The plan works, but a cheaper one exists.</p></li>
+      <li><span class="kind">Exact solver</span><strong>Read 2. No plan uses fewer.</strong><p>This is right if the solver has no bug.</p></li>
+      <li class="ours"><span class="kind">Ergodis</span><strong>Read 2. Here is the certificate.</strong><p>A small, separate program can check it.</p></li>
     </ol>
-    <p class="answers-note">Every demo below runs its checker locally in your browser via WebAssembly and states exactly what the certificate covers.</p>
   </section>
 
-  <section class="part how-heading" aria-labelledby="ideas-heading">
-    <h2 id="ideas-heading">Four ideas behind Ergodis</h2>
-    <p>The panels below run compiled Rust kernels in WebAssembly workers on your machine, with no server round trip.</p>
-  </section>
-
-  <section class="ideas" aria-label="Four ideas">
-    <article class="idea">
-      <h2>Shrink the search without losing exactness</h2>
-      <p>Find the cheapest rebuild of a lost block across 64 disks without enumerating the plans.</p>
-      <dl class="figures">
-        <div><dt>possible read plans</dt><dd id="shrink-plans">…</dd></div>
-        <div><dt>search steps taken</dt><dd id="shrink-steps" class="accent">…</dd></div>
-        <div><dt>in your browser</dt><dd id="shrink-time">…</dd></div>
-        <div><dt>fragments to read, replayed</dt><dd id="shrink-cost">…</dd></div>
-      </dl>
-      <a class="idea-link" href="/ergodis/demos/repair">Rebuild a lost block</a>
-    </article>
-
-    <article class="idea">
-      <h2>Prepare once, answer every budget</h2>
-      <p>How many of 240 repairs fit tonight? One compiled surface answers every network and disk-time budget, each with a replayed plan.</p>
-      <div class="idea-map"><div id="reuse-map" class="heatmap" aria-label="Repairs finished for each budget: darker cells finish more repairs"></div>
-        <div class="map-axes"><span>network transfer →</span><span>disk time ↑</span></div></div>
-      <p id="reuse-note" class="idea-note">Preparing…</p>
-      <a class="idea-link" href="/ergodis/demos/budgets">Every budget at once</a>
-    </article>
-
-    <article class="idea">
-      <h2>Discover shortcuts and prove them safe</h2>
-      <p><strong>Evolve</strong> proposes structure while a solve runs, and in long-running campaigns external agents can add conjectures too. Every proposal is checked before it may restrict the search.</p>
-      <ol class="loop-mini" aria-label="How Evolve works">
-        <li><strong>Propose</strong><span>a symmetry, a repeated pattern or a smaller state</span></li>
-        <li><strong>Check</strong><span>that it is safe, or refute it with a counterexample</span></li>
-        <li><strong>Solve</strong><span>for the exact answer, faster, and replay it on the original</span></li>
-      </ol>
-      <a class="idea-link" href="/ergodis/demos/evolve">Evolve in action</a>
-    </article>
-
-    <article class="idea">
-      <h2>Refute bad shortcuts and certify complete answers</h2>
-      <p>A bad shortcut is refuted with a concrete answer it would lose; a Datalog closure certifies both what is reachable and what is safe.</p>
-      <div id="check-verdicts" class="verdicts"><p class="idea-note">Checking two shortcuts…</p></div>
-      <dl class="figures proof-figures">
-        <div><dt>packages affected by a vulnerable library</dt><dd id="proof-affected">…</dd></div>
-        <div><dt>proved safe, certificate checked</dt><dd id="proof-safe" class="accent">…</dd></div>
-      </dl>
-      <a class="idea-link" href="/ergodis/demos/shortcut">Check a shortcut</a>
-      <a class="idea-link" href="/ergodis/demos/affected">Who is affected</a>
-    </article>
-  </section>
-
-  <section class="standout" aria-label="What sets it apart">
+  <section class="part standout" aria-labelledby="engine-heading">
     <article>
-      <h2>Timed against Gurobi, CP-SAT, Z3 and other solvers</h2>
-      <p>Search loops do not allocate, state is compact, and every optimization must pass a hardware-counter A/B benchmark against a retained baseline.</p>
-      <p id="tally" class="tally" role="status">Counting measured comparisons…</p>
-      <a class="idea-link" href="/ergodis/demos/benchmarks">Every comparison, including the losses</a>
-      <a class="idea-link" href="/ergodis/demos/performance">Performance engineering in Ergodis</a>
-    </article>
-    <article>
-      <h2>Recursive rules and optimization in one engine</h2>
-      <p>Datalog engines derive facts but do not optimize, and constraint solvers optimize but do not run recursive rules. Ergodis does both: for example, it certifies every package a vulnerability reaches, then schedules the rebuilds under every budget.</p>
-      <a class="idea-link" href="/ergodis/demos/budgets#rollout">See it in the rollout example</a>
+      <h2 id="engine-heading">Recursive rules and optimization in one engine</h2>
+      <p>Ergodis can find every package that a vulnerability reaches, and then schedule the rebuilds for every budget.</p>
+      <a class="idea-link" href="/ergodis/demos/budgets#rollout">See the rollout example</a>
     </article>
   </section>
 
-  <section class="part" aria-labelledby="kinds-heading">
-    <h2 id="kinds-heading">Interactive demos by problem class</h2>
-    <ul class="kinds">
-      <li><a href="/ergodis/demos/repair"><strong>Linear / finite-field optimization</strong><span>Rebuild a lost storage block from the fewest disk reads without enumerating plans.</span></a></li>
-      <li><a href="/ergodis/demos/budgets"><strong>Multi-budget scheduling (CP-SAT / MILP class)</strong><span>Compile one surface to answer every network and disk-time budget exactly.</span></a></li>
-      <li><a href="/ergodis/demos/affected"><strong>Recursive relational logic (Datalog)</strong><span>Find every package a vulnerability reaches and everyone who can reach a system, with proofs that both lists are complete.</span></a></li>
-      <li><a href="/ergodis/demos/code-distance"><strong>Exact code &amp; circuit distance (QEC / MILP class)</strong><span>Prove the smallest undetectable logical error in a quantum LDPC code or circuit.</span></a></li>
-      <li><a href="/ergodis/demos/evolve"><strong>Checked discovery (Evolve)</strong><span>Race an exact search against one that uses shortcuts the solver discovers and proves safe as it runs.</span></a></li>
-      <li><a href="/ergodis/demos/real-dependencies"><strong>SQL + certified graph logic (DuckDB + Ergodis)</strong><span>Audit real npm lockfiles and Debian archives locally in WebAssembly.</span></a></li>
-    </ul>
-  </section>
-
-  <section class="part" aria-labelledby="measured-heading">
-    <h2 id="measured-heading">Selected comparisons</h2>
-    <p>Each time runs from loaded input to answer, on the same machine and inputs. The page computes these rows live from the benchmark data, losses included.</p>
+  <section class="part rail" aria-labelledby="measured-heading">
+    <div>
+      <h2 id="measured-heading">Timed against <span class="nowrap">CP-SAT</span>, HiGHS, Z3 and other solvers</h2>
+      <p id="tally" class="tally" role="status">Counting comparisons…</p>
+      <p><a class="idea-link" href="/ergodis/demos/benchmarks">Every comparison</a></p>
+      <p><a class="idea-link" href="/ergodis/demos/performance">Performance engineering</a></p>
+    </div>
     <div id="measured" class="measured"><p class="idea-note">Loading comparisons…</p></div>
-    <p class="measured-link"><a href="/ergodis/demos/benchmarks">Every comparison, with charts and method →</a></p>
   </section>
 
-  <section class="part" aria-labelledby="tracks-heading">
-    <h2 id="tracks-heading">Explore the full tour</h2>
-    <ol id="track-map" class="track-map"></ol>
+  <section class="part rail" aria-labelledby="demos-heading">
+    <h2 id="demos-heading">Try it yourself</h2>
+    <div>
+      <p>The demos run in your browser, with nothing to install.</p>
+      <p><a class="idea-link" href="/ergodis/demos">All demos</a></p>
+    </div>
   </section>
-
-  <footer data-tour-next></footer>
 </main>
-<script type="module" src="/ergodis/demos-assets/start/highlights.js"></script>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/start/start.js"></script>
 </body></html>

@@ -3,7 +3,7 @@
   "capability": "private.quantum-predicate",
   "schema": "quantum-condition.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "3462ffc01bb73b7c71c1ce2d9e6d0f96e225486ff49984a7685e929f93dd728a.wasm",
-  "sha256": "3462ffc01bb73b7c71c1ce2d9e6d0f96e225486ff49984a7685e929f93dd728a",
+  "artifact": "4c0ff37f7023f9a0a2de45b7575680c2ab917582d04561bcbaaeeba695aad6d6.wasm",
+  "sha256": "4c0ff37f7023f9a0a2de45b7575680c2ab917582d04561bcbaaeeba695aad6d6",
   "imports": []
 }

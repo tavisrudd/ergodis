@@ -1,46 +1,57 @@
 // Demos tour: the track list, chapter navigation and hydration of the
 // shared blocks every Demos page uses.
 //
-// A page includes `<nav data-tour></nav>` near its top and
-// `<footer data-tour-next></footer>` at its end; both are filled from the
-// tour's tracks by matching location.pathname. Blocks marked `[data-claim]`
-// and `details[data-how]` are hydrated by claims.js and how.js when present.
+// A page ends with `<footer data-tour-next></footer>`, filled with the link to
+// the next chapter by matching location.pathname in the tour's tracks. Blocks
+// marked `[data-claim]` and `details[data-how]` are hydrated by claims.js and
+// how.js when present.
 //
 // The tracks come from the workspace navigation: every page in the Demos
 // section, in navigation order, with consecutive pages of one group forming a
 // track. The server merges the core's pages with any site's pages there, so
 // chapters added by a site extension join the same tour. Without a server,
-// TRACKS below is the tour.
+// TRACKS below is the tour; keep it in step with the Demos pages in site.json.
 
 export const TRACKS = [
-  {id: 'start', title: 'Start here', chapters: [
-    {route: '/demos', title: 'What Ergodis is for', idea: 'What Ergodis answers, why it exists and where it sits among solvers.'},
+  {id: 'demos', title: 'Demos', chapters: [
+    {route: '/demos', title: 'Demos', idea: 'What to expect, where to start and every demo by kind of problem.'},
   ]},
   {id: 'storage', title: 'Storage repair', chapters: [
-    {route: '/demos/repair', title: 'Rebuild a lost block', idea: 'Read plans multiply with every disk, but the exact search grows only linearly.'},
-    {route: '/demos/shortcut', title: 'Check a shortcut', idea: 'A shortcut is proved safe or refuted with a counterexample.'},
-    {route: '/demos/budgets', title: 'Every budget at once', idea: 'One preparation answers every budget exactly.'},
-    {route: '/demos/reuse', title: 'Prepare once, recover anywhere', idea: 'Prepared answers serve every later failure.'},
+    {route: '/demos/repair', title: 'Rebuild a lost block', idea: 'Find the fewest fragments to read when a disk fails.'},
+    {route: '/demos/shortcut', title: 'Check a shortcut', idea: 'See which of three shortcuts lose a valid repair.'},
+    {route: '/demos/budgets', title: 'Every budget at once', idea: 'See how much work fits in each budget of two resources.'},
+    {route: '/demos/reuse', title: 'Prepare once, recover anywhere', idea: 'Count the failures it takes to repay preparing every repair in advance.'},
+    {route: '/storage-placement', title: 'Where to place the shards', idea: 'Compare 32 ways to spread eight shards over racks, each checked against 136 failures.'},
   ]},
   {id: 'proof', title: 'Datalog over graphs', chapters: [
-    {route: '/demos/affected', title: 'Who is affected', idea: 'Ergodis finds every affected package and certifies that the rest are safe.'},
-    {route: '/demos/access', title: 'Who can get in', idea: 'Ergodis computes exact access lists, and a certificate proves who cannot get in.'},
-    {route: '/demos/real-dependencies', title: 'On real dependency data', idea: 'The same proof runs on real npm and Debian graphs.'},
+    {route: '/demos/affected', title: 'Who is affected', idea: 'Mark a package as vulnerable and find every package that depends on it.'},
+    {route: '/demos/access', title: 'Who can get in', idea: 'List who can reach each system in a company with nested groups.'},
+    {route: '/core/access.html', title: 'Harden a company\'s access', idea: 'Search every plan of up to three changes for the smallest one that slows an attacker down enough.'},
+    {route: '/demos/real-dependencies', title: 'On real dependency data', idea: 'Trace a published security advisory through npm projects and the Debian archive.'},
+    {route: '/sbom-workbench', title: 'Plan npm upgrades', idea: 'Choose projects and starting versions, then find the upgrades that remove the most exposure within a budget.'},
+    {route: '/demos/recency', title: 'Spot risky dependencies early', idea: 'Combine deprecated, stale, dormant and fresh releases into a policy, and find what it flags.'},
+    {route: '/demos/pyret-wasm', title: 'Ergodis from Pyret', idea: 'Find which parts of a program a value can reach, from the Pyret language.'},
+    {route: '/demos/liquid', title: 'Liquid refinement types', idea: 'Find out whether a program keeps the promises written in its types.'},
   ]},
   {id: 'evolve', title: 'Discovered shortcuts', chapters: [
-    {route: '/demos/evolve', title: 'Evolve in action', idea: 'Evolve finds and proves shortcuts during the solve.'},
+    {route: '/demos/evolve', title: 'Evolve in action', idea: 'Races in which Ergodis finds shortcuts while it solves.'},
+    {route: '/demos/evolve-smt', title: 'Evolve on SMT problems', idea: 'Races on logic and arithmetic problems, with and without discovered shortcuts.'},
+    {route: '/evolve', title: 'More Evolve races', idea: 'Scheduling, repair, quantum code and matrix problems, each raced with and without discovered shortcuts.'},
+    {route: '/live-fit', title: 'Find a shortcut during a solve', idea: 'One capacity problem solved twice at once, with and without looking for shortcuts.'},
   ]},
   {id: 'quantum', title: 'Quantum error correction', chapters: [
-    {route: '/demos/decoding', title: 'What happened?', idea: 'Decode detector events into the likeliest fault.'},
-    {route: '/demos/code-distance', title: 'How strong is the code?', idea: 'Find the smallest undetectable logical error.'},
-    {route: '/demos/circuit-distance', title: 'How strong is the circuit?', idea: 'Prove no small set of faults goes undetected.'},
+    {route: '/demos/decoding', title: 'What happened?', idea: 'Work out the likeliest fault behind the alarms of a quantum code.'},
+    {route: '/demos/code-distance', title: 'How strong is the code?', idea: 'Find the fewest errors that change a quantum code’s data unnoticed.'},
+    {route: '/demos/circuit-distance', title: 'How strong is the circuit?', idea: 'Ask whether five faults can fool the circuit that runs a quantum code.'},
+    {route: '/demos/quantum-verification', title: 'Does the code do its job?', idea: 'Decide whether a quantum code notices or repairs every error up to a given size.'},
   ]},
   {id: 'further', title: 'Going further', chapters: [
-    {route: '/demos/how-it-works', title: 'How it is solved', idea: 'Follow each problem family layer by layer, down to the compiled kernel.'},
-    {route: '/demos/tailoring', title: 'What a tailored search can still answer', idea: 'Each tailoring step keeps some questions and rules others out.'},
-    {route: '/demos/performance', title: 'Performance engineering', idea: 'See the rules that keep search loops fast, each backed by a measurement.'},
-    {route: '/demos/benchmarks', title: 'Benchmarks', idea: 'See every comparison, wins and losses alike, timed under one rule.'},
-    {route: '/demos/play', title: 'Player vs SRE bot', idea: 'Break the storage; a bot repairs it with prepared answers.'},
+    {route: '/demos/how-it-works', title: 'How it is solved', idea: 'Follow four kinds of problem from the question to the code that runs.'},
+    {route: '/demos/tailoring', title: 'What a tailored search can still answer', idea: 'Make one search faster in three steps and see which questions it can no longer answer.'},
+    {route: '/demos/performance', title: 'Performance engineering', idea: 'For software engineers: how Ergodis keeps its search loops fast, with a measurement for each rule.'},
+    {route: '/demos/benchmarks', title: 'Benchmarks', idea: 'Ergodis and other solvers timed on the same problems, wins and losses.'},
+    {route: '/applications', title: 'Try your own workload', idea: 'Open a file or pick a ready-made workload, change its limits and ask a question about it.'},
+    {route: '/demos/play', title: 'Player vs SRE bot', idea: 'Break the storage faster than a bot can repair it.'},
   ]},
 ];
 
@@ -49,7 +60,6 @@ const BASE_PATH = "/ergodis";
 const stripBase = p => (BASE_PATH && p.startsWith(BASE_PATH) ? (p.slice(BASE_PATH.length) || '/') : p);
 const here = () => {
   let p = stripBase(location.pathname).replace(/\/index\.html$/, '').replace(/\/+$/, '') || '/';
-  if (p === '/') return '/demos';
   return p;
 };
 
@@ -89,45 +99,32 @@ export function locate(path = here(), tracks = current) {
   return null;
 }
 
-/** The chapter after `path` in tour order, crossing into the next track. */
+/** The chapter after `path` in tour order, crossing into the next track. Pages
+ * outside /demos end without a next-chapter link, so the tour passes them by. */
 export function nextChapter(path = here(), tracks = current) {
-  const all = tracks.flatMap(track => track.chapters.map(chapter => ({track, chapter})));
+  const all = tracks.flatMap(track => track.chapters.map(chapter => ({track, chapter})))
+    .filter(({chapter}) => /^\/demos(\/|$)/.test(chapter.route));
   const at = all.findIndex(entry => entry.chapter.route === path);
   return at >= 0 ? all[at + 1] ?? null : null;
-}
-
-function renderNav(el, at) {
-  const {track, index} = at;
-  const chapters = track.chapters.length > 1
-    ? `<ol>${track.chapters.map((c, i) => `<li>${i === index ? `<span aria-current="page">${escape(c.title)}</span>` : `<a href="/ergodis${c.route}">${escape(c.title)}</a>`}</li>`).join('')}</ol>`
-    : '';
-  el.classList.add('tour-nav');
-  el.setAttribute('aria-label', `${track.title} chapters`);
-  el.innerHTML = `<a class="tour-track" href="/ergodis/sections/demos">${escape(track.title)}</a>${chapters}`;
 }
 
 function renderNext(el, path) {
   const next = nextChapter(path);
   el.classList.add('tour-next');
-  if (!next) { el.innerHTML = `<a href="/ergodis/sections/demos"><div class="tour-next-body"><span>Back to</span><strong>All demos</strong></div><span class="tour-next-cta" aria-hidden="true">Browse →</span></a>`; return; }
+  if (!next) { el.innerHTML = `<a href="/ergodis/demos"><span class="tour-next-label">Back to</span><strong>All demos <span aria-hidden="true">→</span></strong></a>`; return; }
   const label = locate(path)?.track === next.track ? 'Next chapter' : `Next: ${escape(next.track.title)}`;
-  el.innerHTML = `<a href="/ergodis${next.chapter.route}"><div class="tour-next-body"><span>${label}</span><strong>${escape(next.chapter.title)}</strong><em>${escape(next.chapter.idea)}</em></div><span class="tour-next-cta" aria-hidden="true">Continue →</span></a>`;
+  el.innerHTML = `<a href="/ergodis${escape(next.chapter.route)}"><span class="tour-next-label">${label}</span><strong>${escape(next.chapter.title)} <span aria-hidden="true">→</span></strong><em>${escape(next.chapter.idea)}</em></a>`;
 }
 
-/** Fill the tour navigation and hydrate shared blocks under `root`. */
+/** Fill the next-chapter link and hydrate shared blocks under `root`. */
 export async function hydrate(root = document) {
   await tourTracks;
   const path = here();
-  const at = locate(path);
-  for (const el of root.querySelectorAll('[data-tour]')) if (at) renderNav(el, at);
   for (const el of root.querySelectorAll('[data-tour-next]')) renderNext(el, path);
   const tasks = [];
-  if (root.querySelector('pre.rules')) tasks.push(import('./highlight.js').then(({highlight}) => {
-    for (const pre of root.querySelectorAll('pre.rules')) {
-      const code = pre.querySelector('code') ?? pre;
-      if (code.dataset.highlighted) continue;
-      code.innerHTML = highlight(code.textContent, 'datalog');
-      code.dataset.highlighted = 'datalog';
+  if (root.querySelector('code[class*="language-"]')) tasks.push(import('/ergodis/core/highlight.js').then(({highlightAll}) => {
+    highlightAll(root);
+    for (const pre of root.querySelectorAll('pre.rules:not(:has(.code-lang))')) {
       const tag = document.createElement('span');
       tag.className = 'code-lang'; tag.textContent = 'Datalog';
       pre.prepend(tag);

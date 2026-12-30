@@ -9,12 +9,11 @@
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/budgets/budgets.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page">
-  <nav data-tour></nav>
   <header class="question">
     <h1>How much can we finish, under every budget?</h1>
-    <p><strong>Problem class:</strong> capacitated scheduling and multi-budget optimization, usually given to a constraint solver such as CP-SAT or a mixed-integer linear programming (MILP) solver. A traditional solver answers one budget per run. Ergodis prepares once, then answers every resource budget exactly, each with a plan you can replay.</p>
+    <p>Two resources limit how much work gets done, and you may not know in advance how much of each you will have. Ergodis prepares once and then gives a plan for every budget on a map. Pick a budget to see its plan and what a little more would buy.</p>
   </header>
 
   <div class="scenes" role="tablist" aria-label="Worked examples">
@@ -23,7 +22,7 @@
   </div>
 
   <section id="scene-repair" role="tabpanel" aria-labelledby="tab-repair">
-    <p class="scene-intro">Tonight 240 repairs are waiting. Each can run in a few ways that trade network transfer against disk time. How many finish depends on the budget for each.</p>
+    <p class="scene-intro">Tonight 240 storage repairs are waiting. Each can run in a few ways that trade network transfer against disk time. How many can finish?</p>
     <table class="methods" id="job-table"></table>
     <div class="primary-actions"><button id="build" class="primary" type="button" disabled>Preparing…</button></div>
     <div class="progress" aria-hidden="true"><span id="progress"></span></div>
@@ -33,10 +32,9 @@
       <div><dt>to answer every budget</dt><dd id="r-query" class="accent">–</dd></div>
       <div><dt>plans replayed against their budget</dt><dd id="r-checked">–</dd></div>
     </dl>
-    <p class="solves-line" id="r-solves"></p>
     <p id="r-status" class="status" role="status">Loading the solver…</p>
     <div class="budget-result" id="r-result" hidden>
-      <p>Each cell is one budget. Darker cells finish more repairs; the lines join budgets that finish the same number. Point at a cell, tap it or use the arrow keys to see its plan.</p>
+      <p>Each cell is one budget, and more repairs finish towards the upper right. Each line marks where the number written on it is reached. Point at a cell, tap it or use the arrow keys to see its plan.</p>
       <div class="surface-layout">
         <div><div id="r-map"></div></div>
         <div class="selection" id="r-plan" aria-live="polite"></div>
@@ -45,23 +43,27 @@
   </section>
 
   <section id="scene-rollout" role="tabpanel" aria-labelledby="tab-rollout" hidden>
-    <p class="scene-intro">A core library is vulnerable. Every affected package must be rebuilt after the affected packages it depends on, and every affected service redeployed after its rebuild. Each rebuild needs a build runner, each redeploy needs a deploy slot, and every task takes one round. How many rounds does the rollout take?</p>
+    <p class="scene-intro">A package is vulnerable. Each package that uses it must be rebuilt after the packages it depends on, and each service redeployed after its rebuild. A rebuild takes one build runner for a round, and a redeploy takes one deploy slot. How many rounds does the rollout need?</p>
+    <div class="control-row pick-row">
+      <label for="pick">Vulnerable package <input id="pick" type="search" list="package-names" autocomplete="off" spellcheck="false" placeholder="Type a package name"></label>
+      <div id="suggested" class="chips" aria-label="Suggested packages"></div>
+    </div>
+    <datalist id="package-names"></datalist>
     <div class="rollout-controls">
       <label for="teams">Teams <input id="teams" type="range" min="0" max="2" step="1" value="0"></label><output id="teams-value" for="teams">1</output>
       <label for="services">Services per team <input id="services" type="range" min="0" max="8" step="1" value="2"></label><output id="services-value" for="services">6</output>
     </div>
     <dl class="figures" aria-live="polite">
-      <div><dt>budgets answered exactly</dt><dd id="o-budgets">–</dd></div>
+      <div><dt>budgets answered</dt><dd id="o-budgets">–</dd></div>
       <div><dt>to prepare, in your browser</dt><dd id="o-build" class="accent">–</dd></div>
       <div><dt>to answer every budget</dt><dd id="o-query" class="accent">–</dd></div>
       <div><dt>plans replayed against their budget</dt><dd id="o-checked">–</dd></div>
       <div><dt>plans proved shortest</dt><dd id="o-proved">–</dd></div>
     </dl>
-    <p class="solves-line" id="o-solves"></p>
     <div class="progress" aria-hidden="true"><span id="o-progress"></span></div>
     <p id="o-status" class="status" role="status">Waiting for the overnight repairs to finish first…</p>
     <div class="budget-result" id="o-result" hidden>
-      <p>Each cell is one budget, numbered with the rounds its plan takes. Darker cells finish sooner. A dashed cell gives a range: the plan takes the larger number, and no plan can take fewer than the smaller. Select a cell, or use the arrow keys, to see its plan.</p>
+      <p>Each cell is one budget, with the number of rounds its plan takes. A dashed cell shows a range: its plan takes the larger number, and no plan can take fewer than the smaller. Select a cell or use the arrow keys to see its plan.</p>
       <div class="surface-layout">
         <div><div id="o-map"></div></div>
         <div class="selection" id="o-plan" aria-live="polite"></div>
@@ -73,32 +75,25 @@
   <details class="how" data-how="repair"><summary>How it is solved</summary></details>
 
   <section class="part">
-    <h2>What was checked</h2>
-    <ul class="limits">
-      <li>This page replays every plan on both maps against the original input. For the repairs, the replay confirms that each repair runs at most once and that the plan fits both budgets. For the rollout, it confirms that every task runs once, after the tasks it depends on, within that round's runners and slots.</li>
-      <li>For the rollout, this page also recomputes each lower bound. A plan is called shortest only when it meets that bound or the exact search ruled out every shorter plan.</li>
-      <li>The rollout's tasks come from the certified affected set: a package is rebuilt only if the certificate derives it as affected.</li>
-    </ul>
-  </section>
-
-  <section class="part">
     <h2>Compared with other solvers</h2>
-    <div class="claim" data-claim="precedence-budget-grid" data-row="rollout-1x6 (19 tasks)" data-relation="same" data-note="This row is the map’s default rollout: one team and six services, giving 19 tasks across all 16 budgets."></div>
-    <div class="claim" data-claim="application-operations" data-row="100,000 cloud repairs" data-relation="related" data-note="This row times one budget on a larger repair batch with six load kinds. The repair map above has not itself been timed against a solver."></div>
+    <p>The rollout that the map opens with, on all 16 budgets, against <a class="term" href="/ergodis/demos/benchmark-method#term-or-tools">CP-SAT</a>:</p>
+    <div class="claim" data-claim="precedence-budget-grid" data-row="rollout-1x6 (19 tasks)" data-relation="same"></div>
+    <p>The repair map has not been timed against another solver. The nearest result is for one budget and a larger batch of <a class="term" href="/ergodis/demos/benchmark-method#term-lrc">cloud repairs</a>, against <a class="term" href="/ergodis/demos/benchmark-method#term-highs">HiGHS</a>:</p>
+    <div class="claim" data-claim="application-operations" data-row="100,000 cloud repairs" data-relation="related"></div>
   </section>
 
   <section class="part">
     <h2>Limits</h2>
     <ul class="limits">
-      <li>The repair table pays off when there are few kinds of load. Here 240 repairs come in three kinds; thousands of distinct loads would make the table large.</li>
-      <li>The method handles two, or at most three, varying resources. Each added resource multiplies the number of budgets to prepare.</li>
-      <li>For one budget, a direct solve is cheaper than preparing every budget.</li>
-      <li>The rollout's exact search takes up to <span id="limit-tasks">63</span> tasks and keeps up to <span id="limit-states">524,288</span> sets of finished tasks. Past either limit, each budget gets a replayed schedule and a lower bound, shown as a range.</li>
+      <li>For a single budget, solving it directly is cheaper than preparing them all.</li>
+      <li>The method suits work of few kinds, as here, and two resources or at most three.</li>
+      <li>A rollout of more than <span id="limit-tasks">63</span> tasks, or one that needs more than <span id="limit-states">524,288</span> sets of finished tasks in memory, may get ranges instead of shortest plans.</li>
     </ul>
   </section>
 
   <footer data-tour-next></footer>
 </main>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/budgets/app.js"></script>
 </body></html>

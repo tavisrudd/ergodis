@@ -7,14 +7,14 @@
   <title>On real dependency data · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/real-dependencies/page.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page real-deps">
-  <nav data-tour></nav>
   <header class="question">
     <h1>Which real projects does a vulnerability reach?</h1>
-    <p>Real npm lockfiles and Debian archive indexes load into DuckDB in your browser. Ergodis follows every dependency chain and returns the complete affected set with a certificate.</p>
+    <p>Pick a published security advisory. The page finds everything that depends on the vulnerable package, directly or through others, in real npm projects or in the Debian archive. Ergodis returns the list with a <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a> that nothing is missing from it.</p>
   </header>
 
   <div class="scenes eco-tabs" role="tablist" aria-label="Ecosystem">
@@ -50,24 +50,24 @@
 
     <section class="part stage" id="npm-step-data">
       <h2><span class="n">1</span>Which package versions match the advisory?</h2>
-      <p>DuckDB looks up the package versions an advisory names, by exact version, across every loaded graph. That finds the direct matches but not who depends on them.</p>
+      <p>The database <a class="term" href="/ergodis/demos/benchmark-method#term-osv">OSV</a> says which versions an advisory applies to. Looking them up in every project finds the direct matches, but not who depends on them.</p>
       <p id="npm-match" class="step-answer">Waiting for the data.</p>
       <details class="more"><summary>Tables loaded in DuckDB</summary>
-        <p>Each project version has one dependency graph. The same dependency version can appear in many graphs, so each graph has its own row for it. Columns, types and row counts come from the running database.</p>
+        <p>Each project version has its own dependency graph, so a package version has one row in every graph that uses it.</p>
         <div id="npm-schema" class="schema-grid"></div>
       </details>
     </section>
 
     <section class="part stage" id="npm-step-exposure">
       <h2><span class="n">2</span>Which project versions depend on them?</h2>
-      <p>Ergodis applies two rules until nothing changes: a matched package version is affected, and so is anything that depends on an affected one. It returns the complete affected set with a certificate, so every version outside the set is proved to have no path.</p>
-      <pre class="rules"><code>affected(P) :- vulnerable(P).
+      <p>A matching version is affected, and so is anything that depends on an affected one. Ergodis applies these two rules until nothing changes. Every version left over is proved to have no path to the advisory.</p>
+      <pre class="rules"><code class="language-datalog">affected(P) :- vulnerable(P).
 affected(P) :- depends(P, Q), affected(Q).</code></pre>
       <dl id="npm-exposure-figures" class="figures"></dl>
       <div class="waves" id="npm-waves" hidden>
         <h3>Affected package versions by shortest distance</h3>
         <ul id="npm-distance" class="wave-bars"></ul>
-        <p class="note">Distance zero is a direct match. Each bar counts package version entries across all graphs, including the project versions themselves.</p>
+        <p class="note">A package version counts once for every graph that uses it.</p>
       </div>
       <div class="explain" id="npm-explain" hidden>
         <h3>Why is this project version affected?</h3>
@@ -84,7 +84,7 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
 
     <section class="part stage" id="npm-step-choice">
       <h2><span class="n">3</span>Which projects can we upgrade within a budget?</h2>
-      <p>Each affected project starts at its earliest recorded version and may move to one newer version without a match. Ergodis upgrades as many projects as the budget allows. Cheapest-first takes the cheapest upgrades in order; the exact table keeps competing partial choices, so it can fit more. One table covers every budget on the map.</p>
+      <p>Each affected project starts at its earliest recorded version and may move to one newer version that does not match. Ergodis upgrades as many projects as the budget allows. The page compares that with taking the cheapest upgrades first.</p>
       <p id="npm-plan-answer" class="step-answer">Waiting for the affected set.</p>
       <dl id="npm-plan-figures" class="figures"></dl>
       <div id="npm-plan" hidden>
@@ -116,10 +116,9 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
                 <button id="npm-apply" type="button" class="primary">Apply budget</button>
               </div>
               <p id="npm-budget-status" class="note" role="status"></p>
-              <div id="npm-upgrades" class="table-wrap"></div>
             </div>
             <div data-view-panel="required" class="view" hidden>
-              <p>Reserve room for one upgrade and let Ergodis choose the rest within the same budget. See whether another project loses its place.</p>
+              <p>Require one upgrade and let Ergodis choose the rest within the same budget. Another project may lose its place.</p>
               <div class="required-controls">
                 <label>Project <select id="npm-force-project"></select></label>
                 <label>Target version <select id="npm-force-target"></select></label>
@@ -128,14 +127,15 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
               <div id="npm-force-result" class="decision" role="status"></div>
             </div>
             <div data-view-panel="minimum" class="view" hidden>
-              <p>Find the smallest package-version change budget that upgrades every affected project, keeping the major-version budget.</p>
+              <p>Find the fewest package-version changes that upgrade every affected project, within the same number of major-version upgrades.</p>
               <button id="npm-minimum" type="button">Find the smallest budget</button>
               <div id="npm-minimum-result" class="decision" role="status"></div>
             </div>
           </div>
+          <div data-view-panel="plan" id="npm-upgrades" class="table-wrap"></div>
         </div>
         <details class="more"><summary>How the budget is counted</summary>
-          <p>A package-version change adds or removes one package version from a project's dependency list; moving a dependency to another version counts as two. Each upgrade's change count rounds up to the next 50, with a minimum of 50. A major-version upgrade counts once for each project that crosses a major version: 1.4 → 1.5 counts zero, 1.4 → 2.0 counts one. The optimum is exact for this rounded model.</p>
+          <p>A package-version change adds or removes one package version from a project's dependency list; moving a dependency to another version counts as two. Each upgrade's change count rounds up to the next 50, with a minimum of 50. A major-version upgrade counts once for each project that crosses a major version: 1.4 → 1.5 counts zero, 1.4 → 2.0 counts one. The plans are the best possible for these rounded counts.</p>
         </details>
         <p class="note">To choose other starting versions or exclude targets with new advisories, open the <a href="/ergodis/sbom-workbench">npm workbench</a>.</p>
       </div>
@@ -169,7 +169,7 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
 
     <section class="part stage" id="deb-step-data">
       <h2><span class="n">1</span>Which package versions match the advisory?</h2>
-      <p>Debian security assessments name source package versions. DuckDB joins them to the binary packages each source version builds, using Debian version identity rather than upstream numbers alone.</p>
+      <p>The <a class="term" href="/ergodis/demos/benchmark-method#term-debian-tracker">Debian Security Tracker</a> names the source versions that are vulnerable. The page looks up the binary packages built from them.</p>
       <p id="deb-match" class="step-answer">Waiting for the data.</p>
       <details class="more"><summary>Tables loaded in DuckDB</summary>
         <p>One source package builds many binary packages. A dependency group is one requirement; its candidates are the versions or virtual-package providers that can satisfy it.</p>
@@ -179,8 +179,8 @@ affected(P) :- depends(P, Q), affected(Q).</code></pre>
 
     <section class="part stage" id="deb-step-exposure">
       <h2><span class="n">2</span>Which packages could depend on them?</h2>
-      <p>Ergodis applies the same two rules to candidate dependencies at both archive dates. It returns every package version with a potential path, together with a certificate.</p>
-      <pre class="rules"><code>potential(P) :- vulnerable(P).
+      <p>A Debian dependency can often be met by one of several packages, so the page follows them all. Ergodis applies the same two rules to the archive at two dates and lists every package version with a potential path.</p>
+      <pre class="rules"><code class="language-datalog">potential(P) :- vulnerable(P).
 potential(P) :- candidate_dependency(P, Q), potential(Q).</code></pre>
       <dl id="deb-exposure-figures" class="figures"></dl>
       <div id="deb-explorer" hidden>
@@ -189,7 +189,6 @@ potential(P) :- candidate_dependency(P, Q), potential(Q).</code></pre>
         <div class="waves">
           <h3>Package versions by shortest path to a match</h3>
           <ul id="deb-distance" class="wave-bars"></ul>
-          <p class="note">Distance zero is a direct match. Each binary package version counts once per archive date, however many paths reach it.</p>
         </div>
         <div class="explain">
           <h3>Why could this package depend on a vulnerable version?</h3>
@@ -214,39 +213,45 @@ potential(P) :- candidate_dependency(P, Q), potential(Q).</code></pre>
 
     <section class="part stage" id="deb-step-compare">
       <h2><span class="n">3</span>What changed after the security updates?</h2>
-      <p>DuckDB joins package names across the two archive dates and compares their checked results. An updated package can lose its direct match or its potential path. This compares available archive versions, not an upgrade applied to a machine.</p>
+      <p>An updated package can lose its direct match or its potential path between the two archive dates.</p>
       <p id="deb-compare-answer" class="step-answer">Waiting for the affected set.</p>
       <dl id="deb-compare-figures" class="figures"></dl>
       <div id="deb-compare-table" class="table-wrap"></div>
       <details class="more" id="deb-compare-more" hidden><summary id="deb-compare-more-title"></summary><div id="deb-compare-rest" class="table-wrap"></div></details>
+    </section>
+
+    <section class="part stage" id="deb-step-repair">
+      <h2><span class="n">4</span>Can an installation be repaired without breaking it?</h2>
+      <p>A path does not say what to install instead. A repair needs versions that work together: every dependency met, no two packages in conflict, and the applications you need still there. Ergodis cannot plan that yet, so here the <a class="term" href="/ergodis/demos/benchmark-method#term-highs">HiGHS</a> solver did, for an example installation with curl, git, Python and CA certificates.</p>
+      <p id="deb-repair-answer" class="step-answer">Loading the recorded repair.</p>
+      <dl id="deb-repair-figures" class="figures"></dl>
     </section>
   </section>
 
   <details class="how" data-how="rules"><summary>How it is solved</summary></details>
 
   <section class="part" id="checked">
-    <h2>What was checked</h2>
+    <h2>Could anything be missing from the list?</h2>
     <ul class="checklist" data-eco="npm" id="npm-checks"><li class="pending">Checks appear when the first answer is ready.</li></ul>
     <ul class="checklist" data-eco="debian" id="deb-checks" hidden><li class="pending">Checks appear when the first answer is ready.</li></ul>
     <details class="more" data-eco="npm"><summary>Stage timings on this device</summary><div id="npm-timings" class="table-wrap"></div></details>
     <details class="more" data-eco="debian" hidden><summary>Stage timings and sources</summary><div id="deb-timings" class="table-wrap"></div><p id="deb-provenance"></p></details>
+    <p data-eco="debian" hidden><button type="button" id="deb-download" disabled>Download the checked result</button></p>
   </section>
 
   <section class="part">
     <h2>Limits</h2>
     <ul class="limits">
-      <li>An ordinary graph traversal finds the same affected set; Ergodis adds the certificate that the set is complete.</li>
-      <li>A dependency path is potential exposure, not runtime exploitability. No match does not mean secure: other advisories can remain, and unsupported package versions stay unknown.</li>
-      <li>The npm graphs are historical build inventories from committed lockfiles at selected release tags, including development dependencies, not what is deployed today.</li>
-      <li>Upgrade choices are exact for a rounded cost model and do not test compatibility; an upgrade can introduce other advisories.</li>
-      <li>The Debian graph is a repository graph for amd64 at two dates, not an installed machine. It follows Depends and Pre-Depends only; alternatives are kept as choices and conflicts are not solved.</li>
-      <li>Debian assessments are today's view of historical source versions; a binary package flagged through its source may not contain the vulnerable code.</li>
-      <li id="deb-remediation">Ergodis does not yet choose a compatible Debian repair: its allocation kernel cannot represent dependency implications and conflicts. A reference experiment uses the HiGHS solver instead.</li>
+      <li>A path to a vulnerable package does not mean that the vulnerable code runs, and no path does not mean that a package is secure.</li>
+      <li>The npm projects are saved from selected releases, with their development dependencies. The Debian packages are what the archive offered, not what a machine has installed.</li>
+      <li>The page does not test whether a project still works after an upgrade.</li>
+      <li>An ordinary graph search finds the same list. Ergodis adds the certificate.</li>
     </ul>
   </section>
 
   <footer data-tour-next></footer>
 </main>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/real-dependencies/app.js"></script>
 </body></html>

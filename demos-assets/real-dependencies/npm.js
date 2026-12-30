@@ -124,7 +124,7 @@ async function exposure(advisory, row) {
       repos: new Set(inv.filter(r => r.affected).map(r => r.repository)).size};
     const e = state.exposure;
 
-    $('npm-match').textContent = `DuckDB found ${plural(matched, 'package version entry', 'package version entries')} matching ${advisory} (${row.package}) and passed them to Ergodis with ${fmt(edgeCount)} dependency edges.`;
+    $('npm-match').textContent = `Versions of ${row.package} that match ${advisory} appear ${plural(matched, 'time')} in the projects.`;
     schemaCards('npm-schema', await state.db.call('schema'), SCHEMA);
     figures('npm-exposure-figures', [
       ['Affected project versions', `${fmt(e.roots)} of ${fmt(t.snapshots)}`, true],
@@ -144,9 +144,9 @@ async function exposure(advisory, row) {
     await explain(suggested[0].id);
 
     checks('npm-checks', [
-      [true, `The independent checker accepted the certificate for ${plural(e.components, 'affected package version entry', 'affected package version entries')}.`],
-      [true, 'A copy of the certificate with one derivation removed was rejected.'],
-      [true, 'A separate graph traversal finds the same affected set and the same shortest distances.'],
+      [true, `The checker accepted the certificate for the whole list, ${plural(e.components, 'package version entry', 'package version entries')}.`],
+      [true, 'It rejected a copy with one entry removed.'],
+      [true, 'A separate graph search finds the same list.'],
     ]);
     table('npm-timings', [
       {stage: 'DuckDB: select matches and extract the graph', time: ms(input.query_ms)},
@@ -167,7 +167,7 @@ async function explain(id) {
   rootPicker.selected = row.id; rootPicker.draw();
   $('npm-path').replaceChildren();
   if (!row.affected) {
-    $('npm-path-caption').textContent = `${row.repository} · ${row.release} has no dependency path to a match. The certificate covers the complete affected set, so its absence is proved for the loaded graph.`;
+    $('npm-path-caption').textContent = `${row.repository} · ${row.release} is proved to have no path to a match.`;
     return;
   }
   $('npm-path-caption').textContent = 'Following the checked dependency links…';
@@ -184,7 +184,7 @@ async function explain(id) {
       nodes.push(li);
     });
     $('npm-path').replaceChildren(...nodes);
-    $('npm-path-caption').textContent = `${row.repository} · ${row.release}: ${fmt(row.affected_components)} of ${fmt(row.components)} package versions in its graph are affected. Its shortest chain has ${plural(last, 'link')}; each link is in the original graph and each package version is in the checked set.`;
+    $('npm-path-caption').textContent = `${row.repository} · ${row.release}: ${fmt(row.affected_components)} of ${fmt(row.components)} package versions in its graph are affected. Its shortest chain has ${plural(last, 'link')}.`;
   } catch (error) { if (state.pathRequest === request) fail('npm-path-caption', error); }
 }
 
@@ -245,9 +245,9 @@ function renderPlan() {
   ]);
   const gap = s.answer.scheduled - s.greedy;
   $('npm-plan-answer').textContent = `With a budget of ${fmt(changes * CHANGE_STEP)} package-version changes and ${plural(majors, 'major-version upgrade')}, Ergodis upgrades ${fmt(s.answer.scheduled)} of ${fmt(p.jobs.length)} affected projects; cheapest-first upgrades ${fmt(s.greedy)}. `
-    + (s.wins ? `Across the ${fmt(s.cells)} budgets on the map, the exact choice upgrades more projects at ${fmt(s.wins)}, by up to ${fmt(s.maxGap)}.` : `At every one of the ${fmt(s.cells)} budgets on the map both upgrade the same number of projects; the table still proves that number is the most possible.`);
+    + (s.wins ? `Ergodis upgrades more projects at ${fmt(s.wins)} of the ${fmt(s.cells)} budgets tried, by up to ${fmt(s.maxGap)}.` : `They upgrade the same number at every budget tried, so for this advisory cheapest-first is just as good.`);
   $('npm-selected-title').textContent = `${plural(s.answer.scheduled, 'upgrade')} within this budget`;
-  $('npm-selected-summary').textContent = gap > 0 ? `That is ${plural(gap, 'more project')} than cheapest-first.` : gap === 0 ? 'That is the same count as cheapest-first.' : '';
+  $('npm-selected-summary').textContent = gap > 0 ? `That is ${plural(gap, 'more project')} than cheapest-first.` : '';
   $('npm-usage').replaceChildren(...[[0, 'Package-version changes', CHANGE_STEP], [1, 'Major-version upgrades', 1]].map(([i, label, scale]) => {
     const row = el('div'), bar = el('div', undefined, 'bar'), fill = el('span');
     fill.style.width = `${s.capacity[i] ? 100 * s.replayed.used[i] / s.capacity[i] : 0}%`;
@@ -256,7 +256,7 @@ function renderPlan() {
     return row;
   }));
   const rows = s.replayed.selected.map(r => ({project: repoOf(r.before), from: releaseOf(r.before), to: releaseOf(r.after), 'package-version changes': fmt(r.changes), 'new advisories': fmt(r.new_advisories)}));
-  table('npm-upgrades', rows, {numeric: ['package-version changes', 'new advisories'], caption: rows.length ? 'Every target has no recorded match for this advisory; each choice was replayed against the original lockfile graphs.' : 'No upgrade fits this budget.'});
+  table('npm-upgrades', rows, {numeric: ['package-version changes', 'new advisories'], caption: rows.length ? 'New advisories are others that the upgrade brings in. The plan does not avoid them.' : 'No upgrade fits this budget.'});
   $('npm-budget-status').textContent = '';
   drawMap();
 }
@@ -285,7 +285,7 @@ function drawMap() {
     }
   }
   map.replaceChildren(...nodes);
-  $('npm-map-note').textContent = `Select a cell to read its plan. One table built in ${ms(result.build_ms)} answers every budget here; “k” is thousands of changes.`;
+  $('npm-map-note').textContent = 'Select a cell to read its plan. “k” is thousands of changes.';
 }
 
 $('npm-apply').onclick = async () => {
@@ -352,7 +352,7 @@ $('npm-force').onclick = async () => {
     const fewer = s.answer.scheduled - replayed.count;
     decision('npm-force-result',
       fewer > 0 ? `Requiring it means ${plural(fewer, 'fewer project')} can be upgraded.` : !lost.length ? 'It fits without displacing another project.' : 'The same number of projects fits, with different choices.',
-      `${label}. The selected plan is unchanged; this plan was replayed against the original graphs.`,
+      `${label}. The selected plan is unchanged.`,
       [['Projects upgraded', `${s.answer.scheduled} → ${replayed.count}`], ['Displaced', names(lost)], ['Newly included', names(gained)]]);
   } catch (error) { fail('npm-force-result', error); }
   finally { busy(false); }
@@ -380,11 +380,9 @@ $('npm-minimum').onclick = async () => {
 };
 
 function lead(row) {
-  const e = state.exposure, s = state.search, t = state.loaded.totals, p = state.plan;
+  const e = state.exposure, s = state.search, t = state.loaded.totals;
   const reach = `${describe(row)} (${e.advisory}) reaches ${fmt(e.roots)} of ${fmt(t.snapshots)} project versions across ${fmt(e.repos)} of ${fmt(t.repositories)} root projects.`;
-  $('npm-lead').textContent = s
-    ? `${reach} Within the default budget Ergodis upgrades ${fmt(s.answer.scheduled)} of ${fmt(p.jobs.length)} affected projects; cheapest-first upgrades ${fmt(s.greedy)}.`
-    : `${reach} No affected project has a recorded upgrade to choose.`;
+  $('npm-lead').textContent = s ? reach : `${reach} No affected project has a recorded upgrade to choose.`;
   figures('npm-figures', [
     ['Affected project versions', fmt(e.roots), true],
     ['Proved to have no path', fmt(t.snapshots - e.roots)],
@@ -393,7 +391,7 @@ function lead(row) {
   ]);
   if (s) checks('npm-checks', [
     ...[...$('npm-checks').children].map(li => [li.querySelector('.ok-tag') !== null, li.lastChild.textContent]),
-    [true, `All ${fmt(s.cells)} plans on the budget map were replayed against their costs, and the selected plan against the original lockfile graphs.`],
+    [true, 'Every upgrade plan on the map fits its budget.'],
   ]);
 }
 

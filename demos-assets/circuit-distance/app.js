@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id);
 const encode = new TextEncoder(), decode = new TextDecoder(), bytes = v => encode.encode(JSON.stringify(v));
 const count = n => Number(n).toLocaleString('en-US');
 const CLOCK_SCOPE = 'clock includes JSON';
-const ARM = {evolved: 'Checked retraction, then search', baseline: 'Search on the full model'};
+const ARM = {evolved: 'Search on the smaller model', baseline: 'Search on the full model'};
 const scope = createRaceViewScope();
 let controller, sessions = [], last = null;
 
@@ -30,7 +30,7 @@ function renderComparison(states, radius) {
   ordered.forEach((r, i) => {
     const tr = document.createElement('tr'); tr.dataset.source = 'run';
     if (r.resolved && i === 0) tr.dataset.first = '';
-    for (const value of [`Ergodis, ${ARM[r.arm].toLowerCase()}`, `This run, in your browser · ${CLOCK_SCOPE}`, r.terminal ? `${r.status}, ${formatElapsedTime(r.seconds)}` : r.status]) {
+    for (const value of [`Ergodis, ${ARM[r.arm].toLowerCase()}`, 'Your browser, now', r.terminal ? `${r.status}, ${formatElapsedTime(r.seconds)}` : r.status]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     body.insertBefore(tr, body.querySelector('tr[data-solver]'));
@@ -38,15 +38,15 @@ function renderComparison(states, radius) {
   const recorded = [...body.querySelectorAll('tr[data-solver]')];
   const names = [...new Set(recorded.map(r => r.dataset.solver))], limit = Math.max(...recorded.map(r => Number(r.dataset.limit)));
   const best = runs.filter(r => r.resolved).sort((a, b) => a.seconds - b.seconds)[0];
-  const others = `${list(names)} were each unresolved at ${limit} s`;
+  const others = `${list(names)} gave no answer in ${limit} s`;
   let text;
   if (best) {
-    const what = best.status.startsWith('No') ? `proved that no ${radius} or fewer faults cause an undetected logical error` : `found ${best.status.toLowerCase().replace(/^yes, /, '')}`;
-    text = `Only Ergodis answered. ${best.arm === 'evolved' ? 'With the checked retraction, it' : 'Searching the full model, it'} ${what} in ${formatElapsedTime(best.seconds)}.${best.arm === 'evolved' ? ' That time includes finding and checking the retraction, which the search returns for the check above.' : ''} ${others}.`;
+    const what = best.status.startsWith('No') ? `proved that no set of up to ${radius} faults causes an undetected logical error` : `found ${best.status.toLowerCase().replace(/^yes, /, '')}`;
+    text = `Ergodis ${what} in ${formatElapsedTime(best.seconds)}${best.arm === 'evolved' ? ', including the time to find the smaller model' : ''}. ${others}.`;
   } else {
     text = `${others}${runs.length && runs.every(r => r.terminal) ? '; this run did not answer it either' : runs.length ? '; this run is still searching' : ''}.`;
   }
-  $('comparison-verdict').textContent = `${text} The browser times include JSON encoding and decoding.`;
+  $('comparison-verdict').textContent = text;
   $('fig-others').textContent = `0 of ${recorded.length}`;
 }
 
@@ -63,7 +63,7 @@ function reset() {
   $('verification').dataset.state = ''; $('verification').textContent = 'Run the search first.';
   $('status').textContent = 'Ready to search.';
   for (const row of $('comparison-rows').querySelectorAll('tr[data-source=run]')) row.remove();
-  $('comparison-verdict').textContent = 'Run the search with five faults to compare this run with the recorded solvers.';
+  $('comparison-verdict').textContent = 'Run the search with five faults to compare it with other solvers.';
 }
 for (const id of ['radius', 'limit']) $(id).onchange = reset;
 
@@ -74,7 +74,7 @@ $('stop').onclick = () => {
     if (result?.textContent.startsWith('Searching')) { result.textContent = 'Stopped, unresolved'; row.lastChild.textContent = ''; }
   }
   $('fig-answer').textContent = 'Open'; $('fig-answer').classList.add('open'); $('fig-time').textContent = 'stopped';
-  $('status').textContent = 'Stopped. Partial coverage proves nothing.';
+  $('status').textContent = 'Stopped before an answer.';
 };
 
 function setFigures(states, radius, columns) {
@@ -103,7 +103,7 @@ $('run').onclick = async () => {
   const paint = scheduleChartPaint(() => {
     if (!scope.accepts(token)) return;
     $('workchart').replaceChildren(plot(points.filter(p => p.work != null).map(p => ({...p, y: p.work})), {timeAxis: true, width: Math.max(320, $('workchart').clientWidth), yLabel: 'Candidate sets checked, logarithmic scale', yScale: 'log', finishes}));
-    $('chart').replaceChildren(plot(points, {timeAxis: true, interpolation: 'step-after', width: Math.max(320, $('chart').clientWidth), yLabel: 'Roots still to explore, logarithmic scale', yScale: 'log', yMax: Math.max(1, ...points.map(p => p.y)), yTicks: [0, 1, 10, 100, 1000, Math.max(1, ...points.map(p => p.y))], finishes}));
+    $('chart').replaceChildren(plot(points, {timeAxis: true, interpolation: 'step-after', width: Math.max(320, $('chart').clientWidth), yLabel: 'Starting faults still to search, logarithmic scale', yScale: 'log', yMax: Math.max(1, ...points.map(p => p.y)), yTicks: [0, 1, 10, 100, 1000, Math.max(1, ...points.map(p => p.y))], finishes}));
   }, {signal});
   function emit(arm, remaining, status, work, terminal = false, at = null) {
     if (!scope.accepts(token)) return;
@@ -114,7 +114,7 @@ $('run').onclick = async () => {
     rows[arm].detail.textContent = status.startsWith('Time budget') ? (work ? `${count(work)} candidate sets checked before the budget ran out` : '') : `${count(work)} candidate sets checked`;
     if (radius === 5) renderComparison(states, radius);
     setFigures(states, radius, reducedColumns);
-    if (terminal) finishes.push({arm, seconds: elapsed, stopped: !resolved(states[arm]), label: arm === 'evolved' ? 'Retraction, then search' : 'Full model'});
+    if (terminal) finishes.push({arm, seconds: elapsed, stopped: !resolved(states[arm]), label: arm === 'evolved' ? 'Smaller model' : 'Full model'});
     paint(); if (terminal) paint.flush();
   }
   try {
@@ -128,7 +128,7 @@ $('run').onclick = async () => {
     $('rows').replaceChildren();
     for (const arm of ['evolved', 'baseline']) { rows[arm] = raceResultRow(document, arm, ARM.evolved); rows[arm].row.firstChild.textContent = ARM[arm]; $('rows').append(rows[arm].row); }
     const setup = problemSetupTimings(owned);
-    $('setup').textContent = `Loading the model and preparing both searches took ${formatElapsedTime(setup.setup_ms / 1000)} before the clock started. Finding and checking the retraction is on the clock.`;
+    $('setup').textContent = `Loading the model and preparing both searches took ${formatElapsedTime(setup.setup_ms / 1000)} before the clock started.`;
     $('results').hidden = false; $('figures').hidden = false; $('status').textContent = 'Searching…';
     for (const arm of ['baseline', 'evolved']) { points.push({arm, x: 0, y: n, work: 0}); emit(arm, n, 'Searching…', 0); }
     await Promise.all(owned.map(async (s, index) => {
@@ -169,7 +169,7 @@ $('run').onclick = async () => {
             if (p.certificate?.source_sha256 !== s.inputDigest) throw Error('Invalid discovery binding');
             receipt = p.certificate; red = p.reduced_json; const model = JSON.parse(red);
             reducedColumns = model.faults.length;
-            points.push({arm, x: (performance.now() - origin) / 1000, y: model.faults.length, label: 'Checked retraction applied', select: () => $('check-heading').scrollIntoView({behavior: 'smooth'}), markerRadius: 2.5, markerColor: 'var(--c-text)'});
+            points.push({arm, x: (performance.now() - origin) / 1000, y: model.faults.length, label: 'Smaller model found', select: () => $('check-heading').scrollIntoView({behavior: 'smooth'}), markerRadius: 2.5, markerColor: 'var(--c-text)'});
             await s.withModel(encode.encode(red), run => solve(model, run));
           } else await solve(original);
         } else await solve(original);
@@ -179,15 +179,14 @@ $('run').onclick = async () => {
     }));
     if (!scope.accepts(token)) return;
     last = {raw, red, receipt, radius, states, clock_scope: CLOCK_SCOPE};
-    $('status').textContent = 'Finished. Each search reports its own coverage and stop condition.';
+    $('status').textContent = 'Finished.';
     if (receipt) {
-      $('sum-source').textContent = `${count(n)} fault columns, ${count(original.detector_count)} detectors`;
-      $('sum-reduced').textContent = `${count(receipt.representative_faults.length)} fault columns, ${count(receipt.kept_detectors.length)} detectors`;
-      $('sum-claim').textContent = `The fewest faults that cause an undetected logical error is the same in both models, so excluding up to ${radius} in the reduced model excludes them in the circuit`;
+      $('sum-source').textContent = `${count(n)} faults, ${count(original.detector_count)} detectors`;
+      $('sum-reduced').textContent = `${count(receipt.representative_faults.length)} faults, ${count(receipt.kept_detectors.length)} detectors`;
       $('verify').disabled = false; $('download').disabled = false;
       $('verification').dataset.state = ''; $('verification').textContent = 'Not yet checked here.';
     } else {
-      $('sum-reduced').textContent = 'No retraction was found within its budget, so the full model was searched';
+      $('sum-reduced').textContent = 'None was found, so the full model was searched';
     }
   } catch (error) {
     if (scope.accepts(token)) { $('status').textContent = `The search failed: ${error.message}`; close(); }
@@ -209,7 +208,7 @@ $('verify').onclick = async () => {
     const result = await checker.withModel(encode.encode(snapshot.red), run => call(checker, 'verify-exclusion', {radius: snapshot.radius, budget: 100_000_000}, run));
     validateFaultExclusion(result, {sourceHash: snapshot.receipt.reduced_sha256, radius: snapshot.radius, roots: snapshot.receipt.representative_faults.length});
     if (!scope.accepts(token)) return;
-    if (result.excluded) { out.dataset.state = 'passed'; out.textContent = `Checked in ${formatElapsedTime((performance.now() - start) / 1000)}: the retraction holds for every source column, and no ${snapshot.radius} or fewer faults cause an undetected logical error.`; }
+    if (result.excluded) { out.dataset.state = 'passed'; out.textContent = `Checked in ${formatElapsedTime((performance.now() - start) / 1000)}: the two models have the same answer, and no set of up to ${snapshot.radius} faults causes an undetected logical error.`; }
     else { out.dataset.state = 'failed'; out.textContent = 'Not confirmed: the checker found a counterexample or ran out of budget.'; }
   } catch (error) {
     if (scope.accepts(token)) { out.dataset.state = 'failed'; out.textContent = `The check failed: ${error.message}.`; }

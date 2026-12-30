@@ -1,96 +1,31 @@
-// "What Ergodis is for": four small live panels adapted from the core
-// overview, a measured strip generated from the comparison data by the claim
-// module, and the track map from the tour manifest.
-import { RepairClient, formatPower, planExponent, replay, stripe } from '/ergodis/core/repair-model.js';
-import { AllocationClient } from '/ergodis/core/allocation-client.js';
-import { budgets, heatmapSvg, source } from '/ergodis/core/budget-model.js';
-import { CampaignSessionClient } from '/ergodis/core/session-client.js';
-import { CHECK_BUDGET, PLANS, SHORTCUTS, campaignSpec, compositionRequest } from '/ergodis/core/shortcut-model.js';
-import { PACKAGES, readCertificate } from '/ergodis/core/blast-model.js';
-import { DatalogClient } from '/ergodis/core/datalog-client.js';
-import { loadComparisons, compareRow, summariseGroup, incompleteLine, solverFamily, formatMs, formatRatio } from '/ergodis/demos-assets/kit/claims.js';
-import { tourTracks } from '/ergodis/demos-assets/kit/tour.js';
+// The front page: a carousel of examples (examples.js) and a measured strip
+// that the claim module works out from the comparison data.
+//
+// Neither may delay the page: their code and data are fetched once the page has
+// loaded and the reader comes near them, and a solver only when one is asked to run.
 
 const $ = id => document.getElementById(id);
 const escape = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
-const ms = value => value < 10 ? `${value.toFixed(1)} ms` : `${Math.round(value)} ms`;
 const count = n => n.toLocaleString('en-US');
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const spell = n => WORDS[n] ?? count(n);
-
-async function shrink() {
-  const disks = 64, fragments = stripe(disks), client = new RepairClient();
-  $('shrink-plans').innerHTML = formatPower(planExponent(disks));
-  try {
-    const { result, solve_ms } = await client.solve(fragments);
-    if (!replay(fragments, result.local_labels).repairs) throw Error('the plan did not replay');
-    $('shrink-steps').textContent = count(result.transitions_examined);
-    $('shrink-time').textContent = ms(solve_ms);
-    $('shrink-cost').textContent = result.cost;
-  } finally { client.close(); }
-}
-
-async function reuse() {
-  const client = new AllocationClient();
-  try {
-    await client.prepare(source().input);
-    const { result } = await client.surface(budgets());
-    $('reuse-map').innerHTML = heatmapSvg(result.answers).svg;
-    const each = 1000 * result.query_output_ms / result.answers.length;
-    $('reuse-note').textContent = `Preparation took ${ms(result.build_ms)}; the table then answered ${count(result.answers.length)} budgets at about ${each < 10 ? each.toFixed(1) : Math.round(each)} µs each, and every plan was replayed.`;
-  } finally { client.close(); }
-}
-
-async function check() {
-  const sessions = new CampaignSessionClient(), composer = new RepairClient();
-  try {
-    await sessions.ready();
-    const best = (await composer.compose(compositionRequest())).result.cost;
-    const rows = [];
-    for (const shortcut of [SHORTCUTS[0], SHORTCUTS[2]]) {
-      const id = `demos-start-${crypto.randomUUID()}`;
-      await sessions.create(id, campaignSpec(shortcut.kind));
-      const { transition } = (await sessions.apply(id, { command: 'Check', budget: CHECK_BUDGET })).response;
-      if (transition.outcome === 'Refuted') {
-        const kept = (await composer.compose(compositionRequest(label => !label.values[shortcut.kind]))).result.cost;
-        rows.push(`<div class="verdict refuted"><b>Refuted</b><span>${escape(shortcut.title)}</span><small>It loses the cheapest repair: trusting it costs ${kept} reads instead of ${best}.</small></div>`);
-      } else if (transition.outcome === 'Admitted') {
-        rows.push(`<div class="verdict admitted"><b>Proved safe</b><span>${escape(shortcut.title)}</span><small>All ${count(PLANS)} read plans were checked; the search shrinks and gives the same answer.</small></div>`);
-      } else rows.push(`<div class="verdict"><b>Unchecked</b><span>${escape(shortcut.title)}</span><small>The check did not finish within its budget.</small></div>`);
-    }
-    $('check-verdicts').innerHTML = rows.join('');
-  } finally { sessions.close(); composer.close(); }
-}
-
-async function prove() {
-  const client = new DatalogClient();
-  try {
-    const { dataset: registry } = await client.generate({ module: './blast-model.js', fn: 'ecosystem', args: [PACKAGES] });
-    const { certificate } = await client.evaluate({ build: { module: './blast-model.js', fn: 'ladderSource' } });
-    const read = readCertificate(registry.total, certificate);
-    const checked = await client.check({ replay: false });
-    if (!checked.accepted) throw Error('the certificate was rejected');
-    $('proof-affected').textContent = count(read.tuples.length);
-    $('proof-safe').textContent = count(registry.total - read.tuples.length);
-  } finally { client.close(); }
-}
 
 // ---------------------------------------------------------------------------
 // Measured strip: at most five rows, each computed by the claim module from
 // the same data the Benchmarks page draws. Losses stay in.
 
 const STRIP = [
-  {key: 'matched:application-operations', row: '100,000 cloud repairs', problem: 'Batch 100,000 cloud repairs, one budget'},
-  {key: 'matched:precedence-budget-grid', problem: 'Every budget of a rollout schedule, 18 graphs'},
-  {key: 'matched:root-certified-scheduling', problem: 'Schedule 18 demands with an optimality certificate'},
-  {key: 'matched:datalog-z3', problem: g => `Recursive rules on ${spell(g.rows.length)} generated graphs, one thread`},
+  {key: 'matched:datalog-z3', problem: 'Recursive questions about graphs, one thread'},
+  {key: 'smt:qf-uflia', problem: 'Logic formulas from SMT-LIB, by family'},
+  {key: 'sat:kissat', problem: 'SAT formulas with a structure that Ergodis knows'},
+  {key: 'capacity:selection', problem: 'Best selection within one capacity'},
   {key: 'access:access', largest: true, problem: g => `Access audit, ${g.rows.at(-1).human}, one thread`},
 ];
 
-function stripRow(spec, groups) {
+function stripRow(spec, groups, { compareRow, summariseGroup, solverFamily, formatMs, formatRatio }) {
   const group = groups.find(g => g.key === spec.key);
   if (!group) { console.warn(`Measured strip: no comparison group "${spec.key}"`); return ''; }
-  const link = `/ergodis/demos/benchmarks#${group.anchor}`;
+  const link = `/ergodis/demos/benchmarks#${escape(group.anchor)}`;
   const problem = typeof spec.problem === 'function' ? spec.problem(group) : spec.problem;
   let result, detail;
   const row = spec.largest ? group.rows.at(-1) : spec.row ? group.rows.find(r => r.label === spec.row) : null;
@@ -107,35 +42,92 @@ function stripRow(spec, groups) {
     if (s.only.length) bits.push(`only finisher on ${spell(s.only.length)}`);
     if (s.level.length) bits.push(`level on ${spell(s.level.length)}`);
     if (s.losses.length) bits.push(`<strong class="loss">slower on ${spell(s.losses.length)}</strong> (up to ${formatRatio(s.lossRange[1])})`);
+    if (s.behind.length) bits.push(`<strong class="loss">${s.behind.every(r => r.ours?.status === 'refused') ? 'refused' : 'not finished on'} ${spell(s.behind.length)}</strong>`);
+    if (s.none.length) bits.push(`no full answer from any solver on ${spell(s.none.length)}`);
     const rivals = [...new Set(s.results.filter(r => r.best).map(r => solverFamily(r.best)))];
-    result = `${bits.join(', ')}${rivals.length ? `, against ${rivals.map(escape).join(' and ')}` : ''}`;
-    detail = incompleteLine(group.rows, group).map(escape).join('. ');
+    result = bits.join(', ');
+    detail = rivals.length ? `Fastest other solver: ${rivals.map(escape).join(' or ')}` : '';
   }
   return `<li><span class="m-problem">${escape(problem)}</span><span class="m-result">${result}${detail ? `<small>${detail}</small>` : ''}</span><a class="m-link" href="${link}" aria-label="${escape(problem)}: all results">Results</a></li>`;
 }
 
 async function measured() {
-  const groups = await loadComparisons();
-  const rows = STRIP.map(spec => stripRow(spec, groups)).filter(Boolean);
+  const claims = await import('/ergodis/demos-assets/kit/claims.js');
+  const groups = await claims.loadComparisons();
+  const rows = STRIP.map(spec => stripRow(spec, groups, claims)).filter(Boolean);
   $('measured').innerHTML = rows.length ? `<ol class="measured-list">${rows.join('')}</ol>` : '<p class="idea-note">Comparison unavailable.</p>';
 }
 
-async function trackMap() {
-  const tracks = await tourTracks;
-  $('track-map').innerHTML = tracks.filter(t => !t.chapters.some(c => c.route === '/demos')).map(t => `<li><a href="/ergodis${t.chapters[0].route}"><strong>${escape(t.title)}</strong></a><span>${t.chapters.map(c => `<a href="/ergodis${c.route}">${escape(c.title)}</a>`).join('<i aria-hidden="true"> · </i>')}</span></li>`).join('');
+/** Show the examples one at a time, with a tab for each and buttons to step. */
+function carousel() {
+  const root = document.querySelector('.carousel'), tabs = root.querySelector('.carousel-tabs'), step = root.querySelector('.carousel-step');
+  const slides = [...root.querySelectorAll('.slide')];
+  const show = (at, focus) => {
+    const chosen = (at + slides.length) % slides.length;
+    slides.forEach((slide, i) => {
+      slide.classList.toggle('on', i === chosen);
+      tabs.children[i].setAttribute('aria-selected', String(i === chosen));
+      tabs.children[i].tabIndex = i === chosen ? 0 : -1;
+    });
+    if (focus) tabs.children[chosen].focus();
+  };
+  // Opening an example solves it at once; its button then goes on from there.
+  const open = (at, focus) => {
+    show(at, focus);
+    const slide = slides[current()];
+    if (!slide.classList.contains('ran')) act('run', keyOf(slide));
+  };
+  const current = () => slides.findIndex(slide => slide.classList.contains('on'));
+  const keyOf = slide => slide.id.slice('slide-'.length);
+  root.addEventListener('click', event => { if (event.target.closest('.run')) act('press', keyOf(event.target.closest('.slide'))); });
+  root.addEventListener('change', event => act('choose', keyOf(event.target.closest('.slide'))));
+  slides.forEach((slide, i) => {
+    const title = slide.querySelector('h3'), tab = document.createElement('button');
+    Object.assign(tab, {type: 'button', id: `tab-${slide.id}`, textContent: title.textContent});
+    tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', slide.id);
+    tab.addEventListener('click', () => open(i));
+    tabs.append(tab);
+    slide.setAttribute('role', 'tabpanel');
+  });
+  tabs.addEventListener('keydown', event => {
+    const move = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+    if (move) { event.preventDefault(); open(current() + move, true); }
+  });
+  step.addEventListener('click', event => { const button = event.target.closest('[data-step]'); if (button) open(current() + Number(button.dataset.step)); });
+  root.querySelector('.slides').classList.add('live');
+  tabs.hidden = step.hidden = false;
+  show(0);
+}
+carousel();
+
+const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise(resolve => addEventListener('load', resolve, {once: true}));
+/** Call `start` once, after the page has loaded, when `element` is near the window. */
+function whenNear(element, start) {
+  const watch = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    watch.disconnect();
+    loaded.then(start);
+  }, {rootMargin: '300px'});
+  watch.observe(element);
+}
+let examples;
+/** The examples' code, with its pictures drawn when it arrives. */
+const ready = () => examples ??= import('/ergodis/demos-assets/start/examples.js').then(module => { module.draw(); return module; });
+/** Pass an action on to an example, however early the reader asks for it. */
+async function act(action, key) {
+  if (!examples) document.querySelector(`#slide-${key} .wasm output`).textContent = 'Loading…';
+  try { await (await ready())[action](key); }
+  catch (error) { examples = undefined; fail(`slide-${key}`, error); }
 }
 
 const fail = (id, error) => {
   console.warn(`Start panel ${id} failed`, error);
-  const el = $(id);
-  if (el) el.innerHTML = '<span class="idea-note">Could not run in this browser.</span>';
+  const place = $(id)?.querySelector('.wasm output') ?? $(id);
+  if (place) place.textContent = 'Could not load. Please try again.';
 };
-trackMap().catch(error => fail("track-map", error));
-await Promise.all([
-  measured().catch(error => fail('measured', error)),
-  shrink().catch(error => fail('shrink-steps', error)),
-  reuse().catch(error => fail('reuse-note', error)),
-  check().catch(error => fail('check-verdicts', error)),
-  prove().catch(error => fail('proof-affected', error)),
-]);
+whenNear(document.querySelector('.carousel'), () => ready().catch(error => console.warn('The examples did not load', error)));
+whenNear($('measured'), () => {
+  import('/ergodis/demos-assets/start/highlights.js').then(module => module.showTally()).catch(error => fail('tally', error));
+  measured().catch(error => fail('measured', error));
+});
 document.body.dataset.ready = 'true';

@@ -19,7 +19,7 @@ function figures(answer, elapsed) {
   if (answer.overflow) { for (const id of ['fig-flip', 'fig-weight', 'fig-margin']) $(id).textContent = '—'; $('status').textContent = 'The decoder ran out of workspace for these events.'; return; }
   $('fig-flip').textContent = answer.observable ? 'Yes' : 'No';
   $('fig-weight').textContent = count(answer.weight);
-  $('fig-time').textContent = `${formatElapsedTime(elapsed / 1000)} · no dense certificate: summary only`;
+  $('fig-time').textContent = formatElapsedTime(elapsed / 1000);
   const [even, odd] = answer.class_weights.map(Number), gap = Math.abs(odd - even);
   if (answer.classes_available) {
     const decades = gap / SCALE / Math.LN10;
@@ -27,8 +27,8 @@ function figures(answer, elapsed) {
   } else $('fig-margin').textContent = '—';
   const typical = median(input.faults.map(f => weightOf(f.p)));
   $('meaning-result').textContent = fired.size === 0
-    ? 'No detector fired, so the lightest explanation is that nothing happened: weight 0, and the stored bit is unchanged.'
-    : `Here the lightest set of faults that fires exactly these ${count(fired.size)} detectors weighs ${count(answer.weight)}, about ${spell(answer.weight / typical)} typical single faults, and it ${answer.observable ? 'flips' : 'leaves'} the stored bit${answer.observable ? ', so the correction flips it back' : ' alone'}.${answer.classes_available && gap ? ` The lightest set with the opposite effect weighs ${count(Math.max(even, odd))}, ${count(gap)} more, so the decoder's choice is about ${gap / SCALE / Math.LN10 >= 3 ? power(Math.floor(gap / SCALE / Math.LN10)) : Math.exp(gap / SCALE).toFixed(1)} times likelier than its best alternative.` : ''}`;
+    ? 'No detector fired, so most likely nothing happened, and the stored bit is unchanged.'
+    : `The lightest set of faults that fires exactly these ${count(fired.size)} detectors weighs ${count(answer.weight)}, as much as about ${spell(answer.weight / typical)} typical faults. It ${answer.observable ? 'changes the stored bit, so the correction changes it back' : 'leaves the stored bit alone'}.${answer.classes_available && gap ? ` The lightest set with the opposite effect weighs ${count(Math.max(even, odd))}, which makes the decoder's answer about ${gap / SCALE / Math.LN10 >= 3 ? power(Math.floor(gap / SCALE / Math.LN10)) : Math.exp(gap / SCALE).toFixed(1)} times likelier.` : ''}`;
 }
 const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const power = n => `10${String(n).split('').map(c => SUP[Number(c)]).join('')}`;
@@ -138,7 +138,7 @@ async function main() {
     pinned = recorded[0] ?? 0; round = input.detectors[pinned].coords[2];
     $('fig-total').textContent = count(input.detectors.length);
     const weights = input.faults.map(f => weightOf(f.p));
-    $('meaning-weight').textContent = `Every possible fault has a weight of 32 × ln((1 − p) / p), where p is its probability, so a likely fault is light and a rare one heavy. In this circuit single faults weigh from ${count(Math.min(...weights))} to ${count(Math.max(...weights))}, typically ${count(median(weights))}. A set of faults weighs the sum of its members, and a set lighter by 32 is e ≈ 2.7 times likelier.`;
+    $('meaning-weight').textContent = `Each possible fault has a weight, and a rare fault is heavier than a common one. Here one fault weighs from ${count(Math.min(...weights))} to ${count(Math.max(...weights))}. When one set of faults is 32 lighter than another, it is about 2.7 times likelier.`;
     render();
     app = new QecApplication(data);
     app.onPreparation = message => { $('status').textContent = message; };

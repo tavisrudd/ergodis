@@ -581,9 +581,9 @@ function renderCards() {
   $('level-3-name').textContent = `${WORDS[S.active.length]} bits`;
   $('level-3-text').textContent = droppedText();
   const quoted = `“${S.title}”`;
-  if (!S.check) $('level-2-text').textContent = `${quoted}, proposed by a human or an agent; checking…`;
-  else if (S.check.outcome === 'Admitted') $('level-2-text').textContent = `${quoted}, proposed by a human or an agent and proved safe for this lost block.`;
-  else $('level-2-text').innerHTML = `${quoted}, proposed by a human or an agent and <b class="refuted">refuted</b>: the check found a valid repair it throws away, ${describe(S.check.counter.reads)}. Levels 2 to 4 show what trusting it anyway would answer.`;
+  if (!S.check) $('level-2-text').textContent = `${quoted}; checking…`;
+  else if (S.check.outcome === 'Admitted') $('level-2-text').textContent = `${quoted}, proved safe for this lost block.`;
+  else $('level-2-text').innerHTML = `${quoted}, <b class="refuted">refuted</b>: it loses a valid repair, ${describe(S.check.counter.reads)}. Levels 2 to 4 show what trusting it anyway would answer.`;
   const t = tables.get(`${S.kind}:${TARGET}:${TARGET === 'costs' ? '' : 'unit'}`);
   const keys = count(2 ** S.active.length);
   const patterns = S.active.length === 9 ? 'every lost-bit pattern' : `every pattern of the ${S.active.length} tracked bits`;
@@ -599,37 +599,7 @@ function renderCards() {
     $('size-4').textContent = t ? `${keys} entries · ${count(t.stored)} count mixes · ${bytes(t.bytes)}` : `${keys} entries · …`;
   }
   $('legend-wrong').hidden = !trusted();
-  $('limit-check').textContent = trusted()
-    ? 'A refuted shortcut trusted anyway carries no guarantee: an answer that agrees with the original problem does so by luck, for this block and these costs only.'
-    : 'A shortcut’s proof names one lost block and one cost setting, so a new block or new costs repeat the check. The check never reads costs, so here it always passes again.';
-  $('close-tail').textContent = trusted()
-    ? 'The cells marked wrong show the answers a refuted shortcut gives when it is trusted anyway.'
-    : 'The last two rows show the wrong answers a tailored search gives when asked anyway.';
-  renderChecked(t);
-}
-
-function renderChecked(t) {
-  const c = S.check;
-  const tag = $('check-shortcut-tag');
-  if (c && c.outcome !== 'Admitted') {
-    tag.textContent = 'Refuted'; tag.className = 'no-tag';
-    $('check-shortcut').textContent = `“${S.title}” was checked against all ${count(PLANS)} plans for this lost block in ${time(c.ms)}; the valid repair it throws away (${describe(c.counter.reads)}) is replayed on the stripe.`;
-  } else {
-    tag.textContent = 'Proved safe'; tag.className = 'ok-tag';
-    if (c) $('check-shortcut').textContent = `The ${S.kind === N ? 'neighbour-parity' : 'chosen'} shortcut was checked against all ${count(PLANS)} plans for this lost block in ${time(c.ms)}, and is checked again for each new lost block or cost setting.`;
-  }
-  if (!t) return;
-  const tagT = $('check-table-tag');
-  tagT.textContent = t.builtBy === 'ergodis' ? 'Compiled' : 'Built';
-  if (t.builtBy === 'ergodis' && !trusted()) $('check-table').textContent = `The table was compiled and matched against an exhaustive search for all 256 lost-bit patterns in ${time(t.ms)}, before it was used.`;
-  else {
-    const who = t.builtBy === 'ergodis' ? 'compiled by Ergodis' : 'built by this page';
-    const against = trusted() ? `over the plans the shortcut keeps, for all ${count(t.entries)} patterns of tracked bits` : 'for all 256 lost-bit patterns';
-    const costs = t.target === 'costs' ? ' at one cost per read and with global parity at 3' : '';
-    $('check-table').textContent = `The table was ${who} and matched against an exhaustive search ${against}${costs} in ${time(t.ms)}, before it was used.`;
-  }
-  $('limit-page').hidden = t.builtBy !== 'page';
-  $('limit-costs').hidden = t.target !== 'costs';
+  $('limit-costs').hidden = t?.target !== 'costs';
 }
 
 // The two choice rows.
@@ -683,12 +653,10 @@ try {
   S.check = await check(S.kind, BLOCK);
   if (S.check.outcome !== 'Admitted') throw Error('the default shortcut was not proved safe');
   verdictChips();
-  const table = await tableFor(UNIT);
+  await tableFor(UNIT);
   ready = true;
   renderCards();
   renderLedger();
-  $('check-shortcut').textContent = `The neighbour-parity shortcut was checked against all ${count(PLANS)} plans for this lost block in ${time(S.check.ms)}, and is checked again for each new lost block or cost setting.`;
-  $('check-table').textContent = `The table was compiled and matched against an exhaustive search for all 256 lost-bit patterns in ${time(table.ms)}, before it was used.`;
   $('ledger-status').textContent = 'Ready. Asking question 1 at every level…';
   await guarded(async () => {
     for (let li = 0; li < 4; li++) await runCell(keyOf(0, li), { show: false });

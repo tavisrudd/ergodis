@@ -23,6 +23,9 @@ export class ModuleHostError extends Error {
   constructor(code,message) {super(message);this.name='ModuleHostError';this.code=code;}
 }
 export const isAdmissionRejection=error=>error instanceof ModuleStatusError&&error.status===1&&error.operation===3&&error.effect==='admit';
+// The workspace server answers 409 for an asset address from before a served
+// file changed. The page then holds old addresses until it is reloaded.
+const unavailable=(response,otherwise)=>response.status===409?'The served files changed while the page was open. Reload the page.':otherwise;
 const encoder = new TextEncoder();
 const uint = (value, name) => {
   if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) throw Error(`Invalid ${name}`);
@@ -143,7 +146,7 @@ export class ModuleSession {
     const base = `/ergodis/modules/${this.family}/`;
     this.onPreparation("Loading module manifest…");
     const response = await fetch((this.threads||this.privateRuntime ? threadRuntime(this.family).manifest : base + 'manifest.json'),{signal:this.fetchAbort.signal});
-    if (!response.ok) throw Error('Module package is unavailable');
+    if (!response.ok) throw Error(unavailable(response, 'Module package is unavailable'));
     const manifest = await response.json();
     if (manifest.schema !== this.schema) throw Error('Module schema mismatch');
     // Inspection does not instantiate the executable payload.
@@ -151,7 +154,7 @@ export class ModuleSession {
     await this.rpc({op: 'inspect', manifest});
     this.onPreparation("Loading solver module…");
     const artifact = await fetch(this.threads||this.privateRuntime ? threadRuntime(this.family).wasm : base + manifest.artifact,{signal:this.fetchAbort.signal});
-    if (!artifact.ok) throw Error('Module payload is unavailable');
+    if (!artifact.ok) throw Error(unavailable(artifact, 'Module payload is unavailable'));
     this.onPreparation("Initializing WASM runtime…");
     this.ioCapacity=Math.max(ioCapacity,model.length,DESCRIPTOR_CAPACITY);
     if(this.ioCapacity>this.ioLimit)throw Error('I/O capacity');

@@ -29,9 +29,7 @@ function renderProof(plan) {
   const verdict = plan.repairs ? '<span class="match" data-ok="true">✓ matches</span>' : '<span class="match" data-ok="false">✗ differs</span>';
   $('proof').innerHTML = `${rows}<span class="rule"></span><span class="result">XOR of the reads</span><span class="result">${bits(plan.xor)}</span>${pad}<span class="target">Lost block</span><span class="target">${bits(LOST_BLOCK)}</span>${verdict}`;
   $('proof').hidden = false;
-  $('proof-note').textContent = plan.repairs
-    ? 'Replayed on this page: the XOR of the read fragments equals the lost block.'
-    : 'Replay failed: the returned plan does not rebuild the block.';
+  $('proof-note').textContent = plan.repairs ? '' : 'Replay failed: the returned plan does not rebuild the block.';
 }
 
 let request = 0;
@@ -54,7 +52,7 @@ async function solveSelected() {
     const years = planExponent(disks) - 9 - Math.log10(3.156e7);
     $('repair-status').innerHTML = years > 0
       ? `Listing every plan at a billion per second would take ${formatPower(years)} years.`
-      : 'This stripe is small enough to list every plan, but Ergodis does not need to.';
+      : 'This stripe is small enough to list every plan.';
     renderDisks(fragments, plan.reads);
     renderProof(plan);
   } catch (error) { if (mine === request) $('repair-status').textContent = `Could not solve: ${error.message}`; }

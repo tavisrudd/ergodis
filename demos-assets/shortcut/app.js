@@ -6,7 +6,8 @@ import { CampaignSessionClient } from '/ergodis/core/session-client.js';
 import { RepairClient } from '/ergodis/core/repair-model.js';
 import { CHECK_BUDGET, KINDS, LABELS, LOST_BLOCK, PLANS, RACKS, SHORTCUTS, campaignSpec, compositionRequest, fragment, replay } from '/ergodis/core/shortcut-model.js';
 import { compileComposition } from '/ergodis/shortcut-alt-assets/compiler-client.js';
-import { highlight } from '/ergodis/demos-assets/kit/highlight.js';
+import { highlight } from '/ergodis/core/highlight.js';
+import { proposeShortcuts } from './propose.js';
 
 const $ = id => document.getElementById(id);
 const ROWS = 13, TARGET = [...LOST_BLOCK, 0, 0, 0, 0, 0];
@@ -44,7 +45,7 @@ function renderStripe(targetId, reads = [], { interactive = false, excluded = -1
   $(targetId).innerHTML = Array.from({ length: RACKS }, (_, rack) => `<div class="rack"><h3>Rack ${rack + 1}</h3>${KINDS.map((k, kind) => {
     const on = read.has(`${rack}:${kind}`);
     const attrs = interactive ? ` type="button" data-rack="${rack}" data-kind="${kind}" aria-pressed="${on}" aria-label="${KINDS[kind].name} on rack ${rack + 1}"` : '';
-    return `<${tag} class="frag"${attrs} data-read="${on}" data-excluded="${kind === excluded}"><span>${k.key}${kind === excluded ? ' ×' : ''}</span>${strip(fragment(rack, kind))}</${tag}>`;
+    return `<${tag} class="frag"${attrs} data-read="${on}" data-excluded="${kind === excluded}"><span>${k.key}${kind === excluded ? '×' : ''}</span>${strip(fragment(rack, kind))}</${tag}>`;
   }).join('')}</div>`).join('');
 }
 
@@ -157,8 +158,8 @@ async function runChecks() {
       if (shared) note = `<p class="scene-note">The same repair also refutes “${shared}”.</p>`;
       tag = '<b class="tag refuted">Refuted</b>';
       verdict = kept.cost > full.cost
-        ? `It forbids the cheapest repair; trusting it costs ${kept.cost} reads instead of ${full.cost}.`
-        : 'It forbids valid repairs; the best one survives here only by luck.';
+        ? `It loses the cheapest repair, so a repair takes ${kept.cost} reads instead of ${full.cost}.`
+        : 'It loses a valid repair, although not the cheapest one here.';
       caption = cheapestForbidden ? 'The cheapest repair, which it forbids' : 'A valid repair it forbids';
     } else if (check.outcome === 'Admitted') {
       const solved = (await sessions.apply(id, { command: 'Execute' })).response.transition.snapshot.result;
@@ -173,21 +174,58 @@ async function runChecks() {
       continue;
     }
     cards.push(`<article class="check" data-outcome="${check.outcome}">
-      <h3>${tag} ${shortcut.title}</h3>
+      <div><h3>${tag} ${shortcut.title}</h3>
       <p class="verdict">${verdict}</p>
       <p class="why">${RATIONALE[shortcut.kind] ?? shortcut.why}</p>
-      <p class="proof-caption">${caption}: ${shown.reads.map(shortName).join(' + ')}</p>
-      ${proof(shown)}${note}
-      ${compare(kept.cost, full.cost)}
+      ${compare(kept.cost, full.cost)}</div>
+      <div><p class="proof-caption">${caption}: ${shown.reads.map(shortName).join(' + ')}</p>
+      ${proof(shown)}${note}</div>
     </article>`);
     $('checks').innerHTML = cards.join('');
   }
   $('fig-verdicts').textContent = `${refuted} of ${SHORTCUTS.length}`;
   $('fig-check').textContent = `${Math.round(checked.checkMs)} ms`;
-  $('check-status').textContent = `Checked against every plan in ${Math.round(checked.checkMs)} ms.`;
+  $('check-status').textContent = `Each was checked against all ${count(PLANS)} plans.`;
 }
 
-// Scene 4: shrink the representation, compile, then race.
+// The proposals: each is a button that shows on the stripe what its check found.
+const FROM = { structure: 'Seen in the stripe', given: 'The starting rule', proposed: 'Proposed by Ergodis' };
+const proposals = [];
+function showProposal(at) {
+  const { kind, safe, lost } = proposals[at];
+  for (const button of $('proposals').querySelectorAll('button')) button.setAttribute('aria-pressed', String(Number(button.dataset.at) === at));
+  renderStripe('stripe-propose', safe ? OPTIMUM.reads : lost.reads, { excluded: kind });
+  $('racks-key-propose').textContent = safe
+    ? `Without ${KINDS[kind].key}, every repair is still there. The cheapest is outlined.`
+    : `The outlined repair needs ${KINDS[kind].key}, so skipping ${KINDS[kind].key} would lose it.`;
+}
+$('proposals').addEventListener('click', event => {
+  const button = event.target.closest('button[data-at]');
+  if (button) showProposal(Number(button.dataset.at));
+});
+$('propose-run').addEventListener('click', async () => {
+  $('propose-run').disabled = true;
+  proposals.length = 0; $('proposals').innerHTML = '';
+  $('propose-status').textContent = 'Checking the first proposal…';
+  delete document.documentElement.dataset.proposed;
+  try {
+    await proposeShortcuts(sessions, async step => {
+      proposals.push(step);
+      const at = proposals.length - 1, key = KINDS[step.kind].key;
+      $('proposals').insertAdjacentHTML('beforeend', `<li><button type="button" data-at="${at}"><b class="tag ${step.safe ? 'admitted' : 'refuted'}">${step.safe ? 'Kept' : 'Discarded'}</b><strong>Skip ${key}</strong><span>${FROM[step.from]}</span><span>${step.safe ? `All ${validRepairs} repairs survive in ${count(step.plans)} plans` : `Loses a ${step.lost.reads.length}-read repair`}</span></button></li>`);
+      showProposal(at);
+      await sleep(reduceMotion() ? 30 : 700);
+    });
+    const kept = proposals.filter(p => p.safe).length;
+    $('propose-status').textContent = `Ergodis kept ${kept} of ${proposals.length} proposals. Select one to see what its check found.`;
+    document.documentElement.dataset.proposed = 'true';
+  } catch (error) {
+    $('propose-status').textContent = `Could not finish: ${error.message}.`;
+  } finally { $('propose-run').textContent = 'Propose again'; $('propose-run').disabled = false; }
+});
+renderStripe('stripe-propose', []);
+
+// Scene 5: shrink the representation, compile, then race.
 function analyze(coordinate, value) {
   const labels = LABELS.filter(label => label.values[coordinate] === value);
   const rows = TARGET.map((_, row) => ({ row, keep: COLUMNS.some(columns => labels.some(label => label.values.reduce((bit, read, kind) => bit ^ (read ? columns[kind][row] : 0), 0))) }));
@@ -291,7 +329,7 @@ async function race() {
   $('bar-unprepared').style.width = `${100 * unprepared / top}%`;
   $('bar-prepared').style.width = `${Math.max(0.5, 100 * prepared / top)}%`;
   const prep = checked.checkMs + kernel.compileMs, saving = unprepared - prepared;
-  $('race-note').textContent = `Both give the same ${kernel.answer.cost}-read repair. Preparing, which covers the checks and the compile, took ${ms(prep)}${saving > 0 ? ` and pays for itself after about ${count(Math.ceil(prep / saving))} failures on this stripe` : ''}. The unprepared time is the median of five solves; the prepared time is a lookup plus a replay.`;
+  $('race-note').textContent = `Both give the same ${kernel.answer.cost}-read repair. The checks and the compile took ${ms(prep)}${saving > 0 ? `, which pays for itself after about ${count(Math.ceil(prep / saving))} failures on this stripe` : ''}. The time from scratch includes converting the problem and the answer for the solver.`;
   $('race').hidden = false;
   $('race-run').disabled = false;
 }
@@ -326,7 +364,9 @@ $('race-run').addEventListener('click', () => { if (kernel) race(); });
 
 try {
   await runChecks();
-  $('compile-status').textContent = 'Ready: neighbour parity is proved safe to skip.';
+  $('compile-status').textContent = '';
+  $('propose-status').textContent = '';
+  $('propose-run').disabled = false;
   $('compile-run').disabled = !checked.safe;
   if (checked.safe) {
     renderStripe('stripe-compile', [], { excluded: checked.safe.kind });
@@ -335,4 +375,5 @@ try {
   document.documentElement.dataset.ready = 'true';
 } catch (error) {
   $('check-status').textContent = `Could not check the shortcuts: ${error.message}.`;
+  $('propose-status').textContent = 'The checks above did not finish.';
 }

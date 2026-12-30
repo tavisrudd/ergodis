@@ -9,17 +9,16 @@
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/code-distance/page.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page qec">
-  <nav data-tour></nav>
   <header class="question">
     <h1>How strong is the code?</h1>
-    <p><strong>Problem class:</strong> exact minimum-weight logical error in quantum low-density parity-check (LDPC) codes, normally formulated as mixed-integer linear programming in Gurobi or as SAT. Decoding explains the faults in one run. Code distance asks how many qubit errors it takes to fool the code at all, meaning the smallest set of errors that no parity check notices but that still changes the stored data. The next chapter asks the same question of the full circuit that runs the code.</p>
+    <p>A quantum code spreads data over many qubits and uses parity checks to notice errors. Its <a class="term" href="/ergodis/demos/benchmark-method#term-code-distance">distance</a> is the fewest qubit errors that can change the data without any check noticing. Press the button to find it for one code.</p>
   </header>
 
   <section class="answer-part" aria-label="Find the code distance">
     <div class="chips" role="group" aria-label="Example code" id="examples">
-      <button type="button" data-example="css-qdist-72" aria-pressed="true"><strong>72 qubits</strong><span>the example on How it is solved</span></button>
+      <button type="button" data-example="css-qdist-72" aria-pressed="true"><strong>72 qubits</strong><span>also in the next chapter</span></button>
       <button type="button" data-example="css-qdist-144" aria-pressed="false"><strong>144 qubits</strong><span>against published solvers</span></button>
     </div>
     <p id="source-label" class="model-note">Loading the code…</p>
@@ -27,7 +26,7 @@
     <dl class="figures" aria-live="polite">
       <div><dt>distance: fewest errors that go unnoticed and change the data</dt><dd id="fig-distance" class="accent">…</dd></div>
       <div><dt>to find and prove it, in your browser</dt><dd id="fig-time">…</dd></div>
-      <div><dt>starting qubits left to search after checked symmetries</dt><dd id="fig-roots">…</dd></div>
+      <div><dt>starting qubits left to search, thanks to symmetries</dt><dd id="fig-roots">…</dd></div>
       <div><dt>same search without symmetries</dt><dd id="fig-plain">…</dd></div>
     </dl>
     <p id="status" class="status" role="status">Preparing…</p>
@@ -43,9 +42,9 @@
     </div>
 
     <h2 class="chart-title">Starting qubits still to search</h2>
-    <p class="legend"><span class="race-key">With checked symmetries</span><span class="race-key control">Without symmetries</span></p>
+    <p class="legend"><span class="race-key">With symmetries</span><span class="race-key control">Without symmetries</span></p>
     <div id="chart" class="race-chart"></div>
-    <p class="status">The search grows candidate error sets from one starting qubit at a time. A symmetry of the code maps qubits onto qubits and checks onto checks, so starting qubits that a proved symmetry maps onto each other need searching only once. Ergodis looks for symmetries during the search, checks each against the parity checks, then uses it.</p>
+    <p class="status">The search grows sets of errors from one starting qubit at a time. When a symmetry of the code turns one qubit into another, only one of the two needs searching. Ergodis finds symmetries during the search and checks each one before using it.</p>
 
     <details class="more" id="advanced"><summary>Advanced: other codes and your own parity checks</summary>
       <div class="control-row">
@@ -59,13 +58,12 @@
   <details class="how" data-how="css"><summary>How it is solved</summary></details>
 
   <section class="part" aria-labelledby="check-heading">
-    <h2 id="check-heading">What was checked</h2>
-    <p>A distance has two halves, and they are proved differently.</p>
+    <h2 id="check-heading">Could the distance be smaller, or larger?</h2>
     <ul class="proof-halves">
-      <li><strong>At most <span class="d">d</span>.</strong> The highlighted error is the witness: anyone can confirm with two matrix products that no parity check notices it and that it changes a logical value. Checking it here proves the distance is at most its size.</li>
-      <li><strong>At least <span class="d">d</span>.</strong> The search tried every smaller set of errors and found none that goes unnoticed. That half rests on the exhaustive search in this run. Each symmetry the search used is checked again below, but the page does not issue a separate certificate for the search itself.</li>
+      <li><strong>It is at most <span class="d">d</span>.</strong> The highlighted error changes the data, and no parity check notices it. The button confirms both.</li>
+      <li><strong>It is at least <span class="d">d</span>.</strong> The search covered every smaller set of errors and found none that goes unnoticed. This half has no separate certificate. The button checks only the symmetries that the search used.</li>
     </ul>
-    <div class="primary-actions"><button id="verify" type="button" disabled>Check the witness and symmetries</button><button id="download" type="button" disabled>Download the evidence</button></div>
+    <div class="primary-actions"><button id="verify" type="button" disabled>Check the error and the symmetries</button><button id="download" type="button" disabled>Download the evidence</button></div>
     <p id="verification" class="status" role="status">Find the distance first.</p>
   </section>
 
@@ -73,23 +71,22 @@
     <h2 id="compare-heading">Compared with other solvers</h2>
     <p id="published" class="verdict">Published solver results for this code appear after the search.</p>
     <p id="published-source" class="status"></p>
+    <p>A search on ordinary, not quantum, <a class="term" href="/ergodis/demos/benchmark-method#term-qc-ldpc">sparse codes</a> was timed against <a class="term" href="/ergodis/demos/benchmark-method#term-cryptominisat">CryptoMiniSat</a>:</p>
     <div class="claim" data-claim="application-operations" data-row="Graph-code search, lift 50,000" data-relation="related"></div>
-    <p class="status">More comparisons are on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
   </section>
 
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>The search covers one error type, bit flips, for the selected code; the other type is a separate search.</li>
-      <li>Only the witness and the symmetries carry certificates. The lower half of the distance rests on the search in this run.</li>
-      <li>Published solver times were measured on other hardware with a 7,200-second limit and a scan to distance 20, so no speed ratio is drawn.</li>
-      <li>Searches stop at the chosen error size or after 90 seconds; a stopped search proves only the bound it reached.</li>
-      <li>Distance counts errors, not their likelihood; it says how many faults the code can absorb, not how often it fails.</li>
+      <li>The search covers bit flips. Phase flips, the other type of error, need a search of their own.</li>
+      <li>A search that stops at the chosen error size, or after 90 seconds, proves only the bound it reached.</li>
+      <li>Distance counts errors. It does not say how likely they are.</li>
     </ul>
   </section>
 
   <footer data-tour-next></footer>
 </main>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/code-distance/app.js"></script>
 </body></html>

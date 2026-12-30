@@ -109,7 +109,7 @@ function drawErrors(cx, n) {
     const cls = errors.has(q) && fixes.has(q) ? 'e c' : errors.has(q) ? 'e' : fixes.has(q) ? 'c' : '';
     dots += `<circle class="${cls}" cx="${x}" cy="${y}" r="${cls ? 8 : 5}"><title>Qubit ${q}</title></circle>`;
   }
-  $('layout').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${n} data qubits${surface ? ' on the surface code grid' : ' in index order'}">${dots}</svg>`;
+  $('layout').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${Math.round(W * 1.5)}px" role="img" aria-label="${n} data qubits${surface ? ' on the surface code grid' : ' in index order'}">${dots}</svg>`;
   $('cx-legend').querySelector('.c').parentElement.hidden = !cx.corrections.length;
   $('cx-legend').querySelector('.ec').parentElement.hidden = !cx.errors.some(q => fixes.has(q));
 }
@@ -174,7 +174,8 @@ function buildChips() {
   select.append(...surface.map(c => new Option(String(c.dx), c.id)));
   select.onchange = () => chooseCode(select.value);
   field.append(select);
-  $('codes').append(surfaceChip, field, ...others.map(c => { const b = chip(c.id, NAMES[c.id], params(c)); b.dataset.code = c.id; return b; }));
+  $('property').closest('.control-row').prepend(field);
+  $('codes').append(surfaceChip, ...others.map(c => { const b = chip(c.id, NAMES[c.id], params(c)); b.dataset.code = c.id; return b; }));
 }
 
 $('run').onclick = run;

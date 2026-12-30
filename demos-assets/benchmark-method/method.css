@@ -1,0 +1,12 @@
+/* The benchmark method page: running text and small tables, in the
+   Benchmarks page's table style. */
+.method-page .part { scroll-margin-top: 1rem; }
+.method-page .part > :is(p, ul), .method-page [data-slot] > p { max-width: var(--bx-measure); line-height: 1.5; margin: 0 0 .75rem; }
+.method-page .part > ul { padding-left: 1.1rem; }
+.method-page .part li + li { margin-top: .4rem; }
+.method-page .table-scroll { max-width: 52rem; margin-bottom: 1rem; }
+.method-page dl { max-width: var(--bx-measure); margin: 0; line-height: 1.5; }
+.method-page dt { font-weight: 600; scroll-margin-top: 1rem; }
+.method-page dt:target { color: var(--c-accent); }
+.method-page dd { margin: 0 0 .75rem; }
+.method-page dd a { text-decoration: underline; text-underline-offset: .22em; }

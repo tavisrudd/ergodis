@@ -6,6 +6,7 @@ import {toricSource, createCssSymmetryChecker} from '/ergodis/css-discovery.mjs'
 import {verifyCertificates} from '/ergodis/proof-certificates.mjs';
 import {publishedVerdict} from '/ergodis/race-ui.mjs';
 import {plot, scheduleChartPaint, formatElapsedTime} from '/ergodis/evolve-progress.mjs';
+import {term} from '/ergodis/demos-assets/kit/term.js';
 
 const $ = id => document.getElementById(id);
 const count = n => Number(n).toLocaleString('en-US');
@@ -65,10 +66,10 @@ function drawLayout() {
     const cls = [witness.has(j) ? 'w' : p.block ? 'right' : 'left', near.has(j) ? 'near' : '', j === pinned ? 'pinned' : ''].join(' ');
     const r = witness.has(j) ? 8 : 5.5;
     dots += p.block && layout.kind !== 'grid'
-      ? `<rect data-q="${j}" class="${cls}" x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" rx="2" tabindex="0" role="button" aria-label="Qubit ${j}${witness.has(j) ? ', in the error' : ''}"/>`
+      ? `<rect data-q="${j}" class="${cls}" x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" tabindex="0" role="button" aria-label="Qubit ${j}${witness.has(j) ? ', in the error' : ''}"/>`
       : `<circle data-q="${j}" class="${cls}" cx="${cx}" cy="${cy}" r="${r}" tabindex="0" role="button" aria-label="Qubit ${j}${witness.has(j) ? ', in the error' : ''}"/>`;
   }
-  $('layout').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${n} qubits on the code's layout">${grid}${dots}</svg>`;
+  $('layout').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${Math.round(W * Math.min(1.3, 560 / H))}px" role="img" aria-label="${n} qubits on the code's layout">${grid}${dots}</svg>`;
   for (const node of $('layout').querySelectorAll('[data-q]')) {
     const q = Number(node.dataset.q);
     node.onmouseenter = node.onfocus = () => inspect(q, true);
@@ -77,7 +78,7 @@ function drawLayout() {
     node.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); node.onclick(); } };
   }
   $('layout-note').textContent = layout.kind === 'torus'
-    ? `The code lives on a ${layout.cols} × ${layout.rows} grid that wraps around at its edges, like a torus. Each cell holds one qubit from each half of the code, and every check touches six qubits in the same pattern, shifted cell by cell.`
+    ? `The qubits sit on a ${layout.cols} × ${layout.rows} grid that wraps around at its edges, two to a cell. Every check touches six of them in the same pattern.`
     : layout.kind === 'toric' ? `A ${layout.cols} × ${layout.rows} toric code: qubits sit on the edges of a grid that wraps around. Its distance equals the grid size.`
     : 'The qubits are drawn in index order, because the page found no regular layout in these checks.';
   const legend = document.querySelector('.dot-legend');
@@ -91,7 +92,7 @@ function inspect(q, preview) {
   const where = layout.kind === 'torus' ? `cell ${Math.floor(p.x) + 1}, ${Math.floor(p.y) + 1}, ${p.block ? 'second' : 'first'} half` : layout.kind === 'toric' ? `${p.block ? 'vertical' : 'horizontal'} edge at ${Math.floor(p.x) + 1}, ${Math.floor(p.y) + 1}` : `index ${q}`;
   const hits = witness.size ? checks.map(i => [...witness].filter(j => model.physical[i][j]).length) : [];
   $('pin-state').textContent = preview ? 'Preview. Click to pin this qubit.' : 'Pinned. Click it again to unpin.';
-  $('inspect').innerHTML = `<h3>Qubit ${q}${witness.has(q) ? ' <span class="tag-w">in the error</span>' : ''}</h3><dl class="facts"><dt>Place</dt><dd>${where}</dd><dt>Parity checks on it</dt><dd>${checks.length}</dd><dt>Logical values it touches</dt><dd>${logical}</dd>${witness.size ? `<dt>Its checks see</dt><dd>${hits.map(h => `${h} error qubit${h === 1 ? '' : 's'}`).join(', ')}</dd>` : ''}</dl>${witness.size ? '<p class="status">A check notices an error only when an odd number of error qubits sit on it. Every check on a qubit in the error sees an even number.</p>' : ''}`;
+  $('inspect').innerHTML = `<h3>Qubit ${q}${witness.has(q) ? ' <span class="tag-w">in the error</span>' : ''}</h3><dl class="facts"><dt>Place</dt><dd>${where}</dd><dt>Parity checks on it</dt><dd>${checks.length}</dd><dt>Logical values it touches</dt><dd>${logical}</dd>${witness.size ? `<dt>Its checks see</dt><dd>${hits.map(h => `${h} error qubit${h === 1 ? '' : 's'}`).join(', ')}</dd>` : ''}</dl>${witness.size ? '<p class="status">A check notices an error only when it sees an odd number of error qubits.</p>' : ''}`;
 }
 
 function resetResult() {
@@ -136,10 +137,11 @@ function published() {
   const completed = benchmark.published.results.filter(ok).sort((x, y) => x.seconds - y.seconds), timeouts = benchmark.published.results.filter(r => !ok(r));
   const setup = (raw?.setup_ms ?? 0) / 1000;
   const arms = ['evolved', 'baseline'].filter(a => finishes[a]).map(a => ({label: a === 'evolved' ? 'with checked symmetries' : 'without symmetries', seconds: finishes[a].seconds + setup, complete: Boolean(states[a]?.complete)}));
-  $('published').textContent = `${publishedVerdict(completed, timeouts, arms)} ${timeouts.length ? `${count(timeouts.length)} of ${count(benchmark.published.results.length)} published configurations timed out at 7,200 s.` : `All ${count(benchmark.published.results.length)} published configurations finished.`} Ergodis times here include preparing the problem.`;
+  $('published').textContent = `${publishedVerdict(completed, timeouts, arms)} ${timeouts.length ? `${count(timeouts.length)} of ${count(benchmark.published.results.length)} published configurations timed out at 7,200 s.` : `All ${count(benchmark.published.results.length)} published configurations finished.`} The published runs used other hardware and searched up to distance 20, so they give no speed ratio.`;
   const a = document.createElement('a'); a.href = benchmark.published.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'published table';
   const lic = document.createElement('a'); lic.href = catalog.license_url; lic.target = '_blank'; lic.rel = 'noopener'; lic.textContent = 'license';
-  $('published-source').replaceChildren(document.createTextNode(`Published results for ${benchmark.name.replaceAll('_', ' ')} from the QDistSAT benchmark: `), a, document.createTextNode(' · '), lic);
+  $('published-source').innerHTML = `The published results come from ${term('qdistsat', 'QDistSAT')}: `;
+  $('published-source').append(a, ' · ', lic);
 }
 
 async function run() {
@@ -169,7 +171,7 @@ async function run() {
     for (const e of document.querySelectorAll('.proof-halves .d')) e.textContent = s.distance ?? `more than ${radius}`;
     const symmetries = result.results.find(r => r.arm === 'evolved')?.events?.length ?? 0;
     $('status').textContent = s.complete
-      ? (s.distance == null ? `No undetected logical error with up to ${radius} errors exists.` : `Distance ${s.distance}: the search found an undetected logical error of ${s.distance} qubits and proved there is none smaller.${symmetries ? ` It used ${count(symmetries)} checked symmetr${symmetries === 1 ? 'y' : 'ies'}.` : ''}`)
+      ? (s.distance == null ? `No undetected logical error with up to ${radius} errors exists.` : `An error on ${s.distance} qubits goes undetected, and no smaller one does.${symmetries ? ` The search used ${count(symmetries)} symmetr${symmetries === 1 ? 'y' : 'ies'}.` : ''}`)
       : 'Stopped before finishing. Only the bound shown is proved.';
     $('verify').disabled = false; $('download').disabled = false; $('verification').textContent = 'Not yet checked here.';
     drawLayout(); inspect(null); published();
@@ -192,7 +194,7 @@ $('verify').onclick = async () => {
     const symmetries = raw.results.reduce((n, r) => n + (r.events?.length ?? 0), 0);
     const w = [...witness];
     out.dataset.state = 'passed';
-    out.textContent = `Checked in ${formatElapsedTime((performance.now() - started) / 1000)}: ${w.length ? `the ${w.length}-qubit witness passes every parity check and changes a logical value, so the distance is at most ${w.length}` : 'no witness was returned'}${symmetries ? `; all ${count(symmetries)} symmetries map the checks onto themselves` : ''}.${result.claims.some(c => /independently recomputed/.test(c)) ? ' The distance was also recomputed independently from the graph of this code.' : ''}`;
+    out.textContent = `Checked in ${formatElapsedTime((performance.now() - started) / 1000)}: ${w.length ? `the ${w.length}-qubit error changes the data and passes every parity check` : 'no error was returned'}${symmetries ? `; all ${count(symmetries)} symmetries hold` : ''}.${result.claims.some(c => /independently recomputed/.test(c)) ? ' The distance was also recomputed independently from the graph of this code.' : ''}`;
   } catch (error) { out.dataset.state = 'failed'; out.textContent = `The check failed: ${error.message}.`; }
   finally { $('verify').disabled = false; }
 };

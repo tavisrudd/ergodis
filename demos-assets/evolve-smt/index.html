@@ -11,47 +11,46 @@
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/evolve/page.css">
   <style>
-    .event-detail { margin-top: .75rem; max-width: 46rem; padding: .75rem .95rem; border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface); font: var(--c-fs-meta)/1.55 var(--c-mono); white-space: pre-wrap; color: var(--c-text); }
-    .event-detail.refuted { border-color: var(--c-bad); background: rgba(220, 38, 38, .06); }
-    .event-detail.proved { border-color: var(--c-accent); background: var(--c-accent-soft); }
-    .tamper-box { margin-top: .6rem; padding: .6rem .85rem; border-radius: var(--c-radius); border: 1px solid var(--c-bad); background: rgba(220, 38, 38, .08); font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text); white-space: pre-wrap; }
+    .race-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+    .conjectures ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); column-gap: 2rem; }
+    .event-detail, .tamper-box { max-width: 60rem; margin-top: 1rem; padding: .8rem 0; border-block: 1px solid var(--c-accent); font: var(--c-fs-meta)/1.55 var(--c-mono); white-space: pre-wrap; }
+    .event-detail.refuted, .tamper-box { border-color: var(--c-bad); }
   </style>
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page">
-  <nav data-tour></nav>
   <header class="question">
     <h1>Can Evolve discover shortcuts for SMT?</h1>
-    <p>Evolve, or you playing the agent, proposes integer cuts, symmetry orders or linear invariants over <code>QF_UFLIA</code> (quantifier-free linear integer arithmetic with uninterpreted functions). The proposer is untrusted. Nothing may enter the solver until <code>ergodis-ufidl</code> proves it safe with a solver-free Farkas or negative-cycle certificate, and the checker refutes an unsound proposal with a concrete counterexample.</p>
+    <p>An <a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a> solver decides whether a formula about numbers can be true. Here Evolve proposes shortcuts to it, and in two of the races you choose them. The solver uses a shortcut only after a check proves it safe, and a wrong one is refuted with an example.</p>
   </header>
-
-  <ol class="read-strip" aria-label="How to read a race">
-    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two solves, one exact SMT kernel.</strong> The dashed line is the plain <code>QF_UFLIA</code> solve; the solid line is the solve with Evolve's proved shortcuts.</span></li>
-    <li><span class="glyph"><i class="dot"></i></span><span><strong>A dot is a checked proposal.</strong> Dark rings are proved safe; red rings were refuted before they could touch the search.</span></li>
-    <li><span class="glyph"><i class="clock"></i></span><span><strong>Replayed slowly, timed for real.</strong> Every number is measured in your browser. The solves take microseconds, so the replay runs thousands of times slower.</span></li>
-  </ol>
 
   <div class="race-cards" role="radiogroup" aria-label="Choose an SMT race" id="race-cards"></div>
   <div id="race-panels"></div>
 
-  <details class="how"><summary>How Evolve + SMT works</summary>
+  <ol class="read-strip" aria-label="How to read a race">
+    <li><span class="glyph"><i class="line control"></i><i class="line"></i></span><span><strong>Two solves.</strong> The dashed line is the solve without Evolve. The solid line is the solve with it.</span></li>
+    <li><span class="glyph"><i class="dot"></i></span><span><strong>A numbered dot is a checked proposal.</strong> A red one was refuted. Click it to see why.</span></li>
+    <li><span class="glyph"><i class="clock"></i></span><span><strong>The replay is slowed down.</strong> The solves take microseconds. The times are the measured ones.</span></li>
+  </ol>
+
+  <details class="how"><summary>How Evolve works on formulas</summary>
     <div class="how-body">
       <ol class="how-steps">
-        <li><strong>Propose.</strong> Evolve, an external heuristic or a large language model (LLM) suggests a linear cut, a symmetry-breaking inequality or a candidate inductive invariant.</li>
-        <li><strong>Check.</strong> <code>ergodis-ufidl</code> checks the proposal in WebAssembly and <code>verifyUfidlJson</code> replays the Farkas or negative-cycle proof without invoking the solver. A counterexample immediately rejects an unsafe proposal.</li>
-        <li><strong>Use.</strong> Admitted shortcuts enter the exact <code>QF_UFLIA</code> solve. They remove branch-and-bound splits and dual simplex pivots, and the solve stays exact.</li>
+        <li><strong>Propose.</strong> A shortcut is one more inequality: a cut, an order for equal jobs, or a candidate invariant.</li>
+        <li><strong>Check.</strong> The solver proves that the inequality follows and returns a certificate, which a separate checker replays. An order is checked by swapping the jobs.</li>
+        <li><strong>Use.</strong> A safe inequality joins the formula. The answer stays the same.</li>
       </ol>
-      <p>See also <a href="/ergodis/demos/evolve">Evolve in action</a> (discrete scheduling and quantum-code races) and <a href="/ergodis/demos/liquid">Liquid refinement types &amp; SMT-LIB2</a> (editable <code>QF_UFLIA</code> playground).</p>
+      <p>The formulas are in the logic <a class="term" href="/ergodis/demos/benchmark-method#term-qf-uflia">QF_UFLIA</a>. You can write your own in <a href="/ergodis/demos/liquid">Liquid refinement types</a>, and see larger races in <a href="/ergodis/demos/evolve">Evolve in action</a>.</p>
     </div>
   </details>
 
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>Times are measured in your browser after a warm-up, so neither side pays for compiling the solver. Each step is run five times and its median time is used. At microsecond scale, times still vary between runs and machines, and the browser rounds its clock to a few microseconds, so small differences between the two sides are noise.</li>
-      <li>In the cut and symmetry races, the Evolve side's time includes checking every proposal and the final solve. Checking a cut means solving it and re-checking its certificate; checking a symmetry means running the symmetry check. The plain side's time is its solve alone.</li>
-      <li>The solver reports totals, not progress, so each curve changes only at a measured point. In the cut and symmetry races, the Evolve side's “still needs” value after each proved shortcut is measured by re-solving with the shortcuts admitted so far; those extra solves are not counted in its time.</li>
-      <li>The symmetry check compares the constraints after each swap of two adjacent jobs. It proves symmetry for constraints written this way; it does not detect symmetries that only appear after rewriting.</li>
-      <li>The invariant race tries a fixed list of candidates in a fixed order. Keeping counterexamples saves solver calls only when later candidates fail where earlier ones did.</li>
+      <li>Differences of a few microseconds are noise. Each time is the median of five runs in your browser.</li>
+      <li>The time with Evolve includes checking every proposal. On formulas this small, that can take longer than it saves.</li>
+      <li>Evolve's time leaves out the extra solves that draw its curve.</li>
+      <li>The symmetry check does not find symmetries that appear only after the constraints are rewritten.</li>
+      <li>The invariant race tries a fixed list of six candidates.</li>
     </ul>
   </section>
 
@@ -59,6 +58,7 @@
 
   <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
   <script type="module">
+    import { term } from '/ergodis/demos-assets/kit/term.js';
     const SVG = 'http://www.w3.org/2000/svg';
     // Solves here take microseconds to milliseconds, so replay speeds go much slower than on /demos/evolve.
     const SPEEDS = [[1, 'Real time'], [1 / 1000, '1/1,000'], [1 / 3000, '1/3,000'], [1 / 10000, '1/10,000'], [1 / 30000, '1/30,000']];
@@ -223,6 +223,15 @@
     // --- Replay chart: measured time on a logarithmic axis, drawn up to a cursor ---
     // Same visual grammar as /demos/evolve: step series through measured points
     // only, finish lines, a cursor, and persistent shortcut rings.
+    // Whether the reader has opened a proposal on this visit.
+    let learned = false;
+    function taught() {
+      if (learned) return;
+      learned = true;
+      for (const mark of document.querySelectorAll('.race-chart .teach-text')) mark.remove();
+      for (const ring of document.querySelectorAll('.race-chart .event.teach')) ring.classList.remove('teach');
+    }
+
     function drawChart(host, spec, rec, cursor, speedText, onRing) {
       const W = Math.max(300, Math.round(host.clientWidth || 640)), narrow = W < 560;
       const H = narrow ? 300 : 282, L = 54, R = 18, T = 28, B = narrow ? 64 : 46;
@@ -262,7 +271,7 @@
         if (x - lastLabel > 46) { node('text', { x, y: T + ph + 18, 'text-anchor': 'middle', class: 'tick' }, tickTime(t)); lastLabel = x; }
       }
       const axisText = `${spec.yTitle} · measured time, logarithmic`;
-      if (narrow) { node('text', { x: L, y: H - 22, class: 'tick' }, axisText); node('text', { x: L, y: H - 4, class: 'speed' }, speedText); }
+      if (narrow) { node('text', { x: 0, y: H - 22, class: 'tick' }, axisText); node('text', { x: 0, y: H - 4, class: 'speed' }, speedText); }
       else { node('text', { x: L, y: H - 6, class: 'tick' }, axisText); node('text', { x: W - R, y: H - 6, 'text-anchor': 'end', class: 'speed' }, speedText); }
       for (const arm of ['baseline', 'evolved']) {
         const a = rec.arms[arm], pts = a.points.filter(p => p.x <= cursor);
@@ -275,14 +284,14 @@
       }
       const fired = rec.events.filter(e => e.t <= cursor);
       const shown = new Set();
-      for (const e of fired) {
+      for (const [at, e] of fired.entries()) {
         let ring = host._rings.get(e.key);
         if (!ring) {
           ring = document.createElementNS(SVG, 'g');
           ring.setAttribute('tabindex', '0'); ring.setAttribute('role', 'button');
-          for (const [cls, r] of [['event-hit', 13], ['event-ring', 7]]) { const c = document.createElementNS(SVG, 'circle'); c.setAttribute('r', r); c.setAttribute('class', cls); ring.append(c); }
-          const num = document.createElementNS(SVG, 'text'); num.setAttribute('y', 3.5); num.setAttribute('text-anchor', 'middle'); num.setAttribute('class', 'event-num'); num.textContent = '•'; ring.append(num);
-          const open = () => { host._selected = ring._event.key; markSelected(host); host._onRing?.(ring._event); };
+          for (const [cls, r] of [['event-hit', 19], ['event-ring', 13]]) { const c = document.createElementNS(SVG, 'circle'); c.setAttribute('r', r); c.setAttribute('class', cls); ring.append(c); }
+          const num = document.createElementNS(SVG, 'text'); num.setAttribute('y', 4.5); num.setAttribute('text-anchor', 'middle'); num.setAttribute('class', 'event-num'); num.textContent = at + 1; ring.append(num);
+          const open = () => { taught(); host._selected = ring._event.key; markSelected(host); host._onRing?.(ring._event); };
           ring.addEventListener('click', open);
           ring.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
           host._rings.set(e.key, ring); host._ringLayer.append(ring);
@@ -291,9 +300,15 @@
         ring._event = e; shown.add(e.key);
         ring.setAttribute('transform', `translate(${X(e.t).toFixed(1)},${Y(e.y).toFixed(1)})`);
         ring.setAttribute('class', `event${e.refuted ? ' refuted' : ''}${host._selected === e.key ? ' selected' : ''}`);
-        ring.setAttribute('aria-label', `${e.title}. Show the details`);
+        ring.setAttribute('aria-label', `${e.title}. See why`);
       }
       for (const [key, ring] of host._rings) if (!shown.has(key)) { ring.remove(); host._rings.delete(key); }
+      // Until a reader has opened a proposal, the first one says that it opens.
+      if (!learned && fired.length) {
+        const [first] = fired, ring = host._rings.get(first.key), x = X(first.t), left = x > W - 220;
+        ring.classList.add('teach');
+        node('text', { x: x + (left ? -22 : 22), y: Y(first.y) - 12, 'text-anchor': left ? 'end' : 'start', class: 'teach-text' }, 'Click to see why').addEventListener('click', () => ring.dispatchEvent(new MouseEvent('click')));
+      }
       // The latest event's label sits in a band above the plot, joined to its ring.
       const latest = fired.at(-1);
       if (latest) {
@@ -404,17 +419,18 @@
     const RACES = [
       {
         id: 'cuts',
-        card: ['Odd-cycle integer cuts', '3 conflict triangles · Dual Simplex pivots'],
-        framing: 'Nine nonnegative integers form three conflict triangles (a + b <= 1, b + c <= 1, a + c <= 1, and so on); the goal is to prove their sum is at most 3. The linear relaxation allows 0.5 per variable, so the plain solve must branch. Tick which cuts to propose: a sound odd-cycle cut is proved with a Farkas certificate before the solve may use it, and the over-tight cut is refuted with a counterexample.',
-        yTitle: 'Pivots the exact solve still needs',
-        avoidedLabel: 'Dual Simplex pivots avoided by proved cuts',
+        card: ['Rule out fractional answers', 'Nine numbers in three groups'],
+        heading: `Rule out ${term('odd-cycle-cut', 'fractional answers')}`,
+        framing: 'Nine whole numbers form three groups of three. In each group, no two may add up to more than 1. Prove that all nine add up to at most 3. If fractions were allowed, each number could be 0.5, so the plain solve has to try many cases. Tick the inequalities to propose: three are true, and one is not.',
+        yTitle: 'Solver steps still needed',
+        avoidedLabel: 'solver steps saved by proved cuts',
         xMin: 0.01,
         speed: 1 / 30000,
         conjectures: [
-          { id: 'c1', label: 'a + b + c <= 1 (triangle 1 odd-cycle cut)', sub: TRI1, cut: 'a + b + c <= 1', checked: true },
-          { id: 'c2', label: 'd + e + f <= 1 (triangle 2 odd-cycle cut)', sub: TRI2, cut: 'd + e + f <= 1', checked: true },
-          { id: 'c3', label: 'g + h + k <= 1 (triangle 3 odd-cycle cut)', sub: TRI3, cut: 'g + h + k <= 1', checked: true },
-          { id: 'bad', label: 'a + b + c <= 0 (over-tight, unsound)', sub: TRI1, cut: 'a + b + c <= 0', checked: true },
+          { id: 'c1', label: 'a + b + c <= 1', sub: TRI1, cut: 'a + b + c <= 1', checked: true },
+          { id: 'c2', label: 'd + e + f <= 1', sub: TRI2, cut: 'd + e + f <= 1', checked: true },
+          { id: 'c3', label: 'g + h + k <= 1', sub: TRI3, cut: 'g + h + k <= 1', checked: true },
+          { id: 'bad', label: 'a + b + c <= 0', sub: TRI1, cut: 'a + b + c <= 0', checked: true },
         ],
         async execute(chosen) {
           const plain = await timedVc(BASE_TRI, GOAL_TRI);
@@ -435,7 +451,7 @@
               events.push({
                 key: c.id, t, y: need, refuted: false,
                 title: `Proved cut ${c.cut}`,
-                text: `Proved ${c.cut} in ${formatTime(res.solveMs)} and re-checked its Farkas certificate solver-free in ${formatTime(res.verifyMs)}; with the cuts admitted so far the solve needs ${need} pivots.`,
+                text: `Proved ${c.cut} in ${formatTime(res.solveMs)} and checked its certificate in ${formatTime(res.verifyMs)}. The solve now needs ${need} steps.`,
                 detail: `PROVED CUT: ${c.cut}\nAdmission check: ${res.check.stats.simplex_pivots} pivots, ${res.check.stats.branches_explored} branch(es), ${formatTime(res.solveMs)}\nIndependent verifier: passed in ${formatTime(res.verifyMs)}\nPivots the main solve now needs: ${need} (plain: ${pPivots})`,
               });
             } else {
@@ -444,7 +460,7 @@
               events.push({
                 key: c.id, t, y: need, refuted: true,
                 title: `Refuted ${c.cut}`,
-                text: `Refuted ${c.cut} in ${formatTime(res.solveMs)}: ${model} satisfies the triangle but violates the cut, so the search never sees it.`,
+                text: `Refuted ${c.cut} in ${formatTime(res.solveMs)}: ${model} is allowed, but this inequality would exclude it.`,
                 detail: `REFUTED CUT: ${c.cut}\nCounterexample: ${model}\nThis assignment satisfies every triangle constraint but violates the proposed cut.`,
               });
             }
@@ -456,13 +472,13 @@
           certs.push({ name: 'Solve with admitted cuts', vc: guided.vc, check: guided.check });
           return {
             arms: {
-              baseline: { points: [{ x: 0, y: pPivots, avoided: 0 }, { x: pTime, y: 0, avoided: 0 }], finish: { t: pTime }, doneText: `${pPivots} pivots · ${plain.check.stats.branches_explored} branches` },
-              evolved: { points: evPts, finish: { t: gTime }, doneText: `${gPivots} pivots · ${guided.check.stats.branches_explored} branch(es) · checks included` },
+              baseline: { points: [{ x: 0, y: pPivots, avoided: 0 }, { x: pTime, y: 0, avoided: 0 }], finish: { t: pTime }, doneText: `${pPivots} steps` },
+              evolved: { points: evPts, finish: { t: gTime }, doneText: `${gPivots} steps · checks included` },
             },
             events, verdicts, yMax: pPivots, endMs: Math.max(pTime, gTime),
             payoff: admitted.length
-              ? `Evolve finished in ${formatTime(gTime)}, checks included; the plain solve took ${formatTime(pTime)}. ${admitted.length} proved cut(s) took the exact solve from ${pPivots} Dual Simplex pivots and ${plain.check.stats.branches_explored} branches to ${gPivots} pivots and ${guided.check.stats.branches_explored} branch(es), with the same answer.`
-              : `No sound cut was proposed, so both sides ran the full ${pPivots}-pivot search.`,
+              ? `With Evolve: ${formatTime(gTime)}, checks included. Without: ${formatTime(pTime)}. The proved inequalities cut the solve from ${pPivots} steps to ${gPivots}, with the same answer.`
+              : `No proposal was proved, so both sides ran the full solve of ${pPivots} steps.`,
             shortcuts: { proposed: chosen.length, proved: admitted.length, refuted: chosen.length - admitted.length, used: admitted.length },
             certs, primaryCert: { vc: guided.vc, check: guided.check },
           };
@@ -470,15 +486,15 @@
       },
       {
         id: 'symmetry',
-        card: ['Scheduling symmetry breaking', '4 identical jobs · branches explored'],
-        framing: 'Four identical jobs of 3 slots must run without overlap and finish by slot 11, which is impossible because they need 12 slots. The plain solve explores the job orders one by one. Evolve proposes the order s1 <= s2 <= s3 <= s4; the check proves that swapping any two jobs leaves the constraints unchanged, so the order cannot hide a schedule. The same order on two different jobs fails that check, and the solver shows it would hide a valid schedule.',
-        yTitle: 'Branches the exact solve still needs',
-        avoidedLabel: 'branches skipped as symmetric',
+        card: ['Skip equal orders', 'Four equal jobs'],
+        framing: 'Four equal jobs of 3 slots each must run one after another and finish by slot 11. That is impossible, because they need 12 slots, and the plain solve proves it by trying the orders one by one. Fixing one order is safe when the jobs are equal. When two jobs differ, it can hide the only valid schedule.',
+        yTitle: 'Cases still to try',
+        avoidedLabel: 'cases skipped',
         xMin: 0.01,
         speed: 1 / 30000,
         conjectures: [
-          { id: 'sym_ok', label: 's1 <= s2 <= s3 <= s4 on the four identical jobs', checked: true },
-          { id: 'sym_bad', label: 's1 <= s2 on two different jobs (s1 >= 3, s2 + 2 <= 4)', checked: true },
+          { id: 'sym_ok', label: 's1 <= s2 <= s3 <= s4 for the four equal jobs', checked: true },
+          { id: 'sym_bad', label: 's1 <= s2 for two different jobs (s1 >= 3, s2 + 2 <= 4)', checked: true },
         ],
         async execute(chosen) {
           const plain = await timedVc(SCHED_BASE, 's1 < 0');
@@ -497,7 +513,7 @@
               events.push({
                 key: c.id, t, y: need, refuted: false,
                 title: 'Proved order s1 <= s2 <= s3 <= s4',
-                text: `Checked in ${formatTime(sym.ms)} that swapping any two jobs maps the constraints onto themselves, so ordering the start times keeps every answer; the solve now needs ${need} branches.`,
+                text: `Proved in ${formatTime(sym.ms)} that swapping two jobs changes nothing, so fixing their order is safe. The solve now needs ${need} cases.`,
                 detail: `PROVED SYMMETRY: s1 <= s2 <= s3 <= s4\nEach adjacent swap (s1 s2), (s2 s3), (s3 s4) maps the ${SCHED_LINES.length} constraints onto themselves; together the swaps generate every job order.\nBranches the main solve now needs: ${need} (plain: ${pBranches})`,
               });
             } else {
@@ -512,7 +528,7 @@
               events.push({
                 key: c.id, t, y: need, refuted: true,
                 title: 'Refuted s1 <= s2 on different jobs',
-                text: `Refuted: swapping the two jobs changes the constraints, and the solver proved that every valid schedule has s1 > s2, so s1 <= s2 would remove them all. One valid schedule is ${schedule}.`,
+                text: `Refuted: s1 <= s2 would exclude every valid schedule, such as ${schedule}.`,
                 detail: `REFUTED SYMMETRY: s1 <= s2\nSwap (${sym.broken.join(' ')}) does not map the constraints onto themselves.\nA valid schedule: ${schedule}\nProved (${forced.verified ? 'certificate verified' : 'certificate not verified'}): every valid schedule has s1 > s2, so imposing s1 <= s2 would make a solvable problem look unsolvable.`,
               });
             }
@@ -524,13 +540,13 @@
           certs.push({ name: 'Solve with admitted order', vc: guided.vc, check: guided.check });
           return {
             arms: {
-              baseline: { points: [{ x: 0, y: pBranches, avoided: 0 }, { x: pTime, y: 0, avoided: 0 }], finish: { t: pTime }, doneText: `${pBranches} branches` },
-              evolved: { points: evPts, finish: { t: gTime }, doneText: `${gBranches} branches · checks included` },
+              baseline: { points: [{ x: 0, y: pBranches, avoided: 0 }, { x: pTime, y: 0, avoided: 0 }], finish: { t: pTime }, doneText: `${pBranches} cases` },
+              evolved: { points: evPts, finish: { t: gTime }, doneText: `${gBranches} cases · checks included` },
             },
             events, verdicts, yMax: pBranches, endMs: Math.max(pTime, gTime),
             payoff: useSym
-              ? `Evolve finished in ${formatTime(gTime)}, checks included; the plain solve took ${formatTime(pTime)}. The proved order cut the search from ${pBranches} branches to ${gBranches}, with the same answer: no schedule exists.`
-              : `Without the order, both sides explored all ${pBranches} branches.`,
+              ? `With Evolve: ${formatTime(gTime)}, checks included. Without: ${formatTime(pTime)}. The fixed order cut the solve from ${pBranches} cases to ${gBranches}, with the same answer: no schedule exists.`
+              : `Without a fixed order, both sides tried all ${pBranches} cases.`,
             shortcuts: { proposed: chosen.length, proved: useSym ? 1 : 0, refuted: chosen.filter(c => c.id === 'sym_bad').length, used: useSym ? 1 : 0 },
             certs, primaryCert: { vc: guided.vc, check: guided.check },
           };
@@ -538,8 +554,8 @@
       },
       {
         id: 'cegis',
-        card: ['Invariant synthesis', 'Credit transfer · candidates checked'],
-        framing: 'Find a linear invariant I(x, y) that proves x <= 10 for a transfer loop: it starts at x = 0, y = 10, and each step with y >= 1 moves one unit from y to x. Each candidate needs three solver checks: Init, Consecution and Safety. The plain search runs them for every candidate in turn. With Evolve, each counterexample is kept, and later candidates that it already rules out are dropped without calling the solver.',
+        card: ['Invariant synthesis', 'A loop that moves credit'],
+        framing: 'A loop starts with x = 0 and y = 10, and each step moves one unit from y to x. Prove that x never exceeds 10. The proof needs an invariant: a statement that is true at the start (Init), stays true after a step (Consecution) and implies the goal (Safety). With Evolve, an example that refutes one candidate also rules out later ones without the solver.',
         yTitle: 'Candidates still to check',
         avoidedLabel: 'candidates ruled out without the solver',
         xMin: 0.01,
@@ -609,7 +625,7 @@
               events.push({
                 key: c.id, t: eTime, y: n - i - 1, refuted: true,
                 title: `${c.label} fails ${r.failed}`,
-                text: `${c.label} fails ${r.failed} at ${model}${r.failed === 'Init' ? '; the counterexample is kept to rule out later candidates' : ''}.`,
+                text: `${c.label} fails ${r.failed} at ${model}.`,
                 detail: `FAILS ${r.failed.toUpperCase()}: ${c.label}\nCounterexample: ${model}`,
               });
               continue;
@@ -626,7 +642,7 @@
             events.push({
               key: c.id, t: eTime, y: 0, refuted: false,
               title: `Proved invariant ${c.label}`,
-              text: `${c.label} passes Init, Consecution and Safety; all three certificates were re-checked solver-free.`,
+              text: `${c.label} passes Init, Consecution and Safety, and all three certificates were checked.`,
               detail: `PROVED INVARIANT: ${c.label}\nInit, Consecution and Safety each verified solver-free (${formatTime(init.verifyMs + step.verifyMs + safe.verifyMs)} in total).`,
             });
             break;
@@ -638,10 +654,10 @@
             },
             events, verdicts: {}, yMax: n, endMs: Math.max(bTime, eTime),
             payoff: found
-              ? `Both searches found ${found.label}. With counterexamples kept, Evolve finished in ${formatTime(eTime)} and dropped ${pruned} candidate(s) without the solver; the plain search took ${formatTime(bTime)}.`
+              ? `With Evolve: ${formatTime(eTime)}. Without: ${formatTime(bTime)}. Both found ${found.label}.`
               : 'No candidate passed all three checks.',
             shortcuts: { proposed: pruned, proved: pruned, refuted: 0, used: pruned },
-            shortcutsText: `Counterexamples kept: <strong>${cexs.length}</strong> · candidates dropped without the solver: <strong>${pruned}</strong> · candidates checked by the solver: <strong>${evPts.length - 1 - pruned}</strong>.`,
+            shortcutsText: `Candidates: <strong>${pruned}</strong> dropped without the solver · <strong>${evPts.length - 1 - pruned}</strong> checked by the solver.`,
             certs, primaryCert,
           };
         },
@@ -662,7 +678,7 @@
       btn.setAttribute('aria-checked', 'false');
       btn.dataset.race = spec.id;
       btn.innerHTML = `<strong>${spec.card[0]}</strong><span>${spec.card[1]}</span>`;
-      btn.addEventListener('click', () => selectRace(spec.id));
+      btn.addEventListener('click', () => { selectRace(spec.id); role(panelState.get(spec.id), 'start').scrollIntoView({block: 'nearest'}); });
       cardsEl.append(btn);
 
       const sec = document.createElement('section');
@@ -670,9 +686,9 @@
       sec.dataset.race = spec.id;
       sec.hidden = true;
       sec.innerHTML = `
-        <h2>${spec.card[0]}</h2>
+        <h2>${spec.heading ?? spec.card[0]}</h2>
         <p class="framing">${esc(spec.framing)}</p>
-        ${spec.conjectures ? `<fieldset class="conjectures"><legend>Shortcuts to propose (you play Evolve)</legend>
+        ${spec.conjectures ? `<fieldset class="conjectures"><legend>Shortcuts to propose</legend>
           <ul>${spec.conjectures.map(c => `<li><label><input type="checkbox" value="${c.id}"${c.checked ? ' checked' : ''}> <span><code>${esc(c.label)}</code></span></label> <span class="verdict" data-verdict="${c.id}"></span></li>`).join('')}</ul>
         </fieldset>` : ''}
         <div class="race-actions">
@@ -686,17 +702,18 @@
           <p class="avoided"><strong data-role="avoided">0</strong> <span>${spec.avoidedLabel}</span></p>
           <div class="race-chart" data-role="chart"></div>
           <div class="event-detail" data-role="event-detail" hidden></div>
+          <p class="narration-head"><strong>What Evolve tried.</strong> Click any of these, or its number on the chart, to see it.</p>
           <ol class="narration" data-role="narration" aria-live="polite"></ol>
         </div>
         <div class="result" data-role="result" hidden>
           <p class="payoff" data-role="payoff"></p>
           <p class="shortcuts" data-role="shortcuts"></p>
         </div>
-        <details class="proof" data-role="proof"><summary>See the proof and tamper check</summary>
+        <details class="proof" data-role="proof"><summary>See the proof</summary>
           <div class="proof-body">
             <p class="proof-line">
               <span data-role="cert-count">Run the race to produce its certificates.</span>
-              <button type="button" data-role="verify" disabled>Re-verify solver-free</button>
+              <button type="button" data-role="verify" disabled>Check again</button>
               <button type="button" data-role="tamper" disabled>Tamper with a proof</button>
               <button type="button" data-role="download" disabled>Download JSON</button>
             </p>
@@ -742,9 +759,10 @@
     function narrationItem(st, ev) {
       const li = document.createElement('li');
       li.className = `narration-link${ev.refuted ? ' refuted' : ''}`;
-      li.textContent = ev.text;
+      li.textContent = `${ev.text} `;
+      li.append(Object.assign(document.createElement('span'), { className: 'see', textContent: 'See why' }));
       li.tabIndex = 0; li.setAttribute('role', 'button');
-      const open = () => showEventDetail(st, ev);
+      const open = () => { taught(); showEventDetail(st, ev); };
       li.addEventListener('click', open);
       li.addEventListener('keydown', k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); open(); } });
       return li;
@@ -860,11 +878,11 @@
       role(st, 'download').disabled = false;
       role(st, 'verify').onclick = async () => {
         const out = role(st, 'verify-status');
-        out.textContent = 'Re-verifying solver-free…';
+        out.textContent = 'Checking…';
         try {
           let ms = 0;
           for (const c of rec.certs) ms += await verifyDirect(c.vc, c.check);
-          out.textContent = `All ${rec.certs.length} certificates verified solver-free in ${formatTime(ms)}.`;
+          out.textContent = `All ${rec.certs.length} certificates were accepted in ${formatTime(ms)}.`;
           out.dataset.state = 'passed';
         } catch (e) {
           out.textContent = `Verification failed: ${e}`;
@@ -879,7 +897,7 @@
           await verifyDirect(rec.primaryCert.vc, tampered);
           box.textContent = `Tamper: ${desc}\nThe verifier accepted the tampered proof.`;
         } catch (e) {
-          box.textContent = `Tamper: ${desc}\nSolver-free verifier rejected it: ${e}`;
+          box.textContent = `Tamper: ${desc}\nThe checker rejected it: ${e}`;
         }
       };
       role(st, 'download').onclick = () => {

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How the benchmarks were measured · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/benchmarks/bench.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/benchmark-method/method.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page bench-page method-page">
+  <header class="question">
+    <h1>How the benchmarks were measured</h1>
+    <p>These notes apply to the charts and tables on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
+  </header>
+
+  <section class="part" id="clock">
+    <h2>What a time covers</h2>
+    <p>A time starts once the input is loaded and stops when the answer has been read out. It includes building the model and solving it. It leaves out starting the program and checking the answer. These comparisons differ:</p>
+    <ul>
+      <li><strong>Datalog, and applications against Z3:</strong> the whole run, from starting the program to its exit, including reading the input and writing the answer.</li>
+      <li><strong>Weighted selection:</strong> for Ergodis, preparing a table that answers every budget and then answering one; for CBC and CP-SAT, building and solving the model for one budget.</li>
+      <li><strong>SMT-LIB:</strong> for Ergodis, solving the formula, up to the answer and its certificate in memory. For Z3, from sending the question through a pipe to reading the answer.</li>
+      <li><strong>Structured SAT:</strong> for Ergodis, from opening the file to the certificate in memory, without writing the certificate out. The other solvers report their own processor time from the start of the program, including reading the file, to the nearest 10 ms.</li>
+    </ul>
+  </section>
+
+  <section class="part" id="machine">
+    <h2>Machine, versions and settings</h2>
+    <p>Everything ran on one machine with an AMD Ryzen AI 9 HX 370 processor (12 cores) under Linux. Only Frobenius’s times come from elsewhere.</p>
+    <p>The other solvers were HiGHS 1.8.0, OR-Tools 9.14 with its CP-SAT, CBC and maximum-flow solvers, Z3 4.16.0, Kissat 4.0.4, CaDiCaL 3.0.0, Soufflé 2.5, DuckDB 1.5.2 and CryptoMiniSat, version 5.11.21 for structured SAT and 5.14.7 for the application problem.</p>
+    <ul>
+      <li>HiGHS, OR-Tools and CryptoMiniSat ran through Python in the application, weighted selection and rollout comparisons. Scheduling with integer gaps and exact subset sum also include C++ versions of CP-SAT and Z3.</li>
+      <li>A thread count beside Z3 in the scheduling comparisons is a setting. Z3 often ran on one thread whatever the setting.</li>
+      <li>In the Datalog and access comparisons, Ergodis, Soufflé and DuckDB each ran at several thread counts up to 12, and a chart “at its fastest thread count” keeps the best of them. Soufflé was compiled beforehand, without parallel code for one thread and with it for more.</li>
+      <li>The hand-written C search in two Datalog charts answers that one question only. It is drawn for reference and not counted.</li>
+      <li>TypeDB was also measured for Datalog. It is not shown, because its time includes starting Python.</li>
+    </ul>
+  </section>
+
+  <section class="part" id="averages">
+    <h2>Repeats, averages and ties</h2>
+    <p>Most runs were repeated seven times. The two positive Datalog comparisons on 13 inputs had nine repeats, the largest dependency graphs five, and SMT-LIB, SAT and weighted selection three. A solver that reached its time limit was repeated fewer times. The table under each chart says whether its figures are medians or geometric means.</p>
+    <p>Two solvers are level when their measured ranges, or their 95% confidence intervals, overlap. A solver that did not finish gets no ratio.</p>
+    <p>Ergodis was timed for the Datalog comparisons on December 3, 2026. The other engines’ times are from October 2026, on the same machine with the same inputs and answers.</p>
+  </section>
+
+  <section class="part" id="counting">
+    <h2>How the totals are counted</h2>
+    <ul>
+      <li>Each input counts once. In the Datalog and access comparisons it counts once on one thread and once at the fastest thread counts.</li>
+      <li>SMT-LIB counts each family by its average time, and then each family and the whole set by penalized average time.</li>
+      <li>Structured SAT counts each formula once, against the fastest solver that decided it. <span data-slot="sat-counts"></span></li>
+      <li>Frobenius’s published times are not counted.</li>
+      <li>Problems already counted are not counted again when they are solved a second time, or in the separate run against Z3.</li>
+    </ul>
+  </section>
+
+  <section class="part" id="certificates">
+    <h2>Proofs and how they were checked</h2>
+    <p>Ergodis can return a certificate with an answer: a record that a separate program can check. Three scheduling comparisons, the exact subset sum and the access audit at 10,000 accounts count the building of a proof, or a check of the answer, in Ergodis’s time.</p>
+    <ul>
+      <li><strong>SMT-LIB:</strong> <span data-slot="smt-checks"></span></li>
+      <li><strong>Structured SAT:</strong> every certificate was accepted. The refutations of parity formulas were checked by Ergodis’s own verifier, not independently. A separate program checked the satisfying assignments and the cliques.</li>
+      <li><strong>Kissat and CaDiCaL:</strong> the <a class="term" href="/ergodis/demos/benchmark-method#term-drat">drat-trim</a> checker accepted 51 of Kissat’s 52 proofs and 47 of CaDiCaL’s 48. On one proof from each, it ran out of time after 600 s.</li>
+      <li><strong>CryptoMiniSat:</strong> its proofs were not checked, because we had no checker for their format. Its answers agree with the expected ones.</li>
+    </ul>
+    <p>The Datalog charts leave out the certificate. These are its times at the largest size, on one thread, and the number of sizes at which Ergodis stays faster with the building added:</p>
+    <div data-slot="datalog-certificates"></div>
+  </section>
+
+  <section class="part" id="smt">
+    <h2>SMT-LIB formulas</h2>
+    <p>The comparison covers every file of the 2025 non-incremental QF_UFLIA set. Each solver had 10 s per file. The averages by family use the files that both Ergodis and Z3 with proofs on decide.</p>
+    <p>Z3 ran with proofs on for the ranking, because Ergodis always returns a certificate. Its times at default settings are drawn for reference.</p>
+    <p data-slot="smt-par2"></p>
+  </section>
+
+  <section class="part" id="sat">
+    <h2>Structured SAT formulas</h2>
+    <p>The formulas come from the SAT-benchmarks and sat-shortcut-challenge repositories. Ergodis has no general SAT search and refuses most files there, including random 3-SAT. The other solvers ran at their default settings with a limit of 300 s.</p>
+    <p>The other solvers’ clocks read 0.00 s on their quickest formulas, so the charts cannot rank those. They were timed again to the microsecond. On most of them the solver spends most of its time starting up, which Ergodis’s clock does not include, so there is still no ratio. Times are medians in microseconds:</p>
+    <div data-slot="sat-quick"></div>
+    <p data-slot="sat-level"></p>
+  </section>
+
+  <section class="part" id="frobenius">
+    <h2>Frobenius’s published times</h2>
+    <div data-slot="frobenius"></div>
+  </section>
+
+  <section class="part" id="interim">
+    <h2>Interim times</h2>
+    <p>Some Ergodis times were taken again after Ergodis changed, without running the other solvers again. A full rerun will replace them.</p>
+    <ul data-slot="interim"></ul>
+  </section>
+
+  <section class="part" id="glossary">
+    <h2>Names and sources</h2>
+    <!-- glossary: written by kit/build_glossary.py -->
+    <dl>
+      <dt id="term-aloul">Aloul DAC 2002 symmetry benchmarks</dt>
+      <dd>Formulas with many symmetries, by Fadi Aloul, Arathi Ramani, Igor Markov and Karem Sakallah. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/combinatorial/aloul-dac02-bench">aloul-dac02-bench</a></dd>
+      <dt id="term-bivariate-bicycle">Bivariate bicycle codes</dt>
+      <dd>Quantum codes in which every check touches six qubits, laid out on a grid that wraps around. Bravyi and colleagues at IBM proposed them for quantum memory. <a href="https://arxiv.org/abs/2308.07915">High-threshold and low-overhead fault-tolerant quantum memory, arXiv 2308.07915</a></dd>
+      <dt id="term-sat">Boolean satisfiability (SAT)</dt>
+      <dd>Decide whether yes-or-no choices can meet a list of conditions. <a href="https://en.wikipedia.org/wiki/Boolean_satisfiability_problem">Boolean satisfiability problem, Wikipedia</a></dd>
+      <dt id="term-cadical">CaDiCaL 3.0.0</dt>
+      <dd>A general SAT solver by Armin Biere and colleagues, written to be easy to understand and change. <a href="https://github.com/arminbiere/cadical/releases/tag/rel-3.0.0">CaDiCaL 3.0.0 release</a></dd>
+      <dt id="term-cbc">CBC 2.10.12</dt>
+      <dd>COIN-OR's open-source branch-and-cut solver for mixed-integer programs, run here through OR-Tools. <a href="https://github.com/coin-or/Cbc/releases/tag/releases/2.10.12">CBC 2.10.12 release</a></dd>
+      <dt id="term-certificate">Certificate</dt>
+      <dd>A record returned with an answer, from which a separate program can check that the answer is right. <a href="/ergodis/docs/verification">Independent verification in Ergodis</a></dd>
+      <dt id="term-cryptominisat">CryptoMiniSat 5.11.21</dt>
+      <dd>A general SAT solver that also takes XOR conditions directly. The one application problem that uses it ran version 5.14.7. <a href="https://github.com/msoos/cryptominisat/releases/tag/5.11.21">CryptoMiniSat 5.11.21 release</a></dd>
+      <dt id="term-debian-tracker">Debian Security Tracker</dt>
+      <dd>Debian's public record of which source package versions each vulnerability affects. The page uses a saved copy. <a href="https://security-tracker.debian.org/tracker/">Debian Security Tracker</a></dd>
+      <dt id="term-dense-solver-php">dense-solver pigeonhole benchmarks</dt>
+      <dd>Pigeonhole formulas from the dense-solver project, each written in several encodings. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/combinatorial/dense-solver-synthetic-php">dense-solver-synthetic-php</a></dd>
+      <dt id="term-dense-solver-public">dense-solver public benchmarks</dt>
+      <dd>The 30 public formulas that the dense-solver project reports on. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/competition-suites/dense-solver-public">dense-solver-public</a></dd>
+      <dt id="term-code-distance">Distance of a quantum code</dt>
+      <dd>The fewest qubit errors that change the stored data without any parity check noticing. <a href="/ergodis/docs/css-distance">Exact code distance in Ergodis</a></dd>
+      <dt id="term-drat">DRAT proofs and drat-trim</dt>
+      <dd>DRAT is a proof format in which a SAT solver records why a formula has no solution. The drat-trim program checks such a proof. <a href="https://github.com/marijnheule/drat-trim">drat-trim</a></dd>
+      <dt id="term-dubois">Dubois formulas, DIMACS set</dt>
+      <dd>Thirteen parity formulas from the DIMACS benchmark set, kept by SATLIB. <a href="https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html">SATLIB benchmark problems</a></dd>
+      <dt id="term-duckdb">DuckDB 1.5.2</dt>
+      <dd>An SQL database that runs inside another program. It answers these questions with recursive SQL. <a href="https://github.com/duckdb/duckdb/releases/tag/v1.5.2">DuckDB 1.5.2 release</a></dd>
+      <dt id="term-circulants">F₂-Frobenius circulants</dt>
+      <dd>Parity formulas built from cyclic shifts of one pattern, by Luke Hutchison. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/algebraic/f2-frobenius-circulants">f2-frobenius-circulants</a></dd>
+      <dt id="term-geometric-mean">Geometric mean</dt>
+      <dd>The nth root of the product of n numbers. For speed ratios, twice as fast and half as fast cancel out. <a href="https://en.wikipedia.org/wiki/Geometric_mean">Geometric mean, Wikipedia</a></dd>
+      <dt id="term-gurobi">Gurobi Optimizer</dt>
+      <dd>A commercial solver for linear, mixed-integer and quadratic programs. The Benchmarks page has no times for it. <a href="https://www.gurobi.com/">Gurobi</a></dd>
+      <dt id="term-hadamard">Hadamard matrix</dt>
+      <dd>A square table of +1s and −1s in which any two rows agree in exactly half their positions. Sylvester’s construction multiplies 2 × 2 tables and gives the sizes that are powers of two. <a href="https://en.wikipedia.org/wiki/Hadamard_matrix">Hadamard matrix, Wikipedia</a></dd>
+      <dt id="term-highs-1-15">HiGHS 1.15.1</dt>
+      <dd>An open-source solver for linear and mixed-integer programs. The Benchmarks page uses version 1.8.0. <a href="https://github.com/ERGO-Code/HiGHS/releases/tag/v1.15.1">HiGHS 1.15.1 release</a></dd>
+      <dt id="term-highs">HiGHS 1.8.0</dt>
+      <dd>An open-source solver for linear and mixed-integer programs. <a href="https://github.com/ERGO-Code/HiGHS/releases/tag/v1.8.0">HiGHS 1.8.0 release</a></dd>
+      <dt id="term-integer-gap">Integer gap</dt>
+      <dd>The difference between the best schedule and the bound found when choices may be split into fractions. Where there is a gap, that bound alone cannot prove a schedule best. <a href="/ergodis/docs/benchmarks#checked-partition-certificates-for-random-load-scheduling">Ergodis benchmarks: random-load scheduling</a></dd>
+      <dt id="term-kissat">Kissat 4.0.4</dt>
+      <dd>A general SAT solver by Armin Biere and colleagues. <a href="https://github.com/arminbiere/kissat/releases/tag/rel-4.0.4">Kissat 4.0.4 release</a></dd>
+      <dt id="term-liquid-types">Liquid refinement types</dt>
+      <dd>Types with a logical condition, such as a list of at least two items. The type checker turns the conditions into formulas for a solver. Liquid Haskell is the best-known example. <a href="https://ucsd-progsys.github.io/liquidhaskell/">Liquid Haskell</a></dd>
+      <dt id="term-lrc">Local reconstruction code (LRC)</dt>
+      <dd>A storage code that rebuilds most lost fragments from a small nearby group. The measured repairs use a published layout from Microsoft Azure Storage. <a href="https://www.usenix.org/conference/atc12/technical-sessions/presentation/huang">Erasure Coding in Windows Azure Storage, USENIX ATC 2012</a></dd>
+      <dt id="term-matching">Minimum-weight perfect matching</dt>
+      <dd>Join points in pairs so that the total weight of the joins is as small as possible. Dennis, Kitaev, Landahl and Preskill proposed it for decoding surface codes. <a href="https://arxiv.org/abs/quant-ph/0110143">Topological quantum memory, arXiv quant-ph/0110143</a></dd>
+      <dt id="term-milp">Mixed-integer linear programming (MILP)</dt>
+      <dd>Find the best values for some variables under linear constraints, where some of the variables must be whole numbers. <a href="https://en.wikipedia.org/wiki/Integer_programming">Integer programming, Wikipedia</a></dd>
+      <dt id="term-knapsack">Multiple-choice knapsack problem</dt>
+      <dd>Choose at most one option from each family, for the highest score within one capacity. With one option per family it is the 0/1 knapsack problem. <a href="/ergodis/docs/benchmarks#weighted-selection-under-one-capacity-against-cbc-and-cp-sat">Ergodis benchmarks: weighted selection</a></dd>
+      <dt id="term-odd-cycle-cut">Odd-cycle cut</dt>
+      <dd>When no two of three whole numbers may add up to more than 1, all three together cannot exceed 1. Fractions such as 0.5 each would give 1.5, so adding this inequality rules them out. A similar inequality exists for every odd cycle of such pairs. <a href="https://en.wikipedia.org/wiki/Cutting-plane_method">Cutting-plane method, Wikipedia</a></dd>
+      <dt id="term-or-tools">OR-Tools 9.14</dt>
+      <dd>Google's open-source optimization tools. The comparisons use its CP-SAT constraint solver and its maximum-flow solver. <a href="https://github.com/google/or-tools/releases/tag/v9.14">OR-Tools 9.14 release</a></dd>
+      <dt id="term-osv">OSV, Open Source Vulnerabilities</dt>
+      <dd>A public database that lists the exact package versions each advisory applies to. The page uses a saved copy. <a href="https://osv.dev/">OSV</a></dd>
+      <dt id="term-par-2">PAR-2, penalized average runtime</dt>
+      <dd>The average time per formula, where each undecided formula counts as twice the time limit. The SAT Competition ranks solvers by the same score, added up instead of averaged. <a href="https://satcompetition.github.io/2024/rules.html">SAT Competition 2024 rules</a></dd>
+      <dt id="term-parity-formula">Parity (XOR) formulas</dt>
+      <dd>Formulas whose conditions each say that an even, or an odd, number of chosen variables is true. The Tseitin, Dubois and Pretolani formulas are of this kind. <a href="/ergodis/docs/benchmarks#structured-sat-inputs-against-kissat-cadical-and-cryptominisat">Ergodis benchmarks: structured SAT</a></dd>
+      <dt id="term-clique-formula">Pigeonhole and graph-colouring formulas</dt>
+      <dd>Formulas that ask for a colouring with too few colours. A clique is a set of items that all need different colours; one larger than the number of colours proves that no colouring exists. <a href="/ergodis/docs/benchmarks#structured-sat-inputs-against-kissat-cadical-and-cryptominisat">Ergodis benchmarks: structured SAT</a></dd>
+      <dt id="term-phole">Pigeonhole formulas, DIMACS set</dt>
+      <dd>Formulas that put n + 1 pigeons into n holes, one to a hole, from the DIMACS benchmark set kept by SATLIB. <a href="https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html">SATLIB benchmark problems</a></dd>
+      <dt id="term-datalog">Positive Datalog</dt>
+      <dd>A language of recursive rules over tables of facts. Positive means that no rule uses negation. <a href="http://webdam.inria.fr/Alice/">Foundations of Databases, Abiteboul, Hull and Vianu</a></dd>
+      <dt id="term-pretolani">Pretolani formulas (PRET)</dt>
+      <dd>Two-colouring problems made impossible by a parity condition, by Daniele Pretolani, from the Second DIMACS Implementation Challenge. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/algebraic/pretolani-pret">pretolani-pret</a></dd>
+      <dt id="term-frobenius">Published Frobenius times</dt>
+      <dd>The single-core times that the SAT-benchmarks repository prints for the Frobenius solver, measured on an AMD Ryzen 9 5950X. It does not name the solver's version. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d">SAT-benchmarks at the revision used</a></dd>
+      <dt id="term-pyret">Pyret</dt>
+      <dd>A programming language made for teaching, which runs in the browser. <a href="https://pyret.org/">Pyret</a></dd>
+      <dt id="term-qdistsat">QDistSAT results</dt>
+      <dd>Published times of several solvers on quantum code distances, with a limit of two hours for each run. They come from another machine. <a href="https://github.com/guluchen/QDistSAT/tree/9fb224b0fa372161fb3933034016bc8dc423a5ab">QDistSAT at the revision used</a></dd>
+      <dt id="term-qf-uflia">QF_UFLIA</dt>
+      <dd>The SMT-LIB logic of linear integer arithmetic with functions whose meaning is left open (uninterpreted functions), without quantifiers. <a href="https://smt-lib.org/logics-all.shtml#QF_UFLIA">SMT-LIB logics</a></dd>
+      <dt id="term-qc-ldpc">Quasi-cyclic low-density parity-check (QC-LDPC) code</dt>
+      <dd>An error-correcting code with a sparse graph, built by cyclically shifting a small template. This one shifts a 2 × 2 template 50,000 times, and the question is whether any codeword has weight four. <a href="/ergodis/docs/benchmarks#what-the-scenarios-mean">Ergodis benchmarks: what the scenarios mean</a></dd>
+      <dt id="term-sat-benchmarks">SAT-benchmarks</dt>
+      <dd>A public repository of SAT formulas in collections. Nine of the eleven collections used here come from it, and the other two from sat-shortcut-challenge. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d">SAT-benchmarks at the revision used</a></dd>
+      <dt id="term-sat-shortcut-challenge">sat-shortcut-challenge</dt>
+      <dd>A public challenge set of SAT formulas in four tiers. The pigeonhole and Tseitin formulas used here are in the first. <a href="https://github.com/keithadler/sat-shortcut-challenge/tree/c6d74792b788d8fe5cebead6a88871635d240eb7/instances/tier1">sat-shortcut-challenge, tier 1</a></dd>
+      <dt id="term-smt">Satisfiability modulo theories (SMT)</dt>
+      <dd>Decide whether a formula about numbers, functions or other data has a solution. <a href="https://en.wikipedia.org/wiki/Satisfiability_modulo_theories">Satisfiability modulo theories, Wikipedia</a></dd>
+      <dt id="term-scip">SCIP 10.0.2</dt>
+      <dd>An open-source solver for mixed-integer and constraint programs. <a href="https://github.com/scipopt/scip/releases/tag/v10.0.2">SCIP 10.0.2 release</a></dd>
+      <dt id="term-smt-lib">SMT-LIB release 2025, non-incremental benchmarks</dt>
+      <dd>The public collection of test formulas for satisfiability modulo theories (SMT) solvers. A non-incremental benchmark asks one question. <a href="https://zenodo.org/records/16740866">Zenodo record 16740866</a></dd>
+      <dt id="term-souffle">Soufflé 2.5</dt>
+      <dd>A Datalog engine that compiles the rules to a program before running them. <a href="https://souffle-lang.github.io/">Soufflé</a></dd>
+      <dt id="term-subset-sum">Subset sum problem</dt>
+      <dd>Given a list of numbers, decide whether some of them add up to an exact target. <a href="https://en.wikipedia.org/wiki/Subset_sum_problem">Subset sum problem, Wikipedia</a></dd>
+      <dt id="term-surface-code">Surface code</dt>
+      <dd>A quantum code whose qubits lie on a flat grid, with checks between neighbours. Distance 5 means that at least five errors are needed to change the stored bit unnoticed. <a href="https://arxiv.org/abs/1208.0928">Surface codes: Towards practical large-scale quantum computation, arXiv 1208.0928</a></dd>
+      <dt id="term-proofs-on">The option :produce-proofs</dt>
+      <dd>The SMT-LIB setting that makes a solver ready to return a proof when a formula has no solution. <a href="https://smt-lib.org/language.shtml">The SMT-LIB language</a></dd>
+      <dt id="term-tiger-style">Tiger Style</dt>
+      <dd>The coding style published by TigerBeetle, a financial database. It asks for fixed limits, explicit sizes and memory reserved at the start. <a href="https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md">TIGER_STYLE.md in the TigerBeetle repository</a></dd>
+      <dt id="term-tcb">Trusted computing base (TCB)</dt>
+      <dd>The code that must be correct for an accepted answer to be correct. In Ergodis it is the checker, ergodis-verify, which never imports the solver. <a href="/ergodis/docs/verification">Independent verification in Ergodis</a></dd>
+      <dt id="term-tseitin">Tseitin formulas</dt>
+      <dd>Parity conditions at the corners of a graph, one for each corner, whose total makes them contradict each other. <a href="https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/algebraic/tseitin-expanders">tseitin-expanders</a></dd>
+      <dt id="term-veri-qec">Veri-QEC</dt>
+      <dd>A verifier for programs that correct quantum errors, by Huang, Zhou, Fang, Zhao and Ying (PLDI 2025). It turns each question into formulas for the solvers cvc5 and Z3. <a href="https://arxiv.org/abs/2504.07732">Efficient Formal Verification of Quantum Error Correcting Programs, arXiv 2504.07732</a></dd>
+      <dt id="term-vlsat-2">VLSAT-2 benchmark suite</dt>
+      <dd>Very large colouring formulas made from models of concurrent systems by the CADP team at Inria. <a href="https://cadp.inria.fr/resources/vlsat/2.html">The VLSAT-2 suite</a></dd>
+      <dt id="term-x86-64-v3">x86-64-v3</dt>
+      <dd>A level of the x86-64 instruction set that includes 256-bit vectors (AVX2). Most Intel and AMD processors since about 2015 support it. <a href="https://en.wikipedia.org/wiki/X86-64#Microarchitecture_levels">x86-64 microarchitecture levels, Wikipedia</a></dd>
+      <dt id="term-z3">Z3 4.16.0</dt>
+      <dd>Microsoft Research's solver for satisfiability modulo theories (SMT), with a Datalog engine as well. <a href="https://github.com/Z3Prover/z3/releases/tag/z3-4.16.0">Z3 4.16.0 release</a></dd>
+    </dl>
+    <!-- /glossary -->
+  </section>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
+<script type="module" src="/ergodis/demos-assets/benchmark-method/method.js"></script>
+</body></html>

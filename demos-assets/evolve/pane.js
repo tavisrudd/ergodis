@@ -60,10 +60,10 @@ export function joinPicture(rows) {
   const w = 360, rowH = 46, h = rows.length * rowH + 8, L = 8, max = Math.log10(Math.max(...rows.map(r => r.value), 10));
   const {svg, node} = svgRoot(w, h, 'Candidates before and after the pair join, on a logarithmic scale');
   rows.forEach((r, i) => {
-    const y = 4 + i * rowH, len = Math.max(4, (w - 2 * L) * Math.log10(Math.max(1, r.value) + 1) / (max + 0.0001));
+    const y = 4 + i * rowH, len = Math.max(4, (w - 2 * L - 80) * Math.log10(Math.max(1, r.value) + 1) / (max + 0.0001));
     node('text', {x: L, y: y + 12, class: 'pane-label'}, r.label);
     node('rect', {x: L, y: y + 18, width: len, height: 14, class: r.cls ?? 'bar'});
-    node('text', {x: Math.min(L + len + 6, w - 4), y: y + 30, 'text-anchor': L + len + 6 > w - 70 ? 'end' : 'start', class: 'pane-value'}, compact(r.value));
+    node('text', {x: L + len + 6, y: y + 30, class: 'pane-value'}, compact(r.value));
   });
   return svg;
 }
@@ -176,7 +176,7 @@ export function matrixCanvas(matrix, n) {
   const canvas = document.createElement('canvas'); canvas.width = n; canvas.height = n; canvas.className = 'pane-matrix';
   canvas.setAttribute('aria-label', `The ${n} × ${n} matrix: coloured cells are +1, plain cells −1`);
   const ctx = canvas.getContext('2d'), css = getComputedStyle(document.documentElement);
-  const plus = css.getPropertyValue('--eg-d1').trim() || '#225899', minus = css.getPropertyValue('--c-surface-2').trim() || '#efebe2';
+  const plus = css.getPropertyValue('--eg-d1').trim() || '#2b5597', minus = css.getPropertyValue('--c-surface-2').trim() || '#e2ded3';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { ctx.fillStyle = matrix[r * n + c] === 1 ? plus : minus; ctx.fillRect(c, r, 1, 1); }
   return canvas;
 }

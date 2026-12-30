@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="/ergodis/coi-serviceworker.js"></script>
+
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demos · Ergodis</title>
+  <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/all/all.css">
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<body><main class="demo-page all-demos">
+  <header class="question">
+    <h1>Demos</h1>
+    <p>Each demo poses one problem and solves it on the page. The solver is Ergodis itself, compiled to WebAssembly, so there is nothing to install.</p>
+  </header>
+
+  <section class="expect" aria-labelledby="expect-heading">
+    <h2 id="expect-heading">What to expect</h2>
+    <ul>
+      <li><strong>Something to change.</strong> Move a slider, pick a budget, plant a bug or propose a shortcut, and see the answer change.</li>
+      <li><strong>Live answers.</strong> Your browser does the solving, so its times depend on your computer. Times for other solvers were recorded beforehand.</li>
+      <li><strong>No background needed.</strong> A term with a dotted line opens a short definition.</li>
+    </ul>
+  </section>
+
+  <section class="begin" aria-labelledby="begin-heading">
+    <h2 id="begin-heading">Where to start</h2>
+    <ul>
+      <li><a href="/ergodis/demos/repair"><small>New to solvers</small><strong>Rebuild a lost block</strong><span>One slider shows why trying every plan is hopeless, and what works instead.</span></a></li>
+      <li><a href="/ergodis/demos/affected"><small>Security and dependencies</small><strong>Who is affected</strong><span>Mark a package as vulnerable and find everything that depends on it.</span></a></li>
+      <li><a href="/ergodis/demos/evolve"><small>Here for the speed</small><strong>Evolve in action</strong><span>Race a search against itself, with and without the shortcuts it finds.</span></a></li>
+      <li><a href="/ergodis/demos/liquid"><small>Types and proofs</small><strong>Liquid refinement types</strong><span>Break a function and watch the solver find the values that show it.</span></a></li>
+    </ul>
+  </section>
+
+  <div id="demo-list"><p class="idea-note">Loading the list…</p></div>
+</main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/all/all.js"></script>
+</body></html>

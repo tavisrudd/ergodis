@@ -9,15 +9,13 @@
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/benchmarks/bench.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page bench-page">
-  <nav data-tour></nav>
+  <div class="eg-fit"><div class="bench-hero">
   <header class="question">
     <h1>How does Ergodis compare with standard solvers?</h1>
-    <p>This page compares Ergodis head to head with established exact solvers across problem classes: <strong>Gurobi</strong> and <strong>HiGHS</strong> (mixed-integer linear programming, MILP), <strong>OR-Tools CP-SAT</strong> (constraint programming), <strong>Z3</strong> (satisfiability modulo theories, SMT), <strong>CryptoMiniSat</strong> (Boolean satisfiability with XOR constraints), <strong>Soufflé</strong> (Datalog) and <strong>DuckDB</strong> (SQL). It reports wins and losses alike, computed from the same rows the charts draw.</p>
+    <p>Ergodis and other exact solvers were timed on the same problems. The others are <a class="term" href="/ergodis/demos/benchmark-method#term-highs">HiGHS</a> and <a class="term" href="/ergodis/demos/benchmark-method#term-cbc">CBC</a> for integer programs, <a class="term" href="/ergodis/demos/benchmark-method#term-or-tools">OR-Tools</a> for scheduling and flows, <a class="term" href="/ergodis/demos/benchmark-method#term-z3">Z3</a> for logic formulas, <a class="term" href="/ergodis/demos/benchmark-method#term-kissat">Kissat</a>, <a class="term" href="/ergodis/demos/benchmark-method#term-cadical">CaDiCaL</a> and <a class="term" href="/ergodis/demos/benchmark-method#term-cryptominisat">CryptoMiniSat</a> for SAT, and <a class="term" href="/ergodis/demos/benchmark-method#term-souffle">Soufflé</a> and <a class="term" href="/ergodis/demos/benchmark-method#term-duckdb">DuckDB</a> for recursive queries.</p>
   </header>
-
-  <p class="bench-boundary"><strong>What the times cover:</strong> each time runs from loaded input to answer. It includes construction, solving and answer extraction, and excludes interpreter startup and imports. Proof construction and checking are reported separately. Where a group is timed differently, the line under its title says so.</p>
 
   <section class="bench-summary" id="summary" aria-live="polite">
     <h2>Where Ergodis wins and where it loses</h2>
@@ -25,8 +23,14 @@
   </section>
 
   <nav class="bench-toc" id="toc" aria-label="Problem families"></nav>
-  <p class="bench-read">How to read the charts: dot charts place each solver’s time as a multiple of Ergodis’s time on a log scale, so marks right of the blue Ergodis line are slower than Ergodis and marks left of it are faster. Line charts plot time against input size. Whiskers show the measured spread; level means the spreads of Ergodis and the fastest competitor overlap. A solver that did not finish has no mark and no ratio; the line under the group title says why.</p>
+  </div></div>
+
+  <details class="more bench-read" id="reading"><summary>How to read the charts</summary><p>Each mark is one solver’s time divided by Ergodis’s, on a log scale. Marks to the right of the blue line are slower than Ergodis and marks to the left are faster. A whisker shows the range measured. Below some marks, a band shows the spread over single files: the middle line is the median, the thick part holds half the files and the thin part 80%. Each dot there is one file, and ‹ or › marks a file whose ratio is at most or at least that value. Level means that the ranges of Ergodis and the fastest other solver overlap. A solver that did not finish has no mark. In the line charts, lower is faster.</p></details>
   <div id="families"></div>
+
+  <section class="bench-after">
+    <div id="summary-detail"></div>
+  </section>
 
   <footer data-tour-next></footer>
 </main>

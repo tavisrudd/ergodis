@@ -110,10 +110,7 @@ async function prepareTable() {
     const saved = freshMs - lookupMs, even = saved > 0 ? Math.ceil(prepareMs / saved) : null;
     $('t-fresh').textContent = time(freshMs);
     $('t-even').textContent = even === null ? 'never' : count(even);
-    $('t-breakeven').innerHTML = even === null
-      ? 'Here a fresh solve is as fast as a lookup, so preparing never pays off.'
-      : `Preparing cost <strong>${time(prepareMs)}</strong>. Each failure answered from the table instead of solved saves about <strong>${time(saved)}</strong>, so the table has paid for itself after <strong>${plural(even, 'failure')}</strong>.`;
-    $('t-status').textContent = 'All 256 prepared repairs replay, and each matches a fresh exact solve.';
+    $('t-status').textContent = 'For all 256 patterns, both ways need the same number of reads. The time from scratch includes converting the problem and the answer for the solver.';
   } finally { composer.close(); }
 }
 
@@ -125,7 +122,7 @@ function renderTable() {
     <div class="hist-axis">${bins.map((_, c) => `<span>${c}</span>`).join('')}</div><p class="hist-title">reads</p>`;
   $('bits').innerHTML = Array.from({length: 8}, (_, b) => `<button type="button" data-bit="${b}" aria-pressed="${(mask >> b) & 1 ? 'true' : 'false'}" aria-label="Bit ${b + 1}">${(mask >> b) & 1}</button>`).join('');
   const t0 = performance.now(), answer = lookup(table.kernel, FOUR, queryOf(mask)), took = performance.now() - t0;
-  $('t-answer').innerHTML = `<p class="pick-cost">${plural(answer.cost, 'read')}</p><p>${describeReads(answer.reads)}.</p><p class="badge">Replayed: these reads XOR to exactly the lost bits. Looked up in ${time(took)}.</p>`;
+  $('t-answer').innerHTML = `<p class="pick-cost">${plural(answer.cost, 'read')}</p><p>${describeReads(answer.reads)}.</p><p class="badge">Looked up in ${time(took)}. The XOR of these reads equals the lost bits.</p>`;
 }
 $('hist').addEventListener('click', event => {
   const bar = event.target.closest('button[data-cost]');
@@ -278,10 +275,10 @@ async function runScale() {
     $('s-fresh-bar').style.width = `${100 * freshMs / top}%`;
     $('s-kernel-bar').style.width = `max(2px, ${100 * kernelMs / top}%)`;
     const saved = freshMs - kernelMs, even = saved > 0 ? Math.ceil(prepareMs / saved) : null;
-    $('s-breakeven').innerHTML = even === null ? 'At this size a fresh solve is as fast as the lookups, so preparing does not pay off.'
-      : `Each recovery of every stripe saves <strong>${time(saved)}</strong>. The <strong>${time(prepareMs)}</strong> of preparation for ${plural(ctx.templates.filter(t => t.kernel).length, 'shared layout')} has paid for itself after <strong>${count(even)} ${even === 1 ? 'such recovery' : 'such recoveries'}</strong>.`;
+    $('s-breakeven').innerHTML = !prepared.recovered ? '' : even === null ? 'At this size a fresh solve is as fast as the lookups, so preparing does not pay off.'
+      : `Preparing ${plural(ctx.templates.filter(t => t.kernel).length, 'table')} pays for itself after <strong>${count(even)} ${even === 1 ? 'recovery' : 'recoveries'}</strong> of every stripe.`;
     const lostCount = ctx.stripes.length - prepared.recovered;
-    $('s-status').textContent = `Both paths rebuild ${plural(prepared.recovered, 'block')} with ${plural(prepared.cost, 'read')} in total${lostCount ? `; ${plural(lostCount, 'stripe')} lost too many racks to rebuild` : ''}. No repair reads an offline rack.`;
+    $('s-status').textContent = `Both ways rebuild ${plural(prepared.recovered, 'block')} with ${plural(prepared.cost, 'read')} in total${lostCount ? `; ${plural(lostCount, 'stripe')} lost too many racks to rebuild` : ''}. No repair reads an offline rack.`;
     document.documentElement.dataset.scale = String(racks);
   } catch (error) {
     $('s-status').textContent = `Could not finish: ${error.message}`;

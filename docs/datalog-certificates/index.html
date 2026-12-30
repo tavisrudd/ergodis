@@ -7,14 +7,12 @@
   <title>Datalog Certificates · Ergodis Docs</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+  <script type="module">import {highlightAll} from '/ergodis/core/highlight.js'; highlightAll();</script>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body>
 <main class="doc-page">
-  <div class="doc-meta">
-    <span>Source: <code>docs/datalog-certificates.md</code> (snapshot of release v0.3.1, built 2026-12-30)</span>
-    <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/datalog-certificates.md" target="_blank" rel="noopener">View on GitHub ↗</a>
-  </div>
   <article class="doc-article">
 <h1 id="datalog-certificates-and-verification-records">Datalog certificates and verification records</h1>
 <p>The demand-driven Datalog evaluator in <code>ergodis-rules</code> (<code>Demand</code>) returns its least model together with a certificate. The <code>ergodis-datalog-module</code> package exposes that evaluator through the module ABI, and the checkers in <code>ergodis-verify</code> accept or refuse that certificate without the evaluator. This page describes what a certificate claims, what it is bound to, and how a checker&#x27;s acceptance is recorded and later confirmed. The grounded weighted-rule certificates are described in <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/rule-contract.md" target="_blank" rel="noopener">finite weighted rule contracts</a>; the general checker boundary in <a href="/ergodis/docs/verification">independent verification</a>.</p>
@@ -89,6 +87,10 @@ assert_eq!(replayed.relations(), verified.relations());</code></pre>
 <p>The provider&#x27;s <code>checked-repair</code> readout (selector 10) takes a prepared plan and a <code>Policy</code> object: the access relation index, forbidden tuples and required tuples. These are caller-supplied immutable obligations. It calls <code>repair::produce</code>, then <code>repair::check</code> against that same original source and policy before returning <code>datalog-checked-repair.v1</code>. The result names the source, total original fact count, selected original fact IDs, unit deletion cost, required tuple count and number of refuted lower budgets. Any production or checking failure refuses the readout. It supports the existing bounded four-candidate, two-clause reduction only.</p>
 <p>This is a live check result, not a transferable certificate or a replayable verification record. The access page pins the source and obligation identities independently and displays an optimum only after the full check succeeds. On its frozen organisation, deleting facts 64,336 and 66,080 has minimum cost two over all 66,094 original facts, keeps every required access tuple and removes every forbidden tuple. The claim assumes unit deletion costs and fixed rules and obligations; it does not optimize collateral loss or cover another organisation.</p>
   </article>
+  <div class="doc-meta">
+    <span>Source: <code>docs/datalog-certificates.md</code> (snapshot of the development tree after release v0.3.1, 2026-12-30)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/datalog-certificates.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
   <nav class="doc-pager" aria-label="Documentation navigation">
     <a class="doc-pager-prev" href="/ergodis/docs/verification">← Independent Verification</a>
     <a class="doc-pager-next" href="/ergodis/docs/allocation-specializations">Allocation Surfaces →</a>

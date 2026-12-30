@@ -4,7 +4,7 @@
   "schema": "css-distance.v1",
   "target": "wasm32-unknown-unknown",
   "artifact": "ergodis_css_provider_bg.wasm",
-  "sha256": "1ca23a3b707504cc005d0460ed45cbb5d6daae2d9821b9525284379ac97a6c29",
+  "sha256": "24aee9feba147497fc3d643538c9fe65582f1f9adcf8287f39f446ec90e9ea12",
   "imports": [
     "wasm-bindgen-rayon-runtime"
   ],
@@ -20,7 +20,7 @@
     },
     {
       "path": "pkg/ergodis_css_provider_bg.wasm",
-      "sha256": "1ca23a3b707504cc005d0460ed45cbb5d6daae2d9821b9525284379ac97a6c29"
+      "sha256": "24aee9feba147497fc3d643538c9fe65582f1f9adcf8287f39f446ec90e9ea12"
     },
     {
       "path": "pkg/ergodis_css_provider_bg.wasm.d.ts",

@@ -1,23 +1,25 @@
-/* Shared look for the browser walkthrough and the bundle tool.
+/* Shared look for the browser walkthrough, the bundle tool and the demos.
 
-   Colours come from the workspace tokens (--eg-*) when the pages are served
-   inside the Ergodis workspace. Served on their own, the --p-* fallbacks apply:
-   a warm paper palette, or a graphite one under a dark system scheme. */
+   Colours and type come from the workspace tokens (--eg-*) when the pages are
+   served inside the Ergodis workspace. Served on their own, the --p-*
+   fallbacks apply: the same paper palette, or the charcoal one under a dark
+   system scheme. Structure is type and hairline rules; a tint without a
+   border marks a live part. */
 :root {
-  --p-bg: #f4f1ea; --p-surface: #fbf9f4; --p-surface-2: #efebe2;
-  --p-border: #dcd5c7; --p-border-2: #c7bfae;
-  --p-text: #1d1b18; --p-text-2: #4a463f; --p-muted: #736d63;
-  --p-accent: #1d4d87; --p-accent-ink: #fbf9f4; --p-accent-soft: rgba(29, 77, 135, .08);
-  --p-good: #225899; --p-warn: #955816; --p-bad: #9a3b2a;
+  --p-bg: #f2eee3; --p-surface: #eae6db; --p-surface-2: #e7e3d8;
+  --p-border: rgba(40, 40, 32, .12); --p-border-2: rgba(40, 40, 32, .30);
+  --p-text: #282820; --p-text-2: #3b3b32; --p-muted: #666458;
+  --p-accent: #254c87; --p-accent-ink: #f2eee3; --p-accent-soft: rgba(37, 76, 135, .06);
+  --p-good: #254c87; --p-warn: #80601f; --p-bad: #ad3d28;
   --p-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --p-bg: #111213; --p-surface: #18191b; --p-surface-2: #1f2023;
-    --p-border: #2a2c2f; --p-border-2: #3a3c40;
-    --p-text: #ebe7e1; --p-text-2: #b9b4ab; --p-muted: #8a857d;
-    --p-accent: #7ea7dc; --p-accent-ink: #0e1420; --p-accent-soft: rgba(126, 167, 220, .14);
-    --p-good: #8fb7e8; --p-warn: #d4b45c; --p-bad: #e0766a;
+    --p-bg: #181819; --p-surface: #1d1e21; --p-surface-2: #232529;
+    --p-border: rgba(234, 228, 216, .12); --p-border-2: rgba(234, 228, 216, .30);
+    --p-text: #eae4d8; --p-text-2: #d6d0c5; --p-muted: #b1afab;
+    --p-accent: #9db8e5; --p-accent-ink: #181819; --p-accent-soft: rgba(157, 184, 229, .08);
+    --p-good: #9db8e5; --p-warn: #d9b675; --p-bad: #dd8873;
     --p-scheme: dark;
   }
 }
@@ -25,6 +27,8 @@
   --c-bg: var(--eg-bg, var(--p-bg));
   --c-surface: var(--eg-surface, var(--p-surface));
   --c-surface-2: var(--eg-surface-2, var(--p-surface-2));
+  /* What a drawing stands on: the page, or the tint of the inset around it. */
+  --c-ground: var(--c-bg);
   --c-border: var(--eg-border, var(--p-border));
   --c-border-2: var(--eg-border-2, var(--p-border-2));
   --c-text: var(--eg-text, var(--p-text));
@@ -36,17 +40,19 @@
   --c-good: var(--eg-good, var(--p-good));
   --c-warn: var(--eg-warn, var(--p-warn));
   --c-bad: var(--eg-bad, var(--p-bad));
-  --c-font: var(--eg-font, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
-  --c-fs-label: var(--eg-fs-label, 11px); --c-fs-meta: var(--eg-fs-meta, 12.5px); --c-fs-small: var(--eg-fs-small, 13.5px);
-  --c-fs-body: var(--eg-fs-body, 15px); --c-fs-h3: var(--eg-fs-h3, 15px); --c-fs-h2: var(--eg-fs-h2, 18px);
-  --c-fs-display: var(--eg-fs-display, 32px);
-  --c-mono: var(--eg-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
-  --c-radius: var(--eg-radius, 6px);
+  --c-font: var(--eg-font, "STIX Two Text", Georgia, serif);
+  --c-fs-label: var(--eg-fs-label, 13px); --c-fs-meta: var(--eg-fs-meta, 14px); --c-fs-small: var(--eg-fs-small, 15px);
+  --c-fs-body: var(--eg-fs-body, 16px); --c-fs-h3: var(--eg-fs-h3, 20px); --c-fs-h2: var(--eg-fs-h2, clamp(1.5rem, 2.1vw, 1.75rem));
+  --c-fs-h1: var(--eg-fs-h1, clamp(1.9rem, 3vw, 2.625rem));
+  --c-fs-display: var(--eg-fs-display, clamp(2.25rem, 4.1vw, 3.625rem));
+  /* Figures stand several to a row in a demo, some with a unit or a phrase. */
+  --c-fs-figure: clamp(1.5rem, 2.4vw, 1.9375rem);
+  --c-mono: var(--eg-mono, ui-monospace, monospace);
+  --c-radius: var(--eg-radius, 0px);
   color-scheme: var(--eg-scheme, var(--p-scheme));
   background: var(--c-bg);
   color: var(--c-text);
-  font: 400 var(--c-fs-body)/1.6 var(--c-font);
-  -webkit-font-smoothing: antialiased;
+  font: 400 var(--c-fs-body)/1.5 var(--c-font);
 }
 
 * { box-sizing: border-box; }
@@ -56,56 +62,72 @@ body { margin: 0; background: var(--c-bg); }
 .page { width: min(64rem, calc(100% - 2.5rem)); margin: 0 auto; padding: 1.75rem 0 4.5rem; }
 
 /* Walkthrough navigation: brand, numbered steps, then the separate tool. */
-.walk-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.75rem; padding-bottom: 1rem; margin-bottom: 3rem; border-bottom: 1px solid var(--c-border); font-size: var(--c-fs-small); }
-.walk-nav .brand { font-weight: 650; font-size: var(--c-fs-body); letter-spacing: -.01em; color: var(--c-text); text-decoration: none; margin-right: auto; }
+.walk-nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1.75rem; padding-bottom: 1rem; margin-bottom: 3rem; border-bottom: 1px solid var(--c-border); font: var(--c-fs-meta)/1.45 var(--c-mono); }
+.walk-nav .brand { font: 400 1.375rem/1 var(--c-font); letter-spacing: -.025em; color: var(--c-text); text-decoration: none; margin-right: auto; }
 .walk-nav ol { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; list-style: none; margin: 0; padding: 0; }
-.walk-nav a, .walk-nav [aria-current] { display: inline-flex; align-items: baseline; gap: .5rem; color: var(--c-muted); text-decoration: none; padding: .2rem 0; }
-.walk-nav a:hover { color: var(--c-text); }
-.walk-nav .n { font: 500 var(--c-fs-label)/1 var(--c-mono); color: var(--c-muted); }
-.walk-nav [aria-current="page"] { color: var(--c-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--c-accent); }
-.walk-nav [aria-current="page"] .n { color: var(--c-accent); }
+.walk-nav a, .walk-nav [aria-current] { display: inline-flex; align-items: baseline; gap: .5rem; color: var(--c-text); text-decoration: none; padding: .2rem 0; }
+.walk-nav a:hover { color: var(--c-accent); }
+.walk-nav .n { color: var(--c-muted); }
+.walk-nav [aria-current="page"] { color: var(--c-accent); text-decoration: underline; text-underline-offset: .24em; }
 .walk-nav .tool { padding-left: 1.5rem; border-left: 1px solid var(--c-border); }
-/* Inside the workspace shell, the rail and top bar already carry navigation. */
+/* Inside the workspace shell, the masthead already carries navigation. */
 html.eg-shell .walk-nav, body:has(> ergodis-shell) .walk-nav { display: none; }
 
-/* Type. */
-h1 { font: 600 var(--c-fs-display)/1.08 var(--c-font); letter-spacing: -.03em; margin: .5rem 0 1.1rem; text-wrap: balance; }
-h2 { font: 600 var(--c-fs-h2)/1.3 var(--c-font); letter-spacing: -.015em; margin: .5rem 0 .9rem; }
-h3 { font: 600 var(--c-fs-h3)/1.4 var(--c-font); margin: .5rem 0; }
-p { line-height: 1.65; }
-a { color: var(--c-accent); text-underline-offset: .2em; text-decoration-thickness: 1px; }
-.lede { font-size: var(--c-fs-body); color: var(--c-text-2); max-width: 44rem; }
-.eyebrow, .section-label, .step { margin: 0 0 .5rem; color: var(--c-muted); font: 600 var(--c-fs-label)/1.3 var(--c-font); text-transform: uppercase; letter-spacing: .1em; }
-.muted, .status { color: var(--c-muted); font-size: var(--c-fs-small); }
+/* Type. Size alone sets the hierarchy; titles stay regular weight. */
+h1, h2, h3, h4 { font-family: var(--c-font); font-weight: 400; text-wrap: balance; }
+h1 { font-size: var(--c-fs-h1); line-height: 1.06; letter-spacing: -.028em; margin: .3rem 0 .55em; }
+h2 { font-size: var(--c-fs-h2); line-height: 1.08; letter-spacing: -.028em; margin: .5rem 0 .6em; }
+h3 { font-size: var(--c-fs-h3); line-height: 1.2; letter-spacing: -.015em; margin: .5rem 0; }
+h4 { font-size: 1.0625rem; line-height: 1.3; margin: .5rem 0 .25rem; }
+strong, b { font-weight: 600; }
+p { line-height: 1.5; }
+a { color: var(--c-accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: .24em; }
+/* Within a sentence, colour alone would not mark a link. */
+:is(p, li, small, figcaption, td, dd) > a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-decoration-thickness: 1px; text-underline-offset: .24em; }
+:is(p, li, small, figcaption, td, dd) > a:hover { text-decoration-color: currentColor; }
+.lede { font-size: 1.125rem; line-height: 1.43; color: var(--c-text); max-width: 60ch; }
+.eyebrow, .section-label, .step { margin: 0 0 .5rem; color: var(--c-accent); font: 400 var(--c-fs-meta)/1.45 var(--c-mono); text-transform: uppercase; letter-spacing: .08em; }
+.muted, .status { color: var(--c-muted); font-size: var(--c-fs-small); line-height: 1.4; }
 
-/* Controls. */
+/* Controls: one square, blue-bordered button; pressed or primary fills it. */
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; border-radius: var(--c-radius); border: 1px solid var(--c-border-2); padding: .6rem 1rem; background: var(--c-surface); color: var(--c-text); font-size: var(--c-fs-small); font-weight: 500; line-height: 1.3; }
-button:hover:not(:disabled) { border-color: var(--c-text-2); }
+button { cursor: pointer; border-radius: var(--c-radius); border: 1px solid var(--c-accent); padding: .5em .8em; background: transparent; color: var(--c-accent); font: 400 var(--c-fs-meta)/1.45 var(--c-mono); }
+button:hover:not(:disabled) { background: var(--c-accent-soft); }
 button:disabled { cursor: not-allowed; opacity: .5; }
-.primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
-.primary:hover:not(:disabled) { border-color: var(--c-accent); filter: brightness(1.08); }
-.secondary { background: transparent; color: var(--c-text); }
+.primary, .primary:hover:not(:disabled) { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); }
+.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.secondary { background: transparent; }
 .button-row, .primary-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
-select, input[type=text], input[type=number], input:not([type]) { display: block; width: 100%; max-width: 100%; padding: .55rem .65rem; border: 1px solid var(--c-border-2); border-radius: var(--c-radius); background: var(--c-surface); color: var(--c-text); }
+select, input[type=text], input[type=number], input[type=search], input:not([type]) { display: block; width: 100%; max-width: 100%; padding: .4rem .6rem; border: 1px solid var(--c-muted); border-radius: var(--c-radius); background: transparent; color: var(--c-text); }
+select option { background: var(--c-bg); }
+input[type=checkbox], input[type=radio] { accent-color: var(--c-accent); }
+/* Drawn here because the browser's own track is white in the dark theme. */
+input[type=range] { appearance: none; background: transparent; cursor: pointer; }
+input[type=range]::-moz-range-track { height: 4px; background: var(--c-border-2); }
+input[type=range]::-moz-range-progress { height: 4px; background: var(--c-accent); }
+input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--c-accent); }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--c-border-2); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--c-accent); }
 input[type=file] { display: block; max-width: 100%; margin-top: .6rem; color: var(--c-muted); font-size: var(--c-fs-small); }
-input::file-selector-button { font: inherit; background: var(--c-surface); border: 1px solid var(--c-border-2); color: var(--c-text); border-radius: var(--c-radius); padding: .45rem .75rem; margin-right: .7rem; cursor: pointer; }
-label { font-size: var(--c-fs-small); line-height: 1.5; }
+input::file-selector-button { font: 400 var(--c-fs-meta)/1.45 var(--c-mono); background: transparent; border: 1px solid var(--c-accent); color: var(--c-accent); border-radius: var(--c-radius); padding: .5em .8em; margin-right: .7rem; cursor: pointer; }
+label { font-size: var(--c-fs-small); line-height: 1.4; }
 :focus-visible { outline: 2px solid var(--c-accent); outline-offset: 3px; }
 details { margin-top: 1rem; }
-summary { cursor: pointer; color: var(--c-text-2); font-size: var(--c-fs-small); line-height: 1.6; }
-summary:hover { color: var(--c-text); }
-textarea, pre { width: 100%; margin: .6rem 0 0; padding: .9rem 1rem; background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); color: var(--c-text-2); font: var(--c-fs-meta)/1.55 var(--c-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
-textarea { min-height: 16rem; resize: vertical; }
-code { font-family: var(--c-mono); font-size: .9em; }
+summary { cursor: pointer; color: var(--c-accent); font-size: var(--c-fs-small); line-height: 1.5; }
+summary:hover { text-decoration: underline; text-underline-offset: .24em; }
+textarea, pre { width: 100%; margin: .6rem 0 0; padding: .9rem 1rem; background: var(--c-surface-2); border: 0; border-radius: var(--c-radius); color: var(--c-text); font: var(--c-fs-meta)/1.55 var(--c-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+textarea { min-height: 16rem; resize: vertical; background: transparent; border: 1px solid var(--c-muted); }
+code { font-family: var(--c-mono); font-size: .875em; }
+pre code { font-size: inherit; }
 
-/* Panels: hairline-bordered surfaces, no shadows or gradients. */
-.panel { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.5rem; }
+/* Panels are flat tints. */
+.panel { background: var(--c-surface); padding: clamp(14px, 2vw, 28px); }
 
-/* Results: the key outcome carries the accent on its leading edge. */
-.answer { border: 1px solid var(--c-border); border-left: 3px solid var(--c-accent); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.1rem 1.25rem; margin-top: 1.4rem; }
-.answer h3 { font-size: var(--c-fs-h2); letter-spacing: -.015em; margin-top: .2rem; }
-.answer[data-kind="rejected"] { border-left-color: var(--c-bad); }
+/* Results: a coloured top edge carries the outcome. */
+.answer { border-top: 2px solid var(--c-accent); background: var(--c-surface); padding: 1rem clamp(14px, 2vw, 28px) 1.2rem; margin-top: 1.4rem; }
+.answer h3 { font-size: var(--c-fs-h2); letter-spacing: -.028em; margin-top: .2rem; }
+.answer[data-kind="rejected"] { border-top-color: var(--c-bad); }
 .answer[data-kind="rejected"] .section-label { color: var(--c-bad); }
 
 @media (max-width: 640px) {

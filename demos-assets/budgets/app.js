@@ -7,8 +7,9 @@
 import {AllocationClient} from '/ergodis/core/allocation-client.js';
 import {CLASSES, MAXIMA as REPAIR_MAX, STEPS, budgets as repairBudgets, columns as R_COLS, rows as R_ROWS, source, summarize} from '/ergodis/core/budget-model.js';
 import {DatalogClient} from '/ergodis/core/datalog-client.js';
-import {PACKAGES, dependents, packageName, readCertificate} from '/ergodis/core/blast-model.js';
+import {PACKAGES, dependents, packageId, packageName, readCertificate} from '/ergodis/core/blast-model.js';
 import {DEFAULT_SERVICES, DEFAULT_TEAMS, MAXIMA as ROLL_MAX, RolloutClient, SEARCH_TASKS, SERVICE_STEPS, STATE_CAPACITY, TEAM_STEPS, budgets as rolloutBudgets, forward, longestChain, lowerBound, readySchedule, replay, rollouts, surfaceInput, teams} from '/ergodis/core/rollout-model.js';
+import {offerPackages, ranking} from '/ergodis/demos-assets/kit/packages.js';
 import {drawBudgetMap} from './budget-map.js';
 
 const $ = id => document.getElementById(id);
@@ -66,9 +67,9 @@ function repairPlan(c, r) {
     <div class="whatif"><button type="button" data-dc="1" data-dr="0"${at(1, 0) === null ? ' disabled' : ''}>Add ${STEPS[0]} GB</button><button type="button" data-dc="0" data-dr="1"${at(0, 1) === null ? ' disabled' : ''}>Add ${STEPS[1]} disk minutes</button></div>
     <p class="effect">${effect(at(1, 0), `${STEPS[0]} more GB`)} ${effect(at(0, 1), `${STEPS[1]} more minutes`)}</p>
     <table class="methods"><tr><th>Repair</th><th class="num">Local</th><th class="num">Mixed</th><th class="num">Remote</th><th class="num">Skipped</th></tr>${rowsHtml}</table>
-    ${missing.length ? `<p class="footnote">n/a marks a way a repair cannot run, not a zero: ${[...new Set(missing)].join('; ')}.</p>` : ''}
+    ${missing.length ? `<p class="footnote">n/a: ${[...new Set(missing)].join('; ')}.</p>` : ''}
     <div class="usage">${[['Network', used[0], net, 'GB'], ['Disk time', used[1], disk, 'min']].map(([name, value, cap, unit]) => `<div><span>${name}: ${value} of ${cap} ${unit} used</span><span class="bar"><span style="width:${cap ? Math.min(100, 100 * value / cap) : 0}%"></span></span></div>`).join('')}</div>
-    <p class="badge">Plan replayed: it fits both budgets and finishes ${answer.scheduled} repairs.</p>`;
+    <p class="badge">Replayed: the plan fits both budgets.</p>`;
 }
 $('r-plan').addEventListener('click', event => {
   const button = event.target.closest('button[data-dc]');
@@ -125,8 +126,7 @@ async function prepareRepairs() {
     $('r-build').textContent = ms(result.build_ms);
     $('r-query').textContent = ms(result.query_output_ms);
     $('r-checked').textContent = replayed === repairAnswers.length && result.witnesses_verified ? 'All' : `${count(replayed)} of ${count(repairAnswers.length)}`;
-    $('r-solves').innerHTML = `A solver answers one budget per run: this map would take <strong>${count(repairAnswers.length)}</strong> separate solves.`;
-    $('r-status').textContent = `One table gives ${count(repairAnswers.length)} exact answers, each with its own plan.`;
+    $('r-status').textContent = `A solver that takes one budget per run would need ${count(repairAnswers.length)} runs to draw this map.`;
     $('r-result').hidden = false;
     drawRepairMap();
     document.documentElement.dataset.ready = 'true';
@@ -158,7 +158,7 @@ $('teams').value = String(TEAM_STEPS.indexOf(DEFAULT_TEAMS));
 $('limit-tasks').textContent = count(SEARCH_TASKS);
 $('limit-states').textContent = count(STATE_CAPACITY);
 
-/** Generate the package registry, mark the most depended-on core library vulnerable and read its certificate. */
+/** Generate the package registry, mark the address's package or else the most depended-on core library vulnerable and read its certificate. */
 function loadWorld() {
   worldLoading ??= (async () => {
     $('o-status').textContent = `Generating a registry of ${count(PACKAGES)} packages…`;
@@ -168,17 +168,41 @@ function loadWorld() {
     const reverse = dependents(registry.total, registry.edges);
     const offset = forward(registry.total, registry.edges);
     const teamList = teams(registry, reverse, TEAM_STEPS.at(-1));
-    const fanIn = id => reverse.offset[id + 1] - reverse.offset[id];
-    let vulnerable = registry.starts[0];
-    for (let id = registry.starts[0]; id < registry.starts[0] + registry.counts[0]; id++) if (fanIn(id) > fanIn(vulnerable)) vulnerable = id;
-    $('o-status').textContent = 'Finding every affected package…';
-    const result = await datalog.evaluate({build: {module: './blast-model.js', fn: 'workerSource', args: [vulnerable]}});
-    const read = readCertificate(registry.total, result.certificate);
-    world = {registry, offset, teamList, vulnerable, read};
-    return world;
+    const {ranked, popular} = ranking(registry, reverse);
+    const suggested = [[ranked(0, 1)[0], 'core library'], [ranked(2, 3)[2], 'framework'], [ranked(3, 12)[11], 'plugin'], [teamList[0].libraries[0], 'the team’s library']];
+    offerPackages({names: $('package-names'), chips: $('suggested'), popular, suggested, nameOf: id => packageName(registry, id)});
+    const asked = new URLSearchParams(location.search).get('package');
+    return mark({registry, offset, teamList}, (asked ? packageId(registry, asked) : undefined) ?? suggested[0][0]);
   })();
   return worldLoading;
 }
+
+/** Mark one package of the registry vulnerable and read which others it affects. */
+async function mark({registry, offset, teamList}, vulnerable) {
+  $('pick').value = packageName(registry, vulnerable);
+  for (const chip of $('suggested').querySelectorAll('.chip')) chip.setAttribute('aria-pressed', String(Number(chip.dataset.id) === vulnerable));
+  $('o-status').textContent = 'Finding every affected package…';
+  const result = await datalog.evaluate({build: {module: './blast-model.js', fn: 'workerSource', args: [vulnerable]}});
+  world = {registry, offset, teamList, vulnerable, read: readCertificate(registry.total, result.certificate)};
+  return world;
+}
+
+/** Plan the rollout for another vulnerable package, after any choice before it. */
+function choose(vulnerable) {
+  if (!world) return;
+  planRequest++;
+  worldLoading = worldLoading.then(loaded => mark(loaded, vulnerable));
+  planRollout().catch(planFailed);
+}
+$('suggested').addEventListener('click', event => {
+  const id = event.target.closest('.chip')?.dataset.id;
+  if (id !== undefined) choose(Number(id));
+});
+$('pick').addEventListener('change', () => {
+  const id = world ? packageId(world.registry, $('pick').value) : undefined;
+  if (id === undefined) $('o-status').textContent = `No package is named “${$('pick').value}”.`;
+  else choose(id);
+});
 
 let rolloutStarted = false;
 function startRollout() {
@@ -188,6 +212,7 @@ function startRollout() {
 }
 const planFailed = error => { if (error.name !== 'AbortError') $('o-status').textContent = `Could not plan: ${error.message ?? error}`; };
 
+const FIGURES = ['o-budgets', 'o-build', 'o-query', 'o-checked', 'o-proved'];
 async function planRollout() {
   const mine = ++planRequest;
   const teamTotal = teamCount(), serviceCount = services();
@@ -200,11 +225,16 @@ async function planRollout() {
   const certified = id => read.derivation[id] >= 0;
   const {owned, tasks} = rollouts(registry, offset, teamList.slice(0, teamTotal), serviceCount, certified);
   const rebuilds = tasks.filter(t => t.kind === 'rebuild').length, redeploys = tasks.length - rebuilds;
-  for (const id of ['o-budgets', 'o-build', 'o-query', 'o-checked', 'o-proved']) $(id).textContent = '…';
+  for (const id of FIGURES) $(id).textContent = '…';
   $('o-progress').style.width = '0';
   const who = teamTotal === 1 ? "the team's" : `the ${teamTotal} teams'`;
-  const what = `${pkg(vulnerable)} is vulnerable. It reaches ${plural(rebuilds, 'package')} of ${who} ${count(owned.length)}, so the rollout has ${plural(tasks.length, 'task')}: ${count(rebuilds)} rebuilds and ${count(redeploys)} redeploys.`;
-  if (!tasks.length) { $('o-status').textContent = `${what} There is nothing to roll out.`; $('o-result').hidden = true; return; }
+  const what = `${pkg(vulnerable)} is vulnerable. It reaches ${plural(rebuilds, 'package')} of ${who} ${count(owned.length)}, so the rollout has ${plural(tasks.length, 'task')}: ${plural(rebuilds, 'rebuild')} and ${plural(redeploys, 'redeploy')}.`;
+  if (!tasks.length) {
+    $('o-status').textContent = `${pkg(vulnerable)} is vulnerable, but it reaches none of ${who} ${count(owned.length)} packages. There is nothing to roll out.`;
+    for (const id of FIGURES) $(id).textContent = '–';
+    $('o-result').hidden = true;
+    return;
+  }
   $('o-status').textContent = `${what} Planning every budget…`;
   const result = await planner.plan(surfaceInput(tasks), ROLL_BUDGETS, progress => {
     if (mine === planRequest) $('o-progress').style.width = `${Math.min(100, 100 * progress.states / STATE_CAPACITY)}%`;
@@ -226,7 +256,6 @@ async function planRollout() {
   $('o-query').textContent = ms(result.lookupMs);
   $('o-checked').textContent = valid === plans.length ? 'All' : `${valid} of ${plans.length}`;
   $('o-proved').textContent = proved === plans.length ? 'All' : `${proved} of ${plans.length}`;
-  $('o-solves').innerHTML = `A solver answers one budget per run: this map would take <strong>${count(plans.length)}</strong> separate solves.`;
   const widest = Math.max(0, ...plans.map(p => p.rounds - p.lower));
   $('o-status').textContent = `${what} ${proved === plans.length ? 'Every plan is proved shortest.' : `${proved} of ${plans.length} plans are proved shortest; the others are within ${plural(widest, 'round')} of shortest.`}`;
   $('o-result').hidden = false;
@@ -268,31 +297,31 @@ function drawRolloutMap() {
 
 function rolloutPlan(c, r) {
   const {tasks, chain, bounded} = rollout, p = planAt(c, r), budget = p.budget;
-  const label = t => `<span class="task" data-kind="${tasks[t].kind}" title="${tasks[t].kind === 'rebuild' ? 'Rebuild' : 'Redeploy'} ${escape(pkg(tasks[t].id))}">${escape(pkg(tasks[t].id))}</span>`;
+  const label = t => `<span class="task" data-kind="${tasks[t].kind}"${chain.includes(t) ? ' data-chain' : ''} title="${tasks[t].kind === 'rebuild' ? 'Rebuild' : 'Redeploy'} ${escape(pkg(tasks[t].id))}">${escape(pkg(tasks[t].id))}</span>`;
   const schedule = batches => `<ol class="rounds">${batches.map((batch, k) => `<li><span class="round">Round ${k + 1}</span><span class="tasks">${batch.map(label).join('')}</span></li>`).join('')}</ol>`;
   const gap = p.rounds - p.lower;
   const proof = gap
-    ? `This plan is within ${plural(gap, 'round')} of shortest: ${bounded ? `the rollout has more than ${SEARCH_TASKS} tasks, too many for the exact search` : `the search stopped at its limit of ${count(STATE_CAPACITY)} sets of finished tasks`}.`
-    : p.bound === p.rounds ? 'This plan meets that bound, so it is the shortest.' : `The exact search ruled out every shorter plan, so ${plural(p.rounds, 'round')} is the fewest.`;
+    ? `This plan is within ${plural(gap, 'round')} of shortest: ${bounded ? `the rollout has more than ${SEARCH_TASKS} tasks, too many for the exact search` : 'the search reached its memory limit'}.`
+    : p.bound === p.rounds ? 'So this plan is the shortest.' : `The search ruled out every plan shorter than ${plural(p.rounds, 'round')}.`;
   const neighbour = axis => (axis === 0 ? c + 1 < ROLL_MAX[0] : r + 1 < ROLL_MAX[1]) ? planAt(c + (axis === 0), r + (axis === 1)) : null;
   const effect = axis => {
     const next = neighbour(axis), name = axis === 0 ? 'runner' : 'deploy slot';
     if (!next) return `One more ${name}: the largest count on this map is selected.`;
     const exact = p.lower === p.rounds && next.lower === next.rounds;
     return next.rounds === p.rounds
-      ? `One more ${name}: still ${plural(p.rounds, 'round')}${exact ? ', and both are proved shortest, so it cannot help' : ''}.`
+      ? `One more ${name}: still ${plural(p.rounds, 'round')}${exact ? ', and no plan is shorter' : ''}.`
       : `One more ${name}: ${p.rounds} → ${plural(next.rounds, 'round')}.`;
   };
   const ordinary = p.ordinary.length;
   $('o-plan').innerHTML = `<h3>${gap ? `${p.lower}–${p.rounds}` : p.rounds} rounds</h3>
-    <p>The budget is ${budgetName(budget)}. No plan can take fewer than ${plural(p.bound, 'round')}: ${escape(p.reason)}. ${proof}</p>
+    <p>With ${budgetName(budget)}, no plan can take fewer than ${plural(p.bound, 'round')}: ${escape(p.reason)}. ${proof}</p>
     <div class="whatif"><button type="button" data-dc="1" data-dr="0"${neighbour(0) ? '' : ' disabled'}>Add one runner</button><button type="button" data-dc="0" data-dr="1"${neighbour(1) ? '' : ' disabled'}>Add one deploy slot</button></div>
     <p class="effect">${effect(0)} ${effect(1)}</p>
-    <p>Ready-order scheduling takes ${plural(ordinary, 'round')}; the Ergodis plan takes ${p.rounds}. ${ordinary > p.rounds ? `A different order saves ${plural(ordinary - p.rounds, 'round')}.` : 'Here the simple order is already as short.'} ${chain.length === p.rounds ? `A chain of ${chain.length} tasks that must run one after another sets this length, so more resources cannot shorten it.` : ''}</p>
-    <p class="badge">${p.problem === null ? `Both schedules pass replay: every task runs once, after its dependencies, within ${budgetName(budget)}.` : `Replay failed: ${escape(p.problem)}.`}</p>`;
+    <p>${ordinary > p.rounds ? `Starting ready tasks in list order takes ${plural(ordinary, 'round')}.` : 'Starting ready tasks in list order takes the same time here.'} ${chain.length === p.rounds ? `A chain of ${chain.length} tasks must run one after another, so more resources cannot shorten the rollout.` : ''}</p>
+    <p class="badge">${p.problem === null ? 'Both schedules replayed: every task runs once, after the tasks it depends on and within the budget.' : `Replay failed: ${escape(p.problem)}.`}</p>`;
   $('o-schedules').innerHTML = `<h3>The two schedules, round by round</h3>
-    <div class="task-legend"><span><i data-kind="rebuild"></i>Rebuild</span><span><i data-kind="deploy"></i>Redeploy</span></div>
-    <div class="schedule-pair"><div><h4>Ready order · ${plural(ordinary, 'round')}</h4>${schedule(p.ordinary)}</div><div><h4>Ergodis · ${plural(p.rounds, 'round')}</h4>${schedule(p.batches)}</div></div>`;
+    <div class="task-legend"><span><i data-kind="rebuild"></i>Rebuild</span><span><i data-kind="deploy"></i>Redeploy</span><span>Underlined: the longest chain of tasks that must run one after another</span></div>
+    <div class="schedule-pair"><div><h4>Ready tasks in list order: ${plural(ordinary, 'round')}</h4>${schedule(p.ordinary)}</div><div><h4>Ergodis · ${plural(p.rounds, 'round')}</h4>${schedule(p.batches)}</div></div>`;
 }
 $('o-plan').addEventListener('click', event => {
   const button = event.target.closest('button[data-dc]');

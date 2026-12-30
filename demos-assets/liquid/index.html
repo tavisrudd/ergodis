@@ -5,165 +5,136 @@
 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Liquid refinement types (QF_UFLIA) · Ergodis</title>
+  <title>Liquid refinement types · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <style>
-    .tab-bar { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--c-border); margin: 1.25rem 0 1rem; }
-    .tab-bar button { border: 0; border-bottom: 2.5px solid transparent; border-radius: 0; background: none; padding: .6rem 1rem; font-size: var(--c-fs-small); font-weight: 500; color: var(--c-text-2); cursor: pointer; }
-    .tab-bar button:hover { color: var(--c-text); }
-    .tab-bar button[aria-selected="true"] { color: var(--c-text); border-bottom-color: var(--c-accent); font-weight: 650; }
+    .page > header { margin-bottom: clamp(24px, 3vw, 40px); }
+    .page > header .lede { max-width: 68ch; margin: 0 0 1.25rem; color: var(--c-text); font-size: 1.125rem; line-height: 1.43; }
+    .page > header > p { margin: 0; }
+
+    /* Four modes over one inset; the chosen one is filled. */
+    .tab-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr)); }
+    .tab-bar button { margin: 0 -1px -1px 0; text-align: left; line-height: 1.35; }
+    .tab-bar button[aria-selected="true"], .preset-row button[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); }
+    .tab-panel { padding: clamp(14px, 2vw, 28px); background: var(--c-surface); }
     .tab-panel[hidden] { display: none; }
+    .tab-intro { max-width: 75ch; margin: 0; }
+    .preset-row { display: flex; flex-wrap: wrap; margin: 1rem 0 1.5rem; }
+    .preset-row button { margin: 0 -1px -1px 0; }
 
-    .preset-row { display: flex; flex-wrap: wrap; gap: .45rem; margin: .85rem 0 1.1rem; }
-    .preset-row button { padding: .42rem .75rem; font-size: var(--c-fs-meta); }
-    .preset-row button[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-ink); font-weight: 600; }
+    /* The question on the left, its answer on the right, a rule above each. */
+    .liq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 2rem clamp(1.5rem, 3vw, 2.5rem); align-items: start; }
+    .liq-card { min-width: 0; padding-top: 1.1rem; border-top: 1px solid var(--c-border-2); }
+    .liq-card h2 { margin: 0 0 .5rem; font-size: clamp(1.25rem, 1.7vw, 1.4375rem); }
+    .liq-card label { display: block; margin: 1rem 0 .3rem; font: 400 var(--c-fs-label)/1.4 var(--c-mono); color: var(--c-muted); }
+    .liq-card textarea { min-height: 6.5rem; margin-top: 0; border: 1px solid var(--c-muted); background: transparent; color: var(--c-text); font-size: var(--c-fs-meta); }
+    .liq-card input[type="text"] { border-color: var(--c-muted); background: transparent; font: var(--c-fs-meta)/1.5 var(--c-mono); }
+    .liq-card .eyebrow { margin: 1.25rem 0 0; font: 400 var(--c-fs-meta)/1.45 var(--c-mono); letter-spacing: .08em; color: var(--c-accent); }
 
-    .liq-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.25rem; margin: 1rem 0; align-items: start; }
-    @media (max-width: 860px) { .liq-grid { grid-template-columns: 1fr; } }
-    .liq-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.15rem; }
-    .liq-card h2 { margin: 0 0 .5rem; font-size: var(--c-fs-h2); }
-    .liq-card label { display: block; font-size: var(--c-fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--c-muted); margin: .7rem 0 .25rem; }
-    .liq-card textarea { min-height: 6.5rem; margin-top: 0; font-size: var(--c-fs-small); }
-    .liq-card input[type="text"] { font-family: var(--c-mono); font-size: var(--c-fs-small); }
+    /* Verdicts are words in the text colour of their outcome. */
+    .verdict-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.25rem; margin: .4rem 0 .8rem; }
+    .badge { display: inline; font: 400 var(--c-fs-meta)/1.45 var(--c-mono); color: var(--c-muted); }
+    .badge::before { content: none; }
+    .badge.ok { color: var(--c-good); }
+    .badge.bad { color: var(--c-bad); }
 
-    .verdict-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: .4rem 0 .8rem; }
-    .badge { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .6rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
-    .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
-    .badge.bad { border-color: #dc2626; color: #b91c1c; background: rgba(220, 38, 38, .1); }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-eg-theme="paper"]) .badge.ok { color: #4ade80; border-color: #4ade80; }
-      :root:not([data-eg-theme="paper"]) .badge.bad { color: #f87171; border-color: #f87171; }
-    }
-    :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
-    :root[data-eg-theme="instrument"] .badge.bad { color: #f87171; border-color: #f87171; }
-
-    .proof-box { font: var(--c-fs-meta)/1.58 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .8rem .95rem; white-space: pre-wrap; overflow-x: auto; color: var(--c-text); margin: .5rem 0; }
-    .model-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .45rem; }
-    .model-table th, .model-table td { text-align: left; padding: .38rem .5rem; border-bottom: 1px solid var(--c-border); }
-    .model-table th { font-size: var(--c-fs-label); text-transform: uppercase; letter-spacing: .07em; color: var(--c-muted); }
-    .model-table td.num { font-family: var(--c-mono); text-align: right; }
-    .liq-snippet { font: var(--c-fs-meta)/1.55 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .7rem .9rem; margin: .4rem 0 .8rem; color: var(--c-text); white-space: pre-wrap; }
-    .err-msg { color: var(--c-bad); font-size: var(--c-fs-small); margin-top: .5rem; }
+    .code-view, .liq-snippet, .proof-box, .inferred-type { font: var(--c-fs-label)/1.6 var(--c-mono); color: var(--c-text); }
+    .proof-box, .liq-snippet { margin: .8rem 0 1rem; padding: .8rem 0; border-block: 1px solid var(--c-border); white-space: pre-wrap; overflow-x: auto; }
+    .model-table { width: 100%; margin-top: .6rem; border-collapse: collapse; font-size: var(--c-fs-small); }
+    .model-table :is(th, td) { padding: .45rem 0; border-bottom: 1px solid var(--c-border); text-align: left; }
+    .model-table th { font: 400 var(--c-fs-label)/1.4 var(--c-mono); color: var(--c-muted); }
+    .model-table td.num { font: var(--c-fs-meta)/1.45 var(--c-mono); text-align: right; }
+    .err-msg { margin-top: .5rem; color: var(--c-bad); font-size: var(--c-fs-small); }
     /* A report marks columns of the script, so its spacing must stay. */
-    .err-report { font-family: var(--c-mono, monospace); white-space: pre; overflow-x: auto; }
+    .err-report { border: 0; background: none; font-family: var(--c-mono, monospace); white-space: pre; overflow-x: auto; }
 
-    .try-list { margin: .3rem 0 .8rem; padding-left: 1.25rem; }
-    .try-list li { margin: .25rem 0; }
-    .tab-intro { margin: .25rem 0 .4rem; max-width: 52rem; }
-    .how { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--c-border); max-width: 52rem; }
-    .how h3 { margin: 1.4rem 0 .4rem; font-size: var(--c-fs-h3, 1.05rem); }
-    .flow-figure { margin: 1.25rem 0; }
-    .flow { display: block; width: 100%; max-width: 30rem; height: auto; margin: 0 auto; }
-    .flow rect { fill: var(--c-surface-2); stroke: var(--c-border-2); stroke-width: 1.2; }
-    .flow rect.flow-check { stroke: var(--c-accent); stroke-width: 2; }
-    .flow text { fill: var(--c-text); font: 13px var(--c-font); text-anchor: middle; }
-    .flow text.flow-strong { font-weight: 650; }
-    .flow text.flow-muted { fill: var(--c-text-2); }
-    .flow path { stroke: var(--c-muted); stroke-width: 1.5; fill: none; }
-    .flow path.flow-head { fill: var(--c-muted); stroke: none; }
-    .flow-figure figcaption { text-align: center; margin-top: .5rem; }
-
-    /* Code verifier lines & obligation cards */
-    .code-view { font: var(--c-fs-meta)/1.65 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .75rem 0; overflow-x: auto; margin: .5rem 0 .85rem; }
-    .code-line { display: flex; gap: .75rem; padding: .08rem .9rem; }
-    .code-line.bug-line { background: rgba(220, 38, 38, .12); border-left: 3px solid #dc2626; padding-left: calc(.9rem - 3px); }
-    .code-line.ok-line { background: rgba(22, 163, 74, .09); border-left: 3px solid #16a34a; padding-left: calc(.9rem - 3px); }
-    .ln { color: var(--c-muted); min-width: 1.5rem; text-align: right; user-select: none; }
-    .code-line > span:last-child { white-space: pre-wrap; }
+    /* Code lines, the line under discussion marked at its edge. */
+    .code-view { margin: .8rem 0 1rem; padding: .7rem 0; border-block: 1px solid var(--c-border); overflow-x: auto; }
+    .code-line { display: flex; gap: .8rem; width: max-content; min-width: 100%; padding: .1rem 0; }
+    /* The page's own ground, on which every token colour is readable. */
+    .code-line.ok-line { background: var(--c-bg); box-shadow: inset 2px 0 var(--c-good); }
+    .code-line.bug-line { background: var(--c-bg); box-shadow: inset 2px 0 var(--c-bad); }
+    .ln { min-width: 1.4rem; color: var(--c-muted); text-align: right; user-select: none; }
+    .code-line > span:last-child { white-space: pre; }
+    .liq-snippet { white-space: pre; }
+    /* A function needs more room than the answer beside it. */
+    @media (min-width: 1000px) { #panel-code > .liq-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } }
     #fn-src-in, #infer-src-in { min-height: 7.5rem; }
     #fn-src-in, #infer-src-in, #fn-goals-in { white-space: pre; overflow-wrap: normal; }
-    .vc-list { display: grid; gap: .55rem; margin: .5rem 0; }
-    .vc-item { border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .65rem .8rem; background: var(--c-surface-2); cursor: pointer; transition: border-color .15s; }
-    .vc-item:hover { border-color: var(--c-accent); }
-    .vc-item.selected { border-color: var(--c-accent); box-shadow: 0 0 0 1px var(--c-accent); }
-    .vc-item-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
-    .vc-item-title { font-weight: 600; font-size: var(--c-fs-small); }
-    .vc-item-goal { font: var(--c-fs-meta) var(--c-mono); color: var(--c-text-2); margin-top: .25rem; }
 
-    /* Candidate qualifier pills */
-    .qual-grid { display: grid; gap: .5rem; margin: .75rem 0; }
-    .qual-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .55rem .8rem; border-radius: var(--c-radius); border: 1px solid var(--c-border); background: var(--c-surface-2); font: var(--c-fs-meta) var(--c-mono); }
-    .qual-row.kept { border-color: #16a34a; background: rgba(22, 163, 74, .08); }
-    .qual-row.dropped { opacity: .72; text-decoration: line-through; }
-    .inferred-type { font: 600 var(--c-fs-body)/1.5 var(--c-mono); padding: .8rem 1rem; border-radius: var(--c-radius); border: 1.5px solid var(--c-accent); background: var(--c-accent-soft); color: var(--c-text); margin: .75rem 0; }
-    .tamper-out { margin-top: .65rem; padding: .65rem .85rem; border-radius: var(--c-radius); border: 1px solid #dc2626; background: rgba(220, 38, 38, .08); font: var(--c-fs-meta)/1.5 var(--c-mono); color: var(--c-text); }
+    /* Obligations to choose from. */
+    .vc-list { margin: .5rem 0 0; }
+    .vc-item { margin-top: -1px; padding: .65rem .8rem .7rem; border: 1px solid var(--c-border-2); cursor: pointer; }
+    .vc-item:hover { background: var(--c-accent-soft); }
+    .vc-item.selected { position: relative; border-color: var(--c-accent); background: var(--c-bg); box-shadow: inset 3px 0 var(--c-accent); }
+    .vc-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .1rem .8rem; }
+    .vc-item-title { line-height: 1.3; }
+    .vc-item-goal { margin-top: .2rem; font: var(--c-fs-label)/1.45 var(--c-mono); color: var(--c-muted); }
 
-    /* Lightweight SMT-LIB2 syntax highlighting + synced editor overlay (Paper & Instrument themes). */
-    .smt-editor { position: relative; height: 22rem; border: 1px solid var(--c-border); border-radius: var(--c-radius); background: var(--c-surface-2); overflow: hidden; }
-    .smt-editor:focus-within { border-color: var(--c-accent); box-shadow: 0 0 0 1px var(--c-accent); }
-    .smt-hl, .smt-ta {
-      position: absolute; inset: 0; margin: 0; padding: .75rem .9rem;
-      font: var(--c-fs-meta)/1.6 var(--c-mono); tab-size: 2;
-      white-space: pre; overflow: auto; border: 0; border-radius: 0;
-      box-sizing: border-box; width: 100%; height: 100%;
+    .qual-grid { margin: 1rem 0 0; border-bottom: 1px solid var(--c-border); }
+    .qual-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .1rem .9rem; padding: .55rem 0; border-top: 1px solid var(--c-border); font: var(--c-fs-meta)/1.45 var(--c-mono); }
+    .qual-row.dropped > span:first-child { color: var(--c-muted); text-decoration: line-through; }
+    .inferred-type { margin: .5rem 0 .8rem; padding: .8rem 0; border-block: 1px solid var(--c-accent); font-size: var(--c-fs-body); overflow-wrap: anywhere; }
+    .tamper-out { margin-top: .9rem; padding: .8rem 0; border-block: 1px solid var(--c-bad); font: var(--c-fs-label)/1.5 var(--c-mono); }
+
+    /* The script scrolls inside a box of fixed height. */
+    .liq-card #smt-in { height: 22rem; padding: .75rem .9rem; font: var(--c-fs-meta)/1.6 var(--c-mono); tab-size: 2; white-space: pre; overflow-wrap: normal; resize: none; }
+
+    .how { margin-top: clamp(32px, 3.5vw, 48px); padding-top: 1.25rem; border-top: 1px solid var(--c-border); }
+    .how > :is(p, ul) { max-width: 75ch; }
+    .how > ul { padding-left: 1.2rem; line-height: 1.45; }
+    .how > ul > li + li { margin-top: .4rem; }
+    .how h3 { margin: 1.8rem 0 .5rem; font-size: 1.4375rem; }
+
+    /* From an obligation to a checked answer. The middle step has two routes. */
+    .flow-figure { margin: 2rem 0; }
+    .flow { --arrow: 2rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--arrow); list-style: none; margin: 0; padding: 0; }
+    .flow > li { position: relative; display: grid; align-content: center; }
+    .flow .box { padding: .75rem .85rem .85rem; border: 1px solid var(--c-muted); }
+    .flow > li:not(.routes) { border: 1px solid var(--c-muted); padding: .75rem .85rem .85rem; align-content: start; align-self: center; }
+    .flow .routes { gap: 1rem; }
+    .flow strong { display: block; font-weight: 400; font-size: 1.125rem; line-height: 1.2; letter-spacing: -.01em; }
+    .flow span { display: block; margin-top: .3rem; font-size: var(--c-fs-small); line-height: 1.35; color: var(--c-muted); }
+    .flow small { display: block; margin-top: .15rem; font: var(--c-fs-label)/1.4 var(--c-mono); color: var(--c-accent); }
+    .flow > li + li::before { content: ""; position: absolute; top: 50%; right: calc(100% + 1px); width: var(--arrow); height: 1px; background: var(--c-muted); }
+    .flow > li + li::after { content: ""; position: absolute; top: calc(50% - 4px); right: calc(100% + 1px); width: 8px; height: 9px; background: var(--c-muted); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+    .flow > .flow-check { background: var(--c-accent); border-color: var(--c-accent) !important; }
+    .flow > .flow-check :is(strong, span) { color: var(--c-accent-ink); }
+    .flow-figure figcaption { margin-top: 1rem; font-size: var(--c-fs-meta); }
+    @media (max-width: 999px) {
+      .flow { grid-template-columns: minmax(0, 1fr); gap: var(--arrow); }
+      .flow > li:not(.routes) { align-self: auto; }
+      .flow .routes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+      .flow > li + li::before { top: auto; right: auto; bottom: calc(100% + 1px); left: 50%; width: 1px; height: var(--arrow); }
+      .flow > li + li::after { top: auto; right: auto; bottom: calc(100% + 1px); left: calc(50% - 4px); width: 9px; height: 8px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
     }
-    .smt-hl { pointer-events: none; color: var(--c-text); background: transparent; }
-    .smt-ta { background: transparent; color: transparent; caret-color: var(--c-text); resize: none; outline: none; }
-    .smt-ta::selection { background: rgba(59, 130, 246, .28); }
-    .tok-kw { color: #1d4ed8; font-weight: 600; }
-    .tok-ty { color: #7c3aed; font-weight: 600; }
-    .tok-op { color: #0f766e; font-weight: 600; }
-    .tok-num { color: #b45309; }
-    .tok-com { color: var(--c-muted); font-style: italic; }
-    .tok-par { color: var(--c-muted); }
-    .tok-ok { color: #15803d; font-weight: 600; }
-    .tok-bad { color: #b91c1c; font-weight: 600; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-eg-theme="paper"]) .tok-kw { color: #7dd3fc; }
-      :root:not([data-eg-theme="paper"]) .tok-ty { color: #c4b5fd; }
-      :root:not([data-eg-theme="paper"]) .tok-op { color: #5eead4; }
-      :root:not([data-eg-theme="paper"]) .tok-num { color: #fbbf24; }
-      :root:not([data-eg-theme="paper"]) .tok-ok { color: #4ade80; }
-      :root:not([data-eg-theme="paper"]) .tok-bad { color: #f87171; }
-    }
-    :root[data-eg-theme="instrument"] .tok-kw { color: #7dd3fc; }
-    :root[data-eg-theme="instrument"] .tok-ty { color: #c4b5fd; }
-    :root[data-eg-theme="instrument"] .tok-op { color: #5eead4; }
-    :root[data-eg-theme="instrument"] .tok-num { color: #fbbf24; }
-    :root[data-eg-theme="instrument"] .tok-ok { color: #4ade80; }
-    :root[data-eg-theme="instrument"] .tok-bad { color: #f87171; }
   </style>
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body>
 <main class="page">
-  <nav data-tour></nav>
   <header>
-    <p class="eyebrow">Refinement types</p>
     <h1>Check Liquid refinement types in your browser</h1>
     <p class="lede">
-      Each panel below states refinement-type obligations, such as <code>len(append(xs, ys)) &gt;= 2</code>
-      for non-empty lists, and a solver running in your browser decides them. A valid obligation comes with a
-      proof and a failing one with a counterexample. A separate checker replays each certificate, and the
-      page marks an answer as checked only when the checker accepts it. Obligations may use linear integer arithmetic, functions you name yourself such as measures,
-      and Boolean connectives: the SMT-LIB logic <code>QF_UFLIA</code>.
+      A <a class="term" href="/ergodis/demos/benchmark-method#term-liquid-types">refinement type</a> states a fact that a
+      program must keep, such as an index that stays inside its array. The solver on this page proves the fact, or
+      finds values that break it. Press <strong>Inject</strong> to put a bug in the program, or <strong>Edit</strong>
+      to write your own.
     </p>
-    <p>Things to try:</p>
-    <ul class="try-list">
-      <li>In the first tab, press the <strong>Inject</strong> button to see a counterexample, then <strong>Edit</strong> to
-        write your own obligations, for example with a new function: assume <code>i == j</code> and check
-        <code>f(i + 1) == f(j + 1)</code>.</li>
-      <li>In the third tab, press <strong>Tamper with the proof</strong> to see the checker reject a changed proof.</li>
-      <li>In the last tab, write SMT-LIB scripts with <code>declare-fun</code>, <code>push</code> and <code>pop</code>.</li>
-    </ul>
-    <p class="muted" id="about-solver">
-      <a href="#how-it-works">How it works</a> is summarized at the end of this page; the
-      <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/refinement-checking.md">full write-up</a>
-      gives the detail.
-    </p>
+    <p class="muted" id="about-solver"><a href="#how-it-works">How it works</a></p>
   </header>
 
   <div class="tab-bar" role="tablist" aria-label="Liquid demo modes">
-    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Check a function's obligations</button>
-    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Infer a refinement from candidate qualifiers</button>
-    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Check one obligation and tamper with its proof</button>
+    <button type="button" role="tab" id="tab-code" aria-selected="true" aria-controls="panel-code">1. Check a function</button>
+    <button type="button" role="tab" id="tab-infer" aria-selected="false" aria-controls="panel-infer">2. Infer a type</button>
+    <button type="button" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">3. Tamper with a proof</button>
     <button type="button" role="tab" id="tab-smt" aria-selected="false" aria-controls="panel-smt">4. Run SMT-LIB scripts</button>
   </div>
 
   <!-- TAB 1: Break it / Fix it in real functions -->
   <section id="panel-code" class="tab-panel" role="tabpanel" aria-labelledby="tab-code">
-    <p class="tab-intro">Pick a function. Its code is annotated with the facts it relies on, and each obligation
-      below the code is checked on its own. Select an obligation to see its proof or counterexample.</p>
+    <p class="tab-intro">Pick a function, then select a condition below its code to see the proof or the values that break it.</p>
     <div class="preset-row" id="code-presets" role="group" aria-label="Function examples"></div>
     <div class="liq-grid">
       <div class="liq-card">
@@ -175,13 +146,13 @@
           </div>
         </div>
         <p class="muted" id="fn-desc" style="margin:.35rem 0 .5rem"></p>
-        <div id="fn-code" class="code-view"></div>
+        <div id="fn-code" class="code-view" tabindex="0"></div>
         <div id="fn-editor" hidden>
           <label for="fn-src-in">Code (for reference; only the two boxes below are checked)</label>
           <textarea id="fn-src-in" spellcheck="false" wrap="off"></textarea>
-          <label for="fn-assume-in">Assumptions shared by every obligation (one per line)</label>
+          <label for="fn-assume-in">Assumptions (one per line)</label>
           <textarea id="fn-assume-in" spellcheck="false"></textarea>
-          <label for="fn-goals-in">Obligations (one per line, with an optional <code># title</code>)</label>
+          <label for="fn-goals-in">Conditions to check (one per line, with an optional <code># title</code>)</label>
           <textarea id="fn-goals-in" spellcheck="false" wrap="off"></textarea>
           <div class="button-row" style="margin-top:.75rem">
             <button id="fn-run" class="primary" type="button">Check</button>
@@ -190,12 +161,12 @@
           <p id="fn-err" class="err-msg" hidden></p>
           <p class="muted syntax-note"></p>
         </div>
-        <p class="eyebrow" style="margin-top:.8rem">Verification conditions</p>
+        <p class="eyebrow" style="margin-top:.8rem">Conditions to check</p>
         <div id="fn-vcs" class="vc-list"></div>
       </div>
 
       <div class="liq-card">
-        <h2>Does the selected obligation hold?</h2>
+        <h2>Does the condition hold?</h2>
         <div class="verdict-row" id="fn-badges"><span class="badge">Running…</span></div>
         <p class="muted" id="fn-summary"></p>
         <div id="fn-proof"></div>
@@ -210,20 +181,20 @@
 
   <!-- TAB 2: Refinement inference from candidate qualifiers -->
   <section id="panel-infer" class="tab-panel" role="tabpanel" aria-labelledby="tab-infer" hidden>
-    <p class="tab-intro">Given facts about a function's result <code>v</code> and a list of candidate qualifiers,
-      the page keeps the candidates the facts imply. Their conjunction is the inferred refinement.</p>
+    <p class="tab-intro">Start from a list of candidate facts about the result <code>v</code> of a function. The solver keeps
+      the ones that always hold, and together they are the inferred type.</p>
     <div class="preset-row" id="infer-presets" role="group" aria-label="Inference functions"></div>
     <div class="liq-grid">
       <div class="liq-card">
         <h2 id="infer-title">Refinement inference from candidate qualifiers</h2>
         <p class="muted" id="infer-desc"></p>
-        <div id="infer-code" class="liq-snippet"></div>
+        <div id="infer-code" class="liq-snippet" tabindex="0"></div>
         <div id="infer-editor" hidden>
           <label for="infer-src-in">Code (for reference; only the two boxes below are checked)</label>
           <textarea id="infer-src-in" spellcheck="false" wrap="off"></textarea>
           <label for="infer-assume-in">Assumptions about the inputs and the result <code>v</code> (one per line)</label>
           <textarea id="infer-assume-in" spellcheck="false"></textarea>
-          <label for="infer-quals-in">Candidate qualifiers (one per line)</label>
+          <label for="infer-quals-in">Candidates (one per line)</label>
           <textarea id="infer-quals-in" spellcheck="false"></textarea>
           <p class="muted syntax-note"></p>
         </div>
@@ -233,18 +204,14 @@
           <button id="infer-reset" class="secondary" type="button" hidden>Reset example</button>
         </div>
         <p id="infer-err" class="err-msg" hidden></p>
-        <p class="eyebrow" style="margin-top:1rem">Inferred Liquid refinement type</p>
+        <p class="eyebrow" style="margin-top:1rem">Inferred type</p>
         <div id="infer-type" class="inferred-type">Running…</div>
         <p class="muted" id="infer-timing"></p>
       </div>
 
       <div class="liq-card">
-        <h2>Which candidate qualifiers survive?</h2>
-        <p class="muted">Each candidate is checked separately against the facts. A kept candidate has a
-          checked proof; a dropped one shows the counterexample that refutes it, or is marked not verified
-          when no checked answer was found. These functions make no
-          recursive call that could assume the kept candidates, so iterating to a fixed point, as Houdini-style
-          inference does for recursive functions, would keep the same set.</p>
+        <h2>Which candidates hold?</h2>
+        <p class="muted">A dropped candidate shows the values that break it.</p>
         <div id="infer-quals" class="qual-grid"></div>
       </div>
     </div>
@@ -252,16 +219,16 @@
 
   <!-- TAB 3: Custom VC & Tamper Lab -->
   <section id="panel-lab" class="tab-panel" role="tabpanel" aria-labelledby="tab-lab" hidden>
-    <p class="tab-intro">Write assumptions and a goal, check them, and see the certificate in full. Tampering
-      changes one step of the proof and sends it to the checker again.</p>
+    <p class="tab-intro">Check a goal, then press <strong>Tamper with the proof</strong>. That changes one step of the proof
+      and sends it to the checker again.</p>
     <div class="preset-row" id="presets" role="group" aria-label="Refinement presets"></div>
     <div class="liq-grid">
       <section class="liq-card" aria-labelledby="vc-heading">
-        <h2 id="vc-heading">Refinement verification condition</h2>
-        <div id="code-context" class="liq-snippet"></div>
+        <h2 id="vc-heading">Condition to check</h2>
+        <div id="code-context" class="liq-snippet" tabindex="0"></div>
         <label for="assumptions-in">Assumptions (one per line)</label>
         <textarea id="assumptions-in" spellcheck="false"></textarea>
-        <label for="goal-in">Goal obligation</label>
+        <label for="goal-in">Goal</label>
         <input id="goal-in" type="text" spellcheck="false">
         <div class="button-row" style="margin-top:.85rem">
           <button id="check-btn" class="primary" type="button">Check</button>
@@ -273,7 +240,7 @@
       </section>
 
       <section class="liq-card" aria-labelledby="res-heading">
-        <h2 id="res-heading">The solver’s answer, checked independently</h2>
+        <h2 id="res-heading">Does the goal hold?</h2>
         <div class="verdict-row" id="verdict-badges"><span class="badge">Running…</span></div>
         <p class="muted" id="verdict-summary"></p>
         <div id="proof-area"></div>
@@ -282,26 +249,22 @@
       </section>
     </div>
     <details>
-      <summary>Raw VC &amp; certificate JSON</summary>
+      <summary>Condition and certificate as JSON</summary>
       <pre id="raw-json">Running…</pre>
     </details>
   </section>
 
   <!-- TAB 4: Interactive SMT-LIB2 & CDCL(T) Playground -->
   <section id="panel-smt" class="tab-panel" role="tabpanel" aria-labelledby="tab-smt" hidden>
-    <p class="tab-intro">Run SMT-LIB 2 scripts. Each <code>check-sat</code> prints <code>sat</code> or
-      <code>unsat</code> once its certificate has been checked, and <code>get-model</code> prints the values
-      of the constants.</p>
+    <p class="tab-intro">Write a script in SMT-LIB 2, the common language of these solvers, and run it.
+      <code>sat</code> means that a solution exists, and <code>unsat</code> that none does.</p>
     <div class="preset-row" id="smt-presets" role="group" aria-label="SMT-LIB2 presets"></div>
     <div class="liq-grid">
       <section class="liq-card" aria-labelledby="smt-edit-heading">
-        <h2 id="smt-edit-heading">SMT-LIB script (<code>QF_UFLIA</code>)</h2>
+        <h2 id="smt-edit-heading">SMT-LIB script</h2>
         <p class="muted" id="smt-desc" style="margin:.25rem 0 .6rem"></p>
         <label for="smt-in">Script</label>
-        <div class="smt-editor">
-          <pre id="smt-hl" class="smt-hl" aria-hidden="true"></pre>
-          <textarea id="smt-in" class="smt-ta" spellcheck="false" wrap="off"></textarea>
-        </div>
+        <textarea id="smt-in" spellcheck="false" wrap="off"></textarea>
         <div class="controls" style="margin-top:.75rem">
           <button id="smt-run-btn" class="primary" type="button">Run script</button>
           <button id="smt-reset" class="secondary" type="button">Reset example</button>
@@ -323,127 +286,54 @@
   <section id="how-it-works" class="how" aria-labelledby="how-heading">
     <h2 id="how-heading">How it works</h2>
     <p>
-      An obligation <code>assumptions =&gt; goal</code> is valid when no integer values and no
-      interpretation of the functions make the assumptions true and the goal false. The page parses each
-      obligation into a verification condition: numbered terms, which are variables and applications such
-      as <code>len(xs)</code>, and atoms, which are difference bounds <code>a - b &lt;= c</code>, linear
-      bounds, equalities and disequalities. The solver then looks for values that satisfy the assumptions
-      and the negated goal. Finding none proves the obligation; finding some gives a counterexample.
+      The solver looks for values that make the assumptions true and the goal false. If there are none, the
+      condition holds, and the solver returns a proof. If it finds some, they are the counterexample. A
+      separate checker replays either one before the page calls it verified.
     </p>
     <figure class="flow-figure">
-      <svg class="flow" viewBox="0 0 360 520" role="img" aria-labelledby="flow-title flow-desc">
-        <title id="flow-title">From a refinement obligation to a checked answer</title>
-        <desc id="flow-desc">An obligation becomes a verification condition. A single obligation is decided by
-          case splitting with congruence closure, a negative-cycle search or simplex with branch and bound; an
-          SMT-LIB script is decided by CDCL(T). The answer carries a certificate, which an independent checker
-          replays before the page shows it as checked.</desc>
-        <defs>
-          <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M0 0L10 5L0 10z" class="flow-head"/>
-          </marker>
-        </defs>
-        <rect x="40" y="6" width="280" height="50" rx="8"/>
-        <text x="180" y="27" class="flow-strong">Refinement obligation</text>
-        <text x="180" y="46">assumptions =&gt; goal</text>
-        <path d="M180 56V80" marker-end="url(#flow-arrow)"/>
-        <rect x="20" y="82" width="320" height="68" rx="8"/>
-        <text x="180" y="103" class="flow-strong">Verification condition (QF_UFLIA)</text>
-        <text x="180" y="122">terms, bounds, equalities</text>
-        <text x="180" y="140">search: assumptions and not goal</text>
-        <path d="M92 150V182" marker-end="url(#flow-arrow)"/>
-        <path d="M268 150V182" marker-end="url(#flow-arrow)"/>
-        <rect x="8" y="184" width="168" height="160" rx="8"/>
-        <text x="92" y="205" class="flow-strong">One obligation</text>
-        <text x="92" y="223" class="flow-muted">tabs 1 to 3</text>
-        <text x="92" y="247">case splitting:</text>
-        <text x="92" y="266">congruence closure,</text>
-        <text x="92" y="285">negative-cycle search</text>
-        <text x="92" y="304">or exact simplex with</text>
-        <text x="92" y="323">branch and bound</text>
-        <rect x="184" y="184" width="168" height="160" rx="8"/>
-        <text x="268" y="205" class="flow-strong">SMT-LIB script</text>
-        <text x="268" y="223" class="flow-muted">tab 4</text>
-        <text x="268" y="247">CDCL(T): clause</text>
-        <text x="268" y="266">learning over</text>
-        <text x="268" y="285">congruence closure</text>
-        <text x="268" y="304">and an incremental</text>
-        <text x="268" y="323">exact simplex</text>
-        <path d="M92 344V376" marker-end="url(#flow-arrow)"/>
-        <path d="M268 344V376" marker-end="url(#flow-arrow)"/>
-        <rect x="20" y="378" width="320" height="58" rx="8"/>
-        <text x="180" y="400" class="flow-strong">Answer with a certificate</text>
-        <text x="180" y="420">valid: proof; invalid: values</text>
-        <path d="M180 436V458" marker-end="url(#flow-arrow)"/>
-        <rect x="20" y="460" width="320" height="54" rx="8" class="flow-check"/>
-        <text x="180" y="482" class="flow-strong">Independent checker</text>
-        <text x="180" y="501">replays it: accepted or rejected</text>
-      </svg>
-      <figcaption class="muted">The two solver paths share the certificate format and the checker.</figcaption>
+      <ol class="flow" aria-label="From a condition to a checked answer">
+        <li><strong>Condition</strong><span>assumptions =&gt; goal</span></li>
+        <li><strong>Formula</strong><span>assumptions, but not the goal</span></li>
+        <li class="routes">
+          <div class="box"><strong>One condition</strong><small>tabs 1 to 3</small><span>tries the cases in turn</span></div>
+          <div class="box"><strong>SMT-LIB script</strong><small>tab 4</small><span>learns from each failed case</span></div>
+        </li>
+        <li><strong>Answer</strong><span>a proof, or values</span></li>
+        <li class="flow-check"><strong>Checker</strong><span>accepts or rejects it</span></li>
+      </ol>
     </figure>
     <p>
-      The first three tabs decide each obligation by case splitting. Congruence closure merges terms
-      known to be equal, then merges two applications of one function whose arguments are merged, so
-      <code>xs == ys</code> merges <code>len(xs)</code> and <code>len(ys)</code>. When only difference bounds
-      remain, a shortest-path search looks for a negative cycle, which refutes the case. Otherwise an exact
-      rational simplex either finds Farkas multipliers that add the bounds up to <code>0 &lt;= c</code> with
-      <code>c</code> negative, or finds values; a fractional value of a term <code>t</code> splits the case
-      into <code>t &lt;= k</code> and <code>t &gt;= k + 1</code>, where <code>k</code> is its floor (branch and bound). A disequality, a disjunction, or two applications whose
-      arguments are equal in value but whose results differ split the case only when the values found
-      violate them.
+      The <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/refinement-checking.md">full write-up</a>
+      explains each step and shows a worked certificate.
     </p>
-    <p>
-      The SMT-LIB tab turns each <code>check-sat</code> into the same kind of verification condition and
-      decides it with CDCL(T): conflict-driven clause learning over the Boolean structure, with an
-      incremental simplex checked after each round of propagation, and with congruence, integer and
-      disequality checks that add their splits as clauses. Each theory conflict is learned as a clause and
-      kept as a lemma.
-    </p>
-    <h3>What a certificate records and what the checker trusts</h3>
-    <ul>
-      <li>A counterexample gives a value to every term. The checker requires applications of one function
-        to equal argument values to have equal values, then evaluates every assumption to true and the goal
-        to false.</li>
-      <li>A proof is a tree of case splits whose leaves are negative cycles, Farkas combinations or a
-        direct contradiction. Cycles and Farkas combinations list the congruence steps they use, and the
-        checker replays every step against the facts of its case. A CDCL(T) proof lists theory lemmas, integer splits and learned clauses; the checker checks
-        each lemma and replays the clauses by unit propagation.</li>
-      <li>The checker imports no search code. It shares with the solver the input format and its
-        validation, the normal form, the canonical form and divisor tightening of linear bounds, the clause encoding and exact
-        rational arithmetic. It also relies on the parser that built the verification condition: a
-        certificate shows that the condition holds, not that the condition says what the program needs.</li>
-    </ul>
     <h3>Limits</h3>
     <ul>
-      <li>Only <code>QF_UFLIA</code>: no quantifiers, arrays, bitvectors, strings, real or nonlinear
-        arithmetic, and no <code>div</code>, <code>mod</code> or <code>abs</code>. Use Z3 for those. Z3 also
-        decides many integer-heavy <code>QF_UFLIA</code> problems that this solver does not.</li>
-      <li>Functions map integers to integers and carry no definitions, so a fact about a measure, such as
-        <code>len(xs) &gt;= 0</code>, holds only when an assumption states it.</li>
-      <li>Integers are 64-bit, and a bound in a verification condition is at most 10^12 in magnitude. In
-        the browser a search stops at fixed limits on its steps and is then reported as undecided.</li>
+      <li>The conditions use the logic <a class="term" href="/ergodis/demos/benchmark-method#term-qf-uflia">QF_UFLIA</a>: whole numbers,
+        sums, and functions without a definition. For arrays, strings, real numbers or products of variables, use
+        <a class="term" href="/ergodis/demos/benchmark-method#term-z3">Z3</a>. Z3 also decides many <code>QF_UFLIA</code> problems that this
+        solver does not.</li>
+      <li>The solver knows nothing about a function such as <code>len</code>. State <code>len(xs) &gt;= 0</code> as an assumption
+        if the proof needs it.</li>
+      <li>A proof shows that the condition holds, not that the condition says what the program needs.</li>
+      <li>A search that takes too many steps stops without an answer.</li>
     </ul>
-    <p>
-      The <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/refinement-checking.md">full write-up</a>
-      follows one obligation through each step, shows a worked certificate, and lists every certificate
-      node and what the checker confirms for it.
-    </p>
   </section>
 
   <nav data-tour-next></nav>
 
   <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+  <script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
   <script type="module">
+    import { highlight, highlightEditor } from '/ergodis/core/highlight.js';
+
     // --- Shared QF_UFLIA parser & proof formatter ---
     const COMPARISONS = new Set(['<=', '<', '>=', '>', '==', '!=']);
     const INTERPRETED = new Set(['div', 'mod', 'abs']);
     const stripComment = s => s.replace(/(#|\/\/).*$/, '').trim();
-    const SYNTAX_NOTE = `Syntax: linear expressions over integer variables (<code>2*mid &lt;= lo + hi</code>),
-      chained bounds (<code>0 &lt;= i &lt; n</code>), <code>==</code>, <code>!=</code>, and
-      <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code> (grouping to the right), <code>!</code>. Any name except
-      <code>div</code>, <code>mod</code> and <code>abs</code> applied to
-      arguments, such as <code>len(xs)</code> or <code>f(x, y)</code>, is an uninterpreted function from
-      integers to an integer. An argument that is an expression or a constant, as in <code>f(i + 1)</code>, is named by a
-      fresh variable <code>[i + 1]</code> with the assumption <code>[i + 1] == i + 1</code>. Text after <code>#</code> or <code>//</code> is a comment.`;
+    const SYNTAX_NOTE = `You can write sums and bounds (<code>2*mid &lt;= lo + hi</code>, <code>0 &lt;= i &lt; n</code>),
+      <code>==</code>, <code>!=</code>, <code>&amp;&amp;</code>, <code>||</code>, <code>=&gt;</code>, <code>!</code> and functions of
+      your own (<code>f(i + 1)</code>), but not <code>div</code>, <code>mod</code> or <code>abs</code>. An argument such as
+      <code>i + 1</code> appears in proofs as the variable <code>[i + 1]</code>. <code>#</code> starts a comment.`;
     for (const el of document.querySelectorAll('.syntax-note')) el.innerHTML = SYNTAX_NOTE;
 
     function tokenize(src) {
@@ -872,6 +762,7 @@
     const fnSrcEl = document.getElementById('fn-src-in');
     const fnAssumeEl = document.getElementById('fn-assume-in');
     const fnGoalsEl = document.getElementById('fn-goals-in');
+    for (const el of [fnSrcEl, fnAssumeEl, fnGoalsEl]) highlightEditor(el, 'liquid');
     const fnErrEl = document.getElementById('fn-err');
     const fnEdit = editToggle('fn-edit-btn', 'fn-code', 'fn-editor', 'fn-reset', loadFnEditor, renderCodeDemo);
     document.getElementById('fn-run').addEventListener('click', renderCodeDemo);
@@ -935,14 +826,14 @@
       } else if (check.status === 'valid') {
         badges.push('<span class="badge ok">✓ VALID</span>');
         badges.push(verified ? '<span class="badge ok">✓ Proof verified by the checker</span>' : '<span class="badge bad">✗ Checker rejected it</span>');
-        document.getElementById('fn-summary').textContent = `${item.goal} holds for all integer inputs and every interpretation of the functions.`;
+        document.getElementById('fn-summary').textContent = `${item.goal} always holds.`;
         proofEl.innerHTML = `<div class="proof-box">${escHtml(flattenNote(vc) + formatProof(vc.terms, check.proof))}</div>`;
         tamperBtn.hidden = false;
         tamperBtn.onclick = async () => {
           const { tampered, desc } = tamperProof(check);
           const v = await verifyTamperedInWasm(vc, tampered);
           tamperOut.hidden = false;
-          tamperOut.textContent = `Tamper: ${desc}\nSolver-free verifier response: ${v.rejected ? 'REJECTED — ' : 'ACCEPTED — '}${v.msg}`;
+          tamperOut.textContent = `Tamper: ${desc}\nThe checker ${v.rejected ? 'rejected' : 'accepted'} it: ${v.msg}`;
         };
       } else {
         badges.push('<span class="badge bad">✗ INVALID (counterexample)</span>');
@@ -970,7 +861,7 @@
       const lines = curBuggy ? curDemo.linesBug : curDemo.linesOk;
       document.getElementById('fn-code').innerHTML = lines.map((txt, i) => {
         const cls = i === curDemo.highlightLine ? (curBuggy ? 'bug-line' : 'ok-line') : '';
-        return `<div class="code-line ${cls}"><span class="ln">${i + 1}</span><span>${escHtml(txt)}</span></div>`;
+        return `<div class="code-line ${cls}"><span class="ln">${i + 1}</span><span>${highlight(txt, 'liquid')}</span></div>`;
       }).join('');
 
       fnErrEl.hidden = true;
@@ -1059,6 +950,7 @@
     const inferSrcEl = document.getElementById('infer-src-in');
     const inferAssumeEl = document.getElementById('infer-assume-in');
     const inferQualsEl = document.getElementById('infer-quals-in');
+    for (const el of [inferSrcEl, inferAssumeEl, inferQualsEl]) highlightEditor(el, 'liquid');
     const inferErrEl = document.getElementById('infer-err');
     const inferEdit = editToggle('infer-edit-btn', 'infer-code', 'infer-editor', 'infer-reset', loadInferEditor, runInference);
     document.getElementById('infer-edit-btn').addEventListener('click', () => {
@@ -1077,7 +969,7 @@
       }
       document.getElementById('infer-title').textContent = curInfer.title;
       document.getElementById('infer-desc').textContent = curInfer.desc;
-      document.getElementById('infer-code').textContent = curInfer.code;
+      document.getElementById('infer-code').innerHTML = highlight(curInfer.code, 'liquid');
       const assumptions = inferEdit.on ? inferAssumeEl.value : curInfer.assumptions;
       const qualifiers = inferEdit.on
         ? inferQualsEl.value.split('\n').map(stripComment).filter(Boolean)
@@ -1178,6 +1070,7 @@
     const snippetEl = document.getElementById('code-context');
     const assumptionsEl = document.getElementById('assumptions-in');
     const goalEl = document.getElementById('goal-in');
+    highlightEditor(assumptionsEl, 'liquid');
     const parseErrEl = document.getElementById('parse-err');
 
     presetsEl.innerHTML = PRESETS.map(p =>
@@ -1193,7 +1086,7 @@
       for (const b of presetsEl.querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(b.dataset.id === preset.id));
       }
-      snippetEl.textContent = preset.snippet;
+      snippetEl.innerHTML = highlight(preset.snippet, 'liquid');
       assumptionsEl.value = preset.assumptions;
       goalEl.value = preset.goal;
       return runLabCheck();
@@ -1229,14 +1122,14 @@
             ? '<span class="badge ok">✓ Proof verified by the checker</span>'
             : `<span class="badge bad">✗ Verifier error: ${verifyError}</span>`);
           document.getElementById('verdict-summary').textContent =
-            'All assumptions imply the goal for every integer assignment and uninterpreted function.';
+            'The goal holds whenever the assumptions do.';
           proofArea.innerHTML = `<div class="proof-box">${escHtml(flattenNote(vc) + formatProof(vc.terms, check.proof))}</div>`;
           labTamperBtn.hidden = false;
           labTamperBtn.onclick = async () => {
             const { tampered, desc } = tamperProof(check);
             const v = await verifyTamperedInWasm(vc, tampered);
             labTamperOut.hidden = false;
-            labTamperOut.textContent = `Tamper: ${desc}\nSolver-free verifier response: ${v.rejected ? 'REJECTED — ' : 'ACCEPTED — '}${v.msg}`;
+            labTamperOut.textContent = `Tamper: ${desc}\nThe checker ${v.rejected ? 'rejected' : 'accepted'} it: ${v.msg}`;
           };
         } else if (check.status === 'invalid') {
           badges.push('<span class="badge bad">✗ INVALID (counterexample)</span>');
@@ -1244,7 +1137,7 @@
             ? '<span class="badge ok">✓ Counterexample verified</span>'
             : `<span class="badge bad">✗ Verifier error: ${verifyError}</span>`);
           document.getElementById('verdict-summary').textContent =
-            'Found values, consistent with congruence, where every assumption holds and the goal fails:';
+            'With these values the assumptions hold and the goal fails:';
           proofArea.innerHTML = modelTable(vc, check.model, 'Counterexample value');
           labTamperBtn.hidden = true;
         } else {
@@ -1273,7 +1166,7 @@
       {
         id: 'incremental',
         label: 'Incremental push/pop VCs',
-        desc: 'Assert shared binary-search invariants once, then check a valid index obligation (unsat) and an over-strong obligation (sat + model) with push/pop.',
+        desc: 'State the facts of a binary search once, then check two goals. The first holds (unsat), and the second asks too much (sat).',
         script: `; Incremental QF_UFLIA refinement session
 (set-logic QF_UFLIA)
 (declare-const lo Int)
@@ -1304,7 +1197,7 @@
       {
         id: 'cdcl_diamond',
         label: 'Disjunctions over integer bounds',
-        desc: 'Boolean disjunctions over linear integer bounds: the CDCL(T) search learns a clause from each theory conflict, so it does not revisit that combination.',
+        desc: 'Several either-or choices about bounds. The solver learns from each combination that fails and does not try it again.',
         script: `; Disjunctions over linear integer bounds
 (set-logic QF_UFLIA)
 (declare-const a Int)
@@ -1373,7 +1266,7 @@
       {
         id: 'schedule_uf',
         label: 'Scheduling + uninterpreted cost',
-        desc: 'Two jobs without overlap, with Boolean ordering choices, integer deadlines and an uninterpreted cost function.',
+        desc: 'Two jobs that must not overlap, with deadlines and a cost function that has no definition.',
         script: `; Non-overlapping 2-job schedule + uninterpreted cost(job)
 (set-logic QF_UFLIA)
 (declare-const s1 Int)
@@ -1409,7 +1302,6 @@
     const smtPresetsEl = document.getElementById('smt-presets');
     const smtDescEl = document.getElementById('smt-desc');
     const smtInEl = document.getElementById('smt-in');
-    const smtHlEl = document.getElementById('smt-hl');
     const smtErrEl = document.getElementById('smt-err');
     const smtBadgesEl = document.getElementById('smt-badges');
     const smtStepsEl = document.getElementById('smt-steps');
@@ -1420,49 +1312,7 @@
       return s.replace(/[&<>]/g, c => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
     }
 
-    const SMT_KEYWORDS = new Set([
-      'set-logic', 'set-option', 'set-info', 'declare-const', 'declare-fun',
-      'define-fun', 'assert', 'push', 'pop', 'check-sat', 'get-model',
-      'get-proof', 'model', 'exit',
-    ]);
-    const SMT_TYPES = new Set(['Int', 'Bool', 'QF_UFLIA', 'QF_UFIDL', 'QF_LIA']);
-    const SMT_OPS = new Set(['and', 'or', 'not', 'ite', 'distinct', '=>', '<=', '>=', '<', '>', '=', '+', '-', '*']);
-
-    function highlightSmtLib(src) {
-      const re = /(;[^\n]*)|([()])|([^\s()]+)/g;
-      let out = '', last = 0, m;
-      while ((m = re.exec(src)) !== null) {
-        if (m.index > last) out += escHtml(src.slice(last, m.index));
-        const [tok, com, par, atom] = m;
-        if (com) {
-          out += `<span class="tok-com">${escHtml(com)}</span>`;
-        } else if (par) {
-          out += `<span class="tok-par">${par}</span>`;
-        } else if (atom) {
-          if (SMT_KEYWORDS.has(atom)) out += `<span class="tok-kw">${escHtml(atom)}</span>`;
-          else if (SMT_TYPES.has(atom)) out += `<span class="tok-ty">${escHtml(atom)}</span>`;
-          else if (SMT_OPS.has(atom)) out += `<span class="tok-op">${escHtml(atom)}</span>`;
-          else if (atom === 'unsat' || atom === 'true') out += `<span class="tok-ok">${escHtml(atom)}</span>`;
-          else if (atom === 'sat' || atom === 'false') out += `<span class="tok-bad">${escHtml(atom)}</span>`;
-          else if (atom === 'unknown' || /^\d+$/.test(atom)) out += `<span class="tok-num">${escHtml(atom)}</span>`;
-          else out += escHtml(atom);
-        }
-        last = re.lastIndex;
-      }
-      if (last < src.length) out += escHtml(src.slice(last));
-      return out + (src.endsWith('\n') ? ' ' : '');
-    }
-
-    function syncSmtHighlight() {
-      smtHlEl.innerHTML = highlightSmtLib(smtInEl.value);
-      smtHlEl.scrollTop = smtInEl.scrollTop;
-      smtHlEl.scrollLeft = smtInEl.scrollLeft;
-    }
-    smtInEl.addEventListener('input', syncSmtHighlight);
-    smtInEl.addEventListener('scroll', () => {
-      smtHlEl.scrollTop = smtInEl.scrollTop;
-      smtHlEl.scrollLeft = smtInEl.scrollLeft;
-    });
+    highlightEditor(smtInEl, 'smt');
 
     smtPresetsEl.innerHTML = SMT_PRESETS.map(p =>
       `<button type="button" class="secondary" data-id="${p.id}" aria-pressed="false">${p.label}</button>`,
@@ -1518,7 +1368,7 @@
           return `<div style="margin:.6rem 0"><strong style="font-size:var(--c-fs-small)">Check ${idx + 1} verified model</strong>` +
             `<table class="model-table"><thead><tr><th>Constant</th><th style="text-align:right">Value</th></tr></thead><tbody>${rows}</tbody></table></div>`;
         }).join('');
-        smtRawEl.innerHTML = res.output ? highlightSmtLib(res.output) : '(no output)';
+        smtRawEl.innerHTML = res.output ? highlight(res.output, 'smt') : '(no output)';
         smtTimingEl.textContent =
           `CDCL(T) session ${res.solveMs.toFixed(2)} ms · ${steps.length} check-sat call(s)` +
           (res.loadMs > 0 ? ` · WASM init ${res.loadMs.toFixed(0)} ms` : '');
@@ -1540,7 +1390,6 @@
       }
       smtDescEl.textContent = preset.desc;
       smtInEl.value = preset.script;
-      syncSmtHighlight();
       return runSmtScript();
     }
 

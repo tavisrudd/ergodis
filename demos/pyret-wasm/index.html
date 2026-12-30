@@ -5,220 +5,169 @@
 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pyret → Ergodis WASM · Ergodis</title>
+  <title>Ergodis from Pyret · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
+  <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <style>
-    .spike-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1.25rem; margin: 1.25rem 0; }
-    .spike-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.2rem; }
-    .spike-card h2 { margin: 0 0 .5rem; font-size: var(--c-fs-h2); }
-    .badge-row { display: flex; flex-wrap: wrap; gap: .45rem; margin: .45rem 0 .85rem; }
-    .badge { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .55rem; border-radius: 999px; font-size: var(--c-fs-meta); font-weight: 600; border: 1px solid var(--c-border-2); background: var(--c-surface-2); color: var(--c-text-2); }
-    .badge.ok { border-color: #16a34a; color: #15803d; background: rgba(22, 163, 74, .1); }
-    .badge.bad { border-color: #dc2626; color: #b91c1c; background: rgba(220, 38, 38, .1); }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-eg-theme="paper"]) .badge.ok { color: #4ade80; border-color: #4ade80; }
-      :root:not([data-eg-theme="paper"]) .badge.bad { color: #f87171; border-color: #f87171; }
+    /* One tinted inset holds the live part: the graph and its two answers on
+       the left, the Pyret program that asks for them on the right. */
+    .stage { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 2rem clamp(1.75rem, 3.5vw, 3rem); margin: clamp(24px, 3vw, 40px) 0; padding: clamp(14px, 2vw, 28px); background: var(--c-surface); --c-ground: var(--c-surface); }
+    .stage > * { min-width: 0; }
+    .stage h2 { margin: 0; font-size: var(--c-fs-h2); }
+    .stage h2 code { font-size: .78em; letter-spacing: 0; }
+    .code-part { border-left: 1px solid var(--c-border); padding-left: clamp(1.75rem, 3.5vw, 3rem); }
+    .answer-row { margin-top: 1.75rem; border-top: 1px solid var(--c-border); padding-top: 1.1rem; }
+    .answer-row .eyebrow { margin: 1rem 0 .2rem; color: var(--c-muted); }
+    @media (max-width: 860px) {
+      .stage { grid-template-columns: minmax(0, 1fr); }
+      .code-part { border-left: 0; padding-left: 0; border-top: 1px solid var(--c-border); padding-top: 1.1rem; }
     }
-    :root[data-eg-theme="instrument"] .badge.ok { color: #4ade80; border-color: #4ade80; }
-    :root[data-eg-theme="instrument"] .badge.bad { color: #f87171; border-color: #f87171; }
 
-    .stage-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.25rem; margin: 1.25rem 0; align-items: start; }
-    @media (max-width: 860px) { .stage-grid { grid-template-columns: 1fr; } }
+    .graph-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; margin-bottom: .5rem; }
+    .graph-hint { font-size: var(--c-fs-small); line-height: 1.4; color: var(--c-muted); margin: 0; }
+    .graph-hint strong { color: var(--c-text); }
 
-    .graph-card { border: 1px solid var(--c-border); border-radius: calc(var(--c-radius) + 2px); background: var(--c-surface); padding: 1.1rem; }
-    .graph-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .5rem; }
-    .graph-head h2 { margin: 0; font-size: var(--c-fs-h2); }
-    .graph-hint { font-size: var(--c-fs-meta); color: var(--c-muted); margin: 0 0 .6rem; }
-    .graph-svg { width: 100%; height: auto; display: block; border-radius: var(--c-radius); background: var(--c-surface-2); border: 1px solid var(--c-border); user-select: none; }
-    .g-edge { stroke: var(--c-border-2); stroke-width: 2.2; fill: none; cursor: pointer; transition: stroke .15s, opacity .15s; }
-    .g-edge.active { stroke: var(--c-accent); stroke-width: 2.6; }
-    .g-edge.shortest { stroke: #16a34a; stroke-width: 3.4; }
-    .g-edge.disabled { stroke: var(--c-border-2); stroke-dasharray: 5 5; opacity: .45; }
-    .g-edge-hit { stroke: transparent; stroke-width: 18; fill: none; cursor: pointer; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: .2rem 1.5rem; margin: .5rem 0 0; }
+    .badge { font: 400 var(--c-fs-small)/1.4 var(--c-font); color: var(--c-text-2); }
+    .badge.ok { color: var(--c-good); }
+    .badge.bad { color: var(--c-bad); font-weight: 600; }
+
+    /* The graph: ink outlines, the accent for the seed and its shortest path. */
+    .graph-svg { width: 100%; height: auto; display: block; margin: 1rem 0; user-select: none; }
+    .g-edge { stroke: var(--c-muted); color: var(--c-muted); stroke-width: 1.5; fill: none; cursor: pointer; }
+    .g-edge.shortest { stroke: var(--c-accent); color: var(--c-accent); stroke-width: 3; }
+    .g-edge.disabled { stroke: var(--c-muted); stroke-dasharray: 3 5; opacity: .6; }
+    .g-edge-hit { stroke: transparent; stroke-width: 24; fill: none; cursor: pointer; }
+    [data-edge]:hover .g-edge { stroke: var(--c-accent); }
     .g-w-pill { cursor: pointer; }
-    .g-w-bg { fill: var(--c-surface); stroke: var(--c-border-2); stroke-width: 1.2; }
-    .g-w-bg.shortest { stroke: #16a34a; fill: rgba(22, 163, 74, .12); }
-    .g-w-bg.disabled { opacity: .45; stroke-dasharray: 3 3; }
-    .g-w-txt { font: 600 11.5px var(--c-mono); fill: var(--c-text-2); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .g-w-txt { font: 400 15px var(--c-mono); fill: var(--c-text-2); text-anchor: middle; dominant-baseline: central; }
+    .g-w-txt.shortest { fill: var(--c-accent); font-weight: 600; }
+    .g-w-txt.disabled { fill: var(--c-muted); }
     .g-node { cursor: pointer; }
-    .g-node rect { fill: var(--c-surface); stroke: var(--c-border-2); stroke-width: 1.8; transition: stroke .15s, fill .15s; }
-    .g-node.in rect { fill: var(--c-accent-soft); stroke: var(--c-accent); stroke-width: 2.2; }
-    .g-node.seed rect { fill: var(--c-accent); stroke: var(--c-accent); stroke-width: 2.6; }
-    .g-node.out rect { stroke-dasharray: 4 3; opacity: .68; }
-    .g-node text { font: 600 12.5px var(--c-mono); fill: var(--c-text); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-    .g-node.seed text { fill: var(--c-accent-ink); }
-    .g-node .g-cost { font: 500 10.5px var(--c-mono); fill: var(--c-muted); }
-    .g-node.seed .g-cost { fill: var(--c-accent-ink); opacity: .9; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-eg-theme="paper"]) .g-edge.shortest { stroke: #4ade80; }
-      :root:not([data-eg-theme="paper"]) .g-w-bg.shortest { stroke: #4ade80; }
-    }
-    :root[data-eg-theme="instrument"] .g-edge.shortest { stroke: #4ade80; }
-    :root[data-eg-theme="instrument"] .g-w-bg.shortest { stroke: #4ade80; }
+    .g-node rect { fill: var(--c-bg); stroke: var(--c-muted); stroke-width: 1; }
+    .g-node.in rect { stroke: var(--c-text); }
+    .g-node.seed rect { fill: var(--c-accent); stroke: var(--c-accent); }
+    .g-node.out rect { fill: none; stroke-dasharray: 4 4; }
+    .g-node:hover rect { stroke: var(--c-accent); stroke-width: 2; }
+    .g-node text { font: 400 16px var(--c-mono); fill: var(--c-text); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .g-node.out text { fill: var(--c-muted); }
+    .g-node .g-cost { font: 400 14px var(--c-mono); fill: var(--c-muted); }
+    .g-node.seed text, .g-node.seed .g-cost { fill: var(--c-accent-ink); }
 
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .75rem; }
-    .toolbar button { padding: .42rem .75rem; font-size: var(--c-fs-meta); }
-    .slider-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.1rem; margin-top: .75rem; padding-top: .7rem; border-top: 1px solid var(--c-border); font-size: var(--c-fs-meta); color: var(--c-text-2); }
-    .slider-row label { display: inline-flex; align-items: center; gap: .45rem; }
-    .slider-row input[type=range] { width: 6.5rem; accent-color: var(--c-accent); }
-    .slider-row code { font-weight: 600; color: var(--c-text); }
+    .slider-row { display: grid; gap: .1rem; margin-top: .5rem; }
+    .slider-row label { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr) 2ch; align-items: center; gap: .9rem; font-size: var(--c-fs-small); }
+    .slider-row input[type=range] { width: 100%; height: 32px; margin: 0; }
+    .slider-row label > code { text-align: right; font-size: var(--c-fs-body); }
+    @media (max-width: 480px) { .slider-row label { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .9rem; } .slider-row input[type=range] { grid-row: 2; grid-column: 1 / -1; } }
+    .toolbar { display: flex; flex-wrap: wrap; margin-top: .9rem; }
+    .toolbar button { margin: 0 -1px -1px 0; }
+    .tamper-box { margin-top: 1rem; border-top: 1px solid var(--c-bad); padding-top: .6rem; font-size: var(--c-fs-small); line-height: 1.45; color: var(--c-text-2); }
 
-    .node-pills { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0 .85rem; }
-    .pill { font: 500 var(--c-fs-meta)/1.3 var(--c-mono); padding: .22rem .55rem; border-radius: 5px; border: 1px solid var(--c-border); background: var(--c-surface-2); }
-    .pill.in { border-color: var(--c-accent); background: var(--c-accent-soft); color: var(--c-text); }
-    .pill.out { opacity: .72; }
-    .blame-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .45rem; }
-    .blame-table th, .blame-table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--c-border); }
-    .blame-table th { font-size: var(--c-fs-label); text-transform: uppercase; letter-spacing: .07em; color: var(--c-muted); }
-    .blame-table td.num { font-family: var(--c-mono); text-align: right; }
-    .facts-bar { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font: var(--c-fs-meta) var(--c-mono); color: var(--c-muted); margin-top: .75rem; }
-    .tamper-box { margin-top: .75rem; padding: .6rem .8rem; border-radius: var(--c-radius); border: 1px solid var(--c-border); background: var(--c-surface-2); font-size: var(--c-fs-meta); color: var(--c-text-2); }
+    .node-pills { display: flex; flex-wrap: wrap; gap: .1rem 1.4rem; }
+    .pill { font: 400 var(--c-fs-meta)/1.6 var(--c-mono); }
+    .pill.out { color: var(--c-muted); }
+    .blame-table { width: 100%; border-collapse: collapse; font-size: var(--c-fs-small); margin-top: .6rem; }
+    .blame-table th, .blame-table td { text-align: left; padding: .35rem 0; border-bottom: 1px solid var(--c-border); }
+    .blame-table th { font: 400 var(--c-fs-label)/1.45 var(--c-mono); color: var(--c-muted); }
+    .blame-table td code { font-size: var(--c-fs-meta); }
+    .blame-table td.num, .blame-table th.num { font-family: var(--c-mono); text-align: right; }
 
-    /* Lightweight Pyret syntax highlighting (Paper & Instrument themes). */
-    pre.pyret-code { margin: 0; font: var(--c-fs-meta)/1.6 var(--c-mono); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--c-radius); padding: .95rem 1.05rem; overflow-x: auto; color: var(--c-text); }
-    .tok-kw { color: #1d4ed8; font-weight: 600; }
-    .tok-str { color: #15803d; }
-    .tok-num { color: #b45309; }
-    .tok-com { color: var(--c-muted); font-style: italic; }
-    .tok-fn { color: #7c3aed; font-weight: 600; }
-    .tok-op { color: #0f766e; font-weight: 600; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-eg-theme="paper"]) .tok-kw { color: #7dd3fc; }
-      :root:not([data-eg-theme="paper"]) .tok-str { color: #86efac; }
-      :root:not([data-eg-theme="paper"]) .tok-num { color: #fbbf24; }
-      :root:not([data-eg-theme="paper"]) .tok-fn { color: #c4b5fd; }
-      :root:not([data-eg-theme="paper"]) .tok-op { color: #5eead4; }
-    }
-    :root[data-eg-theme="instrument"] .tok-kw { color: #7dd3fc; }
-    :root[data-eg-theme="instrument"] .tok-str { color: #86efac; }
-    :root[data-eg-theme="instrument"] .tok-num { color: #fbbf24; }
-    :root[data-eg-theme="instrument"] .tok-fn { color: #c4b5fd; }
-    :root[data-eg-theme="instrument"] .tok-op { color: #5eead4; }
+    /* Pyret source, in the demos' code colours. */
+    pre.pyret-code { margin: 1rem 0 0; padding: 0; font: var(--c-fs-meta)/1.6 var(--c-mono); background: none; color: var(--c-text); }
   </style>
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body>
 <main class="page">
   <header>
-    <p class="eyebrow">Browser IDE prototype · Pyret FFI</p>
-    <h1>Calling Ergodis WASM from Pyret in the browser</h1>
+    <h1>Which parts of a program can a value reach?</h1>
     <p class="lede">
-      Pyret's <code>runtime-anf</code> bridges synchronous Pyret calls to async Web Workers via
-      <code>runtime.pauseStack(restarter =&gt; ...)</code>. Click nodes or edges below to edit the
-      AST dataflow graph — every edit re-runs the Pyret JS FFI module against Ergodis's compiled
-      Datalog and min-plus WebAssembly workers and updates the Pyret code live.
+      A programming tool can ask Ergodis this while you edit. Here the question comes from a program in
+      <a class="term" href="/ergodis/demos/benchmark-method#term-pyret">Pyret</a>. Change the graph, and the
+      Pyret code and both answers follow.
     </p>
-    <div class="facts-bar">
-      <span>Datalog WASM: 512 KiB gzip</span>
-      <span>Weighted + Verify WASM: 602 KiB gzip</span>
-      <span>Single-threaded module Web Workers</span>
-    </div>
   </header>
 
-  <div class="stage-grid">
-    <section class="graph-card" aria-labelledby="graph-heading">
-      <div class="graph-head">
-        <h2 id="graph-heading">Interactive AST dataflow graph</h2>
-        <span class="muted" id="graph-status">Ready</span>
-      </div>
-      <p class="graph-hint">
-        <strong>Click any node</strong> to move the seed. <strong>Click any edge</strong> to toggle it on/off.
-        Green edges show the verified shortest blame path to <code>type-sink</code>.
-      </p>
-      <svg id="ast-svg" class="graph-svg" viewBox="0 0 640 270" role="img" aria-label="Interactive AST dataflow graph"></svg>
-      <div class="slider-row">
-        <label>Weight <code>branch-a → type-sink</code>:
-          <input id="w-fast" type="range" min="1" max="12" value="1">
-          <code id="w-fast-val">1</code>
-        </label>
-        <label>Weight <code>branch-b → type-sink</code>:
-          <input id="w-slow" type="range" min="1" max="12" value="2">
-          <code id="w-slow-val">2</code>
-        </label>
-      </div>
-      <div class="toolbar">
-        <button id="preset-default" class="secondary" type="button">Default diamond</button>
-        <button id="preset-reroute" class="secondary" type="button">Cut fast branch</button>
-        <button id="preset-dead" class="secondary" type="button">Seed at dead-helper</button>
-        <button id="tamper-btn" class="secondary" type="button">Try forging slice (omit 1 node)</button>
-      </div>
-      <div id="tamper-box" class="tamper-box" hidden></div>
-    </section>
+  <div class="stage">
+    <div>
+      <section aria-labelledby="graph-heading">
+        <div class="graph-head">
+          <h2 id="graph-heading">The program as a graph</h2>
+          <span class="muted" id="graph-status">Ready</span>
+        </div>
+        <p class="graph-hint">
+          An arrow means that a value flows from one part to the next. Click a part to start from it, or
+          an arrow to switch it off. The blue path is the cheapest one to <code>type-sink</code>.
+        </p>
+        <svg id="ast-svg" class="graph-svg" viewBox="0 0 640 262" role="img" aria-label="The parts of the program and how values flow between them"></svg>
+        <div class="slider-row">
+          <label><span>Weight <code>branch-a → type-sink</code>:</span>
+            <input id="w-fast" type="range" min="1" max="12" value="1">
+            <code id="w-fast-val">1</code>
+          </label>
+          <label><span>Weight <code>branch-b → type-sink</code>:</span>
+            <input id="w-slow" type="range" min="1" max="12" value="2">
+            <code id="w-slow-val">2</code>
+          </label>
+        </div>
+        <div class="toolbar">
+          <button id="preset-default" class="secondary" type="button">Reset</button>
+          <button id="preset-reroute" class="secondary" type="button">Cut the cheap branch</button>
+          <button id="preset-dead" class="secondary" type="button">Start at dead-helper</button>
+          <button id="tamper-btn" class="secondary" type="button">What if one part is left out?</button>
+        </div>
+        <div id="tamper-box" class="tamper-box" hidden></div>
+      </section>
 
-    <section class="graph-card" aria-labelledby="code-heading">
+      <section class="answer-row" aria-labelledby="slice-heading">
+        <h2 id="slice-heading">1. What can it reach? (<code>slice-program</code>)</h2>
+        <div class="badge-row" id="slice-badges"><span class="badge">Running…</span></div>
+        <p class="eyebrow">Within reach</p>
+        <div class="node-pills" id="slice-in"></div>
+        <p class="eyebrow">Proved out of reach</p>
+        <div class="node-pills" id="slice-out"></div>
+        <p class="muted" id="slice-timing"></p>
+      </section>
+
+      <section class="answer-row" aria-labelledby="blame-heading">
+        <h2 id="blame-heading">2. At what cost? (<code>shortest-blame</code>)</h2>
+        <div class="badge-row" id="blame-badges"><span class="badge">Running…</span></div>
+        <table class="blame-table">
+          <thead><tr><th>Part</th><th class="num">Cost of the cheapest path</th></tr></thead>
+          <tbody id="blame-rows"></tbody>
+        </table>
+        <p class="muted" id="blame-timing"></p>
+      </section>
+    </div>
+
+    <section class="code-part" aria-labelledby="code-heading">
       <div class="graph-head">
-        <h2 id="code-heading">Live Pyret caller (<code>slice-demo.arr</code>)</h2>
+        <h2 id="code-heading">The Pyret program</h2>
         <span class="muted">updates as you click</span>
       </div>
       <pre id="pyret-src" class="pyret-code">Loading…</pre>
     </section>
   </div>
 
-  <div class="spike-grid">
-    <section class="spike-card" aria-labelledby="slice-heading">
-      <h2 id="slice-heading">1. Certified program slice (<code>E.slice-program</code>)</h2>
-      <div class="badge-row" id="slice-badges"><span class="badge">Running…</span></div>
-      <p class="eyebrow">In certified slice</p>
-      <div class="node-pills" id="slice-in"></div>
-      <p class="eyebrow">Provably excluded (completeness certificate)</p>
-      <div class="node-pills" id="slice-out"></div>
-      <p class="muted" id="slice-timing"></p>
-    </section>
-
-    <section class="spike-card" aria-labelledby="blame-heading">
-      <h2 id="blame-heading">2. Shortest weighted blame (<code>E.shortest-blame</code>)</h2>
-      <div class="badge-row" id="blame-badges"><span class="badge">Running…</span></div>
-      <table class="blame-table">
-        <thead><tr><th>AST node</th><th style="text-align:right">Verified blame cost</th></tr></thead>
-        <tbody id="blame-rows"></tbody>
-      </table>
-      <p class="muted" id="blame-timing"></p>
-    </section>
-  </div>
-
   <details>
-    <summary>Pyret JS FFI module (<code>ergodis-pyret-ffi.arr.js</code>)</summary>
+    <summary>The module that Pyret imports (<code>ergodis-pyret-ffi.arr.js</code>)</summary>
+    <p>Pyret waits for an answer, but Ergodis runs in the background. The module pauses the Pyret program with <code>runtime.pauseStack</code> and resumes it when the answer arrives.</p>
     <pre id="ffi-src">Loading…</pre>
   </details>
   <details>
-    <summary>Raw FFI JSON result</summary>
+    <summary>The result as JSON</summary>
     <pre id="output">Running…</pre>
   </details>
 
+  <p class="muted">This page runs the module with a small stand-in for Pyret’s runtime. It does not run the Pyret program itself.</p>
+
+  <footer data-tour-next></footer>
+
   <script type="module">
+    import { highlight } from '/ergodis/core/highlight.js';
     import { ErgodisIdeBridge } from '/ergodis/pyret-wasm-assets/ergodis-bridge.js';
 
     const FFI_URL = '/ergodis/pyret-wasm-assets/ergodis-pyret-ffi.arr.js';
-
-    // Lightweight, zero-dependency Pyret syntax highlighter.
-    const PYRET_KW = new Set([
-      'import', 'provide', 'as', 'fun', 'end', 'check', 'where', 'is', 'if',
-      'else', 'cases', 'data', 'let', 'var', 'true', 'false', 'and', 'or', 'not',
-      'js-file', 'use', 'context', 'doc', 'for', 'from',
-    ]);
-    function escapeHtml(s) {
-      return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-    }
-    function highlightPyret(code) {
-      const tokenRe = /(#[^\n]*)|("(?:[^"\\]|\\.)*")|(\[list:)|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_][A-Za-z0-9_-]*\b)/g;
-      let out = '';
-      let last = 0;
-      for (const m of code.matchAll(tokenRe)) {
-        out += escapeHtml(code.slice(last, m.index));
-        const [full, comment, str, listTok, num, ident] = m;
-        if (comment) out += `<span class="tok-com">${escapeHtml(comment)}</span>`;
-        else if (str) out += `<span class="tok-str">${escapeHtml(str)}</span>`;
-        else if (listTok) out += `<span class="tok-op">${escapeHtml(listTok)}</span>`;
-        else if (num) out += `<span class="tok-num">${escapeHtml(num)}</span>`;
-        else if (ident) {
-          if (PYRET_KW.has(ident)) out += `<span class="tok-kw">${escapeHtml(ident)}</span>`;
-          else if (ident === 'slice-program' || ident === 'shortest-blame') out += `<span class="tok-fn">${escapeHtml(ident)}</span>`;
-          else out += escapeHtml(ident);
-        }
-        last = m.index + full.length;
-      }
-      out += escapeHtml(code.slice(last));
-      return out;
-    }
 
     // Minimal faithful Pyret `runtime-anf` shim implementing `pauseStack` / `Restarter`.
     function makePyretRuntimeShim() {
@@ -271,14 +220,17 @@
       return v;
     }
 
+    // `tall` places the node when the graph runs down a narrow screen.
+    const narrow = matchMedia('(max-width: 480px)');
     const NODES = [
-      { id: 0, name: 'input-x', x: 78, y: 110 },
-      { id: 1, name: 'helper-f', x: 222, y: 110 },
-      { id: 2, name: 'branch-a', x: 378, y: 55 },
-      { id: 3, name: 'branch-b', x: 378, y: 165 },
-      { id: 4, name: 'type-sink', x: 545, y: 110 },
-      { id: 5, name: 'dead-helper', x: 150, y: 225 },
+      { id: 0, name: 'input-x', x: 61, y: 110, tall: { x: 170, y: 28 } },
+      { id: 1, name: 'helper-f', x: 224, y: 110, tall: { x: 170, y: 140 } },
+      { id: 2, name: 'branch-a', x: 403, y: 40, tall: { x: 75, y: 254 } },
+      { id: 3, name: 'branch-b', x: 403, y: 180, tall: { x: 265, y: 254 } },
+      { id: 4, name: 'type-sink', x: 579, y: 110, tall: { x: 170, y: 368 } },
+      { id: 5, name: 'dead-helper', x: 60, y: 232, tall: { x: 60, y: 440 } },
     ];
+    narrow.addEventListener('change', () => runOnce());
 
     const state = {
       seed: 0,
@@ -357,25 +309,35 @@ end`;
       const shortEdges = shortestEdgesToSink(activeEdges, costs);
 
       const defs = `<defs>
-        <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L7.5,3 z" fill="currentColor"/></marker>
+        <marker id="arr" markerWidth="11" markerHeight="10" refX="2" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L0,10 L11,5 z" fill="context-stroke"/></marker>
       </defs>`;
 
+      // Edges leave one node's side for the facing side of the next: rightwards,
+      // or downwards on a narrow screen. Each weight sits beside its line, on
+      // the outside of the diamond.
+      const place = n => narrow.matches ? n.tall : n;
+      svg.setAttribute('viewBox', narrow.matches ? '0 0 340 468' : '0 0 640 262');
       const edgeMarkup = state.edges.map((e, idx) => {
         const a = NODES[e.u], b = NODES[e.v];
-        const dx = b.x - a.x, dy = b.y - a.y;
+        const from = place(a), to = place(b), hub = place(NODES[1]);
+        const [x1, y1, x2, y2] = narrow.matches
+          ? [from.x, from.y + 27, to.x, to.y - 27]
+          : [from.x + 59, from.y, to.x - 59, to.y];
+        const dx = x2 - x1, dy = y2 - y1;
         const len = Math.hypot(dx, dy) || 1;
-        const x1 = a.x + (dx / len) * 52, y1 = a.y + (dy / len) * 20;
-        const x2 = b.x - (dx / len) * 56, y2 = b.y - (dy / len) * 22;
-        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        const side = (narrow.matches ? Math.min(from.x, to.x) < hub.x : Math.max(from.y, to.y) > hub.y) ? -1 : 1;
+        const gap = dx && dy ? 20 : narrow.matches ? 24 : 14;
+        const mx = (x1 + x2) / 2 + side * (dy / len) * gap, my = (y1 + y2) / 2 - side * (dx / len) * gap;
         const isShort = e.on && shortEdges.has(`${e.u}->${e.v}`);
         const isActive = e.on && inSet.has(a.name) && inSet.has(b.name);
         const cls = !e.on ? 'disabled' : isShort ? 'shortest' : isActive ? 'active' : '';
+        // The line stops inside its arrowhead, so a thick one keeps a sharp tip.
+        const tx = x2 - (dx / len) * 9, ty = y2 - (dy / len) * 9;
         return `<g data-edge="${idx}">
-          <line class="g-edge ${cls}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" marker-end="url(#arr)"/>
+          <line class="g-edge ${cls}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" marker-end="url(#arr)"/>
           <line class="g-edge-hit" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>
           <g class="g-w-pill" transform="translate(${mx.toFixed(1)},${my.toFixed(1)})">
-            <rect class="g-w-bg ${cls}" x="-14" y="-11" width="28" height="22" rx="11"/>
-            <text class="g-w-txt">${e.on ? `w=${e.w}` : 'off'}</text>
+            <text class="g-w-txt ${cls}">${e.on ? `w=${e.w}` : 'off'}</text>
           </g>
         </g>`;
       }).join('');
@@ -386,10 +348,10 @@ end`;
         const cls = isSeed ? 'seed' : isIn ? 'in' : 'out';
         const c = costs[n.id];
         const costLabel = !c ? '' : c.reachable ? `cost ${c.cost}` : 'excluded';
-        return `<g class="g-node ${cls}" data-node="${n.id}" transform="translate(${n.x},${n.y})">
-          <rect x="-52" y="-22" width="104" height="44" rx="9"/>
-          <text y="-5">${n.name}</text>
-          <text class="g-cost" y="12">${costLabel}</text>
+        return `<g class="g-node ${cls}" data-node="${n.id}" transform="translate(${place(n).x},${place(n).y})">
+          <rect x="-59" y="-27" width="118" height="54"/>
+          <text y="-9">${n.name}</text>
+          <text class="g-cost" y="11">${costLabel}</text>
         </g>`;
       }).join('');
 
@@ -415,15 +377,44 @@ end`;
     window.addEventListener('pagehide', () => bridge.close());
 
     const ffiSource = await fetch(FFI_URL).then(r => r.text());
-    document.getElementById('ffi-src').textContent = ffiSource;
+    document.getElementById('ffi-src').innerHTML = highlight(ffiSource, 'js');
 
     const ffiModule = (0, eval)(ffiSource);
     const runtime = makePyretRuntimeShim();
     const loaded = ffiModule.theModule(runtime, {}, 'ergodis-pyret-ffi.arr.js');
     const exports = loaded.dict['provide-plus-types'].dict.values.dict;
 
-    async function runOnce({ notifyDone = false } = {}) {
-      document.getElementById('graph-status').textContent = 'Solving in WASM Workers…';
+    // A failed run leaves no earlier answer on the page: the graph keeps its
+    // nodes and edges, so the input can be changed, but shows no costs.
+    function showFailure(message) {
+      renderGraph(null, null);
+      document.getElementById('graph-status').textContent = message;
+      document.getElementById('pyret-src').textContent = message;
+      for (const id of ['slice-badges', 'blame-badges']) {
+        const badge = document.createElement('span');
+        badge.className = 'badge bad';
+        badge.textContent = message;
+        document.getElementById(id).replaceChildren(badge);
+      }
+      for (const id of ['slice-in', 'slice-out', 'slice-timing', 'blame-rows', 'blame-timing']) document.getElementById(id).replaceChildren();
+    }
+
+    // Overlapping runs can finish out of order and leave an older answer on the
+    // page. A change made during a run, as in a slider drag, starts one more
+    // run when it ends, and only the last run draws.
+    let running = false, changed = false;
+    async function runOnce(options) {
+      if (running) { changed = true; return; }
+      running = true;
+      do {
+        changed = false;
+        await solveAndDraw(options);
+      } while (changed);
+      running = false;
+    }
+
+    async function solveAndDraw({ notifyDone = false } = {}) {
+      document.getElementById('graph-status').textContent = 'Solving…';
       const active = state.edges.filter(e => e.on);
       const edges = active.map(e => [e.u, e.v]);
       const weightedEdges = active.map(e => [e.u, e.v, e.w]);
@@ -437,35 +428,36 @@ end`;
 
         const sliceRes = unwrapDeep(await runtime.callAsync(exports['slice-program'], nodesP, edgesP, seedsP));
         const blameRes = unwrapDeep(await runtime.callAsync(exports['shortest-blame'], nodesP, wEdgesP, seedsP));
+        reportPayload = { ok: true, slice: sliceRes, blame: blameRes };
+        if (changed) return;
 
-        document.getElementById('pyret-src').innerHTML = highlightPyret(buildPyretSource(sliceRes, blameRes));
+        document.getElementById('pyret-src').innerHTML = highlight(buildPyretSource(sliceRes, blameRes), 'pyret');
         renderGraph(sliceRes, blameRes);
 
         document.getElementById('slice-badges').innerHTML =
-          `<span class="badge ok">✓ Completeness verified</span>` +
-          `<span class="badge ok">✓ Tamper test rejected</span>`;
+          `<span class="badge ok">✓ Checked: nothing is missing</span>`;
         document.getElementById('slice-in').innerHTML = sliceRes.affected.map(n => `<span class="pill in">${n}</span>`).join('');
         document.getElementById('slice-out').innerHTML = sliceRes.excluded.length
           ? sliceRes.excluded.map(n => `<span class="pill out">${n}</span>`).join('')
           : '<span class="muted">None</span>';
         document.getElementById('slice-timing').textContent =
-          `${sliceRes.rounds} rounds · ${sliceRes.derivations} derivations · evaluate ${sliceRes['evaluate-ms'].toFixed(1)} ms · check ${sliceRes['check-ms'].toFixed(1)} ms`;
+          `Found in ${sliceRes['evaluate-ms'].toFixed(1)} ms, checked in ${sliceRes['check-ms'].toFixed(1)} ms.`;
 
         document.getElementById('blame-badges').innerHTML =
-          `<span class="badge ok">✓ verifyWeightedRoute passed</span>`;
+          `<span class="badge ok">✓ Checked: no path is cheaper</span>`;
         document.getElementById('blame-rows').innerHTML = blameRes.costs.map(c =>
           `<tr><td><code>${c.node}</code></td><td class="num">${c.reachable ? c.cost : 'unreachable'}</td></tr>`,
         ).join('');
         document.getElementById('blame-timing').textContent =
-          `evaluate ${blameRes['evaluate-ms'].toFixed(1)} ms · independent verify ${blameRes['verify-ms'].toFixed(1)} ms`;
-        document.getElementById('graph-status').textContent = `Verified in ${(sliceRes['evaluate-ms'] + sliceRes['check-ms'] + blameRes['evaluate-ms'] + blameRes['verify-ms']).toFixed(1)} ms`;
+          `Found in ${blameRes['evaluate-ms'].toFixed(1)} ms, checked in ${blameRes['verify-ms'].toFixed(1)} ms.`;
+        document.getElementById('graph-status').textContent = `Answered in ${(sliceRes['evaluate-ms'] + sliceRes['check-ms'] + blameRes['evaluate-ms'] + blameRes['verify-ms']).toFixed(1)} ms`;
 
-        reportPayload = { ok: true, slice: sliceRes, blame: blameRes };
         outEl.textContent = JSON.stringify(reportPayload, null, 2);
         document.documentElement.dataset.spikeResult = 'PASS';
       } catch (err) {
         reportPayload = { ok: false, error: err && err.stack ? err.stack : String(err) };
         outEl.textContent = `ERROR: ${reportPayload.error}`;
+        showFailure(`ERROR: ${err && err.message ? err.message : String(err)}`);
         document.documentElement.dataset.spikeResult = 'FAIL';
       } finally {
         if (notifyDone) {
@@ -507,11 +499,14 @@ end`;
     document.getElementById('tamper-btn').addEventListener('click', () => {
       const box = document.getElementById('tamper-box');
       box.hidden = false;
-      box.innerHTML = `<span class="badge bad">✗ Forged slice rejected by ergodis-verify</span> &nbsp;Omitting derivation 0 leaves a rule whose premises hold in the model while its conclusion is missing; the independent completeness checker refuses the tampered certificate.`;
+      box.innerHTML = `<span class="badge bad">✗ Rejected</span> &nbsp;With every answer the page also checks a copy that leaves one part out. The checker refuses it, because the rules lead to the missing part.`;
     });
 
-    await runOnce({ notifyDone: true });
+    // Only check_spike.mjs, which opens /?report, has a server for the report.
+    await runOnce({ notifyDone: new URLSearchParams(location.search).has('report') });
   </script>
 </main>
+<script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 </body>
 </html>

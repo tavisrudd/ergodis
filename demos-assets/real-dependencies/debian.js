@@ -66,29 +66,15 @@ async function load() {
       return b;
     }));
     $('deb-provenance').textContent = `All four archive indexes passed signature verification against pinned Debian archive keys, and each index matched the SHA-256 hash in its signed metadata. The security assessments were collected at ${l.provenance.assessed_at}, and ${fmt(l.provenance.unknown_assessments)} source-version assessments are unknown.`;
-    void remediation();
     const first = l.advisories[0];
     if (!first) throw Error('No advisory matches the loaded archive');
     advisoryPicker.selected = first.id; advisoryPicker.draw();
+    void repair();
     await run(first.id);
   } catch (error) { fail('deb-lead', error); }
 }
 
 const normalizeSchema = t => ({name: t.name, rows: t.rows, columns: t.columns.map(c => ({name: c.column_name, type: c.data_type}))});
-
-// The remediation boundary is a limit: numbers come from the reference experiment.
-async function remediation() {
-  try {
-    const response = await fetch('/ergodis/debian-remediation-probe.json');
-    if (!response.ok) return;
-    const text = await response.text();
-    if (text.length > 16384) return;
-    const r = JSON.parse(text);
-    const counts = [r.baseline_packages, r.candidate_versions, r.dependency_clauses, r.conflict_pairs, r.reference_optimum];
-    if (r.schema !== 'debian-remediation-probe.v1' || r.corpus_sha256 !== state.loaded.hash || !r.source_replay_passed || r.ergodis_allocation_model_supported !== false || !counts.every(n => Number.isInteger(n) && n >= 0)) return;
-    $('deb-remediation').textContent = `Ergodis does not yet choose a compatible Debian repair: its allocation kernel cannot represent dependency implications and conflicts. On a constructed installation with curl, git, Python and CA certificates (${fmt(r.baseline_packages)} packages, ${fmt(r.candidate_versions)} candidate versions, ${fmt(r.dependency_clauses)} requirements and ${fmt(r.conflict_pairs)} conflicting pairs), the reference solver HiGHS finds a compatible repair that changes ${plural(r.reference_optimum, 'package')}, and a separate replay checks it.`;
-  } catch { /* The limit keeps its general wording. */ }
-}
 
 function busy(on) {
   state.busy = on;
@@ -101,6 +87,7 @@ async function run(advisory) {
   busy(true);
   html.dataset.debianState = 'running';
   state.result = null;
+  $('deb-download').disabled = true;
   $('deb-explorer').hidden = true; $('deb-compare-more').hidden = true;
   for (const id of ['deb-figures', 'deb-exposure-figures', 'deb-compare-figures', 'deb-compare-table']) $(id).replaceChildren();
   $('deb-lead').textContent = 'DuckDB is selecting matches; Ergodis is following candidate dependencies at both dates and checking the result…';
@@ -115,11 +102,12 @@ async function run(advisory) {
     if (!checked.accepted || !checked.confirmed || omitted.accepted) throw Error('Certificate check failed');
     const replay = await state.db.call('check', {advisory, certificate: answer.certificate});
     const comparison = await state.db.call('comparison');
-    state.result = {...replay, advisory, matches, edges, total: input.total, comparison, evaluate_ms: answer.evaluateMs, check_ms: checked.checkMs};
+    state.result = {...replay, advisory, matches, edges, total: input.total, comparison, evaluate_ms: answer.evaluateMs, check_ms: checked.checkMs, record: checked.record, omission_rejected: !omitted.accepted};
+    $('deb-download').disabled = false;
     const row = state.loaded.advisories.find(a => a.id === advisory);
     const [before, after] = replay.summaries, c = comparison.totals;
 
-    $('deb-match').textContent = `DuckDB matched ${plural(matches, 'binary package version')} to ${advisory} through their source versions and passed them to Ergodis with ${fmt(edges)} candidate dependency edges.`;
+    $('deb-match').textContent = `${plural(matches, 'binary package version')} match ${advisory} through their source.`;
     schemaCards('deb-schema', replay.schema.map(normalizeSchema), SCHEMA);
     figures('deb-exposure-figures', [
       ['With a potential path, earlier date', fmt(before.potential), true],
@@ -138,7 +126,7 @@ async function run(advisory) {
       ['New potential paths', fmt(c.new_paths)],
     ]);
     $('deb-compare-answer').textContent = `${fmt(c.cleared_paths)} package names have a potential path to ${advisory} at the earlier date and none at the later one; ${plural(c.new_paths, 'package')} gained one.`;
-    const rows = comparison.rows.map(r => ({package: r.name, before: r.before_version, after: r.after_version, 'path before': distance(r.before_distance), 'path after': distance(r.after_distance)}));
+    const rows = comparison.rows.map(r => ({package: r.name, 'source package': r.source, before: r.before_version, after: r.after_version, 'path before': distance(r.before_distance), 'path after': distance(r.after_distance), 'source version before': r.before_source_version, 'source version after': r.after_source_version}));
     table('deb-compare-table', rows.slice(0, SHOWN_CHANGES), {caption: rows.length ? 'Packages whose path or version changed, packages that lost their path first.' : 'No shared package changed its version or path for this advisory.'});
     if (rows.length > SHOWN_CHANGES) {
       $('deb-compare-more-title').textContent = `Show ${fmt(rows.length - SHOWN_CHANGES)} more changed packages${rows.length >= 300 ? ' (the first 300 are listed)' : ''}`;
@@ -154,10 +142,10 @@ async function run(advisory) {
       ['New paths', fmt(c.new_paths)],
     ]);
     checks('deb-checks', [
-      [true, 'Every archive index passed its signature and SHA-256 checks before loading.'],
-      [true, `The independent checker accepted the certificate for ${plural(before.potential + after.potential, 'package version')} with a potential path at the two dates.`],
-      [true, 'A copy of the certificate with one derivation removed was rejected.'],
-      [true, 'A separate graph traversal finds the same set and the same shortest distances; every explanation is checked against the source archive.'],
+      [true, `The checker accepted the certificate for the whole list, ${plural(before.potential + after.potential, 'package version')} at the two dates.`],
+      [true, 'It rejected a copy with one package version removed.'],
+      [true, 'A separate graph search finds the same list.'],
+      [true, 'The archive files carry valid Debian signatures.'],
     ]);
     table('deb-timings', [
       {stage: 'DuckDB: select matches and extract the graph', time: ms(input.query_ms)},
@@ -178,7 +166,7 @@ async function showArchive(id) {
   state.archive = id;
   for (const b of $('deb-archives').querySelectorAll('button')) b.setAttribute('aria-selected', String(Number(b.dataset.archive) === id));
   const a = state.loaded.archives[id], r = state.result.summaries[id];
-  $('deb-archive-summary').textContent = `On ${date(a.date)}, the archive has ${fmt(r.direct)} direct matches and ${fmt(r.potential - r.direct)} other package versions with a potential path, across ${plural(r.projects, 'source package')}. ${fmt(a.choice_groups)} requirements in this archive offer more than one candidate.`;
+  $('deb-archive-summary').textContent = `On ${date(a.date)}, the archive has ${fmt(r.direct)} direct matches and ${fmt(r.potential - r.direct)} other package versions with a potential path, across ${plural(r.projects, 'source package')}.`;
   distanceBars('deb-distance', state.result.histogram.filter(h => h.archive === id).sort((x, y) => x.links - y.links));
   await roots();
   if (state.roots?.rows.length) await explain(state.roots.rows[0].id);
@@ -201,7 +189,7 @@ async function explain(id) {
   const p = state.roots.rows.find(x => x.id === id);
   if (!p) return;
   $('deb-path').replaceChildren();
-  if (p.distance < 0) { $('deb-path-caption').textContent = `${p.name} @ ${p.version} has no potential path to this advisory in the candidate graph. Missing dependencies and unknown assessments remain limits.`; return; }
+  if (p.distance < 0) { $('deb-path-caption').textContent = `${p.name} @ ${p.version} has no potential path to this advisory.`; return; }
   $('deb-path-caption').textContent = 'Following the checked candidate links…';
   try {
     const result = await state.db.call('chain', {id_package: id});
@@ -223,10 +211,37 @@ async function explain(id) {
     });
     $('deb-path').replaceChildren(...nodes);
     const fix = result.source_matches.find(f => f.fixed_version)?.fixed_version;
-    $('deb-path-caption').textContent = `The path has ${plural(result.links, 'candidate link')}. Each link is in the source archive, and each package is in the checked set. Where a requirement lists alternatives, the path shows one; it does not prove which is installed. ${fix ? `Debian records a source fix at ${fix}.` : 'Debian records no fixed source version.'}`;
+    $('deb-path-caption').textContent = `The path has ${plural(result.links, 'link')}. Where a requirement lists alternatives, the path follows one of them, which may not be the one installed. ${fix ? `Debian records a source fix at ${fix}.` : 'Debian records no fixed source version.'}`;
   } catch (error) { if (token === state.pathRequest) fail('deb-path-caption', error); }
 }
 
+/** The recorded repair of one example installation, for the archive loaded here. */
+async function repair() {
+  try {
+    const response = await fetch('/ergodis/debian-remediation-probe.json');
+    if (!response.ok) throw Error(`HTTP ${response.status}`);
+    const r = await response.json();
+    if (r.schema !== 'debian-remediation-probe.v1' || r.corpus_sha256 !== state.loaded.hash || !r.source_replay_passed) throw Error('it belongs to another archive');
+    $('deb-repair-answer').textContent = `Changing ${plural(r.reference_optimum, 'package')} is enough, and no repair changes fewer. A separate check confirmed that every dependency is met and nothing conflicts.`;
+    figures('deb-repair-figures', [
+      ['Packages installed', fmt(r.baseline_packages)],
+      ['Versions to choose from', fmt(r.candidate_versions)],
+      ['Dependency requirements', fmt(r.dependency_clauses)],
+      ['Of those, with alternatives', fmt(r.alternative_clauses)],
+      ['Conflicting pairs', fmt(r.conflict_pairs)],
+      ['Fewest packages changed', fmt(r.reference_optimum), true],
+    ]);
+  } catch (error) { $('deb-repair-answer').textContent = `The recorded repair could not be shown: ${error.message}.`; }
+}
+
+$('deb-download').onclick = () => {
+  if (!state.result) return;
+  const {record, advisory, summaries, evaluate_ms, check_ms, omission_rejected} = state.result;
+  const report = {schema: 'debian-browser-analysis.v1', corpus_sha256: state.loaded.hash, advisory, summaries, evaluate_ms, check_ms, omission_rejected, record};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type: 'application/json'})), a = el('a');
+  a.href = url; a.download = 'debian-checked-analysis.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 $('deb-mode').onchange = () => roots().catch(error => fail('deb-root-count', error));
 
 let started = false;

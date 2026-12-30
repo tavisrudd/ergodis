@@ -10,13 +10,14 @@
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/recovery-game-assets/style.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/play/page.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page recovery-game">
-  <nav data-tour></nav>
   <header class="question">
     <h1>Can you break the storage faster than the bot can repair it?</h1>
-    <p>Strike storage racks to take their data offline while an SRE bot repairs each failure with a plan from a real Ergodis engine.</p>
+    <p>Strike storage racks to take their data offline. A bot repairs each failure with a plan from Ergodis, which runs in your browser.</p>
   </header>
+
+  <div class="live">
   <p id="challenge-intro" class="game-hint"
      data-sequence="Hint: the bot’s shield drops only while it slowly rebuilds parity rack D. Hit the bot then, and it must solve every repair from scratch."
      data-training="Strike racks, compare prepared and fresh repairs, and watch failures cascade through the services.">Hint: the bot’s shield drops only while it slowly rebuilds parity rack D. Hit the bot then, and it must solve every repair from scratch.</p>
@@ -27,7 +28,7 @@
     <button id="pause" hidden>Pause</button>
     <button id="step" hidden>Step +1 s</button>
     <button id="reset" hidden>Reset round</button>
-    <span id="preparation" role="status">Preparation computes a checked repair answer for each of the 16 rack states.</span>
+    <span id="preparation" role="status">The bot first works out a repair for each of the 16 rack states.</span>
   </div>
 
   <section class="hud" aria-label="Player and bot status">
@@ -62,10 +63,11 @@
     <aside class="service-panel">
       <h2>One failure can cascade</h2>
       <div id="services" class="service-graph"></div>
-      <p id="cascade" role="status">Metadata is a 2-of-3 quorum. Object storage and identity depend on it; the API needs both.</p>
-      <div class="rule-source"><span>Ergodis Datalog · checked derivation</span><code><span class="hl-f">down</span>(<span class="hl-v">S</span>) <span class="hl-k">←</span> <span class="hl-f">depends</span>(<span class="hl-v">S</span>, <span class="hl-v">D</span>), <span class="hl-f">down</span>(<span class="hl-v">D</span>)</code></div>
+      <p id="cascade" role="status">Metadata needs two of its three replicas. Object storage and identity depend on it, and the API needs both.</p>
+      <div class="rule-source"><span>The rule, in Datalog</span><code><span class="hl-f">down</span>(<span class="hl-v">S</span>) <span class="hl-k">←</span> <span class="hl-f">depends</span>(<span class="hl-v">S</span>, <span class="hl-v">D</span>), <span class="hl-f">down</span>(<span class="hl-v">D</span>)</code></div>
       <p class="panel-link">The same rules at scale: <a href="/ergodis/demos/affected">Who is affected</a> · <a href="/ergodis/demos/access">Who can get in</a></p>
     </aside>
+  </div>
   </div>
 
   <section class="terminal-panel">
@@ -80,15 +82,14 @@
       <label>Prepared route <select id="route"><option value="cache">Cached optimal plan</option><option value="kernel">Compiled WebAssembly kernel</option></select></label>
       <label>Game-time scale for planning <select id="factor"><option value="1">×1, real time</option><option value="100">×100</option><option value="1000" selected>×1,000, visible on screen</option></select></label>
       <label>Transfer duration <select id="transfer"><option value="1">1 game second</option><option value="3" selected>3 game seconds</option><option value="6">6 game seconds</option></select></label>
-      <p>Only the real planning time is a measurement: it is timed in your browser and excludes module loading. The game clock stops while it is measured, then waits that time multiplied by the scale. Bot travel, the broken-shield penalty and transfers are game time only.</p>
+      <p>Only the planning time is measured. The game clock stops while the bot plans, then waits that time multiplied by the scale. All other waits are part of the game.</p>
       <details><summary>Inspect the current representation and certificates</summary><pre id="ir" tabindex="0">Prepare first.</pre></details>
     </section>
   </div>
 
   <section class="part"><h2>Limits</h2><ul class="limits">
-    <li>The storage is a training model: binary-coded units, a metadata service with a stipulated 2-of-3 quorum and a separate bot control plane. It does not model any real cloud service.</li>
-    <li>The terminal proves the smallest set of simultaneous rack strikes over all 16 rack states. Its suggested order of strikes is a hint, not a proved best sequence.</li>
-    <li>Game-time waits are scaled so repairs are visible; only the real planning time is measured.</li>
+    <li>The storage is a simple model, not a real cloud service.</li>
+    <li>The terminal finds the fewest racks to strike at once. The order it suggests is a hint, and a better one may exist.</li>
   </ul></section>
   <noscript>This game needs JavaScript and the local Ergodis WebAssembly providers.</noscript>
   <footer data-tour-next></footer>

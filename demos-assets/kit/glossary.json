@@ -1,0 +1,287 @@
+{
+  "par-2": {
+    "name": "PAR-2, penalized average runtime",
+    "text": "The average time per formula, where each undecided formula counts as twice the time limit. The SAT Competition ranks solvers by the same score, added up instead of averaged.",
+    "source": {"label": "SAT Competition 2024 rules", "url": "https://satcompetition.github.io/2024/rules.html"}
+  },
+  "geometric-mean": {
+    "name": "Geometric mean",
+    "text": "The nth root of the product of n numbers. For speed ratios, twice as fast and half as fast cancel out.",
+    "source": {"label": "Geometric mean, Wikipedia", "url": "https://en.wikipedia.org/wiki/Geometric_mean"}
+  },
+  "smt-lib": {
+    "name": "SMT-LIB release 2025, non-incremental benchmarks",
+    "text": "The public collection of test formulas for satisfiability modulo theories (SMT) solvers. A non-incremental benchmark asks one question.",
+    "source": {"label": "Zenodo record 16740866", "url": "https://zenodo.org/records/16740866"}
+  },
+  "qf-uflia": {
+    "name": "QF_UFLIA",
+    "text": "The SMT-LIB logic of linear integer arithmetic with functions whose meaning is left open (uninterpreted functions), without quantifiers.",
+    "source": {"label": "SMT-LIB logics", "url": "https://smt-lib.org/logics-all.shtml#QF_UFLIA"}
+  },
+  "liquid-types": {
+    "name": "Liquid refinement types",
+    "text": "Types with a logical condition, such as a list of at least two items. The type checker turns the conditions into formulas for a solver. Liquid Haskell is the best-known example.",
+    "source": {"label": "Liquid Haskell", "url": "https://ucsd-progsys.github.io/liquidhaskell/"}
+  },
+  "surface-code": {
+    "name": "Surface code",
+    "text": "A quantum code whose qubits lie on a flat grid, with checks between neighbours. Distance 5 means that at least five errors are needed to change the stored bit unnoticed.",
+    "source": {"label": "Surface codes: Towards practical large-scale quantum computation, arXiv 1208.0928", "url": "https://arxiv.org/abs/1208.0928"}
+  },
+  "matching": {
+    "name": "Minimum-weight perfect matching",
+    "text": "Join points in pairs so that the total weight of the joins is as small as possible. Dennis, Kitaev, Landahl and Preskill proposed it for decoding surface codes.",
+    "source": {"label": "Topological quantum memory, arXiv quant-ph/0110143", "url": "https://arxiv.org/abs/quant-ph/0110143"}
+  },
+  "proofs-on": {
+    "name": "The option :produce-proofs",
+    "text": "The SMT-LIB setting that makes a solver ready to return a proof when a formula has no solution.",
+    "source": {"label": "The SMT-LIB language", "url": "https://smt-lib.org/language.shtml"}
+  },
+  "certificate": {
+    "name": "Certificate",
+    "text": "A record returned with an answer, from which a separate program can check that the answer is right.",
+    "source": {"label": "Independent verification in Ergodis", "url": "/ergodis/docs/verification"}
+  },
+  "tcb": {
+    "name": "Trusted computing base (TCB)",
+    "text": "The code that must be correct for an accepted answer to be correct. In Ergodis it is the checker, ergodis-verify, which never imports the solver.",
+    "source": {"label": "Independent verification in Ergodis", "url": "/ergodis/docs/verification"}
+  },
+  "tiger-style": {
+    "name": "Tiger Style",
+    "text": "The coding style published by TigerBeetle, a financial database. It asks for fixed limits, explicit sizes and memory reserved at the start.",
+    "source": {"label": "TIGER_STYLE.md in the TigerBeetle repository", "url": "https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md"}
+  },
+  "x86-64-v3": {
+    "name": "x86-64-v3",
+    "text": "A level of the x86-64 instruction set that includes 256-bit vectors (AVX2). Most Intel and AMD processors since about 2015 support it.",
+    "source": {"label": "x86-64 microarchitecture levels, Wikipedia", "url": "https://en.wikipedia.org/wiki/X86-64#Microarchitecture_levels"}
+  },
+  "odd-cycle-cut": {
+    "name": "Odd-cycle cut",
+    "text": "When no two of three whole numbers may add up to more than 1, all three together cannot exceed 1. Fractions such as 0.5 each would give 1.5, so adding this inequality rules them out. A similar inequality exists for every odd cycle of such pairs.",
+    "source": {"label": "Cutting-plane method, Wikipedia", "url": "https://en.wikipedia.org/wiki/Cutting-plane_method"}
+  },
+  "integer-gap": {
+    "name": "Integer gap",
+    "text": "The difference between the best schedule and the bound found when choices may be split into fractions. Where there is a gap, that bound alone cannot prove a schedule best.",
+    "source": {"label": "Ergodis benchmarks: random-load scheduling", "url": "/ergodis/docs/benchmarks#checked-partition-certificates-for-random-load-scheduling"}
+  },
+  "subset-sum": {
+    "name": "Subset sum problem",
+    "text": "Given a list of numbers, decide whether some of them add up to an exact target.",
+    "source": {"label": "Subset sum problem, Wikipedia", "url": "https://en.wikipedia.org/wiki/Subset_sum_problem"}
+  },
+  "knapsack": {
+    "name": "Multiple-choice knapsack problem",
+    "text": "Choose at most one option from each family, for the highest score within one capacity. With one option per family it is the 0/1 knapsack problem.",
+    "source": {"label": "Ergodis benchmarks: weighted selection", "url": "/ergodis/docs/benchmarks#weighted-selection-under-one-capacity-against-cbc-and-cp-sat"}
+  },
+  "qc-ldpc": {
+    "name": "Quasi-cyclic low-density parity-check (QC-LDPC) code",
+    "text": "An error-correcting code with a sparse graph, built by cyclically shifting a small template. This one shifts a 2 × 2 template 50,000 times, and the question is whether any codeword has weight four.",
+    "source": {"label": "Ergodis benchmarks: what the scenarios mean", "url": "/ergodis/docs/benchmarks#what-the-scenarios-mean"}
+  },
+  "lrc": {
+    "name": "Local reconstruction code (LRC)",
+    "text": "A storage code that rebuilds most lost fragments from a small nearby group. The measured repairs use a published layout from Microsoft Azure Storage.",
+    "source": {"label": "Erasure Coding in Windows Azure Storage, USENIX ATC 2012", "url": "https://www.usenix.org/conference/atc12/technical-sessions/presentation/huang"}
+  },
+  "hadamard": {
+    "name": "Hadamard matrix",
+    "text": "A square table of +1s and −1s in which any two rows agree in exactly half their positions. Sylvester’s construction multiplies 2 × 2 tables and gives the sizes that are powers of two.",
+    "source": {"label": "Hadamard matrix, Wikipedia", "url": "https://en.wikipedia.org/wiki/Hadamard_matrix"}
+  },
+  "qdistsat": {
+    "name": "QDistSAT results",
+    "text": "Published times of several solvers on quantum code distances, with a limit of two hours for each run. They come from another machine.",
+    "source": {"label": "QDistSAT at the revision used", "url": "https://github.com/guluchen/QDistSAT/tree/9fb224b0fa372161fb3933034016bc8dc423a5ab"}
+  },
+  "code-distance": {
+    "name": "Distance of a quantum code",
+    "text": "The fewest qubit errors that change the stored data without any parity check noticing.",
+    "source": {"label": "Exact code distance in Ergodis", "url": "/ergodis/docs/css-distance"}
+  },
+  "bivariate-bicycle": {
+    "name": "Bivariate bicycle codes",
+    "text": "Quantum codes in which every check touches six qubits, laid out on a grid that wraps around. Bravyi and colleagues at IBM proposed them for quantum memory.",
+    "source": {"label": "High-threshold and low-overhead fault-tolerant quantum memory, arXiv 2308.07915", "url": "https://arxiv.org/abs/2308.07915"}
+  },
+  "veri-qec": {
+    "name": "Veri-QEC",
+    "text": "A verifier for programs that correct quantum errors, by Huang, Zhou, Fang, Zhao and Ying (PLDI 2025). It turns each question into formulas for the solvers cvc5 and Z3.",
+    "source": {"label": "Efficient Formal Verification of Quantum Error Correcting Programs, arXiv 2504.07732", "url": "https://arxiv.org/abs/2504.07732"}
+  },
+  "scip": {
+    "name": "SCIP 10.0.2",
+    "text": "An open-source solver for mixed-integer and constraint programs.",
+    "source": {"label": "SCIP 10.0.2 release", "url": "https://github.com/scipopt/scip/releases/tag/v10.0.2"}
+  },
+  "highs-1-15": {
+    "name": "HiGHS 1.15.1",
+    "text": "An open-source solver for linear and mixed-integer programs. The Benchmarks page uses version 1.8.0.",
+    "source": {"label": "HiGHS 1.15.1 release", "url": "https://github.com/ERGO-Code/HiGHS/releases/tag/v1.15.1"}
+  },
+  "pyret": {
+    "name": "Pyret",
+    "text": "A programming language made for teaching, which runs in the browser.",
+    "source": {"label": "Pyret", "url": "https://pyret.org/"}
+  },
+  "osv": {
+    "name": "OSV, Open Source Vulnerabilities",
+    "text": "A public database that lists the exact package versions each advisory applies to. The page uses a saved copy.",
+    "source": {"label": "OSV", "url": "https://osv.dev/"}
+  },
+  "debian-tracker": {
+    "name": "Debian Security Tracker",
+    "text": "Debian's public record of which source package versions each vulnerability affects. The page uses a saved copy.",
+    "source": {"label": "Debian Security Tracker", "url": "https://security-tracker.debian.org/tracker/"}
+  },
+  "datalog": {
+    "name": "Positive Datalog",
+    "text": "A language of recursive rules over tables of facts. Positive means that no rule uses negation.",
+    "source": {"label": "Foundations of Databases, Abiteboul, Hull and Vianu", "url": "http://webdam.inria.fr/Alice/"}
+  },
+  "parity-formula": {
+    "name": "Parity (XOR) formulas",
+    "text": "Formulas whose conditions each say that an even, or an odd, number of chosen variables is true. The Tseitin, Dubois and Pretolani formulas are of this kind.",
+    "source": {"label": "Ergodis benchmarks: structured SAT", "url": "/ergodis/docs/benchmarks#structured-sat-inputs-against-kissat-cadical-and-cryptominisat"}
+  },
+  "clique-formula": {
+    "name": "Pigeonhole and graph-colouring formulas",
+    "text": "Formulas that ask for a colouring with too few colours. A clique is a set of items that all need different colours; one larger than the number of colours proves that no colouring exists.",
+    "source": {"label": "Ergodis benchmarks: structured SAT", "url": "/ergodis/docs/benchmarks#structured-sat-inputs-against-kissat-cadical-and-cryptominisat"}
+  },
+  "milp": {
+    "name": "Mixed-integer linear programming (MILP)",
+    "text": "Find the best values for some variables under linear constraints, where some of the variables must be whole numbers.",
+    "source": {"label": "Integer programming, Wikipedia", "url": "https://en.wikipedia.org/wiki/Integer_programming"}
+  },
+  "sat": {
+    "name": "Boolean satisfiability (SAT)",
+    "text": "Decide whether yes-or-no choices can meet a list of conditions.",
+    "source": {"label": "Boolean satisfiability problem, Wikipedia", "url": "https://en.wikipedia.org/wiki/Boolean_satisfiability_problem"}
+  },
+  "smt": {
+    "name": "Satisfiability modulo theories (SMT)",
+    "text": "Decide whether a formula about numbers, functions or other data has a solution.",
+    "source": {"label": "Satisfiability modulo theories, Wikipedia", "url": "https://en.wikipedia.org/wiki/Satisfiability_modulo_theories"}
+  },
+  "gurobi": {
+    "name": "Gurobi Optimizer",
+    "text": "A commercial solver for linear, mixed-integer and quadratic programs. The Benchmarks page has no times for it.",
+    "source": {"label": "Gurobi", "url": "https://www.gurobi.com/"}
+  },
+  "highs": {
+    "name": "HiGHS 1.8.0",
+    "text": "An open-source solver for linear and mixed-integer programs.",
+    "source": {"label": "HiGHS 1.8.0 release", "url": "https://github.com/ERGO-Code/HiGHS/releases/tag/v1.8.0"}
+  },
+  "cbc": {
+    "name": "CBC 2.10.12",
+    "text": "COIN-OR's open-source branch-and-cut solver for mixed-integer programs, run here through OR-Tools.",
+    "source": {"label": "CBC 2.10.12 release", "url": "https://github.com/coin-or/Cbc/releases/tag/releases/2.10.12"}
+  },
+  "or-tools": {
+    "name": "OR-Tools 9.14",
+    "text": "Google's open-source optimization tools. The comparisons use its CP-SAT constraint solver and its maximum-flow solver.",
+    "source": {"label": "OR-Tools 9.14 release", "url": "https://github.com/google/or-tools/releases/tag/v9.14"}
+  },
+  "z3": {
+    "name": "Z3 4.16.0",
+    "text": "Microsoft Research's solver for satisfiability modulo theories (SMT), with a Datalog engine as well.",
+    "source": {"label": "Z3 4.16.0 release", "url": "https://github.com/Z3Prover/z3/releases/tag/z3-4.16.0"}
+  },
+  "kissat": {
+    "name": "Kissat 4.0.4",
+    "text": "A general SAT solver by Armin Biere and colleagues.",
+    "source": {"label": "Kissat 4.0.4 release", "url": "https://github.com/arminbiere/kissat/releases/tag/rel-4.0.4"}
+  },
+  "cadical": {
+    "name": "CaDiCaL 3.0.0",
+    "text": "A general SAT solver by Armin Biere and colleagues, written to be easy to understand and change.",
+    "source": {"label": "CaDiCaL 3.0.0 release", "url": "https://github.com/arminbiere/cadical/releases/tag/rel-3.0.0"}
+  },
+  "cryptominisat": {
+    "name": "CryptoMiniSat 5.11.21",
+    "text": "A general SAT solver that also takes XOR conditions directly. The one application problem that uses it ran version 5.14.7.",
+    "source": {"label": "CryptoMiniSat 5.11.21 release", "url": "https://github.com/msoos/cryptominisat/releases/tag/5.11.21"}
+  },
+  "souffle": {
+    "name": "Soufflé 2.5",
+    "text": "A Datalog engine that compiles the rules to a program before running them.",
+    "source": {"label": "Soufflé", "url": "https://souffle-lang.github.io/"}
+  },
+  "duckdb": {
+    "name": "DuckDB 1.5.2",
+    "text": "An SQL database that runs inside another program. It answers these questions with recursive SQL.",
+    "source": {"label": "DuckDB 1.5.2 release", "url": "https://github.com/duckdb/duckdb/releases/tag/v1.5.2"}
+  },
+  "frobenius": {
+    "name": "Published Frobenius times",
+    "text": "The single-core times that the SAT-benchmarks repository prints for the Frobenius solver, measured on an AMD Ryzen 9 5950X. It does not name the solver's version.",
+    "source": {"label": "SAT-benchmarks at the revision used", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d"}
+  },
+  "sat-benchmarks": {
+    "name": "SAT-benchmarks",
+    "text": "A public repository of SAT formulas in collections. Nine of the eleven collections used here come from it, and the other two from sat-shortcut-challenge.",
+    "source": {"label": "SAT-benchmarks at the revision used", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d"}
+  },
+  "sat-shortcut-challenge": {
+    "name": "sat-shortcut-challenge",
+    "text": "A public challenge set of SAT formulas in four tiers. The pigeonhole and Tseitin formulas used here are in the first.",
+    "source": {"label": "sat-shortcut-challenge, tier 1", "url": "https://github.com/keithadler/sat-shortcut-challenge/tree/c6d74792b788d8fe5cebead6a88871635d240eb7/instances/tier1"}
+  },
+  "aloul": {
+    "name": "Aloul DAC 2002 symmetry benchmarks",
+    "text": "Formulas with many symmetries, by Fadi Aloul, Arathi Ramani, Igor Markov and Karem Sakallah.",
+    "source": {"label": "aloul-dac02-bench", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/combinatorial/aloul-dac02-bench"}
+  },
+  "dense-solver-public": {
+    "name": "dense-solver public benchmarks",
+    "text": "The 30 public formulas that the dense-solver project reports on.",
+    "source": {"label": "dense-solver-public", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/competition-suites/dense-solver-public"}
+  },
+  "dense-solver-php": {
+    "name": "dense-solver pigeonhole benchmarks",
+    "text": "Pigeonhole formulas from the dense-solver project, each written in several encodings.",
+    "source": {"label": "dense-solver-synthetic-php", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/combinatorial/dense-solver-synthetic-php"}
+  },
+  "circulants": {
+    "name": "F₂-Frobenius circulants",
+    "text": "Parity formulas built from cyclic shifts of one pattern, by Luke Hutchison.",
+    "source": {"label": "f2-frobenius-circulants", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/algebraic/f2-frobenius-circulants"}
+  },
+  "pretolani": {
+    "name": "Pretolani formulas (PRET)",
+    "text": "Two-colouring problems made impossible by a parity condition, by Daniele Pretolani, from the Second DIMACS Implementation Challenge.",
+    "source": {"label": "pretolani-pret", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/algebraic/pretolani-pret"}
+  },
+  "dubois": {
+    "name": "Dubois formulas, DIMACS set",
+    "text": "Thirteen parity formulas from the DIMACS benchmark set, kept by SATLIB.",
+    "source": {"label": "SATLIB benchmark problems", "url": "https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html"}
+  },
+  "phole": {
+    "name": "Pigeonhole formulas, DIMACS set",
+    "text": "Formulas that put n + 1 pigeons into n holes, one to a hole, from the DIMACS benchmark set kept by SATLIB.",
+    "source": {"label": "SATLIB benchmark problems", "url": "https://www.cs.ubc.ca/~hoos/SATLIB/benchm.html"}
+  },
+  "tseitin": {
+    "name": "Tseitin formulas",
+    "text": "Parity conditions at the corners of a graph, one for each corner, whose total makes them contradict each other.",
+    "source": {"label": "tseitin-expanders", "url": "https://github.com/guwidoe/SAT-benchmarks/tree/4b002ee36265abdb75f0d5397cd3c575760b970d/benchmarks/algebraic/tseitin-expanders"}
+  },
+  "vlsat-2": {
+    "name": "VLSAT-2 benchmark suite",
+    "text": "Very large colouring formulas made from models of concurrent systems by the CADP team at Inria.",
+    "source": {"label": "The VLSAT-2 suite", "url": "https://cadp.inria.fr/resources/vlsat/2.html"}
+  },
+  "drat": {
+    "name": "DRAT proofs and drat-trim",
+    "text": "DRAT is a proof format in which a SAT solver records why a formula has no solution. The drat-trim program checks such a proof.",
+    "source": {"label": "drat-trim", "url": "https://github.com/marijnheule/drat-trim"}
+  }
+}

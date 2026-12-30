@@ -9,12 +9,11 @@
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/quantum-verification/page.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page qec">
-  <nav data-tour></nav>
   <header class="question">
     <h1>Does the code do its job?</h1>
-    <p><strong>Problem class:</strong> verification conditions of quantum error-correction programs, written in quantum Hoare logic as <code>A ⊑ B</code>. A condition holds exactly when the operator <code>A − B</code> has no positive expectation on any state. Here the conditions ask whether a code detects, or corrects, every error up to a chosen weight, and whether a transversal gate acts on the encoded qubits as intended. Ergodis decides each one exactly, or reports it undecided with a reason, and returns a certificate that a separate checker verifies from the condition alone.</p>
+    <p>A quantum code should notice, or repair, every error up to a certain size. For some codes, applying a gate to every qubit should also act as a gate on the stored data. Pick a code and one of these properties, and Ergodis decides whether it holds. If it does not, you see why.</p>
   </header>
 
   <section class="answer-part" aria-label="Decide a condition">
@@ -31,7 +30,7 @@
     <p id="hint" class="status"></p>
     <dl class="figures" aria-live="polite">
       <div><dt>the condition</dt><dd id="fig-answer" class="accent">…</dd></div>
-      <div><dt>route that decided it</dt><dd id="fig-route">…</dd></div>
+      <div><dt>method that decided it</dt><dd id="fig-route">…</dd></div>
       <div><dt>build, decide and check, in your browser</dt><dd id="fig-time">…</dd></div>
       <div><dt>independent certificate check</dt><dd id="fig-check">…</dd></div>
     </dl>
@@ -49,40 +48,26 @@
   <section class="part" aria-labelledby="runs-heading">
     <h2 id="runs-heading">Conditions decided on this page</h2>
     <div class="table-wrap"><table class="results">
-      <thead><tr><th>Code</th><th>Condition</th><th>Answer</th><th>Route</th><th>Build</th><th>Decide</th><th>Check</th></tr></thead>
+      <thead><tr><th>Code</th><th>Condition</th><th>Answer</th><th>Method</th><th>Build</th><th>Decide</th><th>Check</th></tr></thead>
       <tbody id="runs"></tbody>
     </table></div>
-    <p class="status">Build constructs the condition; decide translates and decides it, including the solver's own check of its certificate; check is the separate checker. Times are the solver module's operation times in the browser's worker, on one thread, and each clock includes writing its JSON result.</p>
+    <p class="status">Build writes the property as a condition, Decide answers it, and Check is the separate checker.</p>
   </section>
 
   <section class="part" aria-labelledby="how-heading">
     <h2 id="how-heading">How it is decided</h2>
-    <p>The condition is built from the code's stabilizer generators. For detection and correction it has one classical bit per qubit for the error, and for correction one more per qubit for the decoder's choice, with a bound on their weights. The solver translates the condition into weighted projectors onto signed stabilizer groups. A condition of the detection or correction shape is recognized and decided by Ergodis's exact code distance search; other commuting conditions go to its conflict-driven clause learning modulo theories (CDCL(T)) engine. A difference of two projectors, as in the transversal-gate conditions, is decided in polynomial time: it holds exactly when every generator of the target code's stabilizer group, conjugated by the gate, fixes the source code, one check per generator.</p>
-    <p>No floating point decides anything. An answer that a condition fails carries a counterexample: an error the code misses, or a state on which the gate does not act as stated. An answer that it holds carries a refutation: the exhausted distance search, the engine's proof, or one membership certificate per generator.</p>
-  </section>
-
-  <section class="part" aria-labelledby="check-heading">
-    <h2 id="check-heading">What was checked</h2>
-    <p>After each answer the page runs the checker on the condition and the certificate. The checker translates the condition again without the solver's intermediate results. It replays a counterexample by exact trace evaluation. It replays a distance refutation with a separate exclusion checker, after confirming that the certificate's check rows span the same spaces as the condition's own, and an engine refutation with the engine's proof verifier.</p>
+    <p>The page writes the property as a condition on the code, with one yes-or-no variable for an error on each qubit. Ergodis answers detection and correction with the search from <a href="/ergodis/demos/code-distance">How strong is the code?</a>, and a gate with one test for each generator of the code. The arithmetic is exact.</p>
+    <p>If the condition fails, the answer comes with a counterexample. If it holds, the answer comes with a <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a>. A separate checker tests either one against the condition alone.</p>
   </section>
 
   <section class="part" id="comparison" aria-labelledby="comparison-title">
-    <h2 id="comparison-title">Preliminary comparison with Veri-QEC</h2>
+    <h2 id="comparison-title">Compared with Veri-QEC</h2>
     <p>
-      Veri-QEC (Huang, Zhou, Fang, Zhao and Ying; Programming Language Design and Implementation, PLDI 2025) verifies quantum
-      error-correcting programs by reducing their verification conditions to
-      satisfiability modulo theories (SMT) queries for the cvc5 and Z3 solvers.
-      The table puts the time Ergodis takes to decide the same properties of the
-      same codes beside the times Veri-QEC reports in its Table 3.
-    </p>
-    <p class="status">
-      This comparison is preliminary. The Veri-QEC column copies the numbers in
-      its paper, measured on its authors' hardware and parallel setup; the
-      paper's surface-code time of 12,799 s comes from a 250-core run. The
-      Ergodis column was measured on one thread of an AMD Ryzen AI 9 HX 370
-      machine with a native release build, deciding both error types, X and Z, with an
-      independent certificate check timed separately. A matched run of both
-      tools on one machine is planned and will replace this table.
+      <a class="term" href="/ergodis/demos/benchmark-method#term-veri-qec">Veri-QEC</a> decides the same properties by handing them to general solvers.
+      Its times below are the ones in its paper, from other machines, so they
+      give no speed ratio. Its time for the surface code used 250 cores.
+      The Ergodis times are for one thread, outside the browser, and leave out
+      building the condition.
     </p>
     <div class="table-wrap"><table class="results">
       <thead>
@@ -103,26 +88,23 @@
       </tbody>
     </table></div>
     <p class="status">
-      Ergodis checks the detection property for every error weight below the
-      stated distance; Veri-QEC checks the two Tanner codes at exactly that
-      weight. Four codes from Veri-QEC's table are not included in this
-      comparison. The times are for the native solver, not the in-browser
-      module on this page.
+      For the two Tanner codes, Veri-QEC checks one error size and Ergodis every
+      size below the distance. Four codes in the paper's table are missing here.
     </p>
   </section>
 
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>Each run checks one error type, X or Z. Mixed errors and measurement faults are outside these conditions.</li>
-      <li>Correction is stated for a decoder that returns any correction with the same syndrome and no larger weight than the error.</li>
-      <li>The solver covers Clifford conditions and differences of two projectors with diagonal T, CS or CCZ gates. Other conditions return undecided with a stated reason.</li>
-      <li>The module runs on one thread in the browser, and surface codes are offered up to distance 15.</li>
+      <li>Each run covers one error type, X or Z, and leaves out mixed errors and faulty measurements.</li>
+      <li>Correction assumes a decoder that never changes more qubits than the error did.</li>
+      <li>Some conditions come back undecided, with the reason. The solver handles Clifford gates and, in part, diagonal T, CS and CCZ gates.</li>
     </ul>
   </section>
 
   <footer data-tour-next></footer>
 </main>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/quantum-verification/app.js"></script>
 </body></html>

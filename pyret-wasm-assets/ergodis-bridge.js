@@ -117,8 +117,11 @@ export class ErgodisIdeBridge {
    * Compute verified minimum-weight blame costs from `seeds` to every node.
    */
   async shortestBlame({ nodes, weightedEdges, seeds }) {
+    // One domain bounds both node indices and weights, so it must exceed the
+    // largest weight too. Values past the last node are never read as nodes.
+    const domain = weightedEdges.reduce((size, [, , w]) => Math.max(size, w + 1), nodes.length);
     const res = await this.#weighted.shortestBlame({
-      domain: nodes.length,
+      domain,
       weightedEdges,
       seeds,
     });

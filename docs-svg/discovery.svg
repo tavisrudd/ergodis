@@ -1,45 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 416" role="img" aria-labelledby="title desc">
   <title id="title">Discovery, checking and exact execution in Ergodis</title>
   <desc id="desc">An existing solver can answer the original problem directly. Evolve proposes a change; a separate check either rejects it with a counterexample or permits its use in a specialized solve. Measurements inform further discovery. These are conceptual roles; each workflow exposes a bounded subset.</desc>
-  <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
-    </marker>
-    <style>
-      .title { font: 700 27px system-ui, sans-serif; fill: #0f172a; }
-      .heading { font: 700 19px system-ui, sans-serif; fill: #0f172a; }
-      .body { font: 16px system-ui, sans-serif; fill: #334155; }
-      .small { font: 14px system-ui, sans-serif; fill: #475569; }
-      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
-    </style>
-  </defs>
-  <rect width="1200" height="440" rx="20" fill="#f8fafc"/>
-  <text x="40" y="45" class="title">Discover a useful change. Check it before restricting search.</text>
-  <rect x="40" y="130" width="220" height="145" rx="14" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-  <text x="60" y="165" class="heading">Your problem</text>
-  <text x="60" y="200" class="body">Choices and costs</text>
-  <text x="60" y="228" class="body">Required answer</text>
-  <path d="M260 202 H325" class="arrow"/>
-  <rect x="330" y="130" width="220" height="145" rx="14" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
-  <text x="350" y="165" class="heading">Evolve</text>
-  <text x="350" y="200" class="body">Propose a change</text>
-  <text x="350" y="228" class="body">Assess its usefulness</text>
-  <path d="M550 202 H615" class="arrow"/>
-  <rect x="620" y="130" width="220" height="145" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-  <text x="640" y="165" class="heading">Separate check</text>
-  <text x="640" y="200" class="body">What is preserved?</text>
-  <text x="640" y="228" class="body">For which problem?</text>
-  <path d="M840 202 H905" class="arrow"/>
-  <text x="847" y="187" class="small">accept</text>
-  <rect x="910" y="130" width="250" height="145" rx="14" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-  <text x="930" y="165" class="heading">Solve</text>
-  <text x="930" y="200" class="body">Existing or checked plan</text>
-  <text x="930" y="228" class="body">Recover the answer</text>
-  <path d="M150 130 V90 H1035 V125" class="arrow"/>
-  <text x="460" y="80" class="small">Direct solving remains available</text>
-  <path d="M730 275 V310 H480 V280" class="arrow"/>
-  <text x="530" y="332" class="small">Rejected proposal: counterexample</text>
-  <path d="M1035 275 V365 H400 V280" class="arrow"/>
-  <text x="610" y="388" class="small">Execution measurements inform further discovery</text>
-  <text x="40" y="422" class="small">Conceptual roles. Supported families, reuse and host integration are specified per workflow.</text>
+  <style>
+    .title { font: 27px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .head { font: 19px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .body { font: 16px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    .note { font: 14.5px 'STIX Two Text', Georgia, 'Times New Roman', serif; }
+    rect.box, rect.ours, .line { fill: none; stroke-width: 1.25; }
+    .dash { stroke-dasharray: 5 4; }
+    .plate { fill: #f2eee3; }
+    text { fill: #282820; }
+    .quiet { fill: #666458; }
+    .blue { fill: #254c87; }
+    .rust { fill: #ad3d28; }
+    .on { fill: #f2eee3; }
+    .box { stroke: #666458; }
+    .ours { stroke: #254c87; }
+    .back { stroke: #ad3d28; }
+    .solid { fill: #254c87; }
+    @media (prefers-color-scheme: dark) {
+      .plate { fill: #181819; }
+      text { fill: #eae4d8; }
+      .quiet { fill: #b1afab; }
+      .blue { fill: #9db8e5; }
+      .rust { fill: #dd8873; }
+      .on { fill: #181819; }
+      .box { stroke: #b1afab; }
+      .ours { stroke: #9db8e5; }
+      .back { stroke: #dd8873; }
+      .solid { fill: #9db8e5; }
+    }
+  </style>
+  <rect width="1200" height="416" class="plate"/>
+  <text x="28" y="46" class="title">Discover a useful change. Check it before restricting search.</text>
+  <rect x="28" y="136" width="226" height="104" class="box"/>
+  <text x="39" y="163" class="head">Your problem</text>
+  <text x="39" y="190" class="body quiet">Choices and costs</text>
+  <text x="39" y="214" class="body quiet">Required answer</text>
+  <rect x="334" y="136" width="226" height="104" class="ours"/>
+  <text x="345" y="163" class="head">Evolve</text>
+  <text x="345" y="190" class="body quiet">Propose a change</text>
+  <text x="345" y="214" class="body quiet">Assess its usefulness</text>
+  <path d="M254 188 H334" class="line box"/>
+  <path d="M334 188 l-9 -5 l0 10 z" class="quiet"/>
+  <rect x="640" y="136" width="226" height="104" class="ours"/>
+  <text x="651" y="163" class="head">Separate check</text>
+  <text x="651" y="190" class="body quiet">What is preserved?</text>
+  <text x="651" y="214" class="body quiet">For which problem?</text>
+  <path d="M560 188 H640" class="line ours"/>
+  <path d="M640 188 l-9 -5 l0 10 z" class="blue"/>
+  <rect x="946" y="136" width="226" height="104" class="solid"/>
+  <text x="957" y="163" class="head on">Solve</text>
+  <text x="957" y="190" class="body on">Existing or checked plan</text>
+  <text x="957" y="214" class="body on">Recover the answer</text>
+  <path d="M866 188 H946" class="line ours"/>
+  <path d="M946 188 l-9 -5 l0 10 z" class="blue"/>
+  <text x="906" y="178" text-anchor="middle" class="note blue">accept</text>
+
+  <!-- Direct route -->
+  <path d="M141 136 V98 H1059 V136" class="line box"/>
+  <path d="M1059 136 l-5 -9 l10 0 z" class="quiet"/>
+  <text x="600" y="88" text-anchor="middle" class="note quiet">Direct solving remains available</text>
+
+  <!-- Feedback -->
+  <path d="M729 240 V274 H471 V241" class="line back dash"/>
+  <path d="M471 241 l5 9 l-10 0 z" class="rust"/>
+  <text x="600" y="296" text-anchor="middle" class="note rust">Rejected proposal: counterexample</text>
+  <path d="M1059 240 V324 H423 V241" class="line ours"/>
+  <path d="M423 241 l5 9 l-10 0 z" class="blue"/>
+  <text x="753" y="346" text-anchor="middle" class="note quiet">Execution measurements inform further discovery</text>
+  <text x="28" y="392" class="note quiet">Conceptual roles. Supported families, reuse and host integration are specified per workflow.</text>
 </svg>

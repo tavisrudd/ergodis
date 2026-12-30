@@ -15,6 +15,7 @@ import {provedVersions, regionOf, equationHTML, lineage, admissionTimes, lineage
 import {symmetricCorrelationSource} from '/ergodis/hadamard-source.mjs';
 import {constructMarkup, runConstruct, kroneckerFactors, sparseSource, openSession, discover} from '/ergodis/demos-assets/evolve/construct.js';
 import {verifyOriginal} from '/ergodis/parameterization-view.mjs';
+import {term} from '/ergodis/demos-assets/kit/term.js';
 import {reductionRace, reductionPane} from '/ergodis/demos-assets/evolve/reduction.js';
 
 const count = n => Number(n).toLocaleString('en-US');
@@ -59,7 +60,7 @@ function recorder() {
 
 function hadamardRace(order, opts) {
   return {
-    kind: 'hadamard', clockScope: 'Current runs time the complete matrix output, but not JSON conversion or independent checking. Saved records keep the timing boundary they were recorded with', order, ...opts,
+    kind: 'hadamard', order, ...opts,
     chart: {title: 'Candidates checked', yScale: 'log', yMax: 1e11, yTicks: [0, 1e3, 1e6, 1e9, 1e11], xMin: 0.001, xMax: opts.cap ?? 10},
     avoidedLabel: 'candidates ruled out without checking them',
     async run(rec, signal) {
@@ -69,7 +70,7 @@ function hadamardRace(order, opts) {
         rec.point(p.arm, p.seconds, Number(p.state.tested), Number(p.state.pruned));
         if (p.promotion) rec.event({key: 'join', kind: 'join', data: {join: p.promotion, total: Number(p.state.total), blockOrder: order / 4}, arm: p.arm, t: p.promotion.seconds, y: Number(p.state.tested),
           title: 'Proved: match rows in pairs',
-          text: `Proved safe and switched in at ${seconds(p.promotion.seconds)}: the condition is an exact sum over four rows, so Evolve splits it into two pairs and only joins pairs whose sums fit together, instead of checking every combination.`});
+          text: `Proved safe and switched in at ${seconds(p.promotion.seconds)}. Each candidate is four rows whose sums must add up to a target. Evolve matches the rows in pairs and joins only the pairs that fit together.`});
         if (p.finished || (p.state.state && p.state.state !== 'running')) rec.finish(p.arm, p.seconds, p.state.state === 'found');
       }});
     },
@@ -101,7 +102,7 @@ async function loadBenchmark(id, name) {
 
 function codeRace(benchmark, qubits, opts) {
   return {
-    kind: 'code', clockScope: 'Current runs time the complete support and orbit-premise output, but not JSON conversion or independent checking. Saved records keep the timing boundary they were recorded with', benchmark, qubits, radius: 20, ...opts,
+    kind: 'code', benchmark, qubits, radius: 20, ...opts,
     chart: {title: 'Starting qubits still to search', yScale: 'log', yMax: qubits, yTicks: [0, 1, 10, 100, qubits], xMin: 0.0005, xMax: opts.cap ?? 1},
     avoidedLabel: 'starting qubits skipped as equivalent',
     async run(rec, signal) {
@@ -118,7 +119,7 @@ function codeRace(benchmark, qubits, opts) {
           const {previous_representatives: before, representatives: after} = p.event;
           rec.event({key: `sym${p.event.receipt.epoch}`, kind: 'symmetry', epoch: p.event.receipt.epoch, data: {images: p.event.receipt.proposal.images, anchors: p.event.receipt.anchors, before: p.event.previous_representatives, after: p.event.representatives}, arm: p.arm, t: p.event.seconds, y: s.roots_pending,
             title: `Proved: symmetry, ${before} → ${after}`,
-            text: `${p.event.preparation?'Rechecked and installed before the race':'Proved safe and switched in at '+seconds(p.event.seconds)}: the code looks the same after moving its qubits this way, so starting qubits it maps onto each other have the same answer. ${before} starting qubits become ${after}${after === 1 ? '; one is enough' : ''}.`});
+            text: `${p.event.preparation?'Rechecked and installed before the race':'Proved safe and switched in at '+seconds(p.event.seconds)}. Moving the qubits in this way leaves the code unchanged, so the search needs to start from ${after} ${after === 1 ? 'qubit' : 'qubits'} instead of ${before}.`});
         }
         if (s.complete || ['time limit reached', 'stopped by user'].includes(s.stop_reason)) rec.finish(p.arm, p.seconds, s.complete);
       }});
@@ -140,10 +141,10 @@ function codeRace(benchmark, qubits, opts) {
               text: `Your conjecture “${c.label}” ${ev.preparation?'was checked and installed before the race':'was proved safe and switched in at '+seconds(e.t)}: ${ev.previous_representatives} starting qubits became ${ev.representatives}.`});
           } else if (status === 'checked-no-gain') {
             rec.event({key: `nogain-${c.id}`, kind: 'nogain', arm: 'evolved', t: after + 1e-7 * (i + 1), y: this.qubits, conj: c.id, verdict: 'nogain', title: 'Proved, nothing to save',
-              text: `Your conjecture “${c.label}” was proved safe, but the symmetries already in use cover it, so there was nothing left for it to save.`});
+              text: `Your conjecture “${c.label}” was proved safe, but the symmetries already in use cover it.`});
           } else if (status === 'rejected') {
             rec.event({key: `refuted-${c.id}`, kind: 'refuted', arm: 'evolved', t: after + 1e-7 * (i + 1), y: this.qubits, refuted: true, conj: c.id, verdict: 'refuted', title: 'Your conjecture: refuted',
-              text: `Your conjecture “${c.label}” was refuted before the search could use it: it turns at least one parity check into a pattern the code does not check. It could not change the answer.`});
+              text: `Your conjecture “${c.label}” was refuted: it turns at least one check into a pattern that the code does not check. The search never used it.`});
           }
         });
       }
@@ -156,7 +157,7 @@ function codeRace(benchmark, qubits, opts) {
       return {
         arms: {evolved: {t: ev.seconds, done: ev.state.complete}, baseline: {t: bl.seconds, done: bl.state.complete}},
         doneText: d == null ? `no error up to ${raw.radius}` : `distance ${d}`,
-        payoffTail: k ? `The ${qubits} starting qubits fall into ${ev.state.representatives === 1 ? 'one group' : `${ev.state.representatives} groups`} under ${spell(k)} proved ${k === 1 ? 'symmetry' : 'symmetries'}, so ${ev.state.representatives === 1 ? 'one is' : `${ev.state.representatives} are`} enough. The distance is ${d ?? `more than ${raw.radius}`}.` : `The distance is ${d ?? `more than ${raw.radius}`}.`,
+        payoffTail: k ? `With ${spell(k)} proved ${k === 1 ? 'symmetry' : 'symmetries'}, the search started from ${spell(ev.state.representatives)} of the ${qubits} qubits. The distance is ${d ?? `more than ${raw.radius}`}.` : `The distance is ${d ?? `more than ${raw.radius}`}.`,
         shortcuts: {proposed: raw.proposals.filter(p => p.status !== 'discovery-unavailable').length + late, refuted: status('rejected'), safe: status('admitted') + status('checked-no-gain') + late, used: k},
         published: {radius: raw.radius, arms: [[ev, 'with Evolve'], [bl, 'without Evolve']].map(([r, label]) => ({label, seconds: r.seconds, complete: r.state.complete,
           result: r.state.complete ? (r.state.distance == null ? `> ${raw.radius}` : String(r.state.distance)) : (r.state.distance == null ? 'unresolved' : `≤ ${r.state.distance}`),
@@ -175,7 +176,7 @@ function codeRace(benchmark, qubits, opts) {
 
 function fleetRaceFor({workload, target, structural = true, steps = 25, extras = null, compileNote = false, classNote = false, learn = false}) {
   return {
-  kind: 'fleet', clockScope: 'The times include the complete dense output, but not JSON conversion or checking', speed: 1 / 30, extras, learn, fleetOptions: {workload, target, structural, steps},
+  kind: 'fleet', speed: 1 / 30, extras, learn, fleetOptions: {workload, target, structural, steps},
   chart: {title: 'Unanswered pool sizes', yScale: 'linear', yMax: 625, yTicks: [0, 125, 250, 375, 500, 625], xMin: 0.001, xMax: 1},
   avoidedLabel: 'pool sizes answered without solving them',
   async run(rec, signal) {
@@ -205,7 +206,7 @@ function fleetRaceFor({workload, target, structural = true, steps = 25, extras =
           const ft = f && formulaText(f);
           const old = carried(s.reduction.evidence);
           rec.event({key: s.reduction.evidence, kind: 'bound', formula: f, carried: old, arm, t: s.elapsed_s, y: Number(s.remaining), title: ft ? `${old ? 'Carried over' : 'Proved'}: ${ft}` : 'Proved: a bound',
-            text: `${old ? `Carried over from run ${(this.runIndex ?? 2) - 1}, rechecked and switched in at` : 'Proved safe and switched in at'} ${seconds(s.elapsed_s)}${ft ? `: ${ft}` : ''}. It answers ${count(s.newly_eliminated)} pool ${s.newly_eliminated === 1n ? "size" : "sizes"} at once, without solving ${s.newly_eliminated === 1n ? "it" : "them"}.`});
+            text: `${old ? `Carried over from run ${(this.runIndex ?? 2) - 1}, rechecked and switched in at` : 'Proved safe and switched in at'} ${seconds(s.elapsed_s)}${ft ? `: ${ft}` : ''}. It answers ${count(s.newly_eliminated)} pool ${s.newly_eliminated === 1n ? "size" : "sizes"} at once.`});
         }
         const last = t.samples.at(-1);
         if (raw.solve_complete || raw.complete || last?.remaining === 0n) rec.finish(arm, raw.solve_elapsed_s ?? last.elapsed_s, true);
@@ -228,7 +229,7 @@ function fleetRaceFor({workload, target, structural = true, steps = 25, extras =
     return {
       arms: {evolved: {t: raw.solve_elapsed_s, done: Boolean(raw.solve_complete)}, baseline: {t: raw.baseline.solve_elapsed_s, done: Boolean(raw.baseline.complete ?? raw.baseline.solve_complete)}},
       doneText: 'every pool size answered',
-      payoffTail: raw.warm_start ? learnedPayoff(raw, this.runIndex ?? 2) : `${used ? `${cap1(spell(used))} proved ${used === 1 ? 'shortcut' : 'shortcuts'} answered ${count(ruled)} of ${count(total)} pool sizes without solving them.` : ''}${classNote && raw.structure_evidence ? ` The ${count(raw.model.families.length)} jobs fall into ${spell(raw.structure_evidence.distinct_blocks)} load types, found from the jobs themselves.` : ''}${compileNote && raw.bound_compilation ? ` The ${count(raw.bound_compilation.admitted_rules)} bounds proved safe compile to ${spell(raw.bound_compilation.active_rules)} that are tightest somewhere; every other one is dominated.` : ''}${shared ? ' Both sides first build the same capacity table, so the time saved is far smaller than the solving saved.' : ''}`,
+      payoffTail: raw.warm_start ? learnedPayoff(raw, this.runIndex ?? 2) : `${used ? `${cap1(spell(used))} proved ${used === 1 ? 'shortcut' : 'shortcuts'} answered ${count(ruled)} of ${count(total)} pool sizes without solving them.` : ''}${classNote && raw.structure_evidence ? ` The ${count(raw.model.families.length)} jobs fall into ${spell(raw.structure_evidence.distinct_blocks)} types.` : ''}${compileNote && raw.bound_compilation ? ` Evolve proved ${count(raw.bound_compilation.admitted_rules)} bounds, of which ${spell(raw.bound_compilation.active_rules)} are the tightest for some pool size.` : ''}${shared ? ' Both sides first build the same table, which limits the time that can be saved.' : ''}`,
       shortcuts: {proposed: raw.discovery.length, refuted: status('rejected'), safe: used + status('checked-no-gain'), used},
     };
   },
@@ -243,14 +244,14 @@ const fleetRace = fleetRaceFor({workload: 'inference-288', target: 240});
 
 /** The payoff of a run that started from an earlier run's compiled bounds. */
 function learnedPayoff(raw, run) {
-  if(!raw.warm_start.discovery_enabled)return `The run rechecked ${spell(raw.warm_start.rechecked_rules)} retained bounds, with discovery switched off. Full source witnesses are checked in every run.`;
+  if(!raw.warm_start.discovery_enabled)return `This run started with ${spell(raw.warm_start.rechecked_rules)} bounds from an earlier run, checked each one again and looked for no new ones.`;
   const fresh = raw.discovery.filter(e => e.origin !== 'retained'), better = fresh.filter(e => e.status === 'admitted');
   const proved = fresh.filter(e => e.status === 'checked-no-gain').length, refuted = fresh.filter(e => e.status === 'rejected').length;
   const solved = raw.queries?.length ?? 0, feasible = (raw.queries ?? []).filter(q => q.scheduled >= raw.target).length;
-  const head = `Run ${run} started from the ${spell(raw.warm_start.rechecked_rules)} bounds run ${run - 1} compiled, rechecked each before use, and kept discovering.`;
+  const head = `Run ${run} started with ${spell(raw.warm_start.rechecked_rules)} bounds from run ${run - 1} and checked each one again.`;
   return better.length
-    ? `${head} It proved ${spell(better.length)} new ${better.length === 1 ? 'bound' : 'bounds'} that rule out more; the lineage in each flyout marks them “run ${run}”.`
-    : `${head} It checked ${count(fresh.length)} new proposals (${count(proved)} proved, ${count(refuted)} refuted) and none ruled out anything the carried bounds had not: no better parameters this time. Of the ${count(solved)} pool sizes it still had to solve, ${count(feasible)} can run ${count(raw.target)} jobs, so no bound can rule them out; ${solved - feasible ? `the other ${count(solved - feasible)} fall short, but no proposal it checked proved that` : 'none were left for a bound to remove'}.`;
+    ? `${head} It proved ${spell(better.length)} new ${better.length === 1 ? 'bound' : 'bounds'} that answer more pool sizes.`
+    : `${head} It tried ${count(fresh.length)} new proposals (${count(proved)} proved, ${count(refuted)} refuted), and none answered more pool sizes. It solved the other ${count(solved)} itself; ${count(feasible)} of them can run ${count(raw.target)} jobs.`;
 }
 const theoremsRace = fleetRaceFor({workload: 'discovery-192', target: 160, compileNote: true, learn: true, extras: [['All bounds together', 'envelope']]});
 const loadTypesRace = fleetRaceFor({workload: 'compute-216', target: 108, structural: false, compileNote: true, classNote: true, extras: [['The load types', 'classes'], ['All bounds together', 'envelope']]});
@@ -290,9 +291,9 @@ const agentRace = {
 function reuseRace(order, opts) {
   const k = Math.log2(order);
   return {
-    kind: 'reuse', clockScope: 'The times include JSON conversion', order, ...opts,
+    kind: 'reuse', order, ...opts,
     armLabels: {evolved: 'Reusing the construction', baseline: 'Search without it'},
-    chart: {title: 'Verified matrix yet? The reused family counts only once it is re-checked at the new size', yScale: 'linear', yMax: 1, yTicks: [0, 1], yLabels: {0: 'verified', 1: 'not yet'}, left: 76, xMin: 0.0005, xMax: opts.cap},
+    chart: {title: 'Matrix found and checked?', yScale: 'linear', yMax: 1, yTicks: [0, 1], yLabels: {0: 'verified', 1: 'not yet'}, left: 76, xMin: 0.0005, xMax: opts.cap},
     avoidedLabel: 'signs fixed by the reused construction, all checked',
     async discovery(signal) {
       const cached = this.construct.lastRun;
@@ -314,7 +315,7 @@ function reuseRace(order, opts) {
       const chosen = Array.from({length: k}, (_, j) => tiles[j % tiles.length]);
       rec.point('evolved', 0, 1, 0);
       rec.event({key: 'proposed', kind: 'reuse-proposed', data: {factors: chosen, order}, arm: 'evolved', t: at(), y: 1, title: 'Proposed: reuse the family',
-        text: `Proposed: reuse the 16 × 16 family as a product of ${spell(k)} 2 × 2 factors (${order} = 2^${k}). It is a proposal, not an assumption: nothing is used until it is checked at ${order} × ${order}.`});
+        text: `Proposed: reuse the 16 × 16 family as a product of ${spell(k)} 2 × 2 factors.`});
       const matrix = new Array(order * order);
       for (let r = 0; r < order; r++) for (let c = 0; c < order; c++) {
         let v = 1;
@@ -326,7 +327,7 @@ function reuseRace(order, opts) {
       verifyHadamard(matrix, order);
       const checked = at();
       rec.event({key: 'checked', kind: 'reuse-checked', data: {factors: chosen, matrix, order}, arm: 'evolved', t: checked, y: 0, title: `Checked: HHᵀ = ${order}I`,
-        text: `Checked at ${order} × ${order} in ${seconds(checked - built)}: every one of the ${count(order * (order - 1) / 2)} row pairs is orthogonal, so HHᵀ = ${order}I. The proposal is now proved for this size.`});
+        text: `Checked at ${order} × ${order} in ${seconds(checked - built)}: all ${count(order * (order - 1) / 2)} pairs of rows are orthogonal.`});
       rec.point('evolved', checked, 0, order * order);
       rec.finish('evolved', checked, true);
       // The plain arm: the first race's Hadamard search, with Evolve, at the same order.
@@ -345,7 +346,7 @@ function reuseRace(order, opts) {
       return {
         arms: {evolved: {t: raw.reuse.total_s, done: true}, baseline: {t: raw.plain.seconds, done}},
         doneText: 'verified matrix',
-        payoffTail: `The family found at 16 × 16 was reused as a proposal and re-checked at ${raw.order} × ${raw.order}; building it took ${seconds(raw.reuse.build_s)} and checking every row pair ${seconds(raw.reuse.check_s)}.`,
+        payoffTail: `Building the matrix took ${seconds(raw.reuse.build_s)}, and checking every pair of rows took ${seconds(raw.reuse.check_s)}.`,
         shortcuts: null,
         matrix: raw.matrix,
       };
@@ -366,41 +367,41 @@ function reuseRace(order, opts) {
 }
 
 const RACES = [
-  {id: 'hadamard-84', card: ['Build an 84 × 84 Hadamard matrix', 'Seconds without Evolve, a blink with it'],
-    framing: 'A Hadamard matrix is a square of +1s and −1s in which every two rows agree in exactly half their positions; such matrices underlie error-correcting codes and signal design. This construction has 46 billion candidates, and almost none of them work.',
+  {id: 'hadamard-84', card: ['Build an 84 × 84 Hadamard matrix', '46 billion candidates'],
+    framing: `A ${term('hadamard', 'Hadamard matrix')} is a square of +1s and −1s in which any two rows agree in exactly half their positions. Such matrices are used in error-correcting codes. This race searches 46 billion candidates, and almost none of them work.`,
     race: hadamardRace(84, {speed: 1 / 30})},
-  {id: 'hadamard-104', card: ['Go to 104 × 104', 'Unresolved at 20 s without Evolve'],
-    framing: 'The same question at order 104, where the candidates run into the trillions. The plain search gets a 20-second cap.',
+  {id: 'hadamard-104', card: ['Go to 104 × 104', 'Trillions of candidates'],
+    framing: 'The same question for a larger matrix, with trillions of candidates. Each search stops after 20 seconds.',
     race: hadamardRace(104, {speed: 1 / 3, cap: 20})},
-  {id: 'construct', card: ['Discover a construction', 'From equations alone to a 16 × 16 design'],
-    framing: 'Fill a 16 × 16 table with +1s and −1s so that every two rows are orthogonal. That is 256 unknown signs, 120 equations and about 10^77 possible assignments. Evolve looks for a small family of tables that can work, refutes the ones that cannot, and checks its answer against every original equation.',
+  {id: 'construct', card: ['Discover a construction', 'A 16 × 16 table from its equations'],
+    framing: 'Fill a 16 × 16 table with +1s and −1s so that any two rows agree in half their positions. There are about 10<sup>77</sup> ways to fill it. Evolve looks for a small family of tables that contains an answer.',
     race: {kind: 'construct', size: 16, ladder: [4, 8, 16], speed: 1 / 30}},
-  {id: 'reuse', card: ['Use the construction at 128 × 128', 'A discovered family, reused and re-checked'],
-    framing: 'Take the family Evolve found for the 16 × 16 table, a product of 2 × 2 factors, and propose it at 128 × 128. The larger matrix is checked against every orthogonality equation at the new size; the family is reused as a proposal, not assumed. The other side runs the Hadamard search from the first race at the same order, with a 20-second cap. This construction only reaches orders that are powers of two; order 84 is not one, which is why Evolve has to discover a different structure in <a href="?race=hadamard-84" data-goto="hadamard-84">the first race</a>.',
+  {id: 'reuse', card: ['Use the construction at 128 × 128', 'The same family, a larger matrix'],
+    framing: 'The family that Evolve found for the 16 × 16 table is tried at 128 × 128, and the result is checked there. The other side searches for a matrix of that size from the start, for at most 20 seconds. The family gives only sizes that are powers of two, so <a href="?race=hadamard-84" data-goto="hadamard-84">84 × 84</a> needs another method.',
     race: reuseRace(128, {speed: 1 / 100, cap: 20})},
-  {id: 'code-144', card: ['Measure a 144-qubit quantum code', 'Against published solvers'],
-    framing: 'A quantum code’s distance is the fewest qubit errors that can corrupt the stored information without any check noticing. Proving it means ruling out every lighter error. This is the 144-qubit bivariate bicycle code, proposed for long-lived quantum memory.',
+  {id: 'code-144', card: ['Measure a 144-qubit quantum code', 'With published solver times'],
+    framing: `How many qubit errors can change the stored information without any check noticing? The smallest number is the ${term('code-distance', 'distance')} of the code, and proving it means ruling out every smaller error. This is the 144-qubit ${term('bivariate-bicycle', 'bivariate bicycle code')}.`,
     race: codeRace('css-qdist-144', 144, {speed: 1 / 100, codeName: 'The 144-qubit bivariate bicycle code'})},
   {id: 'code-288', card: ['Measure a 288-qubit quantum code', 'No published solver finished'],
-    framing: 'The same question for the 288-qubit bivariate bicycle code. In the published benchmark, no solver configuration finished within its two-hour timeout. The plain search here gets a 25-second cap.',
+    framing: `The same question for a larger code. In the ${term('qdistsat', 'published benchmark')}, no solver finished within two hours. Each search here stops after 25 seconds.`,
     race: codeRace('css-qdist-288', 288, {speed: 1 / 10, cap: 25, codeName: 'The 288-qubit bivariate bicycle code'})},
   {id: 'fleet', card: ['Size CPU and GPU pools', '625 scheduling problems at once'],
-    framing: 'Each of 288 inference jobs can run on a CPU or a GPU worker. Which of 625 pool sizes, 25 CPU sizes by 25 GPU sizes, can run at least 240 of them? Every pool size is its own scheduling problem.',
+    framing: 'Each of 288 jobs can run on a CPU or a GPU. Which of 625 pool sizes, from few to many of each, can run at least 240 of the jobs?',
     race: fleetRace},
-  {id: 'theorems', card: ['Synthesize theorems', 'Interlocking bounds, tightened as it runs'],
-    framing: 'Which mixes of CPU and GPU slots can run at least 160 of 192 mixed jobs? Evolve proves inequalities about the jobs themselves and tightens their coefficients generation by generation. Each proved inequality rules out a slice of the 625 pool sizes.',
+  {id: 'theorems', card: ['Synthesize theorems', 'Bounds proved and tightened as it runs'],
+    framing: 'Which of 625 pool sizes can run at least 160 of 192 mixed jobs? Evolve synthesizes theorems about the jobs: inequalities that limit what a pool can run. It proves each one and tightens the numbers as the race goes on. One theorem can answer the question for hundreds of pool sizes.',
     race: theoremsRace},
-  {id: 'load-types', card: ['Collapse jobs into load types', '216 jobs, three kinds, one budget surface'],
-    framing: 'The same question for 216 CPU or GPU jobs and a target of 108. Evolve notices that the jobs come in only a few load types, and proves bounds that answer most pool sizes without solving them.',
+  {id: 'load-types', card: ['Group jobs by type', '216 jobs of a few types'],
+    framing: 'Which pool sizes can run at least 108 of 216 jobs? Evolve notices that the jobs are of only a few types. It then proves bounds that answer some of the pool sizes without solving them.',
     race: loadTypesRace},
-  {id: 'access-equivalent', card: ['Reduce an access audit', 'Equivalent accounts, proved from the facts'],
-    framing: 'The question is who can reach what in an organisation of 51,707 accounts with nested groups and roles. Answering it takes a Datalog evaluation that derives 340,346 rows, with a certificate that the core checker verifies. Evolve proposes which argument positions hold an entity, the check refutes the ones a rule would break, and Ergodis evaluates accounts with the same memberships and roles only once. The result is expanded back into a certificate over the original facts and checked like any other.',
+  {id: 'access-equivalent', card: ['Reduce an access audit', 'Accounts with the same access'],
+    framing: 'Who can reach what in a generated organisation of 51,707 accounts? Accounts with the same groups and roles have the same access. Evolve finds them, and Ergodis works out each kind only once. The certificate still covers every account.',
     race: reductionRace('equivalent', {speed: 1 / 10, cap: 4})},
-  {id: 'access-symmetric', card: ['Find symmetric teams', '50,000 people through a handful of units'],
-    framing: 'The question is who can reach which of 34 tools in a company of 50,000 people. The company has 1,187 teams across six departments, with team managers, engineers on call and contractors, and each department’s role issues its working tools on top of the company’s. Plain evaluation derives every person’s access, about 860,000 rows. Evolve renames groups, roles and tools to find people who become identical once their teams and departments are matched. The check proves each match as a map, in both directions, on the person’s cone of groups, roles and tools. Ergodis evaluates only the representatives, then expands the result to a certificate over the original facts and checks it like any other. Both sides pay for every step, including the search. Running the race again reuses the admitted reduction, which stays bound to these facts. The reduction pays off on a first query because many teams here share one shape of access; with few repeated teams, the search would cost more than it saves.',
+  {id: 'access-symmetric', card: ['Find teams with the same shape', '50,000 people in 1,187 teams'],
+    framing: 'Who can reach which of 34 tools in a generated company of 50,000 people? Many teams have the same access under different names. Evolve finds how to rename one team into another, and Ergodis works out one team of each kind. With few matching teams, the search for them would cost more than it saves.',
     race: reductionRace('symmetric', {speed: 1 / 10, cap: 4, model: '/ergodis/demos-assets/evolve/company-model.js'})},
-  {id: 'agent', card: ['Be the agent', 'Propose shortcuts; watch them checked'],
-    framing: 'Some of these statements about the 144-qubit code are true symmetries and some are not. Evolve’s own discovery is switched off, so the Evolve side can only use what you propose, and only once the check has proved it.',
+  {id: 'agent', card: ['Be the agent', 'Propose shortcuts of your own'],
+    framing: 'Some of these moves leave the 144-qubit code unchanged, and some do not. Tick the ones to propose. In this race Evolve proposes nothing itself, so only your correct moves can shorten the search.',
     race: agentRace},
 ];
 
@@ -459,12 +460,12 @@ function drawChart(host, rec, cursor, cfg, speedText) {
     d += `H${X(stop).toFixed(1)}`;
     node('path', {d, class: `series ${arm}`,style:`stroke:${color};opacity:${opacity}`,'data-series':arm==='baseline'?'baseline':record.seriesKind??'evolved'});
   }
-  const allMarkers=series.filter(s=>s.arm==='evolved').flatMap((s,i)=>s.record.events.filter(e=>s.record!==rec||e.t<=cursor).map(e=>({...e,key:i+':'+e.key,sourceKey:e.key,opacity:s.opacity,_record:s.record})));
+  const allMarkers=series.filter(s=>s.arm==='evolved').flatMap((s,i)=>s.record.events.map((e,at)=>({...e,number:at+1})).filter(e=>s.record!==rec||e.t<=cursor).map(e=>({...e,key:i+':'+e.key,sourceKey:e.key,opacity:s.opacity,_record:s.record})));
   const fired=[];
   for(const event of allMarkers){
-    const near=fired.find(p=>p._record===event._record&&Math.hypot(X(p.t)-X(event.t),Y(p.y)-Y(event.y))<22);
-    if(near){near.clusterCount=(near.clusterCount??1)+1;}
-    else fired.push({...event,clusterCount:1});
+    const near=fired.find(p=>p._record===event._record&&Math.hypot(X(p.t)-X(event.t),Y(p.y)-Y(event.y))<30);
+    if(near){near.clusterCount++;near.last=event.number;}
+    else fired.push({...event,clusterCount:1,last:event.number});
   }
   const shown = new Set();
   fired.forEach((e, i) => {
@@ -472,9 +473,9 @@ function drawChart(host, rec, cursor, cfg, speedText) {
     if (!ring) {
       ring = document.createElementNS(SVG, 'g');
       ring.setAttribute('tabindex', '0'); ring.setAttribute('role', 'button');
-      for (const [cls, r] of [['event-hit', 13], ['event-ring', 7]]) { const c = document.createElementNS(SVG, 'circle'); c.setAttribute('r', r); c.setAttribute('class', cls); ring.append(c); }
-      const num = document.createElementNS(SVG, 'text'); num.setAttribute('y', 3.5); num.setAttribute('text-anchor', 'middle'); num.setAttribute('class', 'event-num'); ring.append(num);
-      const open = () => { host._selected = ring._event.key; markSelected(host); host._onRing?.({...ring._event,key:ring._event.sourceKey??ring._event.key}, ring); };
+      for (const [cls, r] of [['event-hit', 19], ['event-ring', 13]]) { const c = document.createElementNS(SVG, 'circle'); c.setAttribute('r', r); c.setAttribute('class', cls); ring.append(c); }
+      const num = document.createElementNS(SVG, 'text'); num.setAttribute('y', 4.5); num.setAttribute('text-anchor', 'middle'); num.setAttribute('class', 'event-num'); ring.append(num);
+      const open = () => { taught(); host._selected = ring._event.key; markSelected(host); host._onRing?.({...ring._event,key:ring._event.sourceKey??ring._event.key}, ring); };
       ring.addEventListener('click', open);
       ring.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       host._rings.set(e.key, ring); host._ringLayer.append(ring);
@@ -482,10 +483,16 @@ function drawChart(host, rec, cursor, cfg, speedText) {
     ring._event = e; shown.add(e.key);ring.style.opacity=e.opacity??1;
     ring.setAttribute('transform', `translate(${X(e.t).toFixed(1)},${Y(e.y).toFixed(1)})`);
     ring.setAttribute('class', `event${e.refuted ? ' refuted' : ''}${host._selected === e.key ? ' selected' : ''}`);
-    ring.setAttribute('aria-label', `${e.clusterCount>1?e.clusterCount+' shortcuts near this point':e.title}. Show the proof`);
-    const marker=e.clusterCount>1?String(e.clusterCount):'•';if(ring.lastChild.textContent!==marker)ring.lastChild.textContent=marker;
+    ring.setAttribute('aria-label', `${e.clusterCount>1?e.clusterCount+' shortcuts near this point':e.title}. See why it is safe`);
+    const marker=e.last>e.number?`${e.number}–${e.last}`:String(e.number);ring.classList.toggle('wide',marker.length>2);if(ring.lastChild.textContent!==marker)ring.lastChild.textContent=marker;
   });
   for (const [key, ring] of host._rings) if (!shown.has(key)) { ring.remove(); host._rings.delete(key); }
+  // Until a reader has opened a shortcut, the first one says that it opens.
+  const teach = !learned && fired.find(e => e._record === rec && !e.refuted);
+  if (teach) {
+    const ring = host._rings.get(teach.key); ring.classList.add('teach');
+    node('text', {...beside(X(teach.t), Y(teach.y), 190, W), class: 'teach-text'}, 'Click to see why it is safe').addEventListener('click', () => ring.dispatchEvent(new MouseEvent('click')));
+  }
   // The latest shortcut's label sits in its own band above the plot, so it never
   // covers rings or lines. The only vertical marks are the arms' finish lines.
   const latest=allMarkers.filter(e=>e._record===rec).at(-1);
@@ -507,6 +514,22 @@ function drawChart(host, rec, cursor, cfg, speedText) {
   }
 }
 
+/** Where a label of about `width` fits beside a dot: right, left or above it. */
+function beside(x, y, width, W) {
+  if (x + 22 + width <= W) return {x: x + 22, y: y - 12, 'text-anchor': 'start'};
+  if (x - 22 - width >= 0) return {x: x - 22, y: y - 12, 'text-anchor': 'end'};
+  return {x: Math.min(Math.max(x, width / 2), W - width / 2), y: y - 26, 'text-anchor': 'middle'};
+}
+
+// Whether the reader has opened a shortcut on this visit.
+let learned = false;
+function taught() {
+  if (learned) return;
+  learned = true;
+  for (const mark of document.querySelectorAll('.race-chart .teach-text')) mark.remove();
+  for (const ring of document.querySelectorAll('.race-chart .event.teach')) ring.classList.remove('teach');
+}
+
 function markSelected(host) {
   for (const [key, ring] of host._rings ?? []) ring.classList.toggle('selected', key === host._selected);
 }
@@ -522,8 +545,7 @@ function panelMarkup(spec) {
   return `<section class="race-panel" data-race="${spec.id}" aria-labelledby="t-${spec.id}" hidden>
     <h2 id="t-${spec.id}">${spec.card[0]}</h2>
     <p class="framing">${spec.framing}</p>
-    ${r.clockScope ? `<p class="muted race-clock">${r.clockScope}.</p>` : ''}
-    ${r.agent ? `<fieldset class="conjectures"><legend>Your conjectures</legend><p class="conj-intro">You play the agent: tick the conjectures to hand to Evolve. They are checked before the timed search starts. Only symmetries proved safe can shorten the search.</p><ul>${CONJECTURES.map(c => `<li><label><input type="checkbox" value="${c.id}"${c.checked ? ' checked' : ''}> <span>${c.label}</span></label><span class="verdict" data-verdict="${c.id}"></span></li>`).join('')}</ul></fieldset>` : ''}
+    ${r.agent ? `<fieldset class="conjectures"><legend>Your conjectures</legend><ul>${CONJECTURES.map(c => `<li><label><input type="checkbox" value="${c.id}"${c.checked ? ' checked' : ''}> <span>${c.label}</span></label><span class="verdict" data-verdict="${c.id}"></span></li>`).join('')}</ul></fieldset>` : ''}
     <div class="race-actions">
       <button class="primary" type="button" data-role="start">Start the race</button>
       <span class="speed-control" role="radiogroup" aria-label="Replay speed" data-role="speeds">${SPEEDS.map(([s, label]) => `<button type="button" role="radio" data-speed="${s}">${label}</button>`).join('')}</span>
@@ -534,7 +556,7 @@ function panelMarkup(spec) {
     </div>
     ${r.kind==='code'?`<fieldset data-role="breakpoint-tools"><legend>Pause a live search</legend>
       <label><input type="checkbox" data-role="pause-on-proposal"> Pause when a symmetry is proposed</label>
-      <p data-role="pause-status" role="status">A proposal is checked before it can change the search.</p>
+      <p data-role="pause-status" role="status">Look at a proposed symmetry before it is checked.</p>
       <textarea data-role="pause-proposal" aria-label="Conjecture to check" rows="3" hidden></textarea>
       <button type="button" data-role="pause-check" hidden>Check conjecture</button>
       <button type="button" data-role="pause-resume" hidden>Resume</button>
@@ -545,6 +567,7 @@ function panelMarkup(spec) {
       <div class="arms" data-role="arms"></div>
       <p class="avoided"><strong data-role="avoided">0</strong> <span>${r.avoidedLabel}</span></p>
       <div class="race-chart" data-role="chart"></div>
+      <p class="narration-head"><strong>What Evolve found.</strong> Click any of these, or its number on the chart, to see it.</p>
       <ol class="narration" data-role="narration" aria-live="polite"></ol>
       ${r.extras ? `<p class="extras" data-role="extras" hidden>${r.extras.map(([label, kind]) => `<button type="button" data-extra="${kind}">${label}</button>`).join(' ')}</p>` : ''}
     </div>
@@ -572,8 +595,8 @@ function paintMatrix(root, matrix, n) {
   const figure = role(root, 'picture'), canvas = figure.querySelector('canvas');
   canvas.width = n; canvas.height = n;
   const ctx = canvas.getContext('2d'), css = getComputedStyle(document.documentElement);
-  const plus = css.getPropertyValue('--eg-d1').trim() || css.getPropertyValue('--c-accent').trim() || '#225899';
-  const minus = css.getPropertyValue('--c-surface-2').trim() || '#efebe2';
+  const plus = css.getPropertyValue('--eg-d1').trim() || css.getPropertyValue('--c-accent').trim() || '#2b5597';
+  const minus = css.getPropertyValue('--c-surface-2').trim() || '#e2ded3';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { ctx.fillStyle = matrix[r * n + c] === 1 ? plus : minus; ctx.fillRect(c, r, 1, 1); }
   role(root, 'caption').textContent = `Verified HHᵀ = ${n}I · ${count(n * n)} entries · coloured cells are +1, plain cells −1`;
   figure.hidden = false;
@@ -630,7 +653,7 @@ function armRows(host, rec, cursor, doneText, labels) {
   host.replaceChildren(...recordedSeries(rec).map(({record,arm,label,color,opacity}) => {
     const a=record.arms[arm],f=a.finish&&(record!==rec||a.finish.t<=cursor)?a.finish:null,row=el('div',`arm ${arm}`);row.style.opacity=opacity;
     const key=el('span',`race-key${arm==='baseline'?' control':''}`,rec.history?label:labels?.[arm]??(arm==='evolved'?'With Evolve':'Without Evolve'));key.style.color=color;
-    row.append(key,el('strong',null,f?(f.done?`${seconds(f.t)} · ${doneText}`:`unresolved at ${seconds(f.t)} cap`):rec.started()?`searching · ${seconds(Math.max(0,cursor))}`:'preparing'));return row;
+    row.append(key,el('strong',null,f?(f.done?`${seconds(f.t)} · ${doneText}`:`no answer in ${seconds(f.t)}`):rec.started()?`searching · ${seconds(Math.max(0,cursor))}`:'preparing'));return row;
   }));
 }
 
@@ -763,12 +786,12 @@ async function runRace(spec) {
       head = r >= 1.05 ? `With Evolve: ${seconds(arms.evolved.t)} against ${seconds(arms.baseline.t)}, ${formatRatio(r)} sooner.`
         : r <= 1 / 1.05 ? `With Evolve: ${seconds(arms.evolved.t)} against ${seconds(arms.baseline.t)} without, ${formatRatio(1 / r)} slower.`
         : `Both searches took about the same time: ${seconds(arms.evolved.t)} with Evolve, ${seconds(arms.baseline.t)} without.`;
-    } else if (arms.evolved.done) head = race.armLabels ? `${race.armLabels.evolved}: ${seconds(arms.evolved.t)}. ${race.armLabels.baseline}: unresolved at the ${seconds(arms.baseline.t)} cap.` : `With Evolve: ${seconds(arms.evolved.t)}. Without Evolve: unresolved at the ${seconds(arms.baseline.t)} cap.`;
+    } else if (arms.evolved.done) head = race.armLabels ? `${race.armLabels.evolved}: ${seconds(arms.evolved.t)}. ${race.armLabels.baseline}: no answer in ${seconds(arms.baseline.t)}.` : `With Evolve: ${seconds(arms.evolved.t)}. Without Evolve: no answer in ${seconds(arms.baseline.t)}.`;
     else head = `Neither search finished within ${seconds(arms.evolved.t)}.`;
-    if(race.kind==='fleet'&&rec.history?.length){const first=rec.history[0].raw.baseline.solve_elapsed_s,control=raw.baseline.solve_elapsed_s,learned=[...rec.history].reverse().find(r=>r.seriesKind==='learned');head+=` The plain search, rerun as a control, took ${seconds(control)}, against ${seconds(first)} on the first run, a drift of ${((control/first-1)*100).toFixed(1)}%.`;if(race.compiled){head=`With compiled shortcuts, the search took ${seconds(raw.solve_elapsed_s)}${learned?`, against ${seconds(learned.raw.solve_elapsed_s)} when reusing learned shortcuts, so it was ${raw.solve_elapsed_s>learned.raw.solve_elapsed_s?'slower':'faster'} by ${seconds(Math.abs(raw.solve_elapsed_s-learned.raw.solve_elapsed_s))}`:''}. Kernel emission and loading, and the retained proof checks, finish before this race. The times include table construction, witness checks and browser first-use costs. The plain search, rerun as a control, took ${seconds(control)}, against ${seconds(first)} on the first run, a drift of ${((control/first-1)*100).toFixed(1)}%.`; }}
+    if(race.kind==='fleet'&&rec.history?.length){const first=rec.history[0].raw.baseline.solve_elapsed_s,control=raw.baseline.solve_elapsed_s,learned=[...rec.history].reverse().find(r=>r.seriesKind==='learned');const again=` The plain search took ${seconds(control)} this time and ${seconds(first)} on the first run.`;head+=again;if(race.compiled){head=`With compiled shortcuts, the search took ${seconds(raw.solve_elapsed_s)}${learned?`, against ${seconds(learned.raw.solve_elapsed_s)} with learned shortcuts that are not compiled`:''}. Compiling them is not counted.${again}`; }}
     role(root, 'payoff').textContent = `${head} ${summary.payoffTail}`.trim();
     if (summary.shortcuts) fillShortcuts(role(root, 'shortcuts'), summary.shortcuts); else role(root, 'shortcuts').textContent = '';
-    role(root, 'setup').textContent = Number.isFinite(rec.setupMs) ? `Problem setup took ${formatMs(rec.setupMs)} before both searches started and is not counted in these times.` : '';
+    role(root, 'setup').textContent = Number.isFinite(rec.setupMs) ? `Preparing the problem took ${formatMs(rec.setupMs)}, which is not counted.` : '';
     role(root, 'result').hidden = false;
     if (summary.matrix) paintMatrix(root, summary.matrix, raw.order);
     if (summary.published) showPublished(root, race, summary.published);
@@ -849,8 +872,9 @@ function openCertificate(root, id, label) {
 
 function narrationItem(root, race, id, rec, e) {
   const li = el('li', `narration-link${e.refuted ? ' refuted' : ''}`, e.text);
+  li.append(' ', el('span', 'see', 'See why'));
   li.tabIndex = 0; li.setAttribute('role', 'button');
-  const open = () => { const chart = role(root, 'chart'); chart._selected = e.key; markSelected(chart); showShortcut(root, race, id, rec, e, li); };
+  const open = () => { taught(); const chart = role(root, 'chart'); chart._selected = e.key; markSelected(chart); showShortcut(root, race, id, rec, e, li); };
   li.addEventListener('click', open);
   li.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
   return li;
@@ -869,12 +893,12 @@ function showExtra(root, race, id, rec, kind, trigger) {
     content.removed = `${count(env.dominated.length)} dominated`;
     content.equation = `jobs ≤ min(${env.active.map((_, k) => `b<sub>${k + 1}</sub>`).join(', ')})<span class="eq-note">for every pool size, only the tightest proved bound matters</span>`;
     content.picture = envelopePicture(raw, env);
-    content.caption = 'Pool sizes shaded by the active bound that is tightest there; edges separate the bounds’ territories. Pale cells are not ruled out by any bound.';
+    content.caption = 'The colour shows which bound is the tightest for a pool size. Cells without colour are not answered by any bound.';
     const active = el('ol', 'lineage');
     env.active.forEach((v, k) => { const li = el('li', 'admitted'); const eq = el('span', 'lineage-eq'); eq.innerHTML = `b<sub>${k + 1}</sub>: ${equationHTML(raw, v)}`; li.append(eq); active.append(li); });
     const dominated = el('ul', 'lineage');
     for (const d of env.dominated.slice(0, 6)) { const li = el('li', 'nogain'); const eq = el('span', 'lineage-eq'); eq.innerHTML = equationHTML(raw, d.version); li.append(eq, ' ', el('span', 'lineage-note', d.by ? `dominated by b${env.active.indexOf(d.by) + 1} at every pool size` : 'dominated by the active bounds together')); dominated.append(li); }
-    content.text = [`The run compiled its ${count(bc.admitted_rules)} proved bounds into an upper envelope: at each pool size only the tightest counts, so ${count(env.dominated.length)} of them never decide anything and are dropped.`];
+    content.text = [`Only the tightest bound matters for a pool size. Of the ${count(bc.admitted_rules)} proved bounds, ${count(env.dominated.length)} are never the tightest and are dropped.`];
     content.after = [el('h3', 'pane-sub', 'Active bounds'), active, el('h3', 'pane-sub', `Dropped as dominated (${count(env.dominated.length)}${env.dominated.length > 6 ? ', first six shown' : ''})`), dominated];
   } else if (kind === 'classes') {
     const se = raw.structure_evidence, sub = raw.query_domain?.family_substitution;
@@ -955,8 +979,8 @@ function showShortcut(root, race, id, rec, e, trigger) {
       content.removed = `${count(entry.excluded_indices.length)} pool sizes answered without solving`;
       if (e.carried) content.when = `carried over from run ${(race.runIndex ?? 2) - 1}, rechecked and switched in at ${seconds(e.t)} of measured time`;
       content.picture = boundPicture(raw, k);
-      content.caption = `Dark: pool sizes this bound answers (${count(entry.excluded_indices.length)}). Light: answered by earlier bounds (${count(earlier)}). Plain: still to solve or answered later.`;
-      content.text = [`The bound caps how many jobs a pool size can complete. Every pool size in the dark region falls short of ${raw.target} jobs, so its answer is known without solving it.`];
+      content.caption = `Outlined: the ${count(entry.excluded_indices.length)} pool sizes that this bound answers. Faint: the ${count(earlier)} that earlier bounds answered. No colour: still to solve, or answered later.`;
+      content.text = [`This bound limits how many jobs a pool can run. Every pool size inside the outline falls short of ${raw.target} jobs.`];
       const versions = provedVersions(raw), event = raw.discovery.find(x => x.evidence === e.key);
       if (versions && event) {
         content.equation = equationHTML(raw, versions.get(event.key));
@@ -1077,12 +1101,12 @@ for (const spec of RACES) {
       const token = {cancelled: false};
       current = {id: spec.id, kind: 'construct', token, spec: spec.race};
       runConstruct(spec.race, root, {role, seconds, formatMs, count, el, setBusy, token}).finally(() => { if (current?.token === token) current = null; });
-    } else { spec.race.prior = null; spec.race.compiled=false;spec.race.history=[]; spec.race.runIndex = 1; runRace(spec); }
+    } else { if (!spec.race.agent) spec.race.prior = null; spec.race.compiled=false;spec.race.history=[]; spec.race.runIndex = 1; runRace(spec); }
   });
   const card = el('button', 'race-card');
   card.type = 'button'; card.setAttribute('role', 'radio'); card.dataset.race = spec.id;
   card.append(el('strong', null, spec.card[0]), el('span', null, spec.card[1]));
-  card.addEventListener('click', () => choose(spec.id, true));
+  card.addEventListener('click', () => { choose(spec.id, true); role(panels.get(spec.id), 'start').scrollIntoView({block: 'nearest'}); });
   cards.append(card);
   if (spec.race.kind === 'code' && !spec.race.agent) showPublished(root, spec.race, null);
   role(root, 'learn')?.addEventListener('click', () => {

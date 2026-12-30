@@ -4,7 +4,7 @@
   "schema": "scheduling.v1",
   "target": "wasm32-unknown-unknown",
   "artifact": "ergodis_scheduling_provider_bg.wasm",
-  "sha256": "6b8a26346d6ee2649886bc34ea3db38914bf734e7634f0f5e4049d0b8d194df5",
+  "sha256": "f0173d542637e6e4beae74e1ef660a00137766e1e289e05905ffef800b373eff",
   "imports": [
     "wasm-bindgen-rayon-runtime"
   ],
@@ -12,19 +12,19 @@
   "assets": [
     {
       "path": "pkg/ergodis_scheduling_provider.d.ts",
-      "sha256": "70d9fce193dec871f63ab0610ed618c3efd5c7c7bb2893f6b810ad4ff49a4494"
+      "sha256": "6aee8ddbe9a7c976ba701aa622edefa2fac2367ebc244b55323b0260a8f9e07d"
     },
     {
       "path": "pkg/ergodis_scheduling_provider.js",
-      "sha256": "15a393d7a4c0c9f18327cd3a2c2e639f97c8de77ee5b384ac53fa87f57e80c40"
+      "sha256": "9803383f041599b14e100a45134e973e13d11fbbc72da90a2db522c5bf740785"
     },
     {
       "path": "pkg/ergodis_scheduling_provider_bg.wasm",
-      "sha256": "6b8a26346d6ee2649886bc34ea3db38914bf734e7634f0f5e4049d0b8d194df5"
+      "sha256": "f0173d542637e6e4beae74e1ef660a00137766e1e289e05905ffef800b373eff"
     },
     {
       "path": "pkg/ergodis_scheduling_provider_bg.wasm.d.ts",
-      "sha256": "586517d27032d293139a70a5ac0fc8aef3e8a6183105a9573eecf740f544ec66"
+      "sha256": "840e4c473c274afe1b0f6f2fdd616802e8aeba368aab9cc768bf68d621dfec8a"
     },
     {
       "path": "pkg/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js",

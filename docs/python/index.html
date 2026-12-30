@@ -7,14 +7,12 @@
   <title>Python Client · Ergodis Docs</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/docs-assets/docs.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+  <script type="module">import {highlightAll} from '/ergodis/core/highlight.js'; highlightAll();</script>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body>
 <main class="doc-page">
-  <div class="doc-meta">
-    <span>Source: <code>python/README.md</code> (snapshot of release v0.3.1, built 2026-12-30)</span>
-    <a href="https://github.com/tavisrudd/ergodis/blob/main/python/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
-  </div>
   <article class="doc-article">
 <h1 id="ergodis-from-python">Ergodis from Python</h1>
 <p>The <code>ergodis</code> package calls Ergodis&#x27;s Rust solver from Python 3.10 or newer. <code>ergodis.assign</code>, <code>select</code>, <code>smt</code>, <code>reachable</code> and <code>least_costs</code> solve one problem per call; <a href="/ergodis/docs/python-package">PYPI.md</a> has a short runnable example of each. <code>ergodis.run(arguments, document)</code> sends a JSON document to any other subcommand; with <code>--version</code> or <code>--help</code>, or the subcommand <code>help</code>, it needs no document and returns the command&#x27;s text. <code>ergodis.__version__</code> is the package version. A <code>Client</code> keeps one <code>ergodis-rpc</code> worker process alive for exact character sums. This directory also holds the campaign control client and the exact reference checks, which need Python 3.14. For the command line and the Rust library, start with <a href="/ergodis/docs">../README.md</a>.</p>
@@ -67,17 +65,21 @@ state = await ticket.status_async()</code></pre>
 <p>The separate <code>recovery_algorithms</code> package implements direct finite-field and combinatorial formulations. Its simple representations make it useful for independent checking on bounded instances; they are not the high-performance execution path.</p>
 <h2 id="run-the-reference-tests">Run the reference tests</h2>
 <p>From the ergodis root:</p>
-<pre><code class="language-text">nix develop path:./nix -c python3 python/test_algorithms.py
+<pre><code class="language-sh">nix develop path:./nix -c python3 python/test_algorithms.py
 nix develop path:./nix -c python3 python/generate_fixtures.py --check</code></pre>
 <p><code>generate_fixtures.py</code> compares the reference algorithms with the canonical Rust fixture in <code>tests/fixtures/python_span_cases.json</code>. The corpus includes small-field exhaustive checks, labelled composition, exact confinement, GF(4) transfer witnesses, orbit search, capacitated scheduling, and weighted selection under one capacity.</p>
-<pre><code class="language-text">nix develop path:./nix -c python3 python/binary_margin_lift_oracle.py --check</code></pre>
+<pre><code class="language-sh">nix develop path:./nix -c python3 python/binary_margin_lift_oracle.py --check</code></pre>
 <p><code>binary_margin_lift_oracle.py</code> is the standalone, dependency-free oracle for binary-matrix liftability from two transverse margins. It decides liftability twice — by direct enumeration of every binary matrix on the small dimensions and by the Gale–Ryser prefix criterion on all of them — and writes <code>tests/fixtures/binary_margin_lift_cases.json</code>, which <code>tests/binary_margin_lift_python_parity.rs</code> replays against the Rust kernel, including the exact constructed matrix.</p>
-<pre><code class="language-text">nix develop path:./nix -c python3 -I python/phasor_moments_oracle.py --check</code></pre>
+<pre><code class="language-sh">nix develop path:./nix -c python3 -I python/phasor_moments_oracle.py --check</code></pre>
 <p><code>phasor_moments_oracle.py</code> is the standalone, dependency-free oracle for exact phasor moments. It computes each moment prefix by the one-step recurrence and, on small cases, by direct expansion over compositions; the loss gradient by exact dual numbers; and the squared-length polynomial by direct expansion. It writes <code>tests/fixtures/phasor_moment_cases.json</code>, which <code>tests/phasor_moments_python_parity.rs</code> replays against the Rust kernels, comparing moments, reduced moments, the loss value, both gradients with their denominators and the polynomial. The fixture also lists the logarithmic multipliers <code>C_j</code>, which a Rust unit test compares with the inverse&#x27;s own.</p>
 <h2 id="evidence-and-controls">Evidence and controls</h2>
 <ul><li><code>generate_evidence.py</code> regenerates or checks the exact mathematical evidence bundle and <code>SHA256SUMS</code>.</li><li><code>run_benchmarks.py</code> runs the interleaved Rust/control protocols documented in <code>../BENCHMARKS.md</code>.</li><li><code>benchmark_python.py</code> contains the CP-SAT, HiGHS, CryptoMiniSat, Graphillion, max-flow, and direct-reference controls.</li><li><code>verify_baseline_encodings.py</code> checks that the formulation-specific controls encode the same bounded application examples.</li><li><code>gf27_defect_cpsat.py</code> is the conditioned GF(27) comparison model.</li><li><code>generate_bb_native.py</code> constructs published bivariate-bicycle codes directly from their two torus polynomials, checks commutation and ranks, derives a quotient-observation basis, and emits a sparse native input without a matrix download. <code>export_bb_native.py</code> also exposes the BB360 and BB756 controls to the independent <code>bposd</code> construction.</li></ul>
 <p>For normal use, installation, commands, JSON examples, and output semantics, start with <code>../README.md</code>.</p>
   </article>
+  <div class="doc-meta">
+    <span>Source: <code>python/README.md</code> (snapshot of the development tree after release v0.3.1, 2026-12-30)</span>
+    <a href="https://github.com/tavisrudd/ergodis/blob/main/python/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+  </div>
   <nav class="doc-pager" aria-label="Documentation navigation">
     <a class="doc-pager-prev" href="/ergodis/docs/wasm">← Browser / WebAssembly</a>
     <a class="doc-pager-next" href="/ergodis/docs/lean">Lean 4 Backend →</a>

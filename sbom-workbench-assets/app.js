@@ -1,7 +1,9 @@
 import {DatabaseClient} from './database-client.js';
 import {DatalogClient} from '/ergodis/core/datalog-client.js';
 import {AllocationClient} from '/ergodis/core/allocation-client.js';
+import {highlight,highlightAll} from '/ergodis/core/highlight.js';
 import {source,greedy} from './model.js';
+highlightAll();
 const $=id=>document.getElementById(id),format=n=>Number(n).toLocaleString('en-US');
 const ms=n=>`${Number(n).toFixed(1)} ms`;
 const state={db:null,datalog:null,allocation:null,loaded:null,exposure:null,plan:null,search:null};
@@ -207,7 +209,7 @@ $('force-upgrade').onclick=()=>decision(async()=>{
   decisionResult('forced-result',difference?`Requiring this upgrade means ${difference} fewer ${difference===1?'project':'projects'} can be upgraded.`:!lost.length&&!gained.length?'This upgrade fits without displacing another project.':'The same number of projects fits, with different choices.',`${before.repository}: ${before.release} → ${after.release}`,[['Projects upgraded: selected plan → required plan',`${s.answer.scheduled} → ${replayed.count}`],['Projects displaced',names(lost)],['Projects newly included',names(gained)]]);
 });
 $('stop').onclick=()=>{state.allocation?.close(Error('Search stopped. No optimum is claimed.'));$('search-status').textContent='Search stopped. No optimum is claimed.';};
-$('query').onclick=async()=>{resetError();try{const result=await state.db.call('report',{report:$('report').value});$('sql').textContent=result.sql;table('sql-result',result.rows);}catch(error){failure('sql',error);}};
+$('query').onclick=async()=>{resetError();try{const result=await state.db.call('report',{report:$('report').value});$('sql').innerHTML=highlight(result.sql,'sql');table('sql-result',result.rows);}catch(error){failure('sql',error);}};
 $('download').onclick=()=>{const report={schema:'sbom-browser-analysis.v1',corpus_sha256:state.loaded.corpus_sha256,scenario:{baselines:[...state.baselines.values()],no_new_advisories:$('no-new-advisories').checked},remediation_model:state.plan,policy_queries:{minimum:state.minimum??null,forced:state.forced??null},advisory_matching:state.loaded.matching,advisory_descriptions:{sha256:state.loaded.description_sha256,collected_at:state.loaded.description_collected_at},exposure:state.exposure,remediation:state.search,limitations:state.plan.limits};const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='dependency-exposure-analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 for(const id of ['change-budget','round-budget'])$(id).oninput=()=>{$('search-status').textContent='Allowance changed. Click Find upgrades that fit to update the version choices.';};
 $('release-project').onchange=()=>{releaseField();const rows=state.exposure.inventory.filter(r=>!$('release-project').value||r.repository===$('release-project').value);if(!rows.some(r=>r.id===state.selectedRelease))void explainRelease((rows.find(r=>r.affected)||rows[0]).id);};

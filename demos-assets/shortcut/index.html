@@ -7,14 +7,14 @@
   <title>Check a shortcut · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/shortcut/shortcut.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page">
-  <nav data-tour></nav>
   <header class="question">
     <h1>Is this shortcut safe to use?</h1>
-    <p>Fast searches skip choices that “can’t matter”. When such a rule is wrong, the answer quietly gets worse. Ergodis uses a shortcut only after a check proves it keeps every valid repair.</p>
+    <p>A fast search skips choices that seem not to matter. If the rule for skipping is wrong, the answer gets worse and nothing says so. This page tries three such shortcuts on a storage repair and shows which of them lose a valid one.</p>
   </header>
 
   <dl class="figures" aria-live="polite">
@@ -36,19 +36,22 @@
       </div>
       <figcaption>Rack 1, global parity</figcaption>
     </figure>
-    <p>A repair is a set of fragments whose XOR equals the lost block, with every other bit zero. Try it: click fragments to read them.</p>
+    <p>A repair is a set of fragments whose XOR equals the lost block, with every other bit zero. Click fragments to read them.</p>
+    <div class="stage">
     <div class="racks-block">
       <div id="stripe-try" class="racks" role="group" aria-label="Four racks of four fragments each"></div>
       <p id="racks-key-try" class="status"></p>
     </div>
     <div id="try-proof"></div>
     <div class="scene-actions"><button id="try-best" type="button">Show the cheapest repair</button><button id="try-clear" type="button">Clear</button></div>
+    </div>
     <p class="scene-note">Each rack’s fragments can be read or skipped in 16 ways, so the four racks give 65,536 possible read plans.</p>
   </section>
 
   <section id="scene-search" class="part scene">
-    <h2>Without structure, a search tries plan after plan</h2>
-    <p>For each plan, the search XORs the reads, rejects the plan if it misses the lost block, and keeps the cheapest repair found so far.</p>
+    <h2>A plain search tries every plan</h2>
+    <p>It keeps the cheapest repair it has found so far.</p>
+    <div class="stage">
     <div class="scene-actions"><button id="scan-run" type="button" class="primary">Watch the first 48 plans</button></div>
     <p class="scan-counter"><strong id="scan-count">0</strong> of 65,536 plans tried</p>
     <p id="scan-status" class="status" role="status"></p>
@@ -57,24 +60,40 @@
       <div id="stripe-scan" class="racks" role="group" aria-label="Four racks of four fragments each"></div>
       <p id="racks-key-scan" class="status"></p>
     </div>
+    </div>
   </section>
 
   <section id="scene-check" class="part scene">
-    <h2>Three plausible shortcuts, each checked</h2>
-    <p>A human or an agent, a heuristic or Evolve may propose a shortcut. Each of these bans one fragment kind on every rack; the check either proves every valid repair survives, or returns one that does not.</p>
+    <h2>Which of three shortcuts lose a repair?</h2>
+    <p>Each shortcut never reads one kind of fragment. It is safe if every valid repair survives, and one lost repair refutes it.</p>
     <p id="check-status" class="status" role="status">Checking each shortcut against all 65,536 plans…</p>
     <div id="checks" class="checks"></div>
   </section>
 
+  <section id="scene-propose" class="part scene">
+    <h2>Ergodis can propose shortcuts itself</h2>
+    <p>One shows in the stripe: a neighbour bit must be zero, and no other fragment can cancel it, so reading N never helps. For the others Ergodis starts from “skip G” and lets the result of each check choose what to try next. A proposal counts for nothing until it is proved safe.</p>
+    <div class="stage">
+    <div class="scene-actions"><button id="propose-run" type="button" class="primary" disabled>Let Ergodis propose</button></div>
+    <p id="propose-status" class="status" role="status">Waiting for the checks above.</p>
+    <ol id="proposals" class="proposals" aria-label="Proposals in the order they were checked"></ol>
+    <div class="racks-block">
+      <div id="stripe-propose" class="racks" role="group" aria-label="Four racks of four fragments each"></div>
+      <p id="racks-key-propose" class="status"></p>
+    </div>
+    </div>
+  </section>
+
   <section id="scene-compile" class="part scene">
-    <h2>A proved-safe shortcut also shrinks the work</h2>
-    <p>With neighbour parity banned, the four neighbour bits are always zero, so Ergodis stops tracking them.</p>
+    <h2>A safe shortcut also shrinks the work</h2>
+    <p>Without neighbour parity, the four neighbour bits are always zero, so Ergodis stops tracking them.</p>
+    <div class="stage">
     <div class="representation">
       <div class="representation-heading"><strong>Bits the solver tracks</strong><span id="representation-count">13 bits</span></div>
       <div id="representation-bits" class="representation-bits"></div>
       <p id="shrink-caption" class="status">Press the button to watch.</p>
     </div>
-    <p>It then compiles the smaller table to WebAssembly, so a later failure is a lookup instead of a search.</p>
+    <p>It then compiles a table of answers, so a later failure is a lookup instead of a search.</p>
     <div class="scene-actions"><button id="compile-run" type="button" class="primary" disabled>Shrink and compile</button><button id="race-run" type="button" hidden>Race again</button></div>
     <p id="compile-status" class="status" role="status">Waiting for the checks above.</p>
     <div class="racks-block">
@@ -99,33 +118,26 @@
         <div id="kernel-view"></div>
       </details>
     </div>
+    </div>
   </section>
 
   <details class="how" data-how="composition"><summary>How it is solved</summary></details>
-
-  <section class="part" aria-labelledby="check-heading">
-    <h2 id="check-heading">What was checked</h2>
-    <p class="check-line"><span class="no-tag">Refuted</span><span>Each counterexample is replayed: its XOR rebuilds the block.</span></p>
-    <p class="check-line"><span class="ok-tag">Proved safe</span><span>The shortcut was checked against all 65,536 plans, and the smaller solve’s repair is replayed.</span></p>
-    <p class="check-line"><span class="ok-tag">Compiled</span><span>All 256 lost-bit patterns match an exhaustive search before use.</span></p>
-  </section>
 
   <section class="part" aria-labelledby="compare-heading">
     <h2 id="compare-heading">Compared with other approaches</h2>
     <div class="edge">
       <div><h3>A planner, heuristic or general solver</h3>
-        <p>A planner with a built-in rule, a learned heuristic and a general solver given the rule as a constraint all trust the shortcut. With “never read global parity” each returns a 5-read repair and reports nothing wrong.</p></div>
+        <p>Given a shortcut as a rule, each takes it on trust. With “never read global parity”, the best repair left takes 5 reads, and nothing reports that a 2-read repair was lost.</p></div>
       <div class="ours"><h3>Ergodis</h3>
-        <p>Ergodis treats every shortcut, whether it comes from a human, an agent, a heuristic or its own search, as a claim to check. A refutation comes with the repair it would lose; only proved-safe shortcuts shrink the search.</p></div>
+        <p>It uses a shortcut only after proving it safe, whoever proposed it. Otherwise it shows a repair that would be lost.</p></div>
     </div>
   </section>
 
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>The check lists every plan, so it suits small problems; here it costs more than the solve it shortens.</li>
-      <li>A proof covers this stripe, lost block and read costs; anything else needs a new check.</li>
-      <li>The race is one live run in your browser with preparation stated separately; it is not a benchmark.</li>
+      <li>The check goes through every plan, so it suits small problems. Here it takes longer than the solve it shortens.</li>
+      <li>Each result holds for this stripe, this lost block and these read costs.</li>
     </ul>
   </section>
 

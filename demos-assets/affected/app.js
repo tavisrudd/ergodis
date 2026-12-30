@@ -4,6 +4,7 @@
 import { LADDER, LAYERS, PACKAGES, chain, density, dependents, layerOf, packageId, packageName, reach, readCertificate, waves } from '/ergodis/core/blast-model.js';
 import { DatalogClient } from '/ergodis/core/datalog-client.js';
 import { ladder } from '/ergodis/core/ladder.js';
+import { offerPackages, ranking } from '/ergodis/demos-assets/kit/packages.js';
 
 const $ = id => document.getElementById(id);
 const ms = value => value < 10 ? `${value.toFixed(1)} ms` : `${Math.round(value).toLocaleString('en-US')} ms`;
@@ -13,6 +14,7 @@ const size = bytes => bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MiB`
 const CELLS = 40;
 // Model modules are resolved by the worker against the core directory.
 const MODEL = './blast-model.js';
+const ROLLOUT_PAGE = '/ergodis/demos/budgets';
 
 const client = new DatalogClient();
 window.addEventListener('pagehide', () => client.close());
@@ -39,16 +41,9 @@ async function load() {
   registry = dataset;
   reverse = dependents(registry.total, registry.edges);
   $('intro-packages').textContent = count(registry.total);
-  const fanIn = id => reverse.offset[id + 1] - reverse.offset[id];
-  const ranked = (layer, n) => {
-    const ids = [];
-    for (let id = registry.starts[layer]; id < registry.starts[layer] + registry.counts[layer]; id++) ids.push(id);
-    return ids.sort((a, b) => fanIn(b) - fanIn(a)).slice(0, n);
-  };
-  const popular = [0, 1, 2, 3].flatMap(layer => ranked(layer, [60, 400, 600, 600][layer])).sort((a, b) => fanIn(b) - fanIn(a));
-  $('package-names').innerHTML = popular.map(id => `<option value="${pkgName(id)}"></option>`).join('');
+  const { ranked, popular } = ranking(registry, reverse);
   const suggested = [[ranked(0, 1)[0], 'core library'], [ranked(1, 4)[3], 'foundation'], [ranked(2, 3)[2], 'framework'], [ranked(3, 12)[11], 'plugin']];
-  $('suggested').innerHTML = suggested.map(([id, kind]) => `<button type="button" class="chip" data-id="${id}">${pkgName(id)}<small>${kind}</small></button>`).join('');
+  offerPackages({ names: $('package-names'), chips: $('suggested'), popular, suggested, nameOf: pkgName });
   return suggested[0][0];
 }
 
@@ -75,11 +70,11 @@ async function mark(vulnerable) {
   $('fig-safe').textContent = count(registry.total - affected);
   $('fig-load').textContent = ms(result.loadMs);
   $('fig-evaluate').textContent = ms(result.evaluateMs);
-  $('limit-bytes').textContent = size(result.sourceBytes);
   $('limit-packages').textContent = count(Math.floor(8 * (1 << 20) / (result.sourceBytes / registry.total) / 1000) * 1000);
   renderField();
   renderWaves();
-  $('blast-status').textContent = `${pkgName(vulnerable)} reaches ${plural(affected, 'package')} of ${count(registry.total)}; the other ${count(registry.total - affected)} are proved safe. A separate graph search on this page finds the same set.${result.firstLoad ? ` The Datalog module downloaded and started in ${ms(result.moduleMs)}.` : ''}`;
+  $('blast-status').textContent = `${pkgName(vulnerable)} reaches ${count(affected)} of ${plural(registry.total, 'package')}. A separate graph search on this page finds the same ones.`;
+  $('rollout-link').href = `${ROLLOUT_PAGE}?package=${encodeURIComponent(pkgName(vulnerable))}#rollout`;
   let deepest = vulnerable;
   distance.forEach((d, id) => { if (d > distance[deepest]) deepest = id; });
   explain(deepest);
@@ -113,17 +108,17 @@ function explain(id) {
   for (const cell of $('field').querySelectorAll('[data-sel]')) cell.removeAttribute('data-sel');
   for (const cell of $('field').querySelectorAll('i')) if (id >= Number(cell.dataset.from) && id < Number(cell.dataset.to)) cell.setAttribute('data-sel', '');
   if (id === vulnerable) {
-    $('chain').innerHTML = `<p class="chain-note"><strong>${pkgName(id)}</strong> is the vulnerable package. The first rule derives <code>affected(${pkgName(id)})</code> from <code>vulnerable(${pkgName(id)})</code>.</p>`;
+    $('chain').innerHTML = `<p class="chain-note"><strong>${pkgName(id)}</strong> is the vulnerable package.</p>`;
     return;
   }
   const steps = chain(read, registry.edges, vulnerable, id);
   if (!steps) {
-    $('chain').innerHTML = `<p class="chain-note"><b class="tag admitted">Proved safe</b> <strong>${pkgName(id)}</strong> (${layerName(id).toLowerCase()}) has no chain of dependencies to ${pkgName(vulnerable)}. The certificate check below proves that no rule derives it.</p>`;
+    $('chain').innerHTML = `<p class="chain-note"><b class="tag admitted">Proved safe</b> <strong>${pkgName(id)}</strong> (${layerName(id).toLowerCase()}) has no chain of dependencies to ${pkgName(vulnerable)}.</p>`;
     return;
   }
   const links = steps.length - 1;
   $('chain').innerHTML = `<ol class="steps">${steps.map((step, i) => `${i ? '<li class="link" aria-hidden="true">depends on</li>' : ''}<li class="node${i === links ? ' hit' : ''}"><span class="pkg">${pkgName(step)}</span><span class="layer">${i === links ? 'Vulnerable · ' : ''}${layerName(step)}</span></li>`).join('')}</ol>
-    <p class="chain-note">The chain has ${plural(links, 'dependency link')}, each checked against the dependency list. ${distance[id] === links ? 'No shorter chain exists: a breadth-first search finds the same distance.' : `A breadth-first search finds a chain of ${plural(distance[id], 'link')}.`}</p>`;
+    <p class="chain-note">The chain has ${plural(links, 'link')}. ${distance[id] === links ? 'No shorter chain exists.' : `The shortest one has ${plural(distance[id], 'link')}.`}</p>`;
 }
 
 async function check() {
@@ -141,7 +136,7 @@ async function check() {
       <div><dt>to check, in your browser</dt><dd class="accent" id="fig-check">${ms(checked.checkMs)}</dd></div>
       <div><dt>checked a second time</dt><dd id="fig-replay">${checked.confirmed ? 'Same result' : 'Different result'}</dd></div>
     </dl>
-    <p class="verdict-line forged"><b class="tag ${rejected.accepted ? '' : 'refuted'}">${rejected.accepted ? 'Accepted' : 'Rejected'}</b><span>A forged copy leaves out <strong>${pkgName(omitted)}</strong>, claiming it is safe. ${rejected.accepted ? `The checker accepted it in ${ms(rejected.checkMs)}.` : `The checker rejected it in ${ms(rejected.checkMs)}: applying the rules to the claimed set derives a package outside it.`}</span></p>`
+    <p class="verdict-line forged"><b class="tag ${rejected.accepted ? '' : 'refuted'}">${rejected.accepted ? 'Accepted' : 'Rejected'}</b><span>A forged copy leaves out <strong>${pkgName(omitted)}</strong>. ${rejected.accepted ? `The checker accepted it in ${ms(rejected.checkMs)}.` : `The checker rejected it in ${ms(rejected.checkMs)}: the rules lead to a package that is not on the list.`}</span></p>`
     : `<p class="verdict-line"><b class="tag refuted">Rejected</b><span>The checker did not accept this certificate.</span></p>`;
   if (checked.accepted && checked.confirmed && !rejected.accepted) document.documentElement.dataset.checked = 'true';
   $('check').disabled = false;

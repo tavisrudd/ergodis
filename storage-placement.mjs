@@ -125,16 +125,16 @@ function drawFront() {
   const maxLoss = Math.max(1,...report.placements.map(loss));
   const maxCross = Math.max(1,...report.placements.map(p=>p.worst_cross ?? 0));
   element('path',{d:'M55 20V245H460',fill:'none',stroke:'currentColor'});
-  element('text',{x:55,y:271,'font-size':12},'Data-losing event sets (of 136)');
-  element('text',{x:20,y:18,'font-size':12},'Worst minimum cross-rack reads');
+  element('text',{x:55,y:284,'font-size':12},'Data-losing event sets (of 136)');
+  element('text',{x:20,y:12,'font-size':12},'Worst minimum cross-rack reads');
   for (let tick=0;tick<=4;tick++) {
-    element('text',{x:55+tick*100,y:260,'font-size':11},Math.round(tick*maxLoss/4));
-    element('text',{x:30,y:245-tick*52,'font-size':11},Math.round(tick*maxCross/4));
+    element('text',{x:55+tick*100,y:262,'font-size':11,'text-anchor':'middle'},Math.round(tick*maxLoss/4));
+    element('text',{x:46,y:249-tick*52.5,'font-size':11,'text-anchor':'end'},Math.round(tick*maxCross/4));
   }
   report.placements.forEach((p,i)=>{
     if (p.worst_cross === null) return;
     const selected = report.front.includes(i);
-    const circle = element('circle',{cx:55+loss(p)/maxLoss*400,cy:245-p.worst_cross/maxCross*210,r:selected?7:5,fill:selected?'#176e80':'#a6b6c0',class:'point',tabindex:0,role:'button','aria-label':`Placement ${i+1}: ${loss(p)} data-losing combinations, ${p.worst_cross} cross-rack reads`});
+    const circle = element('circle',{cx:55+loss(p)/maxLoss*400,cy:245-p.worst_cross/maxCross*210,r:selected?7:5,class:selected?'point best':'point',tabindex:0,role:'button','aria-label':`Placement ${i+1}: ${loss(p)} data-losing combinations, ${p.worst_cross} cross-rack reads`});
     const title = document.createElementNS(ns,'title'); title.textContent = circle.getAttribute('aria-label'); circle.append(title);
     const select = () => { $('placement').value = String(i); renderPlacement(); };
     circle.onclick = select; circle.onkeydown = e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();select();} };

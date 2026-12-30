@@ -121,8 +121,8 @@ const token = (name, fallback) => getComputedStyle(document.documentElement).get
 /** Paint the table: unknown cells, a candidate family's structure, or verified signs. */
 function paintGrid(canvas, n, state) {
   const size = canvas.width, cell = size / n, ctx = canvas.getContext('2d');
-  const surface = token('--c-surface-2', '#efebe2'), border = token('--c-border', '#dcd5c7'), text = token('--c-muted', '#736d63');
-  const blue = token('--eg-d1', '#225899'), bad = token('--c-bad', '#9a3b2a'), ink = token('--c-text', '#1d1b18');
+  const surface = token('--c-surface-2', '#e2ded3'), border = token('--c-border', 'rgba(40,40,32,.12)'), text = token('--c-muted', '#666458');
+  const blue = token('--eg-d1', '#2b5597'), bad = token('--c-bad', '#ad3d28'), ink = token('--c-text', '#282820');
   ctx.clearRect(0, 0, size, size);
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const i = r * n + c;
@@ -176,7 +176,7 @@ export async function runConstruct(spec, root, h) {
     spec.session = opened;
     status.textContent = 'Running at full speed…';
     const run = live(await discover(n, opened.call));
-    const check0 = performance.now(); verifyOriginal(source, run.solution.lifted_assignment); const verifyMs = performance.now() - check0;
+    verifyOriginal(source, run.solution.lifted_assignment);
     const factors = kroneckerFactors(run.certificate.program, n);
     status.textContent = '';
 
@@ -213,14 +213,14 @@ export async function runConstruct(spec, root, h) {
         refuted = done.filter(s => s.kind === 'refuted').length;
         const found = done.find(s => s.kind === 'found');
         if (cursor < proposedAt) {
-          paintGrid(canvas, n, {}); step.textContent = `Proposing factorizations of the rows and columns, from the ${count(source.sparse.equations.length)} equations alone…`;
+          paintGrid(canvas, n, {}); step.textContent = `Proposing families of tables from the ${count(source.sparse.equations.length)} equations…`;
           avoided.textContent = '0'; avoidedLabel.textContent = 'families proposed';
         } else if (found) {
           fillStart ??= now;
           const filled = skipped ? n * n : Math.min(n * n, Math.floor((now - fillStart) / 1000 * n * n));
           paintGrid(canvas, n, {signs: run.solution.lifted_assignment, filled, blocks: Boolean(factors?.aligned) && filled >= n * n});
-          step.textContent = `Family ${found.index + 1} works: its ${found.program.parameters} parameters have a solution after ${count(found.visited)} tries. Filling in the signs and checking all ${count(source.sparse.equations.length)} original equations.`;
-          avoided.textContent = `${count(n * n)} → ${found.program.parameters}`; avoidedLabel.textContent = 'unknowns, after the checked parameterization';
+          step.textContent = `Family ${found.index + 1} works: a solution for its ${found.program.parameters} parameters came after ${count(found.visited)} tries. It meets all ${count(source.sparse.equations.length)} equations.`;
+          avoided.textContent = `${count(n * n)} → ${found.program.parameters}`; avoidedLabel.textContent = 'unknowns';
           if (filled >= n * n && (cursor >= end)) { label = 'Replay finished · times are measured'; }
         } else {
           const s = current;
@@ -229,7 +229,7 @@ export async function runConstruct(spec, root, h) {
           step.textContent = s?.kind === 'refuted' && s.t <= cursor
             ? `Family ${s.index + 1} refuted: ${RULES[s.rule] ?? 'a certificate shows no assignment of its parameters can work'}.`
             : s && s.kind !== 'proposed' ? `Trying family ${s.index + 1}: each entry is a product of ${program.outputs[0].parameters.length} of ${program.parameters} parameters. Shading shows which parameter each entry starts with.`
-            : `${run.discovery.accepted.length} candidate families proposed, each a checked map from a few parameters to all ${count(n * n)} signs.`;
+            : `${run.discovery.accepted.length} families proposed. Each sets all ${count(n * n)} signs from a few parameters.`;
           avoided.textContent = count(refuted); avoidedLabel.textContent = `${refuted === 1 ? 'family' : 'families'} refuted by certificate`;
         }
         clock.textContent = `${seconds(cursor)} of ${seconds(end)} measured · ${label}`;
@@ -254,19 +254,19 @@ export async function runConstruct(spec, root, h) {
       tiles.hidden = false;
     }
     role(root, 'grid-caption').textContent = factors
-      ? `Verified: every two of the ${n} rows are orthogonal. The table is a Kronecker product of ${spellCount(Math.log2(n))} 2 × 2 sign matrices, the structure behind Sylvester’s classic construction.`
+      ? `Checked: any two of the ${n} rows agree in half their positions. The table is a product of ${spellCount(Math.log2(n))} 2 × 2 tables, which is Sylvester’s construction.`
       : `Verified: every two of the ${n} rows are orthogonal.`;
     step.textContent = factors ? `${count(n * n)} unknown signs became ${run.certificate.program.parameters} parameters: ${spellCount(Math.log2(n))} factors of 2 × 2.` : `${count(n * n)} unknown signs became ${run.certificate.program.parameters} parameters.`;
-    role(root, 'payoff').textContent = `The times include JSON conversion. From the constraints alone, Evolve proposed ${count(run.discovery.accepted.length)} checked families in ${seconds(proposedAt)}, refuted ${spellCount(refuted)} that could not work, and solved the table with a ${run.certificate.program.parameters}-parameter family at ${seconds(run.seconds)}. Checking the answer against all ${count(source.sparse.equations.length)} equations took ${formatMs(verifyMs)}.`;
+    role(root, 'payoff').textContent = `Evolve proposed ${count(run.discovery.accepted.length)} families in ${seconds(proposedAt)} and refuted ${spellCount(refuted)}. It found the table after ${seconds(run.seconds)}, in a family with ${run.certificate.program.parameters} parameters.`;
     role(root, 'shortcuts').textContent = `Families: ${count(run.discovery.accepted.length)} proposed · ${count(run.steps.length - 1)} tried · ${count(refuted)} refuted · 1 used`;
     const ladderTable = role(root, 'ladder');
-    ladderTable.innerHTML = '<thead><tr><th>Table</th><th>Raw sign assignments</th><th>Plain search over raw signs · clock includes JSON</th><th>With Evolve · clock includes JSON</th></tr></thead>';
+    ladderTable.innerHTML = '<thead><tr><th>Table</th><th>Ways to fill it</th><th>Search over single signs</th><th>With Evolve</th></tr></thead>';
     const body = el('tbody');
     for (const row of ladder) {
       const tr = el('tr');
       const exp = row.n * row.n, assignments = exp <= 30 ? count(2 ** exp) : `about 10^${Math.round(exp * Math.log10(2))}`;
       tr.append(el('td', null, `${row.n} × ${row.n}`), el('td', null, assignments),
-        el('td', null, row.plain ? `${seconds(row.plain.seconds)} · ${count(row.plain.visited)} assignments tried` : `not run: the raw-sign search accepts at most ${RAW_SIGN_LIMIT} signs`),
+        el('td', null, row.plain ? `${seconds(row.plain.seconds)} · ${count(row.plain.visited)} tries` : `not run: the search takes at most ${RAW_SIGN_LIMIT} signs`),
         el('td', null, `${seconds(row.discovery)} · ${row.parameters} parameters`));
       body.append(tr);
     }

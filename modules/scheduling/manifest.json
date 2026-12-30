@@ -3,7 +3,7 @@
   "capability": "private.resource-scheduling",
   "schema": "scheduling.v1",
   "target": "wasm32-unknown-unknown",
-  "artifact": "8596b0fdaac529cd8b0f4fb75979c7efd2e955fb17ae38066a6930ac143b667a.wasm",
-  "sha256": "8596b0fdaac529cd8b0f4fb75979c7efd2e955fb17ae38066a6930ac143b667a",
+  "artifact": "11a71a64e4226e49edafad415e2f9b3e065fa1af762de5b05840b3777adcbf66.wasm",
+  "sha256": "11a71a64e4226e49edafad415e2f9b3e065fa1af762de5b05840b3777adcbf66",
   "imports": []
 }

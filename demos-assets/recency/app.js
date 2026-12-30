@@ -8,6 +8,7 @@ import {source, greedy} from '/ergodis/sbom-workbench-assets/model.js';
 import {DatalogClient} from '/ergodis/core/datalog-client.js';
 import {AllocationClient} from '/ergodis/core/allocation-client.js';
 import {$, el, fmt, ms, figures, table, within, checks, Picker} from '/ergodis/demos-assets/real-dependencies/ui.js';
+import { highlight } from '/ergodis/core/highlight.js';
 
 const FLAGS = {deprecated: 1, dormant: 2, fresh: 4, young_package: 8, stale: 16};
 const LABELS = {all: 'All dated entries', deprecated: 'Deprecated', dormant: 'Dormant', fresh: 'Fresh', young_package: 'Young package', stale: 'Stale'};
@@ -77,7 +78,7 @@ function rules(names) {
 async function run() {
   if (state.busy) return;
   const names = chosen();
-  $('rules').textContent = rules(names.length ? names : ['…']);
+  $('rules').innerHTML = highlight(rules(names.length ? names : ['…']), 'datalog');
   if (!names.length) { $('carry-answer').textContent = 'Choose at least one concern.'; return; }
   const mask = names.reduce((m, n) => m | FLAGS[n], 0);
   busy(true); state.mask = mask; state.result = null;

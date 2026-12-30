@@ -11,8 +11,8 @@
       "basis": "Exact small source example of the represented GF(4) tower benchmark family. This walkthrough is not a replay of its timings.",
       "result": "2 helper rows",
       "limit": "The union counts helpers once across both demands. This result reconstructs coefficients, not stored user bytes.",
-      "link": "/ergodis/core/repair.html",
-      "linkLabel": "Explore a repair problem",
+      "link": "/ergodis/demos/repair",
+      "linkLabel": "Rebuild a lost block",
       "stages": [
         {
           "title": "Represent the question",
@@ -5105,7 +5105,7 @@
       "basis": "Original BB_72_12_6 source matrices and retained weight-six upper support. Native search and independently checked radius-five exclusion are separate evidence routes.",
       "result": "X distance = 6",
       "limit": "For this source, weight six plus independently checked exclusion through five establishes the distance. This is not a claim about every BB code or decoding likelihood.",
-      "link": "/ergodis/code-distance",
+      "link": "/ergodis/demos/code-distance",
       "linkLabel": "Open quantum code distance",
       "stages": [
         {
@@ -8452,8 +8452,8 @@
       "basis": "Small deterministic instance from the same ecosystem generator used by the blast-radius scaling benchmark. Waves are a reference derivation, not a captured native execution trace.",
       "result": "17 affected packages",
       "limit": "This synthetic source has 15 unaffected packages. A derivation shows inclusion; a complete-closure check is needed to justify absence.",
-      "link": "/ergodis/core/blast.html",
-      "linkLabel": "Explore the live blast-radius example",
+      "link": "/ergodis/demos/affected",
+      "linkLabel": "Find every affected package",
       "visual": {
         "nodes": [
           0,

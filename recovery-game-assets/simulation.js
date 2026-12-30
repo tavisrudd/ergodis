@@ -1,7 +1,7 @@
 import {RACKS,STRIPES,sourceFor,replay} from './model.js';
 export class Simulation {
   constructor(engine,onChange=()=>{}){this.engine=engine;this.onChange=onChange;this.factor=1000;this.transfer=3;this.scenario='training';this.reset();}
-  reset(){this.epoch=(this.epoch||0)+1;this.time=0;this.mask=0;this.strikes=0;this.nextStrike=0;this.shieldUntil=0;this.operation=null;this.suspended=null;this.paused=false;this.started=false;this.over=false;this.terminal=false;this.services=null;this.events=[];this.lastPlan=null;this.log('Ready','Prepare the atlas, then strike.');}
+  reset(){this.epoch=(this.epoch||0)+1;this.time=0;this.mask=0;this.strikes=0;this.nextStrike=0;this.shieldUntil=0;this.operation=null;this.suspended=null;this.paused=false;this.started=false;this.over=false;this.terminal=false;this.services=null;this.events=[];this.lastPlan=null;this.log('Ready','Prepare, then strike.');}
   get axeReady(){return this.time+1e-9>=this.nextStrike;}
   get shieldExposed(){return this.scenario!=='sequence'||Boolean(this.shield&&this.operation?.rack===3&&this.operation.phase==='transferring');}
   get shield(){return this.time>=this.shieldUntil;}

@@ -297,7 +297,7 @@ function update(){
  $('execute-step').disabled=busy||!live||!admitted;
  text('step-guidance',admitted?'Reduction admitted. Solve is available.':'Solve becomes available after the reduction is admitted.');
  $('save-checkpoint').hidden=!checkpoint;
- $('save-input').hidden=bundle||(!portableSpec&&!['qec','scheduling','recovery'].includes(lab.active));
+ $('save-input').hidden=bundle;
  $('save-checkpoint').disabled=busy||!checkpoint;$('save-input').disabled=busy||bundle;
  $('save-run').hidden=!result||!application?.lastCapture||Boolean(recordedApplication);$('save-run').disabled=busy;
  $('run-recorded').hidden=!recordedApplication&&!snapshotRequested;$('run-recorded').disabled=busy;
@@ -416,10 +416,9 @@ $('run-recorded').onclick=()=>{
 };
 $('save-checkpoint').onclick=()=>download(checkpoint,'campaign.checkpoint.json');
 $('save-input').onclick=()=>{
- const domain=lab.active==='qec'?'qec':lab.active==='scheduling'?'scheduling':lab.active==='recovery'?'recovery':null;
+ const domain=lab.active;
  if(portableSpec)download(JSON.stringify(portableSpec,null,2),'campaign-spec.json');
- else if(domain){const input=structuredClone(lab.domains[domain]);if(application?.family==='qec')input.syndrome=[...application.query.syndrome];if(application?.input.capacities){input.query={...application.query};if(application.pendingCapacities)input.capacities=[...application.pendingCapacities];}download(JSON.stringify({[domain]:input},null,2),`${domain}.json`);}
- else text('lab-status','Use the committed Hadamard corpus for this input; domain JSON import currently supports QEC, scheduling and recovery.');
+ else{const input=structuredClone(lab.domains[domain]);if(application?.family==='qec')input.syndrome=[...application.query.syndrome];if(application?.input.capacities){input.query={...application.query};if(application.pendingCapacities)input.capacities=[...application.pendingCapacities];}download(JSON.stringify({[domain]:input},null,2),`${domain}.json`);}
 };
 function require(ok,message){if(!ok)throw new Error(message);}
 const uint=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;

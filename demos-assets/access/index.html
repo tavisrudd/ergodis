@@ -7,18 +7,18 @@
   <title>Who can get in · Ergodis</title>
   <link rel="stylesheet" href="/ergodis/core/theme.css">
   <link rel="stylesheet" href="/ergodis/core/showcase.css">
+  <link rel="stylesheet" href="/ergodis/core/highlight.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/kit/demo.css">
   <link rel="stylesheet" href="/ergodis/demos-assets/access/page.css">
-<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme"),a=s.getItem("ergodis.accent");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(a==="umber"||a==="plum")h.dataset.egAccent=a;}catch{}</script><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
+<script>if(window.top===window)document.documentElement.classList.add("eg-shell");try{const s=localStorage,h=document.documentElement;const t=s.getItem("ergodis.theme");if(t==="paper"||t==="instrument")h.dataset.egTheme=t;if(s.getItem("ergodis.nav")==="hidden")h.dataset.egNav="hidden";const[w,x]=(s.getItem("ergodis.links")||"").split(" ");if(w==innerWidth&&x>0)h.style.setProperty("--eg-links",+x+"px");}catch{}</script><link rel="preload" href="/ergodis/_shell/fonts/stix-two-text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/ergodis/_shell/fonts/ergodis-mono-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/ergodis/_shell/shell.css"><script type="module" src="/ergodis/_shell/shell.js"></script></head>
 <body><main class="demo-page">
-  <nav data-tour></nav>
   <header class="question">
     <h1>Who can reach the production database, and who cannot?</h1>
-    <p>The demo generates <span id="intro-accounts">tens of thousands of</span> accounts in groups nested up to <span id="intro-depth">five</span> levels deep. From four access rules, Ergodis computes exactly who can reach each of eight systems, and a certificate proves that no one else can.</p>
+    <p>Access is hard to audit when groups contain other groups. This page generates a company of <span id="intro-accounts">tens of thousands of</span> accounts, with groups nested up to <span id="intro-depth">five</span> levels deep. Pick a system, and Ergodis lists everyone who can reach it, with a <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a> that no one else can.</p>
   </header>
 
   <section class="answer-part" aria-label="Audit a system against its policy">
-    <pre class="rules" aria-label="The four rules"><code>member(U, G)     :- in_group(U, G).
+    <pre class="rules" aria-label="The four rules"><code class="language-datalog">member(U, G)     :- in_group(U, G).
 member(U, G)     :- member(U, H), subgroup(H, G).
 can_access(U, X) :- member(U, G), role_of(G, R), grants(R, X).
 can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
@@ -35,7 +35,7 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
     <p id="audit-status" class="status" role="status">Loading the Datalog module…</p>
     <div class="audit-layout">
       <div><h3 class="subhead">Who can reach it</h3><table id="categories" class="audit-table" aria-label="Accounts by kind"></table>
-        <p class="status">On-call engineers also count in their department; an account is allowed when any of its kinds is.</p></div>
+        <p class="status">An account can be of several kinds, and is allowed when one of them is.</p></div>
       <div><h3 class="subhead" id="violators-heading">Violations</h3><div id="violators" class="violators" aria-labelledby="violators-heading"></div></div>
     </div>
   </section>
@@ -44,21 +44,21 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
 
   <section class="part demo" aria-labelledby="why-heading">
     <h2 id="why-heading">How does a violator get in?</h2>
-    <p>The certificate records the rule and the facts behind every access right. Following them gives the route from the account through each nested group to the role that grants the system. Select a violation above.</p>
+    <p>The certificate records the reason for every access right. Select a violation above to see the route from the account, through its groups, to the role that lets it in.</p>
     <div id="route" class="chain" aria-live="polite"></div>
   </section>
 
   <section class="part demo" aria-labelledby="check-heading">
-    <h2 id="check-heading">Check the certificate</h2>
-    <p>An independent checker that shares no code with the evaluator follows every derivation, then applies all four rules to the claimed relations and checks that every result is already among them. If it accepts, the access lists for all eight systems are exact. The page then checks a forged copy that hides one account.</p>
+    <h2 id="check-heading">Could someone be missing from the list?</h2>
+    <p>A checker that shares no code with the evaluator follows the reason recorded for each access right. It then applies all four rules to the lists, which would turn up anyone left out. The button checks the lists for all eight systems, and then a forged copy that hides one account.</p>
     <div class="primary-actions"><button id="check" class="primary" type="button" disabled>Check the certificate</button></div>
     <div id="verdict" class="verdict-panel" aria-live="polite"></div>
   </section>
 
   <section class="part demo" aria-labelledby="fix-heading">
     <h2 id="fix-heading">What is the smallest fix?</h2>
-    <p>A fix must remove every production-database violation and keep every access right the company needs, such as on-call responders reaching the database. Evolve proposes sets drawn from eight candidate edits. Ergodis evaluates each set with a fifth rule that collects the required rights the edited organisation still holds, and checks the certificate.</p>
-    <pre class="rules" aria-label="The fifth rule"><code>kept(U, X) :- required(U, X), can_access(U, X).</code></pre>
+    <p>A fix must keep every violator out of the production database and take away no access right that the company needs. <a href="/ergodis/demos/evolve">Evolve</a> proposes combinations of eight possible edits. For each one, Ergodis audits the edited company again, with a fifth rule that finds which of the needed rights remain.</p>
+    <pre class="rules" aria-label="The fifth rule"><code class="language-datalog">kept(U, X) :- required(U, X), can_access(U, X).</code></pre>
     <dl class="figures" aria-live="polite">
       <div><dt>edit sets evaluated and checked</dt><dd id="fix-trials">…</dd></div>
       <div><dt>single edits that fix it</dt><dd id="fix-singles" class="bad">…</dd></div>
@@ -76,28 +76,24 @@ can_access(U, X) :- user_role(U, R), grants(R, X).</code></pre>
 
   <section class="part" aria-labelledby="compare-heading">
     <h2 id="compare-heading">Compared with other engines</h2>
-    <p>Soufflé, DuckDB and Z3 return the same access lists, but no certificate: an account missing from their answer looks exactly like one that cannot get in. Here is the same audit run natively, outside the browser.</p>
+    <p><a class="term" href="/ergodis/demos/benchmark-method#term-souffle">Soufflé</a>, <a class="term" href="/ergodis/demos/benchmark-method#term-duckdb">DuckDB</a> and <a class="term" href="/ergodis/demos/benchmark-method#term-z3">Z3</a> return the same lists but no certificate. This is the same audit outside the browser, for a larger company. The times are for the lists alone.</p>
     <div class="claim" data-claim="access:access" data-relation="same"></div>
     <p id="one-thread" class="claim-follow"></p>
-    <p>Every size and thread count is on the <a href="/ergodis/demos/benchmarks">Benchmarks</a> page.</p>
   </section>
 
   <section class="part" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
-      <li>The rules are positive. A policy that says "not" is applied on the page to the certified lists, not inside the rules.</li>
-      <li>Evolve searches the eight listed edits. A separate repair check establishes a minimum only when it covers all 66,094 original facts of this frozen organisation, with every deletion costing one and the policy and required rights held fixed. A refused check establishes no minimum. That check does not cover unequal costs, rule changes, other organisations or least collateral loss. Its complete support families and certificates need extra storage within fixed bounds, and if a bound runs out, the check refuses to claim a minimum.</li>
-      <li>The organisation is generated, with two planted misconfigurations.</li>
-      <li>The evaluator accepts a prepared program source of at most 8 MiB; this one is <span id="limit-bytes">a few hundred KiB</span>.</li>
-      <li>The evaluator sizes each derived relation before evaluation (here, <span id="limit-rows">one row per possible membership</span>), and one instance's evaluation workspace stays within 64 MiB. With the extra relation that the fix search adds, this memory limit, not the source size, sets the largest organisation the page can use.</li>
-      <li>The page runs Ergodis compiled to WebAssembly, which is typically slower than the native builds measured on the Benchmarks page.</li>
+      <li>The company is made up, with two mistakes planted in it.</li>
+      <li>The smallest fix counts each deletion as one. It need not be the one that takes away the fewest rights.</li>
+      <li>The rules cannot say “not”. The page applies the policy to the finished lists.</li>
     </ul>
   </section>
 
   <details class="part coda" id="coda">
     <summary><h2>What is the cheapest way in?</h2></summary>
-    <p>Reaching a system is one question; how cheaply an attacker can reach it is another. If each step from a phished laptop has an estimated cost in hours, the cheapest effort to reach each system is a minimum defined in terms of itself, over a graph with cycles. Ergodis keeps these values current as the graph changes, and an independent verifier checks them before each update commits. Soufflé 2.5 rejects this rule because it aggregates inside a recursive cycle.</p>
-    <pre class="rules" aria-label="The recursive rule"><code>cost(laptop) = 0.
+    <p>An attacker starts from a phished laptop, and each step to another system costs some hours. Ergodis finds the cheapest way to every system. Rotate a key to remove one step, and it updates the costs. <a class="term" href="/ergodis/demos/benchmark-method#term-souffle">Soufflé</a> does not accept this rule, because a cost depends on other costs in a cycle.</p>
+    <pre class="rules" aria-label="The recursive rule"><code class="language-datalog">cost(laptop) = 0.
 cost(Y) = min over X of cost(X) + step(X, Y).</code></pre>
     <div class="primary-actions"><button id="cut" type="button" disabled>Rotate the deploy key pasted in the wiki</button></div>
     <dl class="figures" aria-live="polite">
@@ -108,11 +104,12 @@ cost(Y) = min over X of cost(X) + step(X, Y).</code></pre>
     <p id="esc-status" class="status" role="status">Open to evaluate.</p>
     <div id="costs" class="costs" aria-label="Cheapest attacker hours to each system"></div>
     <div id="esc-route" class="chain"></div>
-    <ul class="limits"><li>The recursive minimum takes at most 32 systems.</li></ul>
+    <p class="status">This rule works for at most 32 systems.</p>
   </details>
 
   <footer data-tour-next></footer>
 </main>
 <script type="module" src="/ergodis/demos-assets/kit/tour.js"></script>
+<script type="module" src="/ergodis/demos-assets/kit/term.js"></script>
 <script type="module" src="/ergodis/demos-assets/access/app.js"></script>
 </body></html>

@@ -1,177 +1,100 @@
 /* Documentation pages rendered directly from ergodis Markdown sources. */
 .doc-page {
-  max-width: 56rem;
+  --measure: 50rem;
+  max-width: 80rem;
   margin: 0 auto;
   padding: 1.5rem 1.5rem 4rem;
 }
 
-.doc-meta {
+/* One reading column, in line with the breadcrumbs. Figures, and tables with many columns, may use
+   the whole page column. */
+.doc-article { overflow-wrap: break-word; }
+.doc-article > *, .doc-meta, .doc-pager { max-width: var(--measure); margin-inline: 0; }
+.doc-article > .doc-figure, .doc-article > .table-scroll:has(th:nth-child(5)) { max-width: none; }
+
+.doc-article :is(h1, h2, h3, h4) { font-weight: 400; text-wrap: balance; scroll-margin-top: 1rem; }
+.doc-article h1 { margin-block: .3rem 1.1rem; font-size: var(--eg-fs-h1); line-height: 1.06; }
+.doc-article h2 {
+  margin-block: 2.6rem .8rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid var(--eg-border-2);
+  font-size: var(--eg-fs-h2);
+  line-height: 1.12;
+}
+.doc-article h3 { margin-block: 2rem .5rem; font-size: 1.3125rem; line-height: 1.2; }
+.doc-article h4 { margin-block: 1.6rem .4rem; font-size: 1.125rem; line-height: 1.3; font-style: italic; }
+.doc-article p { margin-block: 0 1rem; line-height: 1.55; text-wrap: pretty; }
+.doc-article :is(ul, ol) { margin-block: 0 1.1rem; padding-left: 1.4rem; line-height: 1.5; }
+.doc-article li { margin-bottom: .4rem; }
+.doc-article li::marker { color: var(--eg-muted); }
+.doc-article strong { font-weight: 600; }
+.doc-article hr { margin-block: 2.5rem; border: 0; border-top: 1px solid var(--eg-border-2); }
+
+.doc-page a { color: var(--eg-accent); text-decoration: none; }
+.doc-page a:hover { text-decoration: underline; text-underline-offset: .24em; }
+
+.doc-article blockquote {
+  margin-block: 1.6rem;
+  padding: 1rem 0;
+  border-block: 1px solid var(--eg-border-2);
+}
+.doc-article blockquote > :last-child { margin-bottom: 0; }
+
+.doc-article code { font-family: var(--eg-mono); font-size: .86em; overflow-wrap: anywhere; }
+.doc-article pre {
+  margin-block: 1.2rem 1.4rem;
+  padding: 1rem clamp(14px, 2vw, 22px);
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--eg-surface);
+  color: var(--eg-text);
+  white-space: pre;
+}
+.doc-article pre code { font-size: var(--eg-fs-meta); line-height: 1.55; overflow-wrap: normal; }
+
+/* The drawings carry the page's own paper in both themes, so they need no frame. */
+.doc-figure { margin-block: 2rem; overflow-x: auto; }
+.doc-figure img { display: block; width: 100%; min-width: 46rem; height: auto; }
+@media (max-width: 800px) { .doc-figure img { min-width: 60rem; } }
+.doc-figure figcaption {
+  position: sticky;
+  left: 0;
+  max-width: var(--measure);
+  margin: .6rem 0 0;
+  color: var(--eg-muted);
+  font-size: var(--eg-fs-meta);
+  line-height: 1.35;
+}
+
+.doc-article .table-scroll { margin-block: 1.4rem 1.6rem; overflow-x: auto; }
+.doc-table { width: 100%; border-collapse: collapse; font-size: var(--eg-fs-small); line-height: 1.4; }
+.doc-table :is(th, td) { padding: .6rem .75rem; border-bottom: 1px solid var(--eg-border); vertical-align: top; overflow-wrap: normal; }
+.doc-table :is(th, td):first-child { padding-left: 0; }
+.doc-table :is(th, td):last-child { padding-right: 0; }
+.doc-table thead th {
+  border-bottom-color: var(--eg-border-2);
+  color: var(--eg-muted);
+  font: 400 var(--eg-fs-label)/1.4 var(--eg-mono);
+  vertical-align: bottom;
+}
+.doc-table td { min-width: 6.5rem; font-variant-numeric: tabular-nums; }
+.doc-table tbody tr:hover { background: var(--eg-accent-soft); }
+.doc-table code { overflow-wrap: normal; }
+.sym-yes { color: var(--eg-good); }
+.sym-partial { color: var(--eg-warn); }
+.sym-no { color: var(--eg-muted); }
+
+/* Where the page comes from, then the way on. */
+.doc-meta, .doc-pager {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  gap: .5rem 1rem;
-  padding: .5rem .85rem;
-  margin-bottom: 1.4rem;
-  border: 1px solid var(--c-border);
-  border-radius: calc(var(--c-radius) + 1px);
-  background: var(--c-surface);
-  font-size: var(--c-fs-meta);
-  color: var(--c-muted);
+  gap: .4rem 2rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--eg-border);
 }
-.doc-meta code {
-  font-family: var(--c-mono);
-  color: var(--c-text-2);
-}
-.doc-meta a {
-  color: var(--c-accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-.doc-meta a:hover { text-decoration: underline; }
-
-.doc-article h1 {
-  margin: 0 0 .8rem;
-  font-size: clamp(1.65rem, 3vw, 2.15rem);
-  line-height: 1.2;
-}
-.doc-article h2 {
-  margin: 2rem 0 .65rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--c-border);
-  font-size: 1.28rem;
-  line-height: 1.3;
-}
-.doc-article h3 {
-  margin: 1.4rem 0 .45rem;
-  font-size: 1.05rem;
-  line-height: 1.35;
-}
-.doc-article p {
-  margin: 0 0 .85rem;
-  line-height: 1.65;
-  color: var(--c-text-2);
-}
-.doc-article p strong { color: var(--c-text); }
-.doc-article a { color: var(--c-accent); }
-.doc-article ul, .doc-article ol {
-  margin: 0 0 1rem;
-  padding-left: 1.45rem;
-  color: var(--c-text-2);
-  line-height: 1.6;
-}
-.doc-article li { margin-bottom: .32rem; }
-.doc-article li strong { color: var(--c-text); }
-
-.doc-article blockquote {
-  margin: 1rem 0;
-  padding: .75rem 1rem;
-  border-left: 3px solid var(--c-accent);
-  border-radius: 0 var(--c-radius) var(--c-radius) 0;
-  background: var(--c-surface);
-}
-.doc-article blockquote p:last-child { margin-bottom: 0; }
-
-.doc-article code {
-  font-family: var(--c-mono);
-  font-size: .88em;
-  padding: .1rem .32rem;
-  border-radius: 4px;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  color: var(--c-text);
-}
-.doc-article pre {
-  margin: .9rem 0 1.15rem;
-  padding: .85rem 1rem;
-  overflow-x: auto;
-  border: 1px solid var(--c-border);
-  border-radius: calc(var(--c-radius) + 1px);
-  background: var(--c-surface);
-  line-height: 1.5;
-}
-.doc-article pre code {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: var(--c-fs-small);
-}
-
-.doc-figure {
-  margin: 1.25rem 0 1.4rem;
-  padding: .6rem;
-  border: 1px solid var(--c-border);
-  border-radius: calc(var(--c-radius) + 2px);
-  background: #f8fafc;
-}
-.doc-figure img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: var(--c-radius);
-}
-.doc-figure figcaption {
-  margin-top: .45rem;
-  font-size: var(--c-fs-meta);
-  color: #475569;
-  text-align: center;
-}
-
-.table-scroll {
-  overflow-x: auto;
-  margin: .9rem 0 1.15rem;
-}
-.doc-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--c-fs-small);
-}
-.doc-table th, .doc-table td {
-  padding: .5rem .65rem;
-  border-bottom: 1px solid var(--c-border);
-  vertical-align: top;
-}
-.doc-table thead th {
-  font-size: var(--c-fs-meta);
-  font-weight: 600;
-  color: var(--c-text);
-  background: var(--c-surface);
-}
-.doc-table td { color: var(--c-text-2); }
-.sym-yes {
-  color: #16a34a;
-  font-weight: 700;
-  font-size: 1.1em;
-}
-.sym-partial {
-  color: #d97706;
-  font-weight: 700;
-  font-size: 1.1em;
-}
-.sym-no {
-  color: var(--c-muted);
-  opacity: .65;
-  font-weight: 500;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-eg-theme="paper"]) .sym-yes { color: #4ade80; }
-  :root:not([data-eg-theme="paper"]) .sym-partial { color: #fbbf24; }
-}
-:root[data-eg-theme="instrument"] .sym-yes { color: #4ade80; }
-:root[data-eg-theme="instrument"] .sym-partial { color: #fbbf24; }
-
-.doc-pager {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 2.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--c-border);
-  font-size: var(--c-fs-small);
-  font-weight: 600;
-}
-.doc-pager a {
-  color: var(--c-accent);
-  text-decoration: none;
-}
-.doc-pager a:hover { text-decoration: underline; }
+.doc-meta { margin-top: 3.5rem; color: var(--eg-muted); font: var(--eg-fs-meta)/1.45 var(--eg-mono); }
+.doc-meta code { font: inherit; }
+.doc-pager { font-size: 1.125rem; line-height: 1.3; }
+.doc-pager-next { margin-left: auto; text-align: right; }

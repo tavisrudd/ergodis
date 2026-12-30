@@ -2,7 +2,7 @@
 // story, layer stepper and, on the layer that runs it, the compiled kernel.
 // Routing is #family/step (1-based), the same form as the walkthrough's.
 import {loadFamilies, FAMILIES, esc, storyHtml, stepNav, layerPanel, ensureStyles} from '/ergodis/demos-assets/kit/how.js';
-import {highlight} from '/ergodis/demos-assets/kit/highlight.js';
+import {highlight} from '/ergodis/core/highlight.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => typeof n === 'number' ? n.toLocaleString('en-US') : String(n);
@@ -34,9 +34,8 @@ function render() {
   for (const card of document.querySelectorAll('.hw-card')) card.toggleAttribute('data-selected', card.dataset.family === family.id);
   $('family-q').textContent = family.question;
   $('family-result').textContent = family.result;
-  $('family-context').textContent = family.contextLine ? `(${family.contextLine})` : '';
-  $('family-referent').textContent = family.meta.referent ?? '';
-  $('family-demos').innerHTML = `See it live in ${family.meta.demos.map(([href, title]) => `<a href="${href}">${esc(title)}</a>`).join(' and ')}.`;
+  $('family-referent').textContent = family.meta.referent;
+  $('family-demos').innerHTML = `Try larger inputs in ${family.meta.demos.map(([href, title]) => `<a href="${href}">${esc(title)}</a>`).join(' and ')}.`;
   $('family-story').innerHTML = storyHtml(family, 'h3', {bare: true});
   renderLayer();
 }
@@ -50,18 +49,18 @@ function renderLayer() {
 
 function renderHood() {
   const k = family.meta.kernelStep, kernelLink = `<a href="#${family.id}/${k + 1}">layer ${k + 1}, ${esc(family.layers[k].title.toLowerCase())}</a>`;
-  if (step < k) $('hood').innerHTML = `<p>Preparation: this layer runs once, before any question arrives. The compiled kernel that answers questions runs at ${kernelLink}.</p>`;
-  else if (step > k) $('hood').innerHTML = `<p>After the answer: this layer runs only when the answer has to be recovered and checked in the original terms. The compiled kernel runs at ${kernelLink}.</p>`;
+  if (step < k) $('hood').innerHTML = `<p>This layer runs once, before any question. The compiled kernel runs at ${kernelLink}.</p>`;
+  else if (step > k) $('hood').innerHTML = `<p>This layer runs after the answer, to state it in the terms of the original problem. The compiled kernel runs at ${kernelLink}.</p>`;
   else renderComputation();
 }
 
 // ---------------------------------------------------------------- kernels
 
 const PLAIN_CHECKS = {
-  composition: 'Your browser compiles this final layer with the Ergodis Rust compiler, then confirms every one of the 16 possible root answers, and the two child choices behind each, against the recorded tables.',
-  repair: 'Your browser loads the compiled kernel, confirms its files match their recorded fingerprints, and compares every budget answer and refusal, one at a time and in a batch of 256, with the Rust result.',
-  css: 'Your browser runs the compiled search at every weight from one to six, compares each result with Rust, and replays every returned set against the original physical and logical checks.',
-  rules: 'Your browser runs the compiled kernel three times and compares every package’s status with a fresh traversal of the original dependency edges and with the Rust result.',
+  composition: 'Your browser compiles this layer and compares all 16 possible answers with the recorded tables.',
+  repair: 'Your browser compares every answer and refusal with the recorded result from Rust.',
+  css: 'Your browser compares the search at each size with the result from Rust, and tests each error it finds on the original code.',
+  rules: 'Your browser compares the status of every package with a separate search of the dependencies, and with the result from Rust.',
 };
 
 let artifactsPromise;
@@ -119,25 +118,24 @@ function computationCard(id, model) {
   if (id === 'composition') {
     const {api, label} = model, key = labelKey(label), cost = api.cost(key) >>> 0, children = childLabels(api.plan(key) >>> 0);
     return flowHtml([['Question: root label', JSON.stringify(label)], ['Pack into a key', String(key)], ['Load the cost', `${cost} helper blocks`], ['Load the child choices', children.map(c => JSON.stringify(c)).join(' + ')]])
-      + `<pre class="hw-code" tabindex="0">key = β₀ | (β₁ &lt;&lt; 2)\ncost = load(cost_table, key)\nchildren = load(choice_table, key)\nreturn cost, children</pre>`
-      + `<p>Two table loads answer the question. No search runs here; following the child choices down the tower recovers the full helper set.</p>`;
+      + code('key = β₀ | (β₁ << 2)\ncost = load(cost_table, key)\nchildren = load(choice_table, key)\nreturn cost, children', 'pseudocode')
+      + `<p>Reading two tables answers the question. No search runs here.</p>`;
   }
   if (id === 'repair') {
     const rows = repairAnswers(model), max = Math.max(...model.queries.map(q => Number(q.count)));
     const source = repairSource === 'repair-30'
-      ? `This kernel is prepared for 2,000 requests with no spare parity capacity: each unit of extra budget repairs one more request, up to ${fmt(max)}.`
-      : `This kernel is prepared for a six-request source whose data domains cap the answer at ${fmt(max)}, whatever the budget.`;
+      ? `Each unit of extra budget repairs one more request, up to ${fmt(max)}.`
+      : `The data capacities allow at most ${fmt(max)}, whatever the budget.`;
     return `<div class="scenes hw-source" role="tablist" aria-label="Prepared source">${[['repair-30', '2,000 requests'], ['repair-0', '6 requests']].map(([k, t]) => `<button type="button" role="tab" data-source="${k}" aria-selected="${k === repairSource}">${t}</button>`).join('')}</div>`
       + flowHtml([['Prepared once', `threshold ${fmt(max)}`], ['Question', 'an extra parity budget'], ['Compute', 'min(threshold, capacity + budget)'], ['Answer', 'requests repaired']])
       + `<p>${esc(source)}</p>` + smallTable(['Extra budget', 'Requests repaired'], rows);
   }
   if (id === 'css') {
-    return flowHtml([['Prepared once', '72 columns of physical and logical bits'], ['Question', 'largest weight to search'], ['Compute', 'grow connected sets; prune what cannot cancel'], ['Answer', 'a smallest set, or none up to that weight']])
-      + `<p>This kernel searches; it does not look up a stored answer.</p>`
-      + smallTable(['Search up to weight', 'Result'], model.queries.map(q => [q.radius, q.distance ? `found a set of weight ${q.distance}` : 'none exists']));
+    return flowHtml([['Prepared once', 'the effects of 72 qubits'], ['Question', 'the largest error to search'], ['Compute', 'grow connected errors'], ['Answer', 'a smallest error, or none of that size']])
+      + smallTable(['Qubits, at most', 'Result'], model.queries.map(q => [q.radius, q.distance ? `an error on ${q.distance} qubits` : 'none exists']));
   }
   return flowHtml([['Prepared once', `${model.domain} packages, ${model.edges.length} dependency facts`], ['Question', 'which packages are affected'], ['Compute', 'follow dependents until nothing new is added'], ['Answer', `${model.affected.length} affected, ${model.domain - model.affected.length} not`]])
-    + `<p>The kernel follows each dependency backwards once, so its work grows with the graph, not with the number of possible chains.</p>`;
+    + `<p>The kernel follows each dependency once, however many chains there are.</p>`;
 }
 
 async function renderComputation() {
@@ -160,7 +158,9 @@ async function renderComputation() {
 
 // ---------------------------------------------------------------- engineer view
 
-const ENG_TABS = [['fields', 'Fields'], ['rust', 'Rust'], ['mlir', 'MLIR'], ['wat', 'WebAssembly'], ['checks', 'Checks']];
+const ENG_TABS = [['fields', 'Fields'], ['rust', 'Rust'], ['mlir', 'MLIR'], ['wat', 'WebAssembly'], ['checks', 'Checks'], ['times', 'Times']];
+// Recorded times exist for the repair kernel only.
+const tabsFor = id => ENG_TABS.filter(([k]) => k !== 'times' || id === 'repair');
 const guardText = g => g === 'Never' ? 'not needed (overflow proved impossible)' : g === 'Always' ? 'always refuses' : g?.GreaterThan != null ? `refuses budgets above ${fmt(g.GreaterThan)}` : valueText(g);
 const valueText = v => typeof v === 'string' ? v : JSON.stringify(v);
 // Field values that are rules render as highlighted Datalog.
@@ -174,13 +174,13 @@ function frameHtml(title, frame) {
   const note = frame.note && !/process memory/.test(frame.note) ? `<p class="hw-note">${esc(frame.note)}</p>` : '';
   const raw = Object.fromEntries((frame.fields ?? []).map(([n, v]) => [n, v]));
   return `<h5>${esc(title)}: <code>${esc(frame.representation)}</code></h5>${note}${fieldTable(frame)}${frame.table ? `<p class="hw-note">Representation entries</p>${entriesTable(frame.table)}` : ''}
-    <details class="more"><summary>Raw projection</summary>${code(JSON.stringify(raw, null, 2))}</details>`;
+    <details class="more"><summary>Raw projection</summary>${code(JSON.stringify(raw, null, 2), 'json')}</details>`;
 }
 
 async function renderEngineer() {
   const panel = $('engineer-panel'), kernel = step === family.meta.kernelStep, c = family.stages[step].compilation ?? {};
-  if (!kernel && engTab !== 'fields') engTab = 'fields';
-  const tabs = kernel ? ENG_TABS : ENG_TABS.slice(0, 1);
+  const tabs = kernel ? tabsFor(family.id) : ENG_TABS.slice(0, 1);
+  if (!tabs.some(([k]) => k === engTab)) engTab = 'fields';
   let body = '';
   if (engTab === 'fields') {
     body = `<dl class="hw-defs">${[['Operation', c.operation], ['Reuse', c.reuse], ['Query', c.query]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
@@ -188,6 +188,17 @@ async function renderEngineer() {
   } else body = await kernelSource(engTab);
   if (!engineer) return;
   panel.innerHTML = `<div class="scenes" role="tablist" aria-label="Engineer view">${tabs.map(([k, t]) => `<button type="button" role="tab" data-eng="${k}" aria-selected="${k === engTab}">${t}</button>`).join('')}</div><div class="hw-eng-body">${body}</div>`;
+}
+
+/** Recorded times of the prepared repair kernel, by the number of budgets answered per call. */
+async function recordedTimes() {
+  const response = await fetch('/ergodis/walkthrough-runtime-results.json');
+  if (!response.ok) throw Error(`HTTP ${response.status}`);
+  const {widths} = await response.json(), ns = median => `${median.ns_per_operation.toFixed(3)} ns`;
+  const {cpu_model, rounds} = widths[0].metadata;
+  return '<p class="hw-note">The kernel for 2,000 requests, compiled for the processor from Rust and from MLIR. Each time is for one answer, when a call asks for several at once. The MLIR version also checks its inputs.</p>'
+    + smallTable(['Answers per call', 'Rust', 'MLIR'], widths.map(w => [w.metadata.batch_size, ns(w.medians.scalar), ns(w.medians.checked)]))
+    + `<p class="hw-note">Medians of ${rounds} rounds on one thread of an ${esc(cpu_model.replace(/ w\/.*/, ''))}. Preparing and compiling the kernel are not included. <a href="/ergodis/walkthrough-runtime-results.json">All measurements</a></p>`;
 }
 
 async function kernelSource(tab) {
@@ -204,6 +215,7 @@ async function kernelSource(tab) {
     const models = await artifacts(), a = models[name];
     if (!a) throw Error('kernel missing from the recorded artifacts');
     if (tab === 'rust') return `<p class="hw-note">${esc(a.rust_note)}</p>` + code(a.rust, 'rust') + (family.kernel?.implementation ? `<details class="more"><summary>General Rust implementation</summary>${code(family.kernel.implementation, 'rust')}</details>` : '');
+    if (tab === 'times') return await recordedTimes();
     if (tab === 'mlir') return `<p class="hw-note">Source-bound MLIR emitted by the Rust compiler and lowered offline to WebAssembly.</p>` + code(a.mlir, 'mlir');
     if (tab === 'wat') return `<p class="hw-note">Text form of the exact WebAssembly binary checked in this browser.</p>` + code(a.wat, 'wat');
     let detail;
