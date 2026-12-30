@@ -93,7 +93,7 @@ cargo test --locked --all-features</code></pre>
 <ul><li><strong>Toolchain version mismatch:</strong> <code>tests/toolchain_pin.rs</code> checks that the active Rust compiler matches <code>rust-toolchain.toml</code> (<code>1.95.0</code>). Use <code>rustup</code> or <code>nix develop path:./nix</code> so formatting and pin checks agree.</li><li><strong>Modified files and <code>SHA256SUMS</code>:</strong> <code>tests/evidence_manifest.rs</code> verifies that <code>SHA256SUMS</code> matches the tracked source, fixture, script, and document trees. If you edit tracked files locally and run <code>cargo test</code>, refresh the manifest with <code>python3 python/generate_evidence.py --write</code>.</li><li><strong>Platform support:</strong> Builds and tests are validated on Linux x86-64. Native Unix-socket control (<code>ergodis-plan/native</code>), the native repository, and <code>ergodis-serve</code> are Unix-only; see <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/dev/platform-support.md" target="_blank" rel="noopener">platform support</a> for the full matrix.</li><li><strong>Large CSS instances:</strong> Pass <code>--features large-css,parallel</code> when building <code>ergodis</code> for quantum LDPC codes with more than 384 coordinates or physical rank 192.</li></ul>
   </article>
   <div class="doc-meta">
-    <span>Source: <code>docs/getting-started.md</code> (snapshot of release v0.4.0, built 2026-12-30)</span>
+    <span>Source: <code>docs/getting-started.md</code> (snapshot of release v0.4.0-docs2, built 2026-12-30)</span>
     <a href="https://github.com/tavisrudd/ergodis/blob/main/docs/getting-started.md" target="_blank" rel="noopener">View on GitHub ↗</a>
   </div>
   <nav class="doc-pager" aria-label="Documentation navigation">

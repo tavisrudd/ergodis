@@ -46,14 +46,21 @@
   /* Heights the shell draws into: the masthead, then the breadcrumb row. The
      shell adds --eg-links, the height of any further rows its links wrap to. */
   --eg-links: 0px;
-  --eg-top: calc(78px + var(--eg-links));
+  --eg-top: calc(64px + var(--eg-links));
   --eg-crumbs: 44px;
+  /* The same two rows once the page has scrolled, and their sum: what stays at
+     the top of the window. Anything a page makes sticky starts below it. */
+  --eg-top-small: 36px;
+  --eg-crumbs-small: 28px;
+  --eg-pinned: calc(var(--eg-top-small) + var(--eg-crumbs-small));
 }
 /* From this width the column beside the sidebar is still as wide as the one a
    900px window gets without it. */
 @media (min-width: 1180px) { :root:not([data-eg-nav="hidden"]) { --eg-side: 244px; } }
 @media (max-width: 999px) { :root { --eg-top: calc(98px + var(--eg-links)); } }
 @media (max-width: 699px) { :root { --eg-crumbs: 58px; } }
+/* A small window keeps only the breadcrumb row, with its button for all pages. */
+@media (max-width: 999px), (max-height: 520px) { :root { --eg-pinned: var(--eg-crumbs); } }
 @media (prefers-color-scheme: dark) {
   :root:not([data-eg-theme="paper"]) {
     --eg-bg: #181819; --eg-surface: #1d1e21; --eg-surface-2: #232529;
@@ -88,6 +95,7 @@
 /* Space for the masthead, breadcrumb row and sidebar, reserved before the
    shell script runs. The masthead's rule is painted here so the first frame of a page
    already looks like the last frame of the previous one. */
+html.eg-shell { scroll-padding-top: var(--eg-pinned); }
 html.eg-shell body { position: relative; box-sizing: border-box; min-height: 100vh; margin: 0; padding-top: calc(var(--eg-top) + var(--eg-crumbs)); }
 html.eg-shell body::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--eg-top);
   box-sizing: border-box; border-bottom: 1px solid var(--eg-border); }

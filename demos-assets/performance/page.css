@@ -25,7 +25,7 @@
 @media (min-width: 900px) {
   .perf-page .part { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); column-gap: clamp(2rem, 4vw, 3.5rem); align-items: start; }
   .perf-page .part > * { grid-column: 2; }
-  .perf-page .part > h2 { grid-column: 1; grid-row: 1 / span 9; position: sticky; top: 1.25rem; margin: 0; }
+  .perf-page .part > h2 { grid-column: 1; grid-row: 1 / span 9; position: sticky; top: calc(var(--eg-pinned, 0px) + 1.25rem); margin: 0; }
   .perf-page .part > p { margin-block: 0; }
   .perf-page .part > * + p { margin-top: 1rem; }
   .perf-page .part > h2 + p { margin-top: 0; }

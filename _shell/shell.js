@@ -16,7 +16,20 @@ const STYLE = `
    only what it draws takes the pointer. */
 :host { all: initial; position: absolute; inset: 0; pointer-events: none; z-index: 2147483000; color: var(--eg-text); font: 400 14px/1.45 var(--eg-mono); }
 * { box-sizing: border-box; }
-header, .place, .skip, .tree, .scrim { pointer-events: auto; }
+.top, .skip, .tree, .scrim { pointer-events: auto; }
+/* The masthead and the breadcrumb row stay in view, smaller once the page has
+   scrolled. In a small window the masthead scrolls away instead. The page
+   fades out below them, and its own layout never depends on their height. */
+.top { position: sticky; top: 0; z-index: 2; background: var(--eg-bg); }
+@media (max-width: 999px), (max-height: 520px) { .top { top: calc(-1 * var(--eg-top)); } }
+@media (min-width: 1000px) and (min-height: 521px) {
+  :host([scrolled]) :is(header, .bar) { height: var(--eg-top-small); }
+  :host([scrolled]) .place { height: var(--eg-crumbs-small); font-size: 13px; }
+  :host([scrolled]) .bar { font-size: 13px; }
+  :host([scrolled]) .brand { font-size: 1.125rem; padding-bottom: .08em; }
+}
+.top::after { content: ""; position: absolute; inset: 100% 0 auto; height: 12px; background: linear-gradient(var(--eg-bg), transparent); pointer-events: none; }
+header { box-sizing: border-box; height: var(--eg-top); border-bottom: 1px solid var(--eg-border); }
 a { color: inherit; text-decoration: none; }
 a:hover, a[aria-current] { text-decoration: underline; text-underline-offset: .24em; }
 a[aria-current] { color: var(--eg-accent); }
@@ -42,7 +55,7 @@ button { font: inherit; color: var(--eg-accent); background: none; border: 0; pa
 .toggle[aria-expanded="true"]::before { content: "▾ "; }
 
 .side { position: absolute; top: calc(var(--eg-top) + var(--eg-crumbs)); bottom: 0; left: calc((100% - var(--eg-frame)) / 2); width: 216px; }
-.tree { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100vh - var(--eg-top) - var(--eg-crumbs)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 14px 0 16px; }
+.tree { position: sticky; top: var(--eg-pinned); display: flex; flex-direction: column; max-height: calc(100vh - var(--eg-top) - var(--eg-crumbs)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 14px 0 16px; }
 /* An open section scrolls within the space the section headings leave, so
    every heading stays in view; when several are open in a short window, the
    whole list scrolls. No scrollbar shows: a faded edge says that a section's
@@ -91,11 +104,13 @@ li a[aria-current] { color: var(--eg-accent); text-decoration: none; box-shadow:
   .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--eg-bg) 70%, transparent); }
   .close { display: block; align-self: flex-start; margin-bottom: 14px; }
   .close::before { content: "▾ "; }
-  :host([drawer]) .side { visibility: visible; }
+  :host([drawer]) .side { visibility: visible; z-index: 3; }
   :host([drawer]) .tree { transform: none; }
   li a { font-size: 16px; padding-block: 4px; color: var(--eg-text); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  header, .bar, .place { transition: height .14s ease; }
+  .brand { transition: font-size .14s ease; }
   .body { transition: grid-template-rows .14s ease, visibility .14s; }
   :host([moved]) .side { animation: appear .14s ease; }
   @keyframes appear { from { opacity: 0; transform: translateX(-10px); } }
@@ -114,7 +129,7 @@ li a[aria-current] { color: var(--eg-accent); text-decoration: none; box-shadow:
 /* The folded list, dropped under its button while the pointer is there. */
 .find { display: none; width: 100%; margin: 0 0 8px; padding: 7px 9px; border: 1px solid var(--eg-muted); border-radius: 0; background: none; color: var(--eg-text); font: inherit; }
 .find::placeholder { color: var(--eg-muted); opacity: 1; }
-:host([peek]) .side { display: block; position: absolute; inset: auto; top: calc(var(--eg-top) + var(--eg-crumbs) - 8px); left: calc((100% - var(--eg-frame)) / 2); width: min(380px, 92vw); visibility: visible; pointer-events: auto; animation: none; }
+:host([peek]) .side { display: block; position: fixed; z-index: 3; inset: auto; top: calc(var(--drop) - 8px); left: calc((100% - var(--eg-frame)) / 2); width: min(380px, 92vw); visibility: visible; pointer-events: auto; animation: none; }
 :host([peek]) .tree { position: static; width: auto; max-height: calc(100vh - var(--eg-top) - var(--eg-crumbs) - 8px); padding: 14px 14px 12px; background: var(--eg-bg); border: 1px solid var(--eg-border-2); box-shadow: 0 12px 32px color-mix(in srgb, #000 16%, transparent); transform: none; transition: none; }
 :host([peek]) :is(.scrim, .close) { display: none; }
 :host([peek]) .find { display: block; }
@@ -378,6 +393,7 @@ function peeking(host, list, toggle, folded, signal) {
   const show = open => {
     clearTimeout(timer);
     if (host.hasAttribute('peek') === open) return;
+    if (open) host.style.setProperty('--drop', `${toggle.closest('.place').getBoundingClientRect().bottom}px`);
     host.toggleAttribute('peek', open);
     if (open) settle(list); else { find.value = ''; filter(list, ''); }
   };
@@ -497,8 +513,12 @@ function render(host, nav, runs) {
     main.tabIndex = -1;
     main.focus();
   });
-  root.replaceChildren(el('style', {}, STYLE), skip, el('header', {}, bar), el('div', {class: 'frame place'}, toggle, crumbs(nav, run, home, current, index, listeners.signal)), side);
+  root.replaceChildren(el('style', {}, STYLE), skip,
+    el('div', {class: 'top'}, el('header', {}, bar), el('div', {class: 'frame place'}, toggle, crumbs(nav, run, home, current, index, listeners.signal))), side);
   fitLinks(workspace, listeners.signal);
+  const scrolled = () => host.toggleAttribute('scrolled', scrollY > 8);
+  addEventListener('scroll', scrolled, {passive: true, signal: listeners.signal});
+  scrolled();
   // The list has a layout only once the host is on the page.
   requestAnimationFrame(() => settle(list));
 }
