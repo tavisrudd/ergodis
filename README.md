@@ -108,7 +108,7 @@ counterexample.
 | Returns a proof or certificate                       | ✓ certificates, VeriPB⁹                | —                       | ◐ LRAT, pure SAT¹⁰    | ✓ proof objects, DRAT   | ✓ DRAT / XLRUP¹¹           | ◐ provenance trees   | —                     |
 | Input formats read                                   | ✓ JSON, SMT-LIB 2, DIMACS¹²            | ✓ MPS, LP               | ✓ protobuf            | ✓ SMT-LIB 2             | ✓ DIMACS                   | ✓ Datalog            | ✓ SQL                 |
 | Incremental solving                                  | ✓ SMT push/pop, Datalog warm start     | ✓ warm start            | ◐ assumptions, hints  | ✓ push/pop, assumptions | ◐ CMS assumptions          | —                    | —                     |
-| Multi-core parallel search                           | ✓ per domain¹³                         | ✓ Gurobi; HiGHS limited | ✓ worker portfolio    | ◐ off by default        | ◐ CMS threads              | ✓ `-j`               | ✓                     |
+| Multi-core parallel search                           | ✓ Datalog, SMT, scheduling, codes¹³    | ✓ Gurobi; HiGHS limited | ✓ worker portfolio    | ◐ off by default        | ◐ CMS threads              | ✓ `-j`               | ✓                     |
 | Optimization objectives                              | ✓ least cost, best value, count        | ✓ linear, quadratic     | ✓ linear              | ✓ MaxSMT                | —                          | —                    | —                     |
 | Licence                                              | AGPL-3.0 / commercial                  | proprietary / MIT       | Apache-2.0            | MIT                     | MIT                        | UPL-1.0              | MIT                   |
 | Language bindings                                    | Rust, Python, JS, Lean                 | C, Python, others       | C++, Python, Java, C# | C, Python, JS, others   | C, C++, Python             | C++, CLI             | C, Python, JS, others |
@@ -129,8 +129,9 @@ VeriPB proof, which the verified checker CakePB reads ([how](docs/sat-proofs.md)
 [what each command checks](docs/verification.md). ¹⁰ Only for pure SAT models. ¹¹
 Kissat writes DRAT; CryptoMiniSat writes XLRUP. ¹² SMT-LIB 2 covers
 `QF_UFLIA`/`QF_UFIDL`; `ergodis sat` solves parity, pigeonhole and clique formulas in DIMACS CNF. ¹³
-Scheduling, composition, transfer towers and code distance, behind the `parallel`
-feature; browser builds are single-threaded.
+Datalog, SMT, scheduling, allocation tables, composition, transfer towers and code
+distance; in Rust, all but SMT need the `parallel` feature. The browser package runs on
+one thread.
 
 See [DESIGN.md](DESIGN.md) for the four-layer architecture diagram and trust
 boundary (`ergodis-verify` is a small Rust trusted computing base (TCB)
