@@ -154,17 +154,14 @@
 
 /* Sections. */
 .start-page .part { margin: 0; padding: clamp(24px, 2.6vw, 36px) 0 clamp(36px, 4.5vw, 64px); border-top: 1px solid var(--eg-border-2); }
-.part-head, .rail, .row, .standout article { display: grid; grid-template-columns: var(--rail); gap: 1rem var(--rail-gap); align-items: start; }
+.part-head, .rail, .row { display: grid; grid-template-columns: var(--rail); gap: 1rem var(--rail-gap); align-items: start; }
 .part-head { margin-bottom: clamp(24px, 2.6vw, 36px); }
 .part-head p { max-width: 68ch; }
 .part-head p + p, .rail p { margin-top: .8rem; }
-.row, .standout article { padding: 1.5rem 0; border-top: 1px solid var(--eg-border); }
-.row:last-child, .standout article:last-child { padding-bottom: 0; }
+.row { padding: 1.5rem 0; border-top: 1px solid var(--eg-border); }
+.row:last-child { padding-bottom: 0; }
 .row > div:first-child > p { margin-top: .7rem; }
 .row > div:first-child > .idea-link { display: table; margin-top: .7rem; }
-.standout article:first-child { padding-top: 0; border-top: 0; }
-.standout article > :not(h2) { grid-column: 2; max-width: 68ch; }
-.standout article > h2 { grid-row: 1 / span 2; }
 
 /* Capability matrix. */
 .compare-scroll { overflow-x: auto; }
@@ -184,12 +181,6 @@
 .compare-legend a { font-weight: 600; }
 
 /* Three kinds of answer. */
-.answer-kinds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(1.5rem, 3.5vw, 3rem); }
-.answer-kinds li { padding: 1rem 0 0; border-top: 1px solid var(--eg-border-2); }
-.answer-kinds .kind { display: block; color: var(--eg-muted); font: var(--eg-fs-meta)/1.45 var(--eg-mono); }
-.answer-kinds strong { display: block; margin: .6rem 0 .7rem; font-weight: 400; font-size: clamp(1.25rem, 1.7vw, 1.4375rem); line-height: 1.15; letter-spacing: -.022em; }
-.answer-kinds .ours { border-top-color: var(--eg-accent); }
-.answer-kinds .ours :is(.kind, strong) { color: var(--eg-accent); }
 
 /* Live output. */
 
@@ -235,9 +226,6 @@
 @media (max-width: 800px) {
   .slides.live > .slide:not(.on) { display: none; }
   .start-page { --rail: minmax(0, 1fr); }
-  .standout article > :not(h2) { grid-column: 1; }
-  .standout article > h2 { grid-row: auto; }
-  .answer-kinds { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 }
 @media (max-width: 560px) {
   .measured-list li { grid-template-columns: minmax(0, 1fr) auto; }
