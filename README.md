@@ -104,11 +104,11 @@ counterexample.
 | **Capability**                                       | **Ergodis**                            | **Gurobi / HiGHS (MILP)**| **OR-Tools (CP-SAT)** | **Z3 (SMT)**            | **Kissat / CMS (SAT)**     | **Soufflé (Datalog)**| **DuckDB (SQL)**      |
 | In-browser WebAssembly build (gzip-compressed .wasm) | ✓ 0.77 MB¹                             | ◐ HiGHS 1.35 MB²        | ◐ community, 2.65 MB³ | ✓ 9.27 MB               | ◐ community CMS, 4.31 MB⁴  | ◐ source build only⁵ | ✓ 7.64 MB             |
 | Callable as a Lean 4 tactic, proof checked by Lean   | ✓ weighted rules⁶                      | —                       | —                     | —⁷                      | —⁸                         | —                    | —                     |
-| Returns a proof or certificate                       | ◐ own formats, VeriPB⁹                 | —                       | ◐ LRAT, pure SAT¹⁰    | ✓ proof objects, DRAT   | ✓ DRAT / XLRUP¹¹           | ◐ provenance trees   | —                     |
-| Input formats read                                   | ◐ JSON, SMT-LIB 2 & DIMACS subsets¹²   | ✓ MPS, LP               | ✓ protobuf            | ✓ SMT-LIB 2             | ✓ DIMACS                   | ✓ Datalog            | ✓ SQL                 |
-| Incremental solving                                  | ◐ SMT push/pop, Datalog warm start     | ✓ warm start            | ◐ assumptions, hints  | ✓ push/pop, assumptions | ◐ CMS assumptions          | —                    | —                     |
-| Multi-core parallel search                           | ◐ per domain¹³                         | ✓ Gurobi; HiGHS limited | ✓ worker portfolio    | ◐ off by default        | ◐ CMS threads              | ✓ `-j`               | ✓                     |
-| Optimization objectives                              | ◐ least cost, count; no general linear | ✓ linear, quadratic     | ✓ linear              | ✓ MaxSMT                | —                          | —                    | —                     |
+| Returns a proof or certificate                       | ✓ certificates, VeriPB⁹                | —                       | ◐ LRAT, pure SAT¹⁰    | ✓ proof objects, DRAT   | ✓ DRAT / XLRUP¹¹           | ◐ provenance trees   | —                     |
+| Input formats read                                   | ✓ JSON, SMT-LIB 2, DIMACS¹²            | ✓ MPS, LP               | ✓ protobuf            | ✓ SMT-LIB 2             | ✓ DIMACS                   | ✓ Datalog            | ✓ SQL                 |
+| Incremental solving                                  | ✓ SMT push/pop, Datalog warm start     | ✓ warm start            | ◐ assumptions, hints  | ✓ push/pop, assumptions | ◐ CMS assumptions          | —                    | —                     |
+| Multi-core parallel search                           | ✓ per domain¹³                         | ✓ Gurobi; HiGHS limited | ✓ worker portfolio    | ◐ off by default        | ◐ CMS threads              | ✓ `-j`               | ✓                     |
+| Optimization objectives                              | ✓ least cost, best value, count        | ✓ linear, quadratic     | ✓ linear              | ✓ MaxSMT                | —                          | —                    | —                     |
 | Licence                                              | AGPL-3.0 / commercial                  | proprietary / MIT       | Apache-2.0            | MIT                     | MIT                        | UPL-1.0              | MIT                   |
 | Language bindings                                    | Rust, Python, JS, Lean                 | C, Python, others       | C++, Python, Java, C# | C, Python, JS, others   | C, C++, Python             | C++, CLI             | C, Python, JS, others |
 
@@ -124,8 +124,8 @@ ship it. ⁶ `by ergodis` closes weighted-rule goals by kernel-checking a suppor
 certificate. ⁷ lean-smt replays cvc5 proofs; lean-auto calls Z3 without Lean-checked
 proofs. ⁸ Lean's `bv_decide` checks LRAT proofs from CaDiCaL. ⁹ `reachable` and
 `least-costs` print one, `smt` writes them with `--dense-out`, `sat --proof` writes a
-VeriPB proof, which the verified checker CakePB reads ([how](docs/sat-proofs.md)), and
-`assign` and `schedule` have none ([details](docs/verification.md)); no DRAT or LRAT. ¹⁰ Only for pure SAT models. ¹¹
+VeriPB proof, which the verified checker CakePB reads ([how](docs/sat-proofs.md));
+[what each command checks](docs/verification.md). ¹⁰ Only for pure SAT models. ¹¹
 Kissat writes DRAT; CryptoMiniSat writes XLRUP. ¹² SMT-LIB 2 covers
 `QF_UFLIA`/`QF_UFIDL`; `ergodis sat` solves parity, pigeonhole and clique formulas in DIMACS CNF. ¹³
 Scheduling, composition, transfer towers and code distance, behind the `parallel`
