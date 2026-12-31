@@ -11,8 +11,9 @@ const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 const spell = n => WORDS[n] ?? count(n);
 
 // ---------------------------------------------------------------------------
-// Measured strip: at most five rows, each computed by the claim module from
-// the same data the Benchmarks page draws. Losses stay in.
+// Measured strip: a few selected rows, each computed by the claim module from
+// the same data the Benchmarks page draws. Losses stay in; what Ergodis refused
+// or did not finish is in the small line.
 
 const STRIP = [
   {key: 'matched:datalog-z3', problem: 'Recursive questions about graphs, one thread'},
@@ -20,6 +21,8 @@ const STRIP = [
   {key: 'sat:kissat', problem: 'SAT formulas with a structure that Ergodis knows'},
   {key: 'capacity:selection', problem: 'Best selection within one capacity'},
   {key: 'access:access', largest: true, problem: g => `Access audit, ${g.rows.at(-1).human}, one thread`},
+  {key: 'matched:application-operations', row: '100,000 cloud repairs', problem: 'Batches of 100,000 cloud repairs'},
+  {key: 'matched:precedence-budget-grid', problem: g => `Every budget of a rollout schedule, ${spell(g.rows.length)} graphs`},
 ];
 
 function stripRow(spec, groups, { compareRow, summariseGroup, solverFamily, formatMs, formatRatio }) {
@@ -42,11 +45,11 @@ function stripRow(spec, groups, { compareRow, summariseGroup, solverFamily, form
     if (s.only.length) bits.push(`only finisher on ${spell(s.only.length)}`);
     if (s.level.length) bits.push(`level on ${spell(s.level.length)}`);
     if (s.losses.length) bits.push(`<strong class="loss">slower on ${spell(s.losses.length)}</strong> (up to ${formatRatio(s.lossRange[1])})`);
-    if (s.behind.length) bits.push(`<strong class="loss">${s.behind.every(r => r.ours?.status === 'refused') ? 'refused' : 'not finished on'} ${spell(s.behind.length)}</strong>`);
     if (s.none.length) bits.push(`no full answer from any solver on ${spell(s.none.length)}`);
     const rivals = [...new Set(s.results.filter(r => r.best).map(r => solverFamily(r.best)))];
     result = bits.join(', ');
-    detail = rivals.length ? `Fastest other solver: ${rivals.map(escape).join(' or ')}` : '';
+    const behind = s.behind.length ? `Ergodis ${s.behind.every(r => r.ours?.status === 'refused') ? 'refused' : 'has not finished on'} ${spell(s.behind.length)}` : '';
+    detail = [rivals.length ? `Fastest other solver: ${rivals.map(escape).join(' or ')}` : '', behind].filter(Boolean).join('. ');
   }
   return `<li><span class="m-problem">${escape(problem)}</span><span class="m-result">${result}${detail ? `<small>${detail}</small>` : ''}</span><a class="m-link" href="${link}" aria-label="${escape(problem)}: all results">Results</a></li>`;
 }

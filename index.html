@@ -17,7 +17,7 @@
     <h1>An exact solver that finds the structure <em>and proves the answer</em></h1>
     <div class="hero-text">
       <p><strong>Ergodis</strong> is an exact solver and reasoning engine in Rust. It covers problems that are usually split across several kinds of tool: <strong><a class="term" href="/ergodis/demos/benchmark-method#term-sat">SAT</a></strong> and <strong><a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a></strong> solvers for logic, <strong><a class="term" href="/ergodis/demos/benchmark-method#term-datalog">Datalog</a></strong> engines for recursive graph queries, and <strong><a class="term" href="/ergodis/demos/benchmark-method#term-milp">MILP</a></strong> and <strong>constraint programming</strong> for optimization. It also handles coding theory and <strong>quantum error correction</strong>.</p>
-      <p>It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables, and proves each shortcut safe before using it. That is how it picks <a href="/ergodis/demos/repair">the cheapest of 10<sup>38</sup> repair plans</a> in milliseconds, in your browser. An independent checker verifies the <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificates</a> it returns.</p>
+      <p>It compiles symmetries, linear equations and repeated blocks up front instead of flattening them into generic variables. That is how it picks <a href="/ergodis/demos/repair">the cheapest of 10<sup>38</sup> repair plans</a> in milliseconds, in your browser. A shortcut can come from <a href="/ergodis/demos/evolve">Evolve</a>, a person or an AI agent. None is used until a check proves it safe. An independent checker verifies the <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificates</a> it returns.</p>
     </div>
     <div class="hero-links"><a class="hero-start" href="/ergodis/demos/repair">Start the tour</a><a href="/ergodis/docs/getting-started">Install →</a><a href="/ergodis/demos/benchmarks">Benchmarks →</a><p>Command line, Python, Node and the browser</p></div>
   </header>
@@ -159,7 +159,7 @@
   <section class="part" aria-labelledby="compare-heading">
     <header class="part-head">
       <h2 id="compare-heading">How Ergodis compares to other tools</h2>
-      <p>Ergodis suits problems with structure that it can use. It refuses problems it does not support, and for those one of the other tools is the right choice.</p>
+      <p>Ergodis runs on its own or in front of a general solver. It solves the part with structure, and leaves the rest to Gurobi, CP-SAT, Z3 or Kissat.</p>
     </header>
     <div class="eg-fit">
     <div class="compare-scroll" tabindex="0" role="region" aria-labelledby="compare-heading"><table class="compare-matrix">
@@ -183,8 +183,9 @@
         <tr><th scope="row">Prepares once, then answers every budget</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
         <tr><th scope="row">Finds new shortcuts and proves them safe</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
         <tr><th scope="row">Returns a proof or certificate</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="part-cell">◐<small>pure SAT only</small></td><td class="yes">✓</td><td class="yes">✓<small>if no solution</small></td><td class="part-cell">◐<small>derivation trees</small></td><td class="no">—</td></tr>
-        <tr class="boundary-row"><th scope="row">Continuous variables, any side constraint</th><td class="col-ergodis no">—</td><td class="yes">✓</td><td class="part-cell">◐<small>integers only</small></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
-        <tr class="boundary-row"><th scope="row">Any SAT formula</th><td class="col-ergodis no">—</td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Proves that a list of answers is complete</th><td class="col-ergodis yes">✓</td><td class="no">—</td><td class="no">—</td><td class="part-cell">◐</td><td class="yes">✓<small>if no solution</small></td><td class="no">—</td><td class="no">—</td></tr>
+        <tr class="boundary-row"><th scope="row">Continuous variables, any side constraint</th><td class="col-ergodis part-cell">◐<small>integers only</small></td><td class="yes">✓</td><td class="part-cell">◐<small>integers only</small></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr class="boundary-row"><th scope="row">Any SAT formula</th><td class="col-ergodis part-cell">◐<small>through <span class="nowrap">SMT-LIB</span></small></td><td class="part-cell">◐</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
         <tr class="repeat-head">
           <th scope="col">Task or feature</th>
           <th scope="col" class="col-ergodis">Ergodis</th>
@@ -199,7 +200,9 @@
         <tr><th scope="row">Reads a standard format</th><td class="col-ergodis yes">✓<small>SMT-LIB 2, DIMACS</small></td><td class="yes">✓<small>MPS, LP</small></td><td class="yes">✓<small>protobuf</small></td><td class="yes">✓<small>SMT-LIB 2</small></td><td class="yes">✓<small>DIMACS</small></td><td class="yes">✓<small>Datalog</small></td><td class="yes">✓<small>SQL</small></td></tr>
         <tr><th scope="row">Continues from an earlier solve</th><td class="col-ergodis yes">✓<small>SMT and Datalog</small></td><td class="yes">✓</td><td class="part-cell">◐</td><td class="yes">✓</td><td class="part-cell">◐<small>CMS</small></td><td class="no">—</td><td class="no">—</td></tr>
         <tr><th scope="row">Searches on several cores</th><td class="col-ergodis yes">✓<small>Datalog, SMT, scheduling, codes</small></td><td class="yes">✓<small>HiGHS limited</small></td><td class="yes">✓</td><td class="part-cell">◐<small>off by default</small></td><td class="part-cell">◐<small>CMS</small></td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><th scope="row">Runs in a browser</th><td class="col-ergodis yes">✓</td><td class="part-cell">◐<small>HiGHS</small></td><td class="part-cell">◐<small>community build</small></td><td class="yes">✓</td><td class="part-cell">◐<small>CMS, community</small></td><td class="part-cell">◐<small>from source</small></td><td class="yes">✓</td></tr>
+        <tr><th scope="row">Runs in a browser<small>with the compressed size of the build</small></th><td class="col-ergodis yes">✓<small>0.82 MB</small></td><td class="part-cell">◐<small>HiGHS, 1.35 MB</small></td><td class="part-cell">◐<small>community build, 2.65 MB</small></td><td class="yes">✓<small>9.27 MB</small></td><td class="part-cell">◐<small>CMS, community, 4.31 MB</small></td><td class="part-cell">◐<small>from source</small></td><td class="yes">✓<small>7.64 MB</small></td></tr>
+        <tr><th scope="row">Callable as a Lean 4 tactic</th><td class="col-ergodis yes">✓<small>weighted rules</small></td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><th scope="row">Language bindings</th><td class="col-ergodis">Rust, Python, JS, Lean</td><td>C, Python, others</td><td>C++, Python, Java, C#</td><td>C, Python, JS, others</td><td>C, C++, Python</td><td>C++, CLI</td><td>C, Python, JS, others</td></tr>
         <tr><th scope="row">Licence</th><td class="col-ergodis">AGPL-3.0 / commercial</td><td>proprietary / MIT</td><td>Apache-2.0</td><td>MIT</td><td>MIT</td><td>UPL-1.0</td><td>MIT</td></tr>
       </tbody>
     </table></div>
@@ -212,7 +215,7 @@
       <h2 id="measured-heading">Timed against <span class="nowrap">CP-SAT</span>, HiGHS, Z3 and other solvers</h2>
       <p id="tally" class="tally" role="status">Counting comparisons…</p>
       <p><a class="idea-link" href="/ergodis/demos/benchmarks">Every comparison</a></p>
-      <p><a class="idea-link" href="/ergodis/demos/performance">Performance engineering</a></p>
+      <p>Search loops do not allocate memory, and each change is measured against the version before it. <a class="idea-link" href="/ergodis/demos/performance">Performance engineering</a></p>
     </div>
     <div id="measured" class="measured"><p class="idea-note">Loading comparisons…</p></div>
   </section>

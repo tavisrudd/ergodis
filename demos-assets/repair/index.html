@@ -14,6 +14,7 @@
   <header class="question">
     <h1>Which fragments should you read to rebuild a lost block?</h1>
     <p>A disk has failed. Each surviving disk holds two parity fragments, and combining the right ones bit by bit (XOR) gives the lost block back. Every added disk multiplies the possible read plans by four, but adds at most 1,024 steps to Ergodis’s search for the cheapest one. Move the slider to see both.</p>
+    <p>People usually solve this with a <a class="term" href="/ergodis/demos/benchmark-method#term-milp">MILP</a> solver such as <a class="term" href="/ergodis/demos/benchmark-method#term-gurobi">Gurobi</a>, or with a <a class="term" href="/ergodis/demos/benchmark-method#term-sat">SAT</a> solver that handles XOR.</p>
   </header>
 
   <section class="demo" aria-labelledby="stripe-heading">
@@ -38,6 +39,7 @@
 
     <div id="proof" class="xor proof" hidden></div>
     <p id="proof-note" class="status"></p>
+    <p class="status">Every plan on this page is replayed before you see it.</p>
   </section>
 
   <section class="part" aria-labelledby="scaling-heading">

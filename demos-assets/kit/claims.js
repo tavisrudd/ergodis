@@ -357,7 +357,7 @@ function normaliseCapacity(data) {
   };
   return [{
     key, id: key, anchor: 'capacity-selection', source: 'capacity', ...m, clock: 'operation', statistic: 'median', interval: null,
-    note: 'Families have two to four options each unless a row says one option each. Ergodis prepares one table that answers every budget; its time is that preparation plus one budget. CBC and CP-SAT answer one budget per solve; their time is model build plus solve. With one option per family, CBC uses fewer instructions than Ergodis on all three inputs, also where it takes longer.',
+    note: 'Families have two to four options each unless a row says one option each. Ergodis prepares one table that answers every budget; its time is that preparation plus one budget. CBC and CP-SAT answer one budget per solve; their time is model build plus solve.',
     rows: Object.values(data.rows).map(r => {
       const e = r.ergodis;
       const ours = e && typeof e.new_ms === 'number'

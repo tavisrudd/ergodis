@@ -221,10 +221,12 @@ potential(P) :- candidate_dependency(P, Q), potential(Q).</code></pre>
     </section>
 
     <section class="part stage" id="deb-step-repair">
-      <h2><span class="n">4</span>Can an installation be repaired without breaking it?</h2>
+      <details class="more"><summary>Going further: a compatible repair</summary>
+      <h3>Can an installation be repaired without breaking it?</h3>
       <p>A path does not say what to install instead. A repair needs versions that work together: every dependency met, no two packages in conflict, and the applications you need still there. Ergodis cannot plan that yet, so here the <a class="term" href="/ergodis/demos/benchmark-method#term-highs">HiGHS</a> solver did, for an example installation with curl, git, Python and CA certificates.</p>
       <p id="deb-repair-answer" class="step-answer">Loading the recorded repair.</p>
       <dl id="deb-repair-figures" class="figures"></dl>
+      </details>
     </section>
   </section>
 

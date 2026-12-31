@@ -22,7 +22,7 @@
     <p>A time starts once the input is loaded and stops when the answer has been read out. It includes building the model and solving it. It leaves out starting the program and checking the answer. These comparisons differ:</p>
     <ul>
       <li><strong>Datalog, and applications against Z3:</strong> the whole run, from starting the program to its exit, including reading the input and writing the answer.</li>
-      <li><strong>Weighted selection:</strong> for Ergodis, preparing a table that answers every budget and then answering one; for CBC and CP-SAT, building and solving the model for one budget.</li>
+      <li><strong>Weighted selection:</strong> for Ergodis, preparing a table that answers every budget and then answering one; for CBC and CP-SAT, building and solving the model for one budget. With one option per family, CBC uses fewer instructions than Ergodis on all three inputs, also where it takes longer.</li>
       <li><strong>SMT-LIB:</strong> for Ergodis, solving the formula, up to the answer and its certificate in memory. For Z3, from sending the question through a pipe to reading the answer.</li>
       <li><strong>Structured SAT:</strong> for Ergodis, from opening the file to the certificate in memory, without writing the certificate out. The other solvers report their own processor time from the start of the program, including reading the file, to the nearest 10 ms.</li>
     </ul>

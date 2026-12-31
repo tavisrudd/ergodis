@@ -14,6 +14,7 @@
   <header class="question">
     <h1>How much can we finish, under every budget?</h1>
     <p>Two resources limit how much work gets done, and you may not know in advance how much of each you will have. Ergodis prepares once and then gives a plan for every budget on a map. Pick a budget to see its plan and what a little more would buy.</p>
+    <p>People usually solve this with a constraint solver such as <a class="term" href="/ergodis/demos/benchmark-method#term-or-tools">CP-SAT</a>, or with a <a class="term" href="/ergodis/demos/benchmark-method#term-milp">MILP</a> solver.</p>
   </header>
 
   <div class="scenes" role="tablist" aria-label="Worked examples">
@@ -36,7 +37,7 @@
     <div class="budget-result" id="r-result" hidden>
       <p>Each cell is one budget, and more repairs finish towards the upper right. Each line marks where the number written on it is reached. Point at a cell, tap it or use the arrow keys to see its plan.</p>
       <div class="surface-layout">
-        <div><div id="r-map"></div></div>
+        <div><div id="r-map"></div><p class="solves-line" id="r-solves"></p></div>
         <div class="selection" id="r-plan" aria-live="polite"></div>
       </div>
     </div>
@@ -65,7 +66,7 @@
     <div class="budget-result" id="o-result" hidden>
       <p>Each cell is one budget, with the number of rounds its plan takes. A dashed cell shows a range: its plan takes the larger number, and no plan can take fewer than the smaller. Select a cell or use the arrow keys to see its plan.</p>
       <div class="surface-layout">
-        <div><div id="o-map"></div></div>
+        <div><div id="o-map"></div><p class="solves-line" id="o-solves"></p></div>
         <div class="selection" id="o-plan" aria-live="polite"></div>
       </div>
       <div class="schedules" id="o-schedules"></div>

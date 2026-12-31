@@ -89,9 +89,10 @@ const FAMILY_INTRO = {
     const based = groups.filter(x => x.baseline);
     if (!based.length) return '';
     const {cohort, tally} = based[0];
+    const unbeaten = tally?.counts.loss === 0 && based.every(g => g.baseline.slower === 0);
     const collections = new Set(based.flatMap(g => [...g.rows.map(r => r.label.split(' ')[0]), ...g.unranked.byCollection.map(c => c.family)])).size;
     return `<p>A SAT problem asks whether yes-or-no choices can meet a list of conditions. Ergodis decides two kinds, ${term('parity-formula', 'parity')} and ${term('clique-formula', 'clique')} formulas. These are the ${cohort.decided} it decides in ${spell(collections)} ${term('sat-benchmarks', 'public collections')}, so they are not a neutral sample${tally?.counts ? `; it refused the other ${tally.counts.refused}` : ''}. For other SAT problems, use one of the solvers below.</p>`
-      + `<p>Each solver had ${cohort.limit} s per formula. Each row of a chart averages one collection.${groups.some(g => g.interim) ? ` Rows marked ${INTERIM} await a full rerun.` : ''}</p>`
+      + `<p>Each solver had ${cohort.limit} s per formula${unbeaten ? ', and no other solver is faster on any ranked file' : ''}. Each row of a chart averages one collection.${groups.some(g => g.interim) ? ` Rows marked ${INTERIM} await a full rerun.` : ''}</p>`
       + introTable(['Solver', `Decides, of ${cohort.decided}`, 'Ergodis faster or alone', 'Ergodis slower', `<a href="${METHOD_PAGE}#sat">Not ranked</a>`], based.map(({baseline: b}) => [term(solverFamily({label: b.label}).toLowerCase(), solverFamily({label: b.label})), b.decided, b.faster, b.slower, b.below]));
   },
   'sat-published': groups => {
@@ -126,8 +127,10 @@ const withCertificate = row => {
 // How many of these rows Ergodis wins, as "at every size" or "at 3 of 6 sizes".
 const winsAt = rows => { const w = rows.filter(r => compareRow(r).outcome === 'win').length; return w === rows.length ? 'at every size' : `at ${w} of ${rows.length} sizes`; };
 
-/** The disclosure below the charts on how Ergodis fares where its time
- * includes a proof or a check that the other solvers do not make. */
+/** The section below the charts on how Ergodis fares where its time includes
+ * a proof or a check that the other solvers do not make. Its title says that
+ * Ergodis wins most of them only while it is faster, or alone in finishing, on
+ * more than half. */
 function proofSummary(panels) {
   const timed = {win: 0, only: 0, level: 0, loss: 0, behind: 0, none: 0};
   for (const g of panels) {
@@ -136,9 +139,9 @@ function proofSummary(panels) {
   }
   const total = Object.values(timed).reduce((a, b) => a + b, 0);
   const parts = [`faster on ${timed.win}`, timed.only && `the only solver to finish on ${timed.only}`, timed.level && `level on ${timed.level}`, `slower on ${timed.loss}`].filter(Boolean);
-  return `<details class="more bench-proof-summary" id="more-work"><summary>Where Ergodis also builds a proof</summary>
+  return `<section class="bench-proof-summary" id="more-work"><h2>${timed.win + timed.only > total / 2 ? 'Ergodis does more work, and still wins most comparisons' : 'Where Ergodis also builds a proof'}</h2>
     ${total ? `<p>In ${total} comparisons, Ergodis’s time includes building a proof or checking its own answer, which the other solvers do not do. There it is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.</p>` : ''}
-    <p><a href="${METHOD_PAGE}#certificates">How each proof was checked</a></p></details>`;
+    <p><a href="${METHOD_PAGE}#certificates">How each proof was checked</a></p></section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -721,7 +724,7 @@ function groupSection(group, twin) {
     const certified = group.rows.map(withCertificate).filter(Boolean);
     const proofs = group.rows.map(withProofs).filter(Boolean), twinProofs = (twin?.rows ?? []).map(withProofs).filter(Boolean);
     const note = proofs.length ? `With a proof of every answer (the dashed line), Ergodis is faster ${winsAt(proofs)} on one thread${twinProofs.length ? ` and ${winsAt(twinProofs)} at the fastest thread counts` : ''}.`
-      : certified.length ? `With the time to build the certificate included, Ergodis is faster ${winsAt(certified)} on one thread.` : '';
+      : certified.length ? `${group.family === 'datalog' ? 'Only Ergodis returns a certificate for the whole answer. ' : ''}With the time to build the certificate included, Ergodis is faster ${winsAt(certified)} on one thread.` : '';
     return `<article class="bench-group" id="${escape(group.anchor)}">${title}${about}${scaleToggle()}<div class="bench-panels" data-mode="relative">${lines}</div>${note ? `<p class="bench-proof">${note}</p>` : ''}${times}</article>`;
   }
   const fails = UNFINISHED.has(group.key) ? incompleteLine(group.rows, group) : [];

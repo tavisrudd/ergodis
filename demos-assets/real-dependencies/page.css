@@ -59,6 +59,10 @@
 
 /* The database's tables. */
 .stage details.more { max-width: none; }
+/* The recorded repair, folded below the results of Ergodis. */
+#deb-step-repair summary { font-size: 1.125rem; }
+#deb-step-repair h3 { margin: 1rem 0 .7rem; }
+#deb-step-repair details > p:not(.step-answer) { max-width: 75ch; }
 .schema-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.5rem 2rem; margin-top: 1rem; }
 .schema-card { border-top: 1px solid var(--c-border-2); padding-top: .6rem; font-size: var(--c-fs-meta); }
 .schema-card h4 { margin: 0 0 .15rem; font: 400 var(--c-fs-small)/1.4 var(--c-mono); color: var(--c-text); }

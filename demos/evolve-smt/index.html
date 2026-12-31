@@ -20,7 +20,7 @@
 <body><main class="demo-page">
   <header class="question">
     <h1>Can Evolve discover shortcuts for SMT?</h1>
-    <p>An <a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a> solver decides whether a formula about numbers can be true. Here Evolve proposes shortcuts to it, and in two of the races you choose them. The solver uses a shortcut only after a check proves it safe, and a wrong one is refuted with an example.</p>
+    <p>An <a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a> solver decides whether a formula about numbers can be true. Here Evolve proposes shortcuts to it, and in two of the races you choose them. A shortcut can come from Evolve, a person or an AI agent. None is used until a check proves it safe, and a wrong one is refuted with an example.</p>
   </header>
 
   <div class="race-cards" role="radiogroup" aria-label="Choose an SMT race" id="race-cards"></div>
@@ -47,7 +47,7 @@
     <h2 id="limits-heading">Limits</h2>
     <ul class="limits">
       <li>Differences of a few microseconds are noise. Each time is the median of five runs in your browser.</li>
-      <li>The time with Evolve includes checking every proposal. On formulas this small, that can take longer than it saves.</li>
+      <li>The time with Evolve includes checking every proposal. Larger races are in <a href="/ergodis/demos/evolve">Evolve in action</a>.</li>
       <li>Evolve's time leaves out the extra solves that draw its curve.</li>
       <li>The symmetry check does not find symmetries that appear only after the constraints are rewritten.</li>
       <li>The invariant race tries a fixed list of six candidates.</li>

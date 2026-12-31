@@ -245,7 +245,7 @@ function renderPlan() {
   ]);
   const gap = s.answer.scheduled - s.greedy;
   $('npm-plan-answer').textContent = `With a budget of ${fmt(changes * CHANGE_STEP)} package-version changes and ${plural(majors, 'major-version upgrade')}, Ergodis upgrades ${fmt(s.answer.scheduled)} of ${fmt(p.jobs.length)} affected projects; cheapest-first upgrades ${fmt(s.greedy)}. `
-    + (s.wins ? `Ergodis upgrades more projects at ${fmt(s.wins)} of the ${fmt(s.cells)} budgets tried, by up to ${fmt(s.maxGap)}.` : `They upgrade the same number at every budget tried, so for this advisory cheapest-first is just as good.`);
+    + (s.wins ? `Ergodis upgrades more projects at ${fmt(s.wins)} of the ${fmt(s.cells)} budgets tried, by up to ${fmt(s.maxGap)}.` : 'Both upgrade the same number at every budget tried. Only Ergodis proves that no plan upgrades more.');
   $('npm-selected-title').textContent = `${plural(s.answer.scheduled, 'upgrade')} within this budget`;
   $('npm-selected-summary').textContent = gap > 0 ? `That is ${plural(gap, 'more project')} than cheapest-first.` : '';
   $('npm-usage').replaceChildren(...[[0, 'Package-version changes', CHANGE_STEP], [1, 'Major-version upgrades', 1]].map(([i, label, scale]) => {

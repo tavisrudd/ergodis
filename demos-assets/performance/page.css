@@ -36,7 +36,9 @@
 h2 .src-tag { display: block; margin-top: .5rem; }
 
 p.src { max-width: 80ch; margin: .8rem 0 0; font-size: var(--c-fs-meta); line-height: 1.4; color: var(--c-muted); overflow-wrap: anywhere; }
-p.src code, .perf-page figcaption code { font: .9em/1.4 var(--c-mono); }
+ol.src { max-width: 80ch; margin: .6rem 0 0; padding-left: 1.9rem; font-size: var(--c-fs-meta); line-height: 1.4; color: var(--c-muted); overflow-wrap: anywhere; }
+ol.src li + li { margin-top: .25rem; }
+:is(p, ol).src code, .perf-page figcaption code { font: .9em/1.4 var(--c-mono); }
 
 .perf-fig { margin: 1.25rem 0 0; padding: clamp(14px, 2vw, 28px); background: var(--c-surface); }
 .perf-fig figcaption { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--c-border); font-size: var(--c-fs-small); line-height: 1.4; color: var(--c-text-2); }

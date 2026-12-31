@@ -228,7 +228,7 @@
   <!-- 13 -->
   <section class="part" id="losses" aria-labelledby="h-losses">
     <h2 id="h-losses"><span class="n">13</span>Predict the losses, then publish them</h2>
-    <p>Before one set of tests, the results on six kinds of problem were predicted: three losses and three wins. Five predictions were right.</p>
+    <p>Before one set of tests, the results on six kinds of problem were predicted: three losses and three wins. Five predictions were right. The sixth, a subset sum expected to lose, won.</p>
     <p>In the scheduling loss, each step took longer as the list of states grew, because a new state is compared with the whole list. Ergodis now solves that kind of schedule by another method.</p>
     <figure class="perf-fig split">
       <div class="table-wrap"><table class="perf-table grid6">
@@ -263,8 +263,24 @@
       <li>Each number comes from one workload on one machine.</li>
       <li>“Private” marks measurements whose records are not public.</li>
     </ul>
-    <details class="more"><summary>Public sources</summary>
-      <p class="src">The <a href="/ergodis/docs/benchmarks">benchmark document</a>, “Bounded performance evidence”, covers sections 1, 2, 4, 7, 8 and 14, and its data is in <code>evidence/benchmarks.json</code>. The instruction and cache-miss figures appear only in the document. Section 12 comes from “Application-example comparisons” and “Historical application process timings”, and section 13 from “Negative-control tier”.</p>
+    <details class="more"><summary>The source of each section</summary>
+      <p class="src">Sections 1, 2, 4, 7, 8 and 14 come from “Bounded performance evidence” in the <a href="/ergodis/docs/benchmarks">benchmark document</a>. The names below are the records in its data, <code>evidence/benchmarks.json</code>. The instruction and cache-miss figures appear only in the document.</p>
+      <ol class="src">
+        <li>The document only.</li>
+        <li><code>orbit_competitors</code>, <code>orbit_rust_ab</code>, <code>orbit_meet_preallocation</code> and <code>orbit_split_balance</code>.</li>
+        <li>Private records.</li>
+        <li><code>scheduler_workspace</code>, 21 rounds. The test for allocations is <code>tests/contextual_allocations.rs</code>.</li>
+        <li>Private records.</li>
+        <li>Private records. The code of the first example is <code>crates/plan/src/scalar/vm.rs</code>.</li>
+        <li><code>scheduler_locality_ab</code>, 21 rounds. The checks of the layout are in <code>src/scheduler.rs</code>.</li>
+        <li>The first version: <code>orbit_iterative_ab</code>, 21 rounds. The version in use: private records, with the code in <code>src/orbit.rs</code>.</li>
+        <li>Private records. The code is <code>src/css_distance.rs</code>.</li>
+        <li>Private records.</li>
+        <li>Private records.</li>
+        <li>“Application-example comparisons” and “Historical application process timings” in the document.</li>
+        <li>“Negative-control tier” in the document, <code>evidence/negative-control-tier.json</code> and <code>evidence/l2-dominance-scaling.tsv</code>. The predictions are in <code>docs/ergodis-shape-classifier.md</code>.</li>
+        <li><code>scheduler_x86_v3_ab</code>, <code>scheduler_architecture_ab</code>, <code>scheduler_instruction_locality_ab</code> and <code>scheduler_release_profile_ab</code>, 21 rounds each.</li>
+      </ol>
     </details>
   </section>
 

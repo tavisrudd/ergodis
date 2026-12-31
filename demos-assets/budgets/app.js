@@ -18,6 +18,8 @@ const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
 const ms = value => value < 1 ? `${value.toFixed(2)} ms` : value < 10 ? `${value.toFixed(1)} ms` : `${count(Math.round(value))} ms`;
 const escape = text => String(text ?? '').replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
 const SKIP = 0xffffffff;
+/** What a map of `budgets` cells would cost a solver that answers one budget per run. */
+const solvesLine = budgets => `A solver answers one budget per run: this map would take <strong>${count(budgets)}</strong> separate solves.`;
 
 // Scenes.
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -126,7 +128,8 @@ async function prepareRepairs() {
     $('r-build').textContent = ms(result.build_ms);
     $('r-query').textContent = ms(result.query_output_ms);
     $('r-checked').textContent = replayed === repairAnswers.length && result.witnesses_verified ? 'All' : `${count(replayed)} of ${count(repairAnswers.length)}`;
-    $('r-status').textContent = `A solver that takes one budget per run would need ${count(repairAnswers.length)} runs to draw this map.`;
+    $('r-solves').innerHTML = solvesLine(repairAnswers.length);
+    $('r-status').textContent = `One table gives ${count(repairAnswers.length)} exact answers, each with its own plan.`;
     $('r-result').hidden = false;
     drawRepairMap();
     document.documentElement.dataset.ready = 'true';
@@ -256,6 +259,7 @@ async function planRollout() {
   $('o-query').textContent = ms(result.lookupMs);
   $('o-checked').textContent = valid === plans.length ? 'All' : `${valid} of ${plans.length}`;
   $('o-proved').textContent = proved === plans.length ? 'All' : `${proved} of ${plans.length}`;
+  $('o-solves').innerHTML = solvesLine(plans.length);
   const widest = Math.max(0, ...plans.map(p => p.rounds - p.lower));
   $('o-status').textContent = `${what} ${proved === plans.length ? 'Every plan is proved shortest.' : `${proved} of ${plans.length} plans are proved shortest; the others are within ${plural(widest, 'round')} of shortest.`}`;
   $('o-result').hidden = false;

@@ -42,7 +42,7 @@ function renderComparison(states, radius) {
   let text;
   if (best) {
     const what = best.status.startsWith('No') ? `proved that no set of up to ${radius} faults causes an undetected logical error` : `found ${best.status.toLowerCase().replace(/^yes, /, '')}`;
-    text = `Ergodis ${what} in ${formatElapsedTime(best.seconds)}${best.arm === 'evolved' ? ', including the time to find the smaller model' : ''}. ${others}.`;
+    text = `Only Ergodis answered. It ${what} in ${formatElapsedTime(best.seconds)}${best.arm === 'evolved' ? ', including the time to find the smaller model' : ''}. ${others}.`;
   } else {
     text = `${others}${runs.length && runs.every(r => r.terminal) ? '; this run did not answer it either' : runs.length ? '; this run is still searching' : ''}.`;
   }

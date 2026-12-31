@@ -14,6 +14,7 @@
   <header class="question">
     <h1>Does the code do its job?</h1>
     <p>A quantum code should notice, or repair, every error up to a certain size. For some codes, applying a gate to every qubit should also act as a gate on the stored data. Pick a code and one of these properties, and Ergodis decides whether it holds. If it does not, you see why.</p>
+    <p>The verifier <a class="term" href="/ergodis/demos/benchmark-method#term-veri-qec">Veri-QEC</a> hands this to an <a class="term" href="/ergodis/demos/benchmark-method#term-smt">SMT</a> solver such as <a class="term" href="/ergodis/demos/benchmark-method#term-z3">Z3</a> or cvc5.</p>
   </header>
 
   <section class="answer-part" aria-label="Decide a condition">
@@ -57,7 +58,7 @@
   <section class="part" aria-labelledby="how-heading">
     <h2 id="how-heading">How it is decided</h2>
     <p>The page writes the property as a condition on the code, with one yes-or-no variable for an error on each qubit. Ergodis answers detection and correction with the search from <a href="/ergodis/demos/code-distance">How strong is the code?</a>, and a gate with one test for each generator of the code. The arithmetic is exact.</p>
-    <p>If the condition fails, the answer comes with a counterexample. If it holds, the answer comes with a <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a>. A separate checker tests either one against the condition alone.</p>
+    <p>If the condition fails, the answer comes with a counterexample. If it holds, the answer comes with a <a class="term" href="/ergodis/demos/benchmark-method#term-certificate">certificate</a>. A separate checker tests either one against the condition alone. It runs for every answer on this page and uses none of the solver’s intermediate results.</p>
   </section>
 
   <section class="part" id="comparison" aria-labelledby="comparison-title">
