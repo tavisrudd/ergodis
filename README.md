@@ -49,7 +49,7 @@ proof of that.
 
 | Install with | What you get |
 | :--- | :--- |
-| `pip install ergodis` | Python functions and the `ergodis` command, for Linux and macOS (not yet tested on a Mac) ([examples](python/PYPI.md)) |
+| `pip install ergodis` | Python functions and the `ergodis` command, for Linux and macOS ([examples](python/PYPI.md)) |
 | `npm install ergodis` | JavaScript and TypeScript functions for Node.js and the browser ([examples](wasm/npm/package/README.md)) |
 | `cargo +1.95.0 install --locked --features parallel ergodis` | The `ergodis` command, compiled from source |
 | `cargo add ergodis` | The Rust library |
@@ -79,8 +79,8 @@ For `select`, `reachable`, `least-costs`, the formulas that `sat` decides, and t
 and `unsat` answers of `smt`, Ergodis makes a certificate, and a checker must accept it
 before you see the answer. The checker uses none of the search code, but it shares the
 code that reads the problem. The commands `select` and `smt` skip this with
-`--no-check`. `assign` and `schedule` give no certificate. [Independent
-verification](docs/verification.md) says what each checker proves.
+`--no-check`. [Independent verification](docs/verification.md) says what each checker
+proves.
 
 **Evolve** searches for shortcuts, such as a symmetry or a smaller representation,
 and takes proposals from other programs. An exact solve uses a shortcut only after a
