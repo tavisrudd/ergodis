@@ -62,30 +62,28 @@ The Python package needs no Rust. Compiling from source needs Rust 1.95.0, which
 ## What Ergodis solves
 
 - **Rules over facts:** what follows from a set of rules, and at what least cost
-  (Datalog).
+  (Datalog, and Rel from Rust).
 - **Logic:** whether statements about integers and functions can all hold (SMT-LIB
   `QF_UFLIA`).
-- **Choices:** which options are worth most within a budget, and which jobs fit
-  limited resources.
+- **Choices:** which options are worth most, for many budgets at once, and which jobs
+  fit limited resources.
 - **Structured problems:** parity, pigeonhole and clique formulas in SAT, storage
-  repair, and the exact distance of quantum and linear codes.
+  repair, GPU checkpoint recovery, and the exact distance of quantum and linear codes.
 
-Before it searches, Ergodis looks for structure: symmetries, linear relations,
-repeated blocks, and work that many queries share. Problems that have it can be solved
-much faster than by a general solver ([measurements](#performance-highlights)). For
-problems without it, use Gurobi, CP-SAT, Z3 or Kissat.
+General-purpose solvers flatten a problem into variables, clauses or inequalities. Its
+symmetries, linear relations and repeated blocks are lost and have to be found again for
+each query. Ergodis compiles that structure up front into native and WebAssembly kernels
+([measurements](#performance-highlights)). It runs on its own or in front of a general
+solver, and leaves a part without structure to Gurobi, CP-SAT, Z3 or Kissat.
 
-For `select`, `reachable`, `least-costs`, the formulas that `sat` decides, and the `sat`
-and `unsat` answers of `smt`, Ergodis makes a certificate, and a checker must accept it
-before you see the answer. The checker uses none of the search code, but it shares the
-code that reads the problem. The commands `select` and `smt` skip this with
-`--no-check`. [Independent verification](docs/verification.md) says what each checker
-proves.
+**Ergodis proves its answers.** For `select`, `reachable`, `least-costs`, `sat` and `smt`,
+a checker that uses none of the search code must accept a certificate before you see the
+answer ([what is checked](docs/verification.md)).
 
-**Evolve** searches for shortcuts, such as a symmetry or a smaller representation,
-and takes proposals from other programs. An exact solve uses a shortcut only after a
-checker has proved that it keeps the answer. A wrong shortcut can be refuted with a
-counterexample.
+**Evolve** searches for shortcuts, such as a symmetry or a smaller representation, and
+takes proposals from other programs and from AI agents. An exact solve uses a shortcut
+only after a checker has proved that it keeps the answer. A counterexample to a wrong one
+guides the next proposal.
 
 ![Flatten-and-search vs. structure compilation in Ergodis](docs/philosophy.svg)
 
@@ -100,10 +98,10 @@ counterexample.
 | Prepare-once, query-many budget surfaces             | ✓                                      | —                       | —                     | —                       | —                          | —                    | —                     |
 | Checked adaptive shortcut discovery (Evolve)         | ✓                                      | —                       | —                     | —                       | —                          | —                    | —                     |
 | Solver-free certificates (incl. completeness)        | ✓                                      | —                       | —                     | ◐                       | ✓ (UNSAT)                  | —                    | —                     |
-| Continuous variables & arbitrary side constraints    | —                                      | ✓                       | ◐ integers only       | ✓                       | —                          | —                    | —                     |
-| Any SAT formula (general CNF)                        | —                                      | ◐                       | ◐                     | ✓                       | ✓                          | —                    | —                     |
+| Continuous variables & arbitrary side constraints    | ◐ integers only, through SMT-LIB       | ✓                       | ◐ integers only       | ✓                       | —                          | —                    | —                     |
+| Any SAT formula (general CNF)                        | ◐ through SMT-LIB                      | ◐                       | ◐                     | ✓                       | ✓                          | —                    | —                     |
 | **Capability**                                       | **Ergodis**                            | **Gurobi / HiGHS (MILP)**| **OR-Tools (CP-SAT)** | **Z3 (SMT)**            | **Kissat / CMS (SAT)**     | **Soufflé (Datalog)**| **DuckDB (SQL)**      |
-| In-browser WebAssembly build (gzip-compressed .wasm) | ✓ 0.77 MB¹                             | ◐ HiGHS 1.35 MB²        | ◐ community, 2.65 MB³ | ✓ 9.27 MB               | ◐ community CMS, 4.31 MB⁴  | ◐ source build only⁵ | ✓ 7.64 MB             |
+| In-browser WebAssembly build (gzip-compressed .wasm) | ✓ 0.82 MB¹                             | ◐ HiGHS 1.35 MB²        | ◐ community, 2.65 MB³ | ✓ 9.27 MB               | ◐ community CMS, 4.31 MB⁴  | ◐ source build only⁵ | ✓ 7.64 MB             |
 | Callable as a Lean 4 tactic, proof checked by Lean   | ✓ weighted rules⁶                      | —                       | —                     | —⁷                      | —⁸                         | —                    | —                     |
 | Returns a proof or certificate                       | ✓ certificates, VeriPB⁹                | —                       | ◐ LRAT, pure SAT¹⁰    | ✓ proof objects, DRAT   | ✓ DRAT / XLRUP¹¹           | ◐ provenance trees   | —                     |
 | Input formats read                                   | ✓ JSON, SMT-LIB 2, DIMACS¹²            | ✓ MPS, LP               | ✓ protobuf            | ✓ SMT-LIB 2             | ✓ DIMACS                   | ✓ Datalog            | ✓ SQL                 |
@@ -146,17 +144,16 @@ and losses) against these tools.
 | Explore Ergodis without installing | [Live web demo](https://tavisrudd.github.io/ergodis/) or [browser guide](wasm/README.md) | Scheduling surfaces, Datalog completeness proofs, shortcut checking, and Evolve races locally in WebAssembly |
 | Find what follows from rules (Datalog) | [Rules over facts](docs/rules.md) and [Datalog certificates](docs/datalog-certificates.md) | Reachability, policy audits and least costs, with checked certificates that no fact is missing |
 | Check statements about integers and functions | [SMT-LIB scripts](docs/smt.md) | `sat` with a model, `unsat` or `unknown` for each check |
-| Choose within a budget, or assign jobs to limited resources | [Allocation guide](docs/allocation-specializations.md) | The best choice for each of many budgets, with a checked certificate, or a plan with the most jobs, without one |
-| Use Ergodis from AI agents or training loops | [AI agent cheatsheet](docs/agent-guide.md) | Routing table, proposer-verifier loops, counterexample feedback, and language-agnostic CLI templates |
+| Choose within a budget, or assign jobs to limited resources | [Allocation guide](docs/allocation-specializations.md) | The best choice for each of many budgets, with a checked certificate; a plan with the most jobs, which the Rust library can also prove optimal; and exact subset sums |
+| Use Ergodis from AI agents or reinforcement learning with verifiable rewards (RLVR) | [AI agent cheatsheet](docs/agent-guide.md) | Routing table, proposer-verifier loops, counterexample feedback, and language-agnostic CLI templates |
 | Build interactive IDEs, refinement-type checkers, or model checkers | [IDEs & formal methods guide](docs/datalog-and-ide-analysis.md) | Browser-native Datalog slicing, `QF_UFLIA` Liquid refinement types and checked SMT-LIB 2 solving (`ergodis-ufidl`), finite-state safety checking, shortest blame paths, and pairing with Z3 |
 | Use Ergodis in computational mathematics research | [Computational math guide](docs/computational-mathematics.md) | Producer/verifier supplements, independent `F_2` rank replays with PARI/GP, and Lean 4 proof export |
 | Specialized algebraic & domain case studies | [Tailoring Ergodis to domains](docs/domain-case-studies.md) and [CSS distance](docs/css-distance.md) | Storage repair, GPU recovery, supply-chain audits, and exact quantum LDPC code distance |
 
 ## Performance highlights
 
-Each row compares exact answers to the same problem. Most of these problems have
-structure that Ergodis uses. The time that Evolve needs to discover a method is not
-included.
+Each row compares Ergodis with a named solver that returns the same exact answer. The time
+that Evolve needs to discover a method is not included.
 
 | Workload | Scale | Ergodis | Matched exact control | Speedup |
 | :--- | :--- | ---: | :--- | ---: |
@@ -166,21 +163,16 @@ included.
 | GPU MDS checkpoint recovery | 10,000 shards, 64 failures | 0.462 ms | OR-Tools max-flow (58.7 ms) | 127x |
 | QC-LDPC failure search | lift 50,000, weight 4 | 2.55 ms | CryptoMiniSat XOR (712.1 ms) | 280x |
 | IBM gross code `[[144,12,12]]` | exact distance to weight 24 | 1.07 s (1t) / 243 ms (8t) | Gurobi 13.0.2 symmetry-broken MILP (3.78 s, 1t) | ~3.5x (1t) |
-| SMT-LIB `QF_UFLIA`, the standard suite (interim) | 659 files: Ergodis decides 580, Z3 606 | 1.03 ms median (0.018 ms check) | Z3 4.16.0 with proofs (4.26 ms median) | 5.41x geomean over the 580 files that both decide |
+| SMT-LIB `QF_UFLIA`, the standard suite (interim) | 580 of 659 files decided | 1.03 ms median (0.018 ms check) | Z3 4.16.0 with proofs (4.26 ms median) | 5.41x geomean over the 580 files that both decide |
 | Structured SAT: parity and clique formulas selected because the core examples decide them (not a neutral suite) | 71 decided of 71 formulas | 0.054 ms median (no dense form; clock stops before JSON output) | Kissat 4.0.4 (15.00 ms median, self-reported process CPU time from launch at 10 ms resolution; 60 decided in 300 s) | 6,161x geomean over 36 files with a nonzero Kissat reading (three circulants interim) |
 
 **Where Ergodis loses:**
 
-- **SMT-LIB `QF_UFLIA`:** In 10 s for each of the 659 files, Z3 decides 606 with proofs
-  and 614 without, and Ergodis 580. Against Z3 with proofs, the difference is 24 Certora
-  files, with integers beyond 64 bits, and 2 `wisas` files. Of the files that Ergodis
-  decides, Z3 is faster on 67, most of them `wisas`. Counting an undecided file as 20 s,
-  the average is 1.758 s for Z3 and 2.427 s for Ergodis. The most memory Ergodis used was
-  2.0 GiB, against 0.5 GiB for Z3. The Ergodis times are interim: they were taken three
-  days after Z3's, on the same processor.
-- **General CNF:** Ergodis has no general SAT search. Its SAT comparison
-  covers only parity and clique formulas its examples decide; for general
-  CNF, including random 3-SAT, use Kissat, CaDiCaL or CryptoMiniSat.
+- **SMT-LIB `QF_UFLIA`:** Z3 with proofs decides 606 of the 659 files, and Ergodis 580.
+  Of those 580, Ergodis is faster on 508 and Z3 on 67
+  ([details](BENCHMARKS.md#smt-lib-qf_uflia-against-z3)).
+- **General CNF:** `ergodis smt` accepts any Boolean formula in SMT-LIB, but Kissat,
+  CaDiCaL and CryptoMiniSat are built for general SAT and suit it better.
 - **Packing many jobs onto equal machines:** `ergodis assign` and `schedule` finish
   most problems in which only some of the jobs fit and each needs more than one
   resource, such as processors and memory. They can still run without finishing,
@@ -191,16 +183,16 @@ included.
 - **Tightly contended schedules with one budget:** On a graph of 36 tasks, CP-SAT
   took 48.1 ms and Ergodis 111.6 ms in September 2026. The search has changed since
   and has not been timed again.
-- **Datalog:** Ergodis uses more memory than Soufflé on 11 of the 13 smaller inputs. On
-  one thread, Soufflé is faster at four of the six sizes of the access audit.
+- **Datalog:** Ergodis is faster than Soufflé on all 13 smaller inputs, but uses more memory
+  on 11 of them. On one thread, Soufflé is faster at four of the six sizes of the access
+  audit.
 
 [BENCHMARKS.md](BENCHMARKS.md) has the full tables, the methods, the evidence and the
 commands to repeat them, and lists [more losses](BENCHMARKS.md#where-it-loses).
 
 ## Modes of use
 
-The same solver runs natively and in WebAssembly. The browser and npm builds use one
-thread and have no time limit option.
+The same solver and the same checkers run on native servers and in the browser.
 
 ### Rust library
 
@@ -209,9 +201,9 @@ Ergodis needs Rust 1.95.0. Add the solver, or only the checkers, from crates.io:
 ```toml
 [dependencies]
 # The solver, without the parts that only the command needs
-ergodis = { version = "0.3", default-features = false }
+ergodis = { version = "0.4", default-features = false }
 # Or the checkers of `ergodis-verify`, without the solver
-ergodis-verify = "0.3"
+ergodis-verify = "0.4"
 ```
 
 `features = ["rules"]` adds `rule_io`, which solves rules over facts, and

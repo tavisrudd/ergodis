@@ -7,6 +7,7 @@ setup.
 
 ## Contents
 
+- [Where it wins](#where-it-wins)
 - [Where it loses](#where-it-loses)
 - [Application-example comparisons](#application-example-comparisons)
 - [Every budget of a precedence schedule](#every-budget-of-a-precedence-schedule)
@@ -25,19 +26,31 @@ setup.
 
 These measurements do not include the time that Evolve needs to discover a method.
 
+## Where it wins
+
+- **[Application problems](#application-example-comparisons):** 127 to 2,439 times faster
+  than HiGHS, CP-SAT, a maximum-flow solver and CryptoMiniSat on four inputs.
+- **[Every budget of a schedule](#every-budget-of-a-precedence-schedule):** all 16 budgets
+  proved on 17 of 18 graphs, up to 23,452 times faster than CP-SAT.
+- **[SMT-LIB `QF_UFLIA`](#smt-lib-qf_uflia-against-z3):** faster than Z3 with proofs on 508 of
+  659 files, against 93. The checker accepts all 580 certificates.
+- **[Datalog](#datalog-against-soufflé):** faster than Soufflé on all 13 inputs.
+- **[Weighted selection](#weighted-selection-under-one-capacity-against-cbc-and-cp-sat):** the
+  only solver to finish the hardest input.
+
 ## Where it loses
 
 - **SMT-LIB `QF_UFLIA`:** Within 10 s, Z3 4.16.0 with proofs decides 606 of the 659 files
   and Ergodis 580. Ergodis decides none of the 76 Certora files, whose integers go beyond
   64 bits (Z3 decides 24), and misses two `wisas` files that Z3 decides. Z3 is faster on 56
   of the 107 `wisas` files that either decides. Ergodis reaches 2,042 MiB on its worst file,
-  Z3 508 MiB ([details](#smt-lib-qf_uflia-against-z3)).
+  Z3 508 MiB; the medians are 4.5 and 27.5 MiB ([details](#smt-lib-qf_uflia-against-z3)).
 - **Datalog:** Ergodis uses more memory than Soufflé on 11 of [13 inputs](#results-1). At
   larger scale, Soufflé, DuckDB or a C program written for the one query is faster at
   [several sizes](#what-the-results-show).
-- **General SAT:** Ergodis has no search for general formulas. Its examples decide parity
-  and clique formulas and refuse others, such as random 3-SAT and reduced-round SHA-256
-  preimages. Use [Kissat, CaDiCaL or CryptoMiniSat](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat)
+- **General SAT:** `ergodis smt` accepts any Boolean formula in SMT-LIB, but it was not timed
+  against SAT solvers. The SAT examples decide parity and clique formulas and refuse others,
+  such as random 3-SAT and reduced-round SHA-256 preimages. Use [Kissat, CaDiCaL or CryptoMiniSat](#structured-sat-inputs-against-kissat-cadical-and-cryptominisat)
   for those.
 - **Weighted selection:** For one budget and one option per family, CBC uses 0.35 to 0.67
   times the instructions of Ergodis, whose table answers every budget at once. Of the
@@ -1349,9 +1362,9 @@ The selected kernels are serial.
 
 ### Inputs, raw measurements and reproduction
 
-[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs4/evidence/subset-schedule-comparison.json),
-[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs4/evidence/subset-schedule-comparison.raw.jsonl) and
-[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs4/evidence/subset-schedule-instances.json) are tracked with
+[Summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs5/evidence/subset-schedule-comparison.json),
+[raw samples](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs5/evidence/subset-schedule-comparison.raw.jsonl) and
+[complete inputs](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs5/evidence/subset-schedule-instances.json) are tracked with
 binary and input hashes, source revision, unrounded medians/minima/maxima,
 peak resident memory, actual work and witness/checker fields. The reusable
 runner independently verifies the native closing dual and every supplied
@@ -1442,10 +1455,10 @@ thread per solver. A CBC or CP-SAT session that reuses its model across
 budgets, other formulations, a C++ model build and more CP-SAT workers were
 not measured. CBC and CP-SAT ran on 14 December and Ergodis on 30 December
 2026, on the same instances and host. The
-[evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs4/evidence/capacity-selection-2026-12-14.md)
+[evidence summary](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs5/evidence/capacity-selection-2026-12-14.md)
 gives the instance shapes, stage boundaries, solver parameters, host
 conditions, certificate costs and limitations, and
-[the second one](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs4/evidence/capacity-selection-2026-12-30.md) the later Ergodis runs.
+[the second one](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs5/evidence/capacity-selection-2026-12-30.md) the later Ergodis runs.
 
 ### Replay
 
@@ -1689,7 +1702,7 @@ Each ladder row required 1,073,741,824 records per half, above the candidate's
 16,777,216-entry ceiling. Three arrays of 16-byte records would require 48 GiB
 for a row, exceeding the explicit 768 MiB workspace budget. These are calculated
 allocation sizes; the candidate refused before allocating the arrays.
-[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs4/evidence/subset-count-halves.json) records the
+[The counting evaluation](https://github.com/tavisrudd/ergodis-evidence/blob/v0.4.0-docs5/evidence/subset-count-halves.json) records the
 refusals and the single interleaved instruction-count set. Refusal instruction
 counts describe admission cost. No competitive wall-time comparison was made.
 

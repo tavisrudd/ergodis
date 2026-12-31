@@ -1,7 +1,9 @@
 # Independent verification and its trust boundary
 
-What stands behind an answer depends on the command. The Python and npm functions of
-the same names check the same things.
+`select`, `reachable`, `least-costs`, `sat` and `smt` prove their answers: a checker that
+uses none of the search code must accept a certificate before you see the answer. The
+table says what each command checks. The Python and npm functions of the same names check
+the same things.
 
 | Command | Checked before you see the answer | Checker | What you still trust |
 | :--- | :--- | :--- | :--- |
@@ -29,6 +31,10 @@ certificates to files with `--dense-out`, `sat` writes a proof with `--proof` th
 [CakePB](sat-proofs.md) checks, and `select` only says that a proof was checked, row by
 row, and keeps none. To
 check a stored certificate again, call its checker from Rust.
+
+For pipelines that need speed, answers and proofs also have compact binary formats. They
+share one [versioned envelope](dense-certificate-envelope.md) and are bound to their
+input.
 
 Every answer also rests on the code of its checker, the compiler and the machine. The
 rest of this page describes the checkers for programs that call them.

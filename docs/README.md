@@ -4,7 +4,7 @@ New here? Start with the first solve in the [README](../README.md#first-solve), 
 page for your language: [Python](../python/PYPI.md),
 [JavaScript](../wasm/npm/package/README.md), [Rust](../README.md#rust-library) or
 [Lean 4](../lean/README.md). [Getting started](getting-started.md) covers building from a
-checkout.
+checkout. The [live demos](https://tavisrudd.github.io/ergodis/) need no installation.
 
 To decide whether to trust an answer, read [independent verification](verification.md).
 [DESIGN.md](../DESIGN.md) describes the architecture, and the
